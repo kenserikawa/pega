@@ -2,13 +2,31 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' https://esm.sh 'sha256-X3Mbbe0IsDuAxjSKnagRuvPbEN8KwKYALX8cLKMTFUU='; object-src 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#16161a">
 <meta name="description" content="Explora los cruces de Madrid y dibuja tu propia pegatina para dejar una nota en un poste virtual.">
 <title>Estrato · Madrid, poste a poste</title>
 <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./assets/estrato.css">
-<script defer src="./assets/estrato.js"></script>
+<script type="importmap">
+{
+ "imports": {
+  "react": "https://esm.sh/react@19.2.3?target=es2022",
+  "react-dom/client": "https://esm.sh/react-dom@19.2.3/client?target=es2022",
+  "https://esm.sh/scheduler@^0.27.0?target=es2022": "https://esm.sh/scheduler@0.27.0/es2022/scheduler.mjs"
+ },
+ "integrity": {
+  "https://esm.sh/react@19.2.3?target=es2022": "sha384-7odQkGkerRuVQP/oXgzIz5gsvqR2B9qsaNmVK3jGy/0YcwHjpkJFqjzZo+3jKRRN",
+  "https://esm.sh/react-dom@19.2.3/client?target=es2022": "sha384-VvvrLF4vREHzfjDDIhPD7IWOThNvASvPVqD1AaFHc0OLbdA8VzoiUaPrckwswBem",
+  "https://esm.sh/react@19.2.3/es2022/react.mjs": "sha384-Epcz3fnZzSclvSdfMYY2qv+/pmW1tXvu+ASNii1oSIJBz3UUGFlSsDgvmDxH8X6e",
+  "https://esm.sh/react-dom@19.2.3/es2022/react-dom.mjs": "sha384-cMRZvdUTOsLKvgCAiiu20lMJqcb5EHxBHP3MQb7Ep5QW1fCZh5T5vLBi0FQMC9RO",
+  "https://esm.sh/react-dom@19.2.3/es2022/client.mjs": "sha384-PJ6K6/QhxU2NDv3tdOUubN+gxUmaREj7MmiRD2itUbIQVZmOVNKU8fGpw8V5WHsJ",
+  "https://esm.sh/scheduler@0.27.0/es2022/scheduler.mjs": "sha384-FlH+dunulq4haKZQI6cgqxRdEF65XdB6qi6BJPf2tC0mxkN+PmNGZVIvhcobyxKX"
+ }
+}
+</script>
+<script type="module" src="./assets/estrato.js"></script>
 </head>
 <body><div id="root"></div><noscript>Estrato necesita JavaScript para mostrar el mapa y dibujar pegatinas.</noscript></body>
 </html>

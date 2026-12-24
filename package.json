@@ -1,0 +1,15 @@
+{
+  "name": "pega",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Estrato · Madrid, poste a poste. Mapa de cruces y pegatinas virtuales.",
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "build": "npm --prefix source ci && npm --prefix source run build",
+    "deploy": "dirploy",
+    "deploy:dry": "dirploy --dry-run"
+  },
+  "devDependencies": {
+    "dirploy": "^0.3.0"
+  }
+}

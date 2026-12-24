@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rgdlr/dirploy/main/schema.json",
+  "source": ".",
+  "path": "pega",
+  "branch": "master",
+  "localRepo": "../KenSerikawa.github.io",
+  "clean": true,
+  "nojekyll": false,
+  "index": false,
+  "exclude": [
+    ".git",
+    ".gitignore",
+    ".nojekyll",
+    ".claude",
+    "node_modules",
+    "source",
+    "README.md",
+    "package.json",
+    "package-lock.json",
+    "dirploy.config.json"
+  ]
+}

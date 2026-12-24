@@ -1,0 +1,15 @@
+{
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "private": true,
+  "name": "estrato-source",
+  "version": "1.0.0",
+  "dependencies": {
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
