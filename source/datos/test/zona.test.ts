@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Utm } from '../lib/tipos.ts';
 import type { Osm } from '../lib/osm.ts';
 import type { SenalCruda, FarolaCruda } from '../lib/fuentes.ts';
-import { lonLatAUtm } from '../lib/geo.ts';
+import { caja, lonLatAUtm } from '../lib/geo.ts';
 import { montarZona, validarZona, vistaPrevia } from '../lib/zona.ts';
 
 // Un cuadrado de unos 100 m en el centro de Madrid como límite del barrio (relación 8815803).
@@ -57,4 +57,23 @@ test('decorado: entra lo que está a menos de 60 m del límite, no todo el rect�
  // Cerca de la esquina NE (≈ +51 m, +50 m): dentro del rectángulo + 60 m, pero a unos 64 m del límite.
  const z = montarZona({ ...entrada(), catastro: [parte('ESQUINA_part1', mas(96, 95)), parte('BORDE_part1', mas(60, 0))] });
  assert.deepEqual(z.edificios.map(e => e.id), ['catastro:BORDE_part1']);
+});
+
+test('cruces: solo los que caen dentro del límite, con su nombre', () => {
+ const z = montarZona({ ...entrada(), cruces: [[1, 1, 'DENTRO - PRUEBA', LON, LAT], [2, 1, 'FUERA', LON + 0.01, LAT]] });
+ assert.deepEqual(z.cruces.map(c => c.id), [1]);
+ assert.equal(z.cruces[0].nombre, 'DENTRO - PRUEBA');
+});
+test('calles recortadas a 90 m del límite', () => {
+ const lejos = { type: 'node' as const, id: 12, lon: LON + 0.004, lat: LAT };
+ const osm: Osm = { elements: OSM.elements.map(e => (e.type === 'way' && e.id === 200 ? { ...e, nodes: [10, 11, 12] } : e)).concat(lejos) };
+ const z = montarZona({ ...entrada(), osm });
+ const [min, max] = caja(z.limite, 90);
+ assert.equal(z.calles.length, 1);
+ for (const p of z.calles.flatMap(c => c.eje)) assert.ok(p[0] >= min[0] - 1e-9 && p[0] <= max[0] + 1e-9 && p[1] >= min[1] - 1e-9 && p[1] <= max[1] + 1e-9, `vértice fuera: ${p}`);
+});
+test('validarZona detecta un cruce repetido', () => {
+ const z = montarZona({ ...entrada(), cruces: [[1, 1, 'DENTRO - PRUEBA', LON, LAT]] });
+ z.cruces.push({ ...z.cruces[0] });
+ assert.ok(validarZona(z).some(p => p.includes('Cruce repetido')));
 });

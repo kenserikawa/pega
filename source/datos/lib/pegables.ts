@@ -45,7 +45,8 @@ function rumboSenal(p: Punto, calles: Calle[], entradaProhibida: boolean): numbe
  return angulo(-t[0], -t[1]);
 }
 
-export function senalesEnPostes(crudas: SenalCruda[], calles: Calle[], a: AlLocal, limite: Punto[]): Senal[] {
+/** Señales con poste propio o colgadas de una fachada (mismo criterio que las farolas de pared). */
+export function senalesEnPostes(crudas: SenalCruda[], calles: Calle[], a: AlLocal, limite: Punto[], edificios: Edificio[]): Senal[] {
  const postes = new Map<string, Senal>();
  for (const s of crudas) {
   if (!s.vigente) continue;
@@ -54,12 +55,16 @@ export function senalesEnPostes(crudas: SenalCruda[], calles: Calle[], a: AlLoca
   if (!poste) {
    const p = a(s.utm);
    if (!dentro(p, limite)) continue;
-   poste = { id: `senal:${k}`, tipo: 'senal', p, rumbo: 0, placas: [], posicion: 'real' };
+   poste = { id: `senal:${k}`, tipo: 'senal', p, rumbo: 0, placas: [], soporte: 'poste', posicion: 'real' };
    postes.set(k, poste);
   }
   poste.placas.push({ codigo: s.codigo, descripcion: s.descripcion, alta: s.alta });
  }
- for (const s of postes.values()) s.rumbo = rumboSenal(s.p, calles, s.placas.some(pl => pl.codigo.startsWith('R-101')));
+ for (const s of postes.values()) {
+  const pared = deFachada(s.p, edificios) ? enPared(s.p, edificios) : null;
+  if (pared) Object.assign(s, pared, { soporte: 'pared' });
+  else s.rumbo = rumboSenal(s.p, calles, s.placas.some(pl => pl.codigo.startsWith('R-101')));
+ }
  return [...postes.values()].sort(porId);
 }
 
@@ -72,6 +77,35 @@ function deFachada(p: Punto, edificios: Edificio[]): boolean {
   for (let i = 0; i + 1 < e.planta.length; i++) if (distanciaASegmento(p, e.planta[i], e.planta[i + 1]) < FACHADA) return true;
  }
  return false;
+}
+
+const SEPARACION_PARED = 0.05;
+/** A 2 decimales: con 1 decimal los 5 cm de separación se perderían. */
+const r2 = (v: number): number => Math.round(v * 100) / 100 || 0;
+
+/**
+ * Lleva p a la fachada más cercana, 5 cm por fuera, y lo orienta hacia fuera.
+ * Se descartan las paredes medianeras: si el punto resultante cae dentro de otro edificio, se prueba la siguiente.
+ */
+function enPared(p: Punto, edificios: Edificio[]): { p: Punto; rumbo: number } | null {
+ const cerca = edificios.filter(e => e.planta.some(q => Math.abs(q[0] - p[0]) < 60 && Math.abs(q[1] - p[1]) < 60));
+ const candidatas: { d: number; e: Edificio; a: Punto; b: Punto }[] = [];
+ for (const e of cerca) for (let i = 0; i + 1 < e.planta.length; i++) {
+  const a = e.planta[i], b = e.planta[i + 1];
+  if (a[0] !== b[0] || a[1] !== b[1]) candidatas.push({ d: distanciaASegmento(p, a, b), e, a, b });
+ }
+ candidatas.sort((x, y) => x.d - y.d);
+ for (const { e, a, b } of candidatas) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (l * l)));
+  const q: Punto = [a[0] + dx * t, a[1] + dz * t];
+  let n: Punto = [dz / l, -dx / l];
+  const medio: Punto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  if (dentro([medio[0] + n[0] * 0.01, medio[1] + n[1] * 0.01], e.planta)) n = [-n[0], -n[1]];
+  const fuera: Punto = [r2(q[0] + n[0] * SEPARACION_PARED), r2(q[1] + n[1] * SEPARACION_PARED)];
+  if (!cerca.some(o => dentro(fuera, o.planta))) return { p: fuera, rumbo: angulo(n[0], n[1]) };
+ }
+ return null;
 }
 
 /** Farolas con poste propio: se descartan las de fachada (a menos de 0,3 m de un edificio o dentro de él). */

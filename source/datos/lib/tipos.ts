@@ -10,10 +10,13 @@ export type Edificio = { id: string; planta: Punto[]; plantas: number; altura: n
 export type Calle = { id: string; nombre: string; eje: Punto[]; ancho: number; sentido: 'doble' | 'unico'; peatonal: boolean };
 
 export type Placa = { codigo: string; descripcion: string; alta: string }; // alta: 'AAAA-MM-DD'
-export type Senal = { id: string; tipo: 'senal'; p: Punto; rumbo: Rumbo; placas: Placa[]; posicion: 'real' };
+// soporte 'pared': la señal cuelga de una fachada (p a 5 cm de ella y rumbo hacia fuera), sin poste propio.
+export type Senal = { id: string; tipo: 'senal'; p: Punto; rumbo: Rumbo; placas: Placa[]; soporte: 'poste' | 'pared'; posicion: 'real' };
 export type Farola = { id: string; tipo: 'farola'; p: Punto; modelo: string; luz: string; posicion: 'real' };
 export type Semaforo = { id: string; tipo: 'semaforo'; p: Punto; coches: Rumbo | null; peatones: Rumbo | null; pulsador: boolean; cruce: number | null; posicion: 'aproximada' };
 export type Pegable = Senal | Farola | Semaforo;
 
+export type Cruce = { id: number; nombre: string; p: Punto }; // cruce semaforizado del Ayuntamiento
+
 export type Fuente = { nombre: string; url: string; licencia: string; descargado: string };
-export type Zona = { version: 1; id: string; nombre: string; origen: Utm; limite: Punto[]; edificios: Edificio[]; calles: Calle[]; pegables: Pegable[]; fuentes: Fuente[] };
+export type Zona = { version: 1; id: string; nombre: string; origen: Utm; limite: Punto[]; edificios: Edificio[]; calles: Calle[]; pegables: Pegable[]; cruces: Cruce[]; fuentes: Fuente[] };

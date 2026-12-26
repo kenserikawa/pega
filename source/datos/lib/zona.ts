@@ -1,10 +1,11 @@
 // Monta, valida y dibuja el fichero de zona a partir de las fuentes en crudo.
 import type { Crossing } from '../../src/crossings.ts';
-import type { Calle, Edificio, Fuente, Pegable, Punto, Utm, Zona } from './tipos.ts';
+import type { Calle, Cruce, Edificio, Fuente, Pegable, Punto, Utm, Zona } from './tipos.ts';
 import type { FarolaCruda, SenalCruda } from './fuentes.ts';
 import { type Osm, callesOsm, limiteBarrio, semaforosOsm } from './osm.ts';
 import { edificiosCatastro } from './catastro.ts';
 import { aLocal, caja, dentro, distanciaASegmento, lonLatAUtm, r1, simplificar } from './geo.ts';
+import { recortarPolilinea } from './plano.ts';
 import { colocarSemaforos, farolasEnColumna, senalesEnPostes } from './pegables.ts';
 
 const RELACION = 8815803;
@@ -12,6 +13,7 @@ const DECORADO = 60;        // edificios y calles con algún vértice a menos de
 const ALTURA_PLANTA = 3.2;
 const TOL_EDIFICIO = 0.15;
 const TOL_CALLE = 0.5;
+const RECORTE_CALLES = 90;  // las calles se cortan a la caja del límite + 90 m (lo que cubre el suelo)
 const TIPOS: Pegable['tipo'][] = ['senal', 'farola', 'semaforo'];
 
 export type Entrada = { osm: Osm; catastro: string[]; senales: SenalCruda[]; farolas: FarolaCruda[]; cruces: Crossing[]; descargado: string };
@@ -47,11 +49,15 @@ export function montarZona(e: Entrada): Zona {
 
  const todas = callesOsm(e.osm, alPunto).filter(c => c.eje.some(cerca));
  const nodos = semaforosOsm(e.osm, todas, alPunto);
- const calles: Calle[] = todas.map(c => ({ ...c, eje: simplificar(c.eje, TOL_CALLE) })).sort(porId);
+ const recorte = caja(limite, RECORTE_CALLES);
+ const calles: Calle[] = todas
+  .flatMap(c => recortarPolilinea(simplificar(c.eje, TOL_CALLE), recorte).map((eje, i) => ({ ...c, id: i ? `${c.id}#${i + 1}` : c.id, eje })))
+  .sort(porId);
 
- const cruces = e.cruces.map(([id, , , lon, lat]) => ({ id, p: alPunto(lon, lat) })).filter(c => enCaja(c.p, decorado));
+ const cruces = e.cruces.map(([id, , nombre, lon, lat]) => ({ id, nombre, p: alPunto(lon, lat) })).filter(c => enCaja(c.p, decorado));
+ const crucesZona: Cruce[] = cruces.filter(c => dentro(c.p, limite)).sort((a, b) => a.id - b.id);
  const pegables: Pegable[] = [
-  ...senalesEnPostes(e.senales.filter(s => enZonaUtm(s.utm)), todas, aL, limite),
+  ...senalesEnPostes(e.senales.filter(s => enZonaUtm(s.utm)), todas, aL, limite, edificios),
   ...farolasEnColumna(e.farolas.filter(f => enZonaUtm(f.utm)), edificios, aL, limite),
   ...colocarSemaforos(nodos, cruces, limite),
  ].sort(porId);
@@ -61,7 +67,7 @@ export function montarZona(e: Entrada): Zona {
   { nombre: '© colaboradores de OpenStreetMap (base de datos derivada, publicada bajo ODbL)', url: 'https://www.openstreetmap.org/copyright', licencia: 'ODbL 1.0', descargado: e.descargado },
   { nombre: 'Dirección General del Catastro', url: 'https://www.sedecatastro.gob.es', licencia: 'CC BY 4.0', descargado: e.descargado },
  ];
- return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, fuentes };
+ return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, cruces: crucesZona, fuentes };
 }
 
 function numerosRaros(v: unknown, ruta: string, salida: string[]) {
@@ -78,6 +84,12 @@ export function validarZona(z: Zona): string[] {
   ids.add(o.id);
  }
  for (const p of z.pegables) if (!dentro(p.p, z.limite)) problemas.push(`Pegable fuera del límite: ${p.id}`);
+ const cruces = new Set<number>();
+ for (const c of z.cruces) {
+  if (cruces.has(c.id)) problemas.push(`Cruce repetido: ${c.id}`);
+  cruces.add(c.id);
+  if (!dentro(c.p, z.limite)) problemas.push(`Cruce fuera del límite: ${c.id}`);
+ }
  for (const t of TIPOS) if (!z.pegables.some(p => p.tipo === t)) problemas.push(`No hay ningún pegable de tipo ${t}`);
  for (const e of z.edificios) if (new Set(e.planta.map(p => p.join())).size < 3) problemas.push(`Edificio con menos de 3 vértices: ${e.id}`);
  numerosRaros(z, 'zona', problemas);
