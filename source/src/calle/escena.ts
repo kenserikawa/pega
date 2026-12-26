@@ -31,6 +31,8 @@ export class Escena {
  calleActual = { p: [0, 0] as Punto, rumbo: 0, cabeceo: 0 };
  /** Vista aérea: giro alrededor del centro (rad) y factor de distancia. */
  aireActual = { giro: 0, zoom: 1 };
+ /** La última posición a pie de calle (al subir se guarda para volver a ella). */
+ ultimaCalle: Pose | null = null;
  alCambiarModo: ((m: Modo) => void) | null = null;
  alDibujar: ((ms: number, dibujos: number) => void) | null = null;
 
@@ -49,7 +51,7 @@ export class Escena {
   this.renderer.outputColorSpace = THREE.SRGBColorSpace;
   this.renderer.toneMapping = THREE.NoToneMapping;
   this.renderer.shadowMap.enabled = true;
-  this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  this.renderer.shadowMap.type = THREE.PCFShadowMap;
   this.renderer.shadowMap.autoUpdate = false;
   this.renderer.info.autoReset = false; // los contornos hacen tres pasadas por fotograma: se cuentan juntas
 
@@ -116,6 +118,7 @@ export class Escena {
 
  /** Sube volando a la vista aérea. */
  subir(ms = 1500) {
+  if (this.modo === 'calle') this.ultimaCalle = { p: [...this.calleActual.p] as Punto, rumbo: this.calleActual.rumbo };
   const { posicion, mira } = this.poseAereaActual();
   const destino = new THREE.Object3D();
   destino.position.copy(posicion);
@@ -124,14 +127,30 @@ export class Escena {
   this.volar(destino.position, destino.quaternion, ms, () => this.aerea());
  }
 
+ /** Hay un vuelo en marcha (bajando o subiendo): los controles esperan. */
+ get volando(): boolean { return this.animacion !== null; }
+
+ /** Media apertura horizontal de la cámara (rad): en un móvil en vertical, unos 16°. */
+ semiAnchoVista(): number {
+  return Math.atan(Math.tan((this.camara.fov * Math.PI) / 360) * this.camara.aspect);
+ }
+
+ /** Hacia dónde mira la cámara en horizontal, como rumbo. */
+ rumboCamara(): number {
+  const d = this.camara.getWorldDirection(new THREE.Vector3());
+  return Math.atan2(d.x, d.z);
+ }
+
  private volar(posicion: THREE.Vector3, giro: THREE.Quaternion, ms: number, alFinal: () => void) {
   const p0 = this.camara.position.clone(), q0 = this.camara.quaternion.clone();
   const p1 = posicion.clone(), q1 = giro.clone();
   let inicio = -1;
+  // Con «reducir movimiento» en el sistema se llega sin animación.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
   this.ponerModo('aire');
   this.animacion = ahora => {
    if (inicio < 0) inicio = ahora;
-   const t = Math.min(1, (ahora - inicio) / ms), s = suave(t);
+   const t = ms > 0 ? Math.min(1, (ahora - inicio) / ms) : 1, s = suave(t);
    this.camara.position.lerpVectors(p0, p1, s);
    this.camara.quaternion.slerpQuaternions(q0, q1, s);
    this.ajustarProfundidad();

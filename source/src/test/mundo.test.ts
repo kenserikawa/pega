@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import type { Punto, Zona } from '../../datos/lib/tipos.ts';
+import { crearMundo, libre, mover, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { angulo } from '../../datos/lib/plano.ts';
+
+const ZONA: Zona = {
+ version: 1, id: 'prueba', nombre: 'Prueba', origen: [0, 0],
+ limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]],
+ edificios: [{ id: 'e', planta: [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]], plantas: 3, altura: 9.6 }],
+ calles: [{ id: 'c', nombre: 'Prueba', eje: [[-50, 0], [250, 0]], ancho: 8, sentido: 'doble', peatonal: false }],
+ pegables: [], cruces: [], fuentes: [],
+};
+const m = crearMundo(ZONA);
+
+test('libre: dentro del edificio no', () => assert.equal(libre(m, [55, 55]), false));
+test('libre: a menos de 0,25 m de una pared no', () => assert.equal(libre(m, [49.9, 55]), false));
+test('libre: a 0,5 m de la pared sí', () => assert.equal(libre(m, [49.5, 55]), true));
+test('libre: a más de 25 m fuera del límite no', () => assert.equal(libre(m, [-30, 10]), false));
+test('libre: a 20 m fuera del límite sí', () => assert.equal(libre(m, [-20, 10]), true));
+test('mover: contra la pared en diagonal se desliza a lo largo de ella', () => {
+ const p = mover(m, [49.5, 55], [1, 1]);
+ assert.ok(p[0] <= 49.75 && p[1] > 55, `${p}`);
+});
+test('mover: un paso largo no se salta la pared', () => {
+ const p = mover(m, [45, 55], [20, 0]);
+ assert.ok(p[0] <= 49.75, `${p}`);
+});
+test('mover: por la esquina no se cuela dentro', () => {
+ const p = mover(m, [49.6, 49.6], [3, 3]);
+ assert.ok(libre(m, p), `${p}`);
+});
+test('sobreCalzada', () => {
+ assert.equal(sobreCalzada(m, [0, 2]), true);
+ assert.equal(sobreCalzada(m, [0, 5]), false);
+});
+test('puntoDeAcera: fuera de la calzada y libre', () => {
+ const p = puntoDeAcera(m, [100, 0]);
+ assert.ok(libre(m, p) && !sobreCalzada(m, p) && Math.hypot(p[0] - 100, p[1]) <= 4.5 + 1e-9, `${p}`);
+});
+test('rumboHacia', () => assert.equal(rumboHacia([0, 0], [0, -5]), angulo(0, -5)));
+
+test('Malasaña: cada cruce tiene un punto de acera libre a menos de 40 m', () => {
+ const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+ const mundo = crearMundo(zona);
+ assert.ok(zona.cruces.length > 0);
+ for (const c of zona.cruces) {
+  const p: Punto = puntoDeAcera(mundo, c.p);
+  assert.ok(libre(mundo, p) && !sobreCalzada(mundo, p) && Math.hypot(p[0] - c.p[0], p[1] - c.p[1]) <= 40, `cruce ${c.id} (${c.nombre}): ${p}`);
+ }
+});
+
+test('vistaLibre: se corta al entrar en un edificio', () => {
+ const d = vistaLibre(m, [40, 55], [55, 55]);
+ assert.ok(d >= 9 && d <= 10.5, `${d}`);
+ assert.equal(vistaLibre(m, [40, 20], [55, 20], 60), 60);
+});
+test('poseCruce: en la acera, mirando al cruce y viendo más allá', () => {
+ const zona: Zona = { ...ZONA, edificios: [...ZONA.edificios, { id: 'tapa', planta: [[90, 5], [110, 5], [110, 30], [90, 30], [90, 5]], plantas: 3, altura: 9.6 }] };
+ const mm = crearMundo(zona), c: Punto = [100, 0];
+ const pose = poseCruce(mm, c);
+ const d = Math.hypot(pose.p[0] - c[0], pose.p[1] - c[1]);
+ assert.ok(libre(mm, pose.p) && !sobreCalzada(mm, pose.p), `${pose.p}`);
+ assert.ok(d >= 6 && d <= 25, `${d}`);
+ assert.equal(pose.rumbo, rumboHacia(pose.p, c));
+ assert.ok(vistaLibre(mm, pose.p, c) >= d + 10, `${vistaLibre(mm, pose.p, c)}`);
+});
+test('poseCruce: prefiere un sitio desde el que se ven los semáforos del cruce', () => {
+ const c: Punto = [100, 0], focos: Punto[] = [[104, 5], [96, -5]];
+ const pose = poseCruce(m, c, focos, 0.28);
+ assert.equal(visibles(m, pose.p, c, focos, 0.28), 2, `${pose.p}`);
+});
+test('poseCruce: no se pone pegado a un poste', () => {
+ const c: Punto = [100, 0], antes = poseCruce(m, c).p;
+ const farola = { id: 'f', tipo: 'farola' as const, p: [antes[0] + 0.6, antes[1]] as Punto, modelo: '', luz: '', posicion: 'real' as const };
+ const mm = crearMundo({ ...ZONA, pegables: [farola] });
+ const p = poseCruce(mm, c).p;
+ assert.ok(Math.hypot(p[0] - farola.p[0], p[1] - farola.p[1]) >= 2, `${p}`);
+});
+const visibles = (mm: ReturnType<typeof crearMundo>, p: Punto, c: Punto, focos: Punto[], semi: number) => focos.filter(f => {
+ const a = Math.abs(Math.atan2((c[0] - p[0]) * (f[1] - p[1]) - (c[1] - p[1]) * (f[0] - p[0]), (c[0] - p[0]) * (f[0] - p[0]) + (c[1] - p[1]) * (f[1] - p[1])));
+ const d = Math.hypot(f[0] - p[0], f[1] - p[1]);
+ return a <= semi && vistaLibre(mm, p, f, d) >= d - 0.5;
+}).length;
+test('Malasaña: desde la pose de cada cruce se ve el cruce y alguno de sus semáforos', () => {
+ const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+ const mundo = crearMundo(zona), semi = Math.atan(Math.tan((65 / 2) * Math.PI / 180) * (390 / 844)); // móvil en vertical
+ for (const c of zona.cruces) {
+  const focos = zona.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === c.id ? [x.p] : []));
+  const pose = poseCruce(mundo, c.p, focos, semi);
+  const d = Math.hypot(pose.p[0] - c.p[0], pose.p[1] - c.p[1]);
+  assert.ok(libre(mundo, pose.p) && !sobreCalzada(mundo, pose.p) && d <= 40, `cruce ${c.id}: ${pose.p}`);
+  assert.ok(vistaLibre(mundo, pose.p, c.p) >= d, `cruce ${c.id} (${c.nombre}): no se ve el cruce`);
+  if (focos.length) assert.ok(visibles(mundo, pose.p, c.p, focos, semi) >= 1, `cruce ${c.id} (${c.nombre}): ningún semáforo a la vista de ${focos.length}`);
+ }
+});

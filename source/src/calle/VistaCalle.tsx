@@ -2,7 +2,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Cruce, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
+import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
+import { crearMundo, type Mundo, poseCruce } from './mundo.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
@@ -26,6 +28,18 @@ function esZona(x: unknown): x is Zona {
 /** «Ayuntamiento de Madrid: Señalización…» → «Ayuntamiento de Madrid»; quita también los paréntesis finales. */
 const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
 
+const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
+const PISTA = {
+ calle: matchMedia('(pointer: coarse)').matches ? 'Arrastra para mirar · toca el suelo para andar' : 'Arrastra para mirar · WASD o flechas para andar',
+ aire: 'Arrastra para girar · toca una calle para bajar',
+};
+
+/** La pose para ver un cruce con sus semáforos dentro del encuadre de esta pantalla (con un 10 % de margen). */
+function poseDeCruce(e: Escena, mundo: Mundo, zona: Zona, c: Cruce) {
+ const focos = zona.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === c.id ? [x.p] : []));
+ return poseCruce(mundo, c.p, focos, e.semiAnchoVista() * 0.9);
+}
+
 /** El cruce de la zona más cercano al centro (para «Bajar a la calle» sin cruce elegido). */
 export function cruceCentral(zona: Zona): Cruce | null {
  const [[x0, z0], [x1, z1]] = caja(zona.limite, 0);
@@ -38,12 +52,15 @@ export function cruceCentral(zona: Zona): Cruce | null {
 export function VistaCalle({ cruce }: { cruce: number | null }) {
  const lienzo = useRef<HTMLCanvasElement>(null);
  const escena = useRef<Escena | null>(null);
+ const mundo = useRef<Mundo | null>(null);
  const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
  const [zona, setZona] = useState<Zona | null>(null);
  const [intento, setIntento] = useState(0);
  const [tema, setTema] = useState<NombreTema>(() => temaInicial(location.search, leerTinta()));
  const [modo, setModo] = useState<Modo>('aire');
  const [aviso, setAviso] = useState<string | null>(null);
+ const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
+ const [medida, setMedida] = useState<string | null>(null);
 
  useEffect(() => {
   if (!hayWebgl2()) { setEstado({ tipo: 'sinWebgl' }); return; }
@@ -58,33 +75,42 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
 
  useEffect(() => {
   if (!zona || !lienzo.current) return;
-  let e: Escena | null = null;
+  let e: Escena | null = null, c: Controles | null = null;
   // Se monta tras pintar «Cargando…»: construir la ciudad lleva un momento.
   const t = setTimeout(() => {
    try {
     e = new Escena(lienzo.current!, zona, tema);
     e.alCambiarModo = setModo;
+    if (MEDIR) e.alDibujar = medidor(setMedida);
+    mundo.current = crearMundo(zona);
+    c = new Controles(e, lienzo.current!, mundo.current);
+    c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
     escena.current = e;
     setEstado({ tipo: 'lista' });
    } catch (err) {
     setEstado({ tipo: 'error', mensaje: err instanceof Error ? err.message : String(err) });
    }
   }, 30);
-  return () => { clearTimeout(t); e?.destruir(); escena.current = null; };
+  return () => { clearTimeout(t); c?.destruir(); e?.destruir(); escena.current = null; mundo.current = null; };
  }, [zona]);
 
  useEffect(() => {
   if (estado.tipo !== 'lista' || !zona || cruce === null) { setAviso(null); return; }
-  if (!zona.cruces.some(c => c.id === cruce)) setAviso('Ese cruce todavía no está en 3D.');
-  else setAviso(null);
+  const c = zona.cruces.find(k => k.id === cruce);
+  if (!c) { setAviso('Ese cruce todavía no está en 3D.'); return; }
+  setAviso(null);
+  // Con #/3d/<id> la escena empieza en el aire y baja sola al cruce.
+  if (escena.current && mundo.current) escena.current.bajarA(poseDeCruce(escena.current, mundo.current, zona, c));
  }, [cruce, estado.tipo, zona]);
 
  const elegirTema = (t: NombreTema) => { setTema(t); guardarTinta(t); escena.current?.ponerTema(t); };
  const bajar = () => {
-  const e = escena.current;
-  if (!e || !zona) return;
+  const e = escena.current, m = mundo.current;
+  if (!e || !m || !zona) return;
+  // Vuelve a donde estabas; si nunca bajaste, al cruce de la dirección o al más céntrico.
+  if (e.ultimaCalle) { e.bajarA(e.ultimaCalle); return; }
   const c = zona.cruces.find(k => k.id === cruce) ?? cruceCentral(zona);
-  if (c) e.bajarA({ p: c.p, rumbo: 0 });
+  if (c) e.bajarA(poseDeCruce(e, m, zona, c));
  };
 
  const tinta = TEMAS[tema].tinta;
@@ -95,6 +121,7 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
    {estado.tipo === 'lista' && (modo === 'aire'
     ? <button className="calle-boton" type="button" onClick={bajar}>Bajar a la calle</button>
     : <button className="calle-boton" type="button" onClick={() => escena.current?.subir()}>Vista aérea</button>)}
+   {medida && <span className="calle-medida">{medida}</span>}
    <div className="calle-tinta" role="group" aria-label="Tinta">
     <span>Tinta:</span>
     {(['azul', 'negro'] as const).map(t => <button key={t} type="button" aria-pressed={tema === t} onClick={() => elegirTema(t)}>{t}</button>)}
@@ -104,6 +131,23 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2). <a href="#/">Volver al mapa</a></p>}
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}
   {aviso && <p className="calle-aviso" role="status">{aviso}</p>}
+  {estado.tipo === 'lista' && pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}
  </div>;
+}
+
+/** Con ?medir=1: fotogramas por segundo mientras hay movimiento y dibujos del último fotograma. */
+function medidor(poner: (s: string) => void) {
+ const tiempos: number[] = [];
+ let ultimoAviso = 0;
+ return (_ms: number, dibujos: number) => {
+  const ahora = performance.now();
+  if (tiempos.length && ahora - tiempos[tiempos.length - 1] > 250) tiempos.length = 0; // quieto: no cuenta
+  tiempos.push(ahora);
+  if (tiempos.length > 30) tiempos.shift();
+  if (ahora - ultimoAviso < 250) return;
+  ultimoAviso = ahora;
+  const fps = tiempos.length > 1 ? Math.round(((tiempos.length - 1) * 1000) / (ahora - tiempos[0])) : null;
+  poner(`${fps === null ? '—' : fps} fps · ${dibujos} dibujos`);
+ };
 }

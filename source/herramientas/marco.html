@@ -1,4 +1,9 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><title>Marco de captura</title>
 <style>html,body{margin:0;background:#000;overflow:hidden}iframe{position:absolute;left:0;top:0;width:390px;height:844px;border:0}</style></head>
-<body><script>const f=document.createElement('iframe');f.src=new URLSearchParams(location.search).get('p')||'/index.html';document.body.appendChild(f);</script></body></html>
+<body><script>
+// Solo rutas del mismo sitio: una URL javascript: o de otro origen se rechaza.
+const u=new URL(new URLSearchParams(location.search).get('p')||'/index.html',location.origin);
+if(u.origin!==location.origin)throw new Error('ruta no válida');
+const f=document.createElement('iframe');f.src=u.href;document.body.appendChild(f);
+</script></body></html>

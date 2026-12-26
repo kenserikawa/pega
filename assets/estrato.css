@@ -43,3 +43,4 @@ body{background:none}
 .calle-creditos{position:absolute;left:0;right:0;bottom:0;padding:6px 12px max(6px,env(safe-area-inset-bottom));font:500 10px/1.3 system-ui,sans-serif;color:#3b3a39;background:rgba(252,252,250,.88)}
 .calle-creditos a{color:inherit}
 .calle a:focus-visible,.calle button:focus-visible{outline:2px solid #9167ff;outline-offset:2px}
+.calle-medida{padding:4px 8px;background:#fff;border:2px solid var(--tinta);font-variant-numeric:tabular-nums}
