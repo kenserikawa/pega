@@ -48,9 +48,10 @@ test('se precargan todos los módulos de React', () => {
 test('ningún modulepreload estático de three: Three.js lo precarga la web al arrancar', () => {
  for (const l of enlaces('modulepreload')) assert.ok(!atributo(l, 'href').includes('three@'), atributo(l, 'href'));
 });
-test('hay preconnect a esm.sh y al portal de datos, sin credenciales como las descargas', () => {
+test('hay preconnect a esm.sh, sin credenciales, y ninguno al portal de datos', () => {
  const lista = enlaces('preconnect');
- for (const origen of ['https://esm.sh', 'https://datos.madrid.es']) assert.ok(lista.some(l => atributo(l, 'href') === origen && /\bcrossorigin\b/.test(l)), origen);
+ assert.ok(lista.some(l => atributo(l, 'href') === 'https://esm.sh' && /\bcrossorigin\b/.test(l)), 'https://esm.sh');
+ assert.ok(!lista.some(l => atributo(l, 'href').includes('datos.madrid.es')), 'preconnect al portal de datos');
 });
 test('el import map solo lleva los addons de three que importa la web', () => {
  const codigo = readdirSync(new URL('../', import.meta.url), { recursive: true, encoding: 'utf8' })

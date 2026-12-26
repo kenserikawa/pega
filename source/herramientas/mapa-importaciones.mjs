@@ -18,7 +18,7 @@ const IMPORTACIONES = {
  'three/addons/lines/LineSegmentsGeometry.js': `${THREE}/es2022/examples/jsm/lines/LineSegmentsGeometry.mjs`,
  'three/addons/lines/LineMaterial.js': `${THREE}/es2022/examples/jsm/lines/LineMaterial.mjs`,
 };
-const PRECONEXIONES = ['https://esm.sh', 'https://datos.madrid.es'];
+const PRECONEXIONES = ['https://esm.sh'];
 const INDICE = new URL('../../index.html', import.meta.url);
 const IMPORTA = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g;
 
