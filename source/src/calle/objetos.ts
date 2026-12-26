@@ -1,7 +1,6 @@
 // Objetos pegables (señales, farolas y semáforos) unidos en pocas geometrías por trozo.
 // Cada parte en la que se puede pegar queda anotada como un tramo de triángulos con su id y su nombre.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Farola, Pegable, Punto, Semaforo, Senal } from '../../datos/lib/tipos.ts';
 import { type Atlas, type Diseno, contorno, disenoCara } from './caras.ts';
 
@@ -40,26 +39,43 @@ export function disponerPlacas(s: Senal): { y: number; diseno: Diseno }[] {
  });
 }
 
-type Pieza = { geo: THREE.BufferGeometry; id?: string; parte?: string };
+/**
+ * Geometría base sin índice (cilindro, caja, placa, cara, lente…), creada una sola vez por medidas.
+ * Cada pieza la copia colocada en su sitio con las mismas operaciones que BufferGeometry.applyMatrix4,
+ * así que sale bit a bit igual que crear, colocar y fundir una geometría por pieza, pero mucho antes.
+ */
+type Plantilla = { pos: Float32Array; nor: Float32Array; uv: Float32Array; canal: number; vertices: number };
+type Pieza = { partes: [Plantilla, THREE.Matrix4][]; id?: string; parte?: string };
+
+const plantillas = new Map<string, Plantilla>();
+function plantilla(clave: string, crear: () => THREE.BufferGeometry, canal = 0): Plantilla {
+ let p = plantillas.get(clave);
+ if (!p) {
+  const g0 = crear(), g = g0.index ? g0.toNonIndexed() : g0;
+  const array = (n: string) => g.getAttribute(n).array as Float32Array;
+  p = { pos: array('position'), nor: array('normal'), uv: array('uv'), canal, vertices: g.getAttribute('position').count };
+  g0.dispose();
+  g.dispose();
+  plantillas.set(clave, p);
+ }
+ return p;
+}
 
 const dir = (r: number): Punto => [Math.sin(r), Math.cos(r)];
 const matriz = (x: number, y: number, z: number, ry = 0, rx = 0) =>
  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0)), new THREE.Vector3(1, 1, 1));
-
-function colocar(geo: THREE.BufferGeometry, m: THREE.Matrix4): THREE.BufferGeometry {
- const g = geo.index ? geo.toNonIndexed() : geo.clone();
- geo.dispose();
- return g.applyMatrix4(m);
-}
+const una = (pl: Plantilla, m: THREE.Matrix4, id?: string, parte?: string): Pieza => ({ partes: [[pl, m]], id, parte });
 
 /** Cilindro sin tapa inferior, de y0 a y0 + h. */
-function cilindro(r: number, h: number, x: number, y0: number, z: number): THREE.BufferGeometry {
- const lado = colocar(new THREE.CylinderGeometry(r, r, h, SEGMENTOS, 1, true), matriz(x, y0 + h / 2, z));
- const tapa = colocar(new THREE.CircleGeometry(r, SEGMENTOS), matriz(x, y0 + h, z, 0, -Math.PI / 2));
- return unirGeometrias([lado, tapa]);
+function cilindro(r: number, h: number, x: number, y0: number, z: number): [Plantilla, THREE.Matrix4][] {
+ return [
+  [plantilla(`cilindro:${r}:${h}`, () => new THREE.CylinderGeometry(r, r, h, SEGMENTOS, 1, true)), matriz(x, y0 + h / 2, z)],
+  [plantilla(`circulo:${r}:${SEGMENTOS}`, () => new THREE.CircleGeometry(r, SEGMENTOS)), matriz(x, y0 + h, z, 0, -Math.PI / 2)],
+ ];
 }
 
-const caja = ([w, h, d]: number[], x: number, y: number, z: number, ry: number) => colocar(new THREE.BoxGeometry(w, h, d), matriz(x, y, z, ry));
+const caja = ([w, h, d]: number[], x: number, y: number, z: number, ry: number, id?: string, parte?: string): Pieza =>
+ una(plantilla(`caja:${w}:${h}:${d}`, () => new THREE.BoxGeometry(w, h, d)), matriz(x, y, z, ry), id, parte);
 
 function forma(d: Diseno): THREE.Shape {
  return new THREE.Shape(contorno(d).map(([x, y]) => new THREE.Vector2(x, y)));
@@ -76,18 +92,6 @@ function uvA(geo: THREE.BufferGeometry, [u0, v0, u1, v1]: number[], desdeForma?:
  return geo;
 }
 
-function conCanal(geo: THREE.BufferGeometry, canal: number): THREE.BufferGeometry {
- geo.setAttribute('canal', new THREE.Float32BufferAttribute(new Array(geo.getAttribute('position').count).fill(canal), 1));
- return geo;
-}
-
-function unirGeometrias(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
- const g = mergeGeometries(geos, false);
- if (!g) throw new Error('No se pudieron unir las geometrías de los objetos');
- for (const x of geos) x.dispose();
- return g;
-}
-
 function vacia(canal: boolean): THREE.BufferGeometry {
  const g = new THREE.BufferGeometry();
  g.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
@@ -97,12 +101,14 @@ function vacia(canal: boolean): THREE.BufferGeometry {
  return g;
 }
 
-/** Une las piezas en orden y anota un tramo por cada parte pegable (las piezas seguidas de la misma parte, juntas). */
-function unir(piezas: Pieza[], canal = false): { geo: THREE.BufferGeometry; tramos: Tramo[]; triangulos: number } {
+const triangulos = (p: Pieza) => p.partes.reduce((a, [pl]) => a + pl.vertices, 0) / 3;
+
+/** Un tramo por cada parte pegable (las piezas seguidas de la misma parte, juntas), contando triángulos desde 0. */
+function tramosDe(piezas: Pieza[]): { tramos: Tramo[]; triangulos: number } {
  const tramos: Tramo[] = [];
  let n = 0;
  for (const p of piezas) {
-  const t = p.geo.getAttribute('position').count / 3;
+  const t = triangulos(p);
   if (p.id && p.parte) {
    const ultimo = tramos[tramos.length - 1];
    if (ultimo && ultimo.id === p.id && ultimo.parte === p.parte && ultimo.hasta === n) ultimo.hasta += t;
@@ -110,7 +116,36 @@ function unir(piezas: Pieza[], canal = false): { geo: THREE.BufferGeometry; tram
   }
   n += t;
  }
- return { geo: piezas.length ? unirGeometrias(piezas.map(p => p.geo)) : vacia(canal), tramos, triangulos: n };
+ return { tramos, triangulos: n };
+}
+
+const _v = new THREE.Vector3(), _normal = new THREE.Matrix3();
+/** Copia las piezas, en orden y colocadas, en una sola geometría. */
+function unir(piezas: Pieza[], canal = false): THREE.BufferGeometry {
+ const vertices = piezas.reduce((a, p) => a + triangulos(p) * 3, 0);
+ if (!vertices) return vacia(canal);
+ const pos = new Float32Array(vertices * 3), nor = new Float32Array(vertices * 3), uv = new Float32Array(vertices * 2);
+ const can = canal ? new Float32Array(vertices) : null;
+ let v = 0;
+ for (const p of piezas)
+  for (const [pl, m] of p.partes) {
+   _normal.getNormalMatrix(m);
+   for (let i = 0, k = 0, o = v * 3; i < pl.vertices; i++, k += 3, o += 3) {
+    _v.set(pl.pos[k], pl.pos[k + 1], pl.pos[k + 2]).applyMatrix4(m);
+    pos[o] = _v.x; pos[o + 1] = _v.y; pos[o + 2] = _v.z;
+    _v.set(pl.nor[k], pl.nor[k + 1], pl.nor[k + 2]).applyNormalMatrix(_normal);
+    nor[o] = _v.x; nor[o + 1] = _v.y; nor[o + 2] = _v.z;
+   }
+   uv.set(pl.uv, v * 2);
+   can?.fill(pl.canal, v, v + pl.vertices);
+   v += pl.vertices;
+  }
+ const g = new THREE.BufferGeometry();
+ g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+ g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+ g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+ if (can) g.setAttribute('canal', new THREE.BufferAttribute(can, 1));
+ return g;
 }
 
 type Destino = { blanco: Pieza[]; tinta: Pieza[]; caras: Pieza[]; luces: Pieza[] };
@@ -120,51 +155,54 @@ function senal(s: Senal, atlas: Atlas, d: Destino) {
  const placas = disponerPlacas(s);
  if (s.soporte === 'poste' && placas.length) {
   const alto = placas[0].y + placas[0].diseno.alto / 2 + PLACA.hueco;
-  d.blanco.push({ geo: cilindro(POSTE_SENAL, alto, x, 0, z), id: s.id, parte: 'poste' });
+  d.blanco.push({ partes: cilindro(POSTE_SENAL, alto, x, 0, z), id: s.id, parte: 'poste' });
  }
  placas.forEach(({ y, diseno }, i) => {
-  const parte = `placa:${i}`;
-  const atras = new THREE.ExtrudeGeometry(forma(diseno), { depth: PLACA.grueso, bevelEnabled: false });
-  d.blanco.push({ geo: colocar(atras, matriz(x + f[0] * PLACA.separacion, y, z + f[1] * PLACA.separacion, s.rumbo)), id: s.id, parte });
-  const cara = uvA(new THREE.ShapeGeometry(forma(diseno)), atlas.celda(diseno), diseno);
-  d.caras.push({ geo: colocar(cara, matriz(x + f[0] * PLACA.cara, y, z + f[1] * PLACA.cara, s.rumbo)), id: s.id, parte });
+  const parte = `placa:${i}`, medidas = `${diseno.forma}:${diseno.ancho}:${diseno.alto}`, celda = atlas.celda(diseno);
+  const atras = plantilla(`placa:${medidas}`, () => new THREE.ExtrudeGeometry(forma(diseno), { depth: PLACA.grueso, bevelEnabled: false }));
+  d.blanco.push(una(atras, matriz(x + f[0] * PLACA.separacion, y, z + f[1] * PLACA.separacion, s.rumbo), s.id, parte));
+  const cara = plantilla(`cara:${medidas}:${celda.join(':')}`, () => uvA(new THREE.ShapeGeometry(forma(diseno)), celda, diseno));
+  d.caras.push(una(cara, matriz(x + f[0] * PLACA.cara, y, z + f[1] * PLACA.cara, s.rumbo), s.id, parte));
  });
 }
 
 function farola(o: Farola, d: Destino) {
  const [x, z] = o.p;
- d.blanco.push({ geo: cilindro(FAROLA.rBase, FAROLA.base, x, 0, z), id: o.id, parte: 'base' });
- d.blanco.push({ geo: cilindro(FAROLA.rColumna, FAROLA.columna - FAROLA.base, x, FAROLA.base, z), id: o.id, parte: 'columna' });
- d.blanco.push({ geo: caja(FAROLA.farol, x, FAROLA.yFarol, z, Math.PI / 4) });
- d.tinta.push({ geo: colocar(new THREE.ConeGeometry(FAROLA.rRemate, FAROLA.remate, 4), matriz(x, FAROLA.yRemate, z, Math.PI / 4)) });
+ d.blanco.push({ partes: cilindro(FAROLA.rBase, FAROLA.base, x, 0, z), id: o.id, parte: 'base' });
+ d.blanco.push({ partes: cilindro(FAROLA.rColumna, FAROLA.columna - FAROLA.base, x, FAROLA.base, z), id: o.id, parte: 'columna' });
+ d.blanco.push(caja(FAROLA.farol, x, FAROLA.yFarol, z, Math.PI / 4));
+ const remate = plantilla(`cono:${FAROLA.rRemate}:${FAROLA.remate}`, () => new THREE.ConeGeometry(FAROLA.rRemate, FAROLA.remate, 4));
+ d.tinta.push(una(remate, matriz(x, FAROLA.yRemate, z, Math.PI / 4)));
 }
 
-function luz(geo: THREE.BufferGeometry, canal: number, x: number, y: number, z: number, r: number): Pieza {
+/** Lente (círculo) o muñeco (cuadrado) con las UV de su celda de la máscara y su canal. */
+function luz(forma: 'lente' | 'muneco', canal: number, x: number, y: number, z: number, r: number): Pieza {
  const k = CELDA_MASCARA[canal];
- return { geo: conCanal(colocar(uvA(geo, [k / 3, 0, (k + 1) / 3, 1]), matriz(x, y, z, r)), canal) };
+ const crear = () => uvA(forma === 'lente' ? new THREE.CircleGeometry(COCHES.rLente, 16) : new THREE.PlaneGeometry(PEATONES.muneco, PEATONES.muneco), [k / 3, 0, (k + 1) / 3, 1]);
+ return una(plantilla(`${forma}:${canal}`, crear, canal), matriz(x, y, z, r));
 }
 
 function semaforo(s: Semaforo, d: Destino) {
  const [x, z] = s.p;
- d.blanco.push({ geo: cilindro(SEMAFORO.r, SEMAFORO.alto, x, 0, z), id: s.id, parte: 'poste' });
+ d.blanco.push({ partes: cilindro(SEMAFORO.r, SEMAFORO.alto, x, 0, z), id: s.id, parte: 'poste' });
  if (s.coches !== null) {
   const r = s.coches, f = dir(r), cx = x + f[0] * COCHES.fuera, cz = z + f[1] * COCHES.fuera;
-  d.tinta.push({ geo: caja(COCHES.caja, cx, COCHES.y, cz, r), id: s.id, parte: 'coches' });
-  d.blanco.push({ geo: caja(COCHES.brazo, x + f[0] * 0.06, COCHES.y, z + f[1] * 0.06, r) });
+  d.tinta.push(caja(COCHES.caja, cx, COCHES.y, cz, r, s.id, 'coches'));
+  d.blanco.push(caja(COCHES.brazo, x + f[0] * 0.06, COCHES.y, z + f[1] * 0.06, r));
   for (const [dy, canal] of LUCES_COCHES) {
-   d.luces.push(luz(new THREE.CircleGeometry(COCHES.rLente, 16), canal, cx + f[0] * COCHES.lente, COCHES.y + dy, cz + f[1] * COCHES.lente, r));
-   d.tinta.push({ geo: caja(COCHES.visera, cx + f[0] * COCHES.fueraVisera, COCHES.y + dy + COCHES.subeVisera, cz + f[1] * COCHES.fueraVisera, r) });
+   d.luces.push(luz('lente', canal, cx + f[0] * COCHES.lente, COCHES.y + dy, cz + f[1] * COCHES.lente, r));
+   d.tinta.push(caja(COCHES.visera, cx + f[0] * COCHES.fueraVisera, COCHES.y + dy + COCHES.subeVisera, cz + f[1] * COCHES.fueraVisera, r));
   }
  }
  if (s.peatones !== null) {
   const r = s.peatones, f = dir(r), cx = x + f[0] * PEATONES.fuera, cz = z + f[1] * PEATONES.fuera;
-  d.tinta.push({ geo: caja(PEATONES.caja, cx, PEATONES.y, cz, r), id: s.id, parte: 'peatones' });
+  d.tinta.push(caja(PEATONES.caja, cx, PEATONES.y, cz, r, s.id, 'peatones'));
   for (const [dy, canal] of LUCES_PEATONES)
-   d.luces.push(luz(new THREE.PlaneGeometry(PEATONES.muneco, PEATONES.muneco), canal, cx + f[0] * PEATONES.delante, PEATONES.y + dy, cz + f[1] * PEATONES.delante, r));
+   d.luces.push(luz('muneco', canal, cx + f[0] * PEATONES.delante, PEATONES.y + dy, cz + f[1] * PEATONES.delante, r));
  }
  if (s.pulsador) {
   const r = s.peatones ?? s.coches ?? 0, f = dir(r);
-  d.blanco.push({ geo: caja(PULSADOR.caja, x + f[0] * PULSADOR.fuera, PULSADOR.y, z + f[1] * PULSADOR.fuera, r), id: s.id, parte: 'pulsador' });
+  d.blanco.push(caja(PULSADOR.caja, x + f[0] * PULSADOR.fuera, PULSADOR.y, z + f[1] * PULSADOR.fuera, r, s.id, 'pulsador'));
  }
 }
 
@@ -176,12 +214,10 @@ export function construirObjetos(pegables: Pegable[], atlas: Atlas): TrozoObjeto
   else if (o.tipo === 'farola') farola(o, d);
   else semaforo(o, d);
  }
- const blanco = unir(d.blanco), tinta = unir(d.tinta);
- const cuerpo = blanco.triangulos && tinta.triangulos ? unirGeometrias([blanco.geo, tinta.geo]) : blanco.triangulos ? blanco.geo : tinta.geo;
- cuerpo.clearGroups();
+ const blanco = tramosDe(d.blanco), tinta = tramosDe(d.tinta);
+ const cuerpo = unir([...d.blanco, ...d.tinta]);
  cuerpo.addGroup(0, blanco.triangulos * 3, 0);
  cuerpo.addGroup(blanco.triangulos * 3, tinta.triangulos * 3, 1);
  const tramosTinta = tinta.tramos.map(t => ({ ...t, desde: t.desde + blanco.triangulos, hasta: t.hasta + blanco.triangulos }));
- const caras = unir(d.caras), luces = unir(d.luces, true);
- return { cuerpo, caras: caras.geo, luces: luces.geo, tramosCuerpo: [...blanco.tramos, ...tramosTinta], tramosCaras: caras.tramos };
+ return { cuerpo, caras: unir(d.caras), luces: unir(d.luces, true), tramosCuerpo: [...blanco.tramos, ...tramosTinta], tramosCaras: tramosDe(d.caras).tramos };
 }

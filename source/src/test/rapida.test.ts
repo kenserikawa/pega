@@ -42,3 +42,36 @@ test('calles, cebras y suelo idénticos a la referencia', () => {
  igual(nueva.geometriaCebras(zona.pegables), vieja.geometriaCebras(zona.pegables), 'cebras');
  igual(nueva.geometriaSuelo(zona.limite), vieja.geometriaSuelo(zona.limite), 'suelo');
 });
+
+// Objetos: un atlas de prueba que da una celda distinta a cada diseño, en el orden en que aparecen.
+import { type Atlas, uvCelda } from '../calle/caras.ts';
+import { construirObjetos } from '../calle/objetos.ts';
+import { construirObjetos as construirObjetosAntes } from './referencia/objetos.ts';
+
+const celdas = new Map<string, number>();
+const atlasPrueba: Atlas = { textura: null, mascaraLuces: null, celda: d => uvCelda(celdas.get(JSON.stringify(d)) ?? celdas.set(JSON.stringify(d), celdas.size % 64).get(JSON.stringify(d))!) };
+
+test('objetos idénticos a la referencia, trozo a trozo (atributos, grupos y tramos)', () => {
+ let tn = 0, tv = 0, trozos = 0;
+ for (const [k, g] of nueva.agrupar(zona.pegables, o => o.p, 200)) {
+  let a!: ReturnType<typeof construirObjetos>, b!: ReturnType<typeof construirObjetos>;
+  tv += ms(() => { b = construirObjetosAntes(g, atlasPrueba); });
+  tn += ms(() => { a = construirObjetos(g, atlasPrueba); });
+  igual(a.cuerpo, b.cuerpo, `cuerpo ${k}`);
+  igual(a.caras, b.caras, `caras ${k}`);
+  igual(a.luces, b.luces, `luces ${k}`);
+  assert.deepEqual(a.tramosCuerpo, b.tramosCuerpo, `tramos del cuerpo ${k}`);
+  assert.deepEqual(a.tramosCaras, b.tramosCaras, `tramos de las caras ${k}`);
+  trozos++;
+ }
+ assert.ok(trozos > 10);
+ console.log(`# objetos: ${tv.toFixed(0)} ms antes → ${tn.toFixed(0)} ms ahora (${trozos} trozos)`);
+});
+test('objetos idénticos también con un solo objeto de cada clase y con la lista vacía', () => {
+ const uno = (t: string) => zona.pegables.filter(o => o.tipo === t).slice(0, 1);
+ for (const lista of [[], uno('senal'), uno('farola'), uno('semaforo')]) {
+  const a = construirObjetos(lista, atlasPrueba), b = construirObjetosAntes(lista, atlasPrueba);
+  for (const n of ['cuerpo', 'caras', 'luces'] as const) igual(a[n], b[n], `${n} (${lista[0]?.tipo ?? 'vacía'})`);
+  assert.deepEqual([a.tramosCuerpo, a.tramosCaras], [b.tramosCuerpo, b.tramosCaras]);
+ }
+});
