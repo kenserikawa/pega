@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
-import { type Aire, type Caja, centroDeCaja } from './aire.ts';
+import { type Aire, type Caja, centroDeCaja, limitarCentro, zoomMinimo } from './aire.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
@@ -307,6 +307,9 @@ export class Escena {
  subir(ms = 1500) {
   this.bajada = null;
   if (this.modo === 'calle') this.ultimaCalle = { p: [...this.calleActual.p] as Punto, rumbo: this.calleActual.rumbo };
+  // Con la vista acercada, sube encima de donde estás; sin acercar, a la vista de todo el barrio.
+  const a = this.aireActual;
+  if (a.zoom < 1) a.centro = limitarCentro(this.calleActual.p, a.zoom, zoomMinimo(this.distanciaAerea()), this.cajaZona);
   const { posicion, mira } = this.poseAereaActual();
   const destino = new THREE.Object3D();
   destino.position.copy(posicion);

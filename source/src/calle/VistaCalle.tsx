@@ -1,7 +1,8 @@
 // Malasaña en 3D: carga la zona, monta la escena y pone la barra, el selector de tinta y los créditos.
 import React, { useEffect, useRef, useState } from 'react';
-import type { Cruce, Punto, Zona } from '../../datos/lib/tipos.ts';
+import type { Cruce, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
+import { centroDeCaja, cruceMasCercano, vistaMovida } from './aire.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
 import { type Mundo, poseCruce } from './mundo.ts';
@@ -37,11 +38,7 @@ function poseDeCruce(e: Escena, mundo: Mundo, zona: Zona, c: Cruce) {
 
 /** El cruce de la zona más cercano al centro (para «Bajar a la calle» sin cruce elegido). */
 export function cruceCentral(zona: Zona): Cruce | null {
- const [[x0, z0], [x1, z1]] = caja(zona.limite, 0);
- const c: Punto = [(x0 + x1) / 2, (z0 + z1) / 2];
- let mejor: Cruce | null = null;
- for (const k of zona.cruces) if (!mejor || Math.hypot(k.p[0] - c[0], k.p[1] - c[1]) < Math.hypot(mejor.p[0] - c[0], mejor.p[1] - c[1])) mejor = k;
- return mejor;
+ return cruceMasCercano(zona.cruces, centroDeCaja(caja(zona.limite, 0)));
 }
 
 /** `cargar` da la zona ya validada y expandida: la descarga empieza en App al entrar en #/3d (precarga.ts). */
@@ -115,7 +112,12 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const bajar = () => {
   const e = escena.current;
   if (!e || !zona) return;
-  // Vuelve a donde estabas; si nunca bajaste, al cruce de la dirección o al más céntrico.
+  // Con la vista acercada a otra parte del barrio, al cruce más cercano a lo que se mira.
+  // Si no, vuelve a donde estabas; si nunca bajaste, al cruce de la dirección o al más céntrico.
+  if (vistaMovida(e.aireActual, e.cajaZona)) {
+   const k = cruceMasCercano(zona.cruces, e.aireActual.centro);
+   if (k) { e.bajarA(poseDeCruce(e, e.mundo(), zona, k)); return; }
+  }
   if (e.ultimaCalle) { e.bajarA(e.ultimaCalle); return; }
   const c = zona.cruces.find(k => k.id === cruce) ?? cruceCentral(zona);
   if (c) e.bajarA(poseDeCruce(e, e.mundo(), zona, c));

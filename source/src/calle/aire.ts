@@ -37,3 +37,19 @@ export function acercarHacia(a: Aire, factor: number, punto: Punto | null, c: Ca
  const centro: Punto = punto ? [punto[0] + (a.centro[0] - punto[0]) * k, punto[1] + (a.centro[1] - punto[1]) * k] : [a.centro[0], a.centro[1]];
  return { giro: a.giro, zoom, centro: limitarCentro(centro, zoom, zMin, c) };
 }
+
+/** ¿Se ha apartado la vista del centro del barrio (más de 1 m)? Entonces lo que se mira manda al bajar a la calle. */
+export function vistaMovida(a: Aire, c: Caja): boolean {
+ const [cx, cz] = centroDeCaja(c);
+ return Math.hypot(a.centro[0] - cx, a.centro[1] - cz) > 1;
+}
+
+/** El cruce más cercano al punto (null si no hay ninguno). */
+export function cruceMasCercano<T extends { p: Punto }>(cruces: T[], p: Punto): T | null {
+ let mejor: T | null = null, dMejor = Infinity;
+ for (const k of cruces) {
+  const d = Math.hypot(k.p[0] - p[0], k.p[1] - p[1]);
+  if (d < dMejor) { mejor = k; dMejor = d; }
+ }
+ return mejor;
+}

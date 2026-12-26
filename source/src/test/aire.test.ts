@@ -1,7 +1,7 @@
 // Desde el aire se acerca hasta 150 m hacia el punto bajo el ratón o los dedos, y al alejarse la vista se recentra.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { type Aire, type Caja, acercarHacia, limitarCentro, zoomMinimo } from '../calle/aire.ts';
+import { type Aire, type Caja, acercarHacia, cruceMasCercano, limitarCentro, vistaMovida, zoomMinimo } from '../calle/aire.ts';
 
 const C: Caja = [[-500, -500], [500, 500]];
 const D = 1000; // distancia de la vista inicial: zoom mínimo 0,15
@@ -44,4 +44,17 @@ test('hacia un punto fuera del barrio no sale de la caja', () => {
 });
 test('con zoom mínimo 1 (pantalla diminuta) siempre centrado', () => {
  assert.deepEqual(limitarCentro([300, 300], 1, 1, C), [0, 0]);
+});
+
+// Con la vista acercada, «Bajar a la calle» baja al cruce más cercano a lo que se mira.
+test('cruceMasCercano: el más próximo, aunque esté lejos; sin cruces, ninguno', () => {
+ const cruces = [{ id: 1, p: [0, 0] as [number, number] }, { id: 2, p: [100, 0] as [number, number] }];
+ assert.equal(cruceMasCercano(cruces, [80, 10])?.id, 2);
+ assert.equal(cruceMasCercano([], [80, 10]), null);
+ assert.equal(cruceMasCercano([{ id: 3, p: [900, 0] as [number, number] }], [0, 0])?.id, 3);
+});
+test('vistaMovida: solo si el centro mirado se ha apartado más de 1 m del centro del barrio', () => {
+ assert.equal(vistaMovida(aire(1, [0, 0]), C), false);
+ assert.equal(vistaMovida(aire(0.5, [0.5, 0]), C), false);
+ assert.equal(vistaMovida(aire(0.5, [30, 0]), C), true);
 });
