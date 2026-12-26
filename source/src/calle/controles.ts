@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
-import { ANDAR, CORRER, velocidadIr } from './andar.ts';
+import { ANDAR, CORRER, pasoIr, velocidadIr } from './andar.ts';
 import { mover, puntoDeAcera, rumboHacia } from './mundo.ts';
 
 const GRADO = Math.PI / 180;
@@ -192,15 +192,11 @@ export class Controles {
    const l = Math.hypot(x, z);
    if (l > 0) { x = (x / l) * v * dt; z = (z / l) * v * dt; delta = [x, z]; }
   } else if (this.destino) {
-   const dx = this.destino[0] - c.p[0], dz = this.destino[1] - c.p[1], l = Math.hypot(dx, dz);
-   const s = Math.min(l, this.velocidad * dt);
-   if (l < 0.05) this.destino = null; else delta = [(dx / l) * s, (dz / l) * s];
+   const r = pasoIr(this.escena.mundo(), c.p, this.destino, this.velocidad, dt);
+   c.p = r.p;
+   if (!r.sigue) this.destino = null;
   }
-  if (delta) {
-   const p = mover(this.escena.mundo(), c.p, delta);
-   if (Math.hypot(p[0] - c.p[0], p[1] - c.p[1]) < 1e-4) this.destino = null; // chocó: se para
-   c.p = p;
-  }
+  if (delta) c.p = mover(this.escena.mundo(), c.p, delta);
   this.escena.colocarCamaraCalle();
   if (this.teclas.size || this.destino) this.raf = requestAnimationFrame(this.paso);
  };
