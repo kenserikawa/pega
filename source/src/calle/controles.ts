@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
+import { acercarHacia } from './aire.ts';
 import { ANDAR, CORRER, pasoIr, velocidadIr } from './andar.ts';
 import { mover, puntoDeAcera, rumboHacia } from './mundo.ts';
 
@@ -10,7 +11,6 @@ const MIRAR = 0.25 * GRADO;          // por píxel arrastrado
 const CABECEO_MAX = 80 * GRADO;
 const GIRAR_TECLA = 90 * GRADO;      // rad/s con ← y →
 const TOQUE = { px: 8, ms: 300 };
-const ZOOM = { min: 0.5, max: 1.6 };
 
 type Puntero = { x: number; y: number; x0: number; y0: number; t0: number };
 
@@ -28,6 +28,7 @@ export class Controles {
  private raf = 0;
  private ultimo = 0;
  private rayo = new THREE.Raycaster();
+ private suelo = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
  constructor(private escena: Escena, private lienzo: HTMLCanvasElement) {
   lienzo.addEventListener('pointerdown', this.abajo);
@@ -71,7 +72,8 @@ export class Controles {
   p.x = e.clientX; p.y = e.clientY;
   if (this.punteros.size === 2 && this.escena.modo === 'aire') {
    const d = this.distanciaPellizco();
-   if (this.pellizco > 0 && d > 0) this.acercar(this.pellizco / d);
+   const [a, b] = [...this.punteros.values()];
+   if (this.pellizco > 0 && d > 0) this.acercar(this.pellizco / d, (a.x + b.x) / 2, (a.y + b.y) / 2);
    this.pellizco = d;
    return;
   }
@@ -108,21 +110,32 @@ export class Controles {
  private rueda = (e: WheelEvent) => {
   if (this.escena.modo !== 'aire' || this.escena.volando) return;
   e.preventDefault();
-  this.acercar(Math.exp(e.deltaY * 0.001));
+  this.acercar(Math.exp(e.deltaY * 0.001), e.clientX, e.clientY);
  };
 
- private acercar(factor: number) {
-  const a = this.escena.aireActual;
-  a.zoom = Math.max(ZOOM.min, Math.min(ZOOM.max, a.zoom * factor));
+ /** Acerca o aleja hacia el punto del suelo bajo (x, y): el ratón o el punto medio entre los dos dedos. */
+ private acercar(factor: number, x: number, y: number) {
+  const e = this.escena;
+  e.aireActual = acercarHacia(e.aireActual, factor, this.puntoDelSuelo(x, y), e.cajaZona, e.distanciaAerea());
   this.interaccion();
-  this.escena.aerea();
+  e.aerea();
+ }
+
+ /** Dónde corta el suelo (y = 0) el rayo que sale de la cámara por (x, y); null si apunta al cielo. */
+ private puntoDelSuelo(x: number, y: number): Punto | null {
+  this.lanzarRayo(x, y);
+  const p = this.rayo.ray.intersectPlane(this.suelo, new THREE.Vector3());
+  return p ? [p.x, p.z] : null;
+ }
+
+ private lanzarRayo(x: number, y: number) {
+  const r = this.lienzo.getBoundingClientRect();
+  this.rayo.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.escena.camara);
  }
 
  /** Qué hay bajo el dedo: el primer impacto contra el suelo, las calles o los edificios. */
  private impacto(x: number, y: number): THREE.Intersection | null {
-  const r = this.lienzo.getBoundingClientRect();
-  const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
-  this.rayo.setFromCamera(ndc, this.escena.camara);
+  this.lanzarRayo(x, y);
   return this.rayo.intersectObjects(this.escena.grafico.ciudad, false)[0] ?? null;
  }
 

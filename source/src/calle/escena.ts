@@ -1,6 +1,8 @@
 // La escena 3D en el navegador: renderer, luces, cámara aérea o a pie de calle y dibujo bajo demanda.
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
+import { caja } from '../../datos/lib/plano.ts';
+import { type Aire, type Caja, centroDeCaja } from './aire.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
@@ -40,8 +42,10 @@ export class Escena {
  modo: Modo = 'aire';
  /** Posición a pie de calle: punto, rumbo (hacia dónde mira) y cabeceo (arriba/abajo). */
  calleActual = { p: [0, 0] as Punto, rumbo: 0, cabeceo: 0 };
- /** Vista aérea: giro alrededor del centro (rad) y factor de distancia. */
- aireActual = { giro: 0, zoom: 1 };
+ /** Vista aérea: giro alrededor de `centro` (rad), zoom relativo a la vista inicial y punto del suelo que se mira. */
+ aireActual: Aire = { giro: 0, zoom: 1, centro: [0, 0] };
+ /** La caja del barrio: la vista aérea nunca mira fuera de ella. */
+ readonly cajaZona: Caja;
  /** La última posición a pie de calle (al subir se guarda para volver a ella). */
  ultimaCalle: Pose | null = null;
  alCambiarModo: ((m: Modo) => void) | null = null;
@@ -69,6 +73,8 @@ export class Escena {
  private bajada: { pose: Pose; ms: number } | null = null;
 
  constructor(private lienzo: HTMLCanvasElement, private zona: Zona, tema: NombreTema) {
+  this.cajaZona = caja(zona.limite, 0);
+  this.aireActual.centro = centroDeCaja(this.cajaZona);
   this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' });
   this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -248,10 +254,21 @@ export class Escena {
 
  // ---------- modos ----------
 
- private poseAereaActual(): { posicion: THREE.Vector3; mira: THREE.Vector3 } {
+ /** De dónde mira la cámara en la vista inicial de todo el barrio, respecto al punto mirado (según la forma de la pantalla). */
+ private desplazamientoAereo(): THREE.Vector3 {
   const { posicion, mira } = poseAerea(this.zona.limite, FOV, this.camara.aspect || 1);
-  const m = new THREE.Vector3(...mira);
-  const offset = new THREE.Vector3(...posicion).sub(m).multiplyScalar(this.aireActual.zoom).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.aireActual.giro);
+  return new THREE.Vector3(...posicion).sub(new THREE.Vector3(...mira));
+ }
+
+ /** Distancia de la cámara al barrio en la vista inicial: con ella se calcula hasta dónde se puede acercar. */
+ distanciaAerea(): number {
+  return this.desplazamientoAereo().length();
+ }
+
+ private poseAereaActual(): { posicion: THREE.Vector3; mira: THREE.Vector3 } {
+  const { giro, zoom, centro } = this.aireActual;
+  const m = new THREE.Vector3(centro[0], 0, centro[1]);
+  const offset = this.desplazamientoAereo().multiplyScalar(zoom).applyAxisAngle(new THREE.Vector3(0, 1, 0), giro);
   return { posicion: m.clone().add(offset), mira: m };
  }
 
