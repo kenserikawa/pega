@@ -3,7 +3,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { toCrossings } from '../src/crossings.ts';
+import { toCrossings } from './lib/cruces.ts';
 import { leerLatin1, parseFarolas, parseSenales } from './lib/fuentes.ts';
 import { compactarZona, redondearAngulos } from './lib/compacto.ts';
 import { montarZona, validarZona, vistaPrevia } from './lib/zona.ts';

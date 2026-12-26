@@ -125,7 +125,6 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  return <div className="calle" style={{ '--tinta': tinta } as React.CSSProperties}>
   <canvas ref={lienzo} className="calle-lienzo" aria-label="Malasaña en 3D" />
   <header className="calle-barra">
-   <a className="calle-boton" href="#/">← Mapa</a>
    {estado.tipo === 'lista' && (modo === 'aire'
     ? <button className="calle-boton" type="button" onClick={bajar}>Bajar a la calle</button>
     : <button className="calle-boton" type="button" onClick={() => escena.current?.subir()}>Vista aérea</button>)}
@@ -136,7 +135,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    </div>
   </header>
   {estado.tipo === 'cargando' && <p className="calle-mensaje" role="status">Cargando Malasaña…</p>}
-  {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2). <a href="#/">Volver al mapa</a></p>}
+  {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2).</p>}
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}
   {aviso && <p className="calle-aviso" role="status">{aviso}</p>}
   {nota && !aviso && <p className="calle-aviso" role="status">{nota}</p>}

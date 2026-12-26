@@ -3,7 +3,7 @@
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DATA_URL } from '../src/crossings.ts';
+import { DATA_URL } from './lib/cruces.ts';
 import type { Osm } from './lib/osm.ts';
 import { limiteBarrio } from './lib/osm.ts';
 import { lonLatAUtm, caja } from './lib/geo.ts';

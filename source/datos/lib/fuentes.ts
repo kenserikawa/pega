@@ -1,5 +1,5 @@
 // Lectura de los CSV del Ayuntamiento de Madrid (CC BY 4.0): señalización vertical y unidades luminosas.
-import { parseCsv } from '../../src/crossings.ts';
+import { parseCsv } from './cruces.ts';
 import type { Utm } from './tipos.ts';
 
 export type SenalCruda = { utm: Utm; alta: string; vigente: boolean; codigo: string; descripcion: string };

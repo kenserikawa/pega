@@ -45,7 +45,7 @@ test('se precargan todos los módulos de React', () => {
  assert.ok(react.length >= 4, react.join(' '));
  for (const u of react) assert.ok(precargados.has(u), u);
 });
-test('ningún modulepreload estático de three: el mapa 2D no lo descarga', () => {
+test('ningún modulepreload estático de three: Three.js lo precarga la web al arrancar', () => {
  for (const l of enlaces('modulepreload')) assert.ok(!atributo(l, 'href').includes('three@'), atributo(l, 'href'));
 });
 test('hay preconnect a esm.sh y al portal de datos, sin credenciales como las descargas', () => {
@@ -58,7 +58,7 @@ test('el import map solo lleva los addons de three que importa la web', () => {
   .map(f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
  for (const nombre of Object.keys(mapa.imports).filter(n => n.startsWith('three/addons/'))) assert.ok(codigo.includes(`'${nombre}'`), nombre);
 });
-test('el paquete principal no importa de forma estática ningún trozo: el mapa 2D baja un solo fichero propio', () => {
+test('el paquete principal no importa de forma estática ningún trozo: la calle 3D va en su propio trozo', () => {
  const principal = readFileSync(new URL('../../../assets/estrato.js', import.meta.url), 'utf8');
  assert.ok(!/(?:^|[;\n])import[^;(]*from\s*["']\.\/estrato-/.test(principal), 'estrato.js importa un trozo compartido');
  assert.ok(principal.includes('import("./estrato-VistaCalle.js")'), 'la calle 3D ya no se carga aparte');

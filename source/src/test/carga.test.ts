@@ -24,14 +24,22 @@ test('LimiteDeError: sin fallo muestra lo de dentro', () => {
  const l = new LimiteDeError({ children: 'calle' });
  assert.equal(l.render(), 'calle');
 });
-test('LimiteDeError: si falla la carga de la calle 3D lo dice, con Reintentar y Volver al mapa', () => {
+test('LimiteDeError: si falla la carga de la calle 3D lo dice, con Reintentar', () => {
  assert.deepEqual(LimiteDeError.getDerivedStateFromError(new Error('import fallido')), { fallo: true });
  const l = new LimiteDeError({ children: 'calle' });
  l.state = { fallo: true };
  const r = l.render();
  assert.match(texto(r), /No se pudo cargar la calle 3D/);
  assert.equal(buscar(r, e => e.type === 'button' && /Reintentar/.test(texto(e))).length, 1);
- assert.equal(buscar(r, e => e.type === 'a' && e.props.href === '#/' && /Volver al mapa/.test(texto(e))).length, 1);
+ assert.equal(buscar(r, e => e.type === 'a').length, 0);
+});
+test('nada remite al mapa 2D', () => {
+ for (const f of ['../calle/VistaCalle.tsx', '../LimiteDeError.ts']) {
+  const codigo = readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.ok(!/href[=:]\s*["'{]*#\/["'}]/.test(codigo), `${f}: enlace a #/`);
+  assert.ok(!codigo.includes('Volver al mapa'), `${f}: «Volver al mapa»`);
+  assert.ok(!codigo.includes('← Mapa'), `${f}: «← Mapa»`);
+ }
 });
 
 test('esZona: acepta el fichero real', () => {

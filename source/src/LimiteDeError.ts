@@ -23,8 +23,6 @@ export class LimiteDeError extends React.Component<Props, Estado> {
   return h('div', { className: 'calle' },
    h('div', { className: 'calle-mensaje', role: 'alert' },
     h('p', null, 'No se pudo cargar la calle 3D. Comprueba tu conexión e inténtalo de nuevo.'),
-    h('button', { className: 'calle-boton', type: 'button', onClick: () => location.reload() }, 'Reintentar'),
-    ' ',
-    h('a', { className: 'calle-boton', href: '#/' }, 'Volver al mapa')));
+    h('button', { className: 'calle-boton', type: 'button', onClick: () => location.reload() }, 'Reintentar')));
  }
 }

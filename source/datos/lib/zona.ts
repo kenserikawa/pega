@@ -1,6 +1,6 @@
 // Monta, valida y dibuja el fichero de zona a partir de las fuentes en crudo.
 import { ALTURA_PLANTA } from './compacto.ts';
-import type { Crossing } from '../../src/crossings.ts';
+import type { Crossing } from './cruces.ts';
 import type { Calle, Cruce, Edificio, Fuente, Pegable, Punto, Utm, Zona } from './tipos.ts';
 import type { FarolaCruda, SenalCruda } from './fuentes.ts';
 import { type Osm, callesOsm, limiteBarrio, semaforosOsm } from './osm.ts';
