@@ -1,4 +1,18 @@
 import { useState } from 'react';
+import { CLAVE_CRUCES } from './crossings.ts';
+
+/** Guarda el texto; si no cabe, borra la copia de los cruces (se vuelve a descargar) y lo intenta otra vez. */
+export function escribir(almacen: Storage, clave: string, texto: string): 'saved' | 'full' | 'error' {
+ for (let intento = 0; intento < 2; intento++) {
+  try { almacen.setItem(clave, texto); return 'saved'; }
+  catch (e) {
+   if (!(e instanceof DOMException && e.name === 'QuotaExceededError')) return 'error';
+   if (intento || almacen.getItem(CLAVE_CRUCES) === null) return 'full';
+   almacen.removeItem(CLAVE_CRUCES);
+  }
+ }
+ return 'full';
+}
 
 type Mode = 'available' | 'unavailable' | 'recovered';
 export function useBrowserState<T>(fallback:T, isValid:(candidate:unknown)=>candidate is T){
@@ -14,12 +28,10 @@ export function useBrowserState<T>(fallback:T, isValid:(candidate:unknown)=>cand
  });
  function save(next:T):'saved'|'memory'|'full'{
   if(mode==='unavailable'){setState({data:next,mode});return 'memory';}
-  try{localStorage.setItem(key,JSON.stringify(next));}
-  catch(e){
-   if(e instanceof DOMException && e.name==='QuotaExceededError')return 'full';
-   setState({data:next,mode:'unavailable'});
-   return 'memory';
-  }
+  let result:'saved'|'full'|'error';
+  try{result=escribir(localStorage,key,JSON.stringify(next));}catch{result='error';}
+  if(result==='full')return 'full';
+  if(result==='error'){setState({data:next,mode:'unavailable'});return 'memory';}
   setState({data:next,mode:'available'});return 'saved';
  }
  return {data,mode,save};

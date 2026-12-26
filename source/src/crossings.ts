@@ -50,14 +50,53 @@ export function toCrossings(text: string): Crossing[] {
  return list;
 }
 
-export async function loadCrossings(): Promise<Crossing[]> {
+/** La copia de la lista en este navegador: `{ fecha, lista }`. Si las pegatinas no caben, local.ts la borra. */
+export const CLAVE_CRUCES = 'estrato.v1:cruces';
+const UN_DIA = 24 * 60 * 60 * 1000;
+
+const esCruce = (c: unknown): c is Crossing => Array.isArray(c) && c.length === 5 && Number.isInteger(c[0]) && Number.isInteger(c[1])
+ && typeof c[2] === 'string' && c[2] !== '' && Number.isFinite(c[3]) && Number.isFinite(c[4]);
+
+function leerCopia(almacen: Storage | null): { fecha: number; lista: Crossing[] } | null {
+ try {
+  const c = JSON.parse(almacen?.getItem(CLAVE_CRUCES) ?? 'null') as { fecha?: unknown; lista?: unknown } | null;
+  if (c && typeof c.fecha === 'number' && Array.isArray(c.lista) && c.lista.length && c.lista.every(esCruce)) return { fecha: c.fecha, lista: c.lista };
+ } catch { /* copia ilegible o almacén no disponible: como si no hubiera */ }
+ return null;
+}
+
+function localStorageSiSePuede(): Storage | null {
+ try { return globalThis.localStorage ?? null; } catch { return null; }
+}
+
+async function descargarCruces(descargar: typeof fetch): Promise<Crossing[]> {
  const controller = new AbortController();
  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
  try {
-  const response = await fetch(DATA_URL, { signal: controller.signal });
+  const response = await descargar(DATA_URL, { signal: controller.signal });
   if (!response.ok) throw new Error(`El portal respondió ${response.status}.`);
   return toCrossings(await response.text());
  } finally {
   clearTimeout(timer);
  }
+}
+
+/**
+ * Los cruces, como mucho una descarga al día: el portal responde no-store, así que se guarda una copia en el navegador.
+ * Si la descarga falla se usa la copia aunque sea vieja; sin copia, el error de siempre.
+ */
+export async function loadCrossings(opciones: { almacen?: Storage | null; ahora?: () => number; descargar?: typeof fetch } = {}): Promise<Crossing[]> {
+ const almacen = opciones.almacen === undefined ? localStorageSiSePuede() : opciones.almacen;
+ const ahora = (opciones.ahora ?? Date.now)();
+ const copia = leerCopia(almacen);
+ if (copia && copia.fecha <= ahora && ahora - copia.fecha < UN_DIA) return copia.lista;
+ let lista: Crossing[];
+ try {
+  lista = await descargarCruces(opciones.descargar ?? ((u, o) => fetch(u, o)));
+ } catch (e) {
+  if (copia) return copia.lista;
+  throw e;
+ }
+ try { almacen?.setItem(CLAVE_CRUCES, JSON.stringify({ fecha: ahora, lista })); } catch { /* lleno o no disponible: sin copia */ }
+ return lista;
 }
