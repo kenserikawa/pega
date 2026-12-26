@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { crearMundo, libre, mover, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { angulo } from '../../datos/lib/plano.ts';
+import { zonaReal } from './zonaReal.ts';
 
 const ZONA: Zona = {
  version: 1, id: 'prueba', nombre: 'Prueba', origen: [0, 0],
@@ -44,7 +44,7 @@ test('puntoDeAcera: fuera de la calzada y libre', () => {
 test('rumboHacia', () => assert.equal(rumboHacia([0, 0], [0, -5]), angulo(0, -5)));
 
 test('Malasaña: cada cruce tiene un punto de acera libre a menos de 40 m', () => {
- const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+ const zona = zonaReal();
  const mundo = crearMundo(zona);
  assert.ok(zona.cruces.length > 0);
  for (const c of zona.cruces) {
@@ -86,7 +86,7 @@ const visibles = (mm: ReturnType<typeof crearMundo>, p: Punto, c: Punto, focos: 
  return a <= semi && vistaLibre(mm, p, f, d) >= d - 0.5;
 }).length;
 test('Malasaña: desde la pose de cada cruce se ve el cruce y alguno de sus semáforos', () => {
- const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+ const zona = zonaReal();
  const mundo = crearMundo(zona), semi = Math.atan(Math.tan((65 / 2) * Math.PI / 180) * (390 / 844)); // móvil en vertical
  for (const c of zona.cruces) {
   const focos = zona.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === c.id ? [x.p] : []));
@@ -133,7 +133,7 @@ test('puntoDeAcera: junto a la calle devuelve el mismo punto', () => assert.deep
 test('puntoDeAcera: muy lejos de la zona no hay sitio para bajar', () => assert.equal(puntoDeAcera(m, [-200, -200]), null));
 
 test('Malasaña: tocar un tejado o el suelo nunca baja a un patio ni fuera de la zona', () => {
- const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+ const zona = zonaReal();
  const mm = crearMundo(zona);
  const toques: Punto[] = [[-735.4, -674.3], [-575.4, -544.3]];
  zona.edificios.forEach((e, i) => {

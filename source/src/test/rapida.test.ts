@@ -1,13 +1,13 @@
 // La carga rápida no cambia nada visible: la geometría nueva sale igual, bit a bit, que la de referencia.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import type * as THREE from 'three';
 import type { Zona } from '../../datos/lib/tipos.ts';
 import * as nueva from '../calle/geometria.ts';
 import * as vieja from './referencia/geometria.ts';
+import { zonaReal } from './zonaReal.ts';
 
-const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+const zona = zonaReal();
 
 function igual(a: THREE.BufferGeometry, b: THREE.BufferGeometry, que: string) {
  const nombres = Object.keys(b.attributes).sort();

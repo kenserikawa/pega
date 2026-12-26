@@ -5,6 +5,7 @@ import { caja } from '../../datos/lib/plano.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
 import { type Mundo, poseCruce } from './mundo.ts';
+import { expandirZona } from '../../datos/lib/compacto.ts';
 import { esFalloDeWebgl, esZona } from './validar.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
@@ -64,7 +65,7 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
   setEstado({ tipo: 'cargando' });
   fetch(new URL('assets/zonas/malasana.json', document.baseURI))
    .then(r => { if (!r.ok) throw new Error(`El servidor respondió ${r.status}.`); return r.json(); })
-   .then(j => { if (!esZona(j)) throw new Error('El fichero de la zona no es válido.'); if (vivo) setZona(j); })
+   .then(j => { if (!esZona(j)) throw new Error('El fichero de la zona no es válido.'); if (vivo) setZona(expandirZona(j)); })
    .catch(e => { if (vivo) setEstado({ tipo: 'error', mensaje: e instanceof TypeError ? 'Comprueba tu conexión e inténtalo de nuevo.' : e instanceof Error ? e.message : String(e) }); });
   return () => { vivo = false; };
  }, [intento]);

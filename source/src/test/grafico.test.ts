@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Atlas } from '../calle/caras.ts';
 import { crearMateriales } from '../calle/estilo.ts';
 import { construirGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, crearGrafico, poseAerea, prepararTrazos } from '../calle/grafico.ts';
 import { trazosFachada } from '../calle/trazos.ts';
+import { zonaReal } from './zonaReal.ts';
 
 const ATLAS: Atlas = { textura: null, mascaraLuces: null, celda: () => [0, 0, 1, 1] };
 const LIMITE: Punto[] = [[0, 0], [1000, 0], [1000, 800], [0, 800], [0, 0]];
@@ -27,7 +27,7 @@ test('distanciaACaja', () => {
  assert.equal(distanciaACaja([13, 14], [[0, 0], [10, 10]]), 5);
 });
 
-const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+const zona = zonaReal();
 
 test('construirGrafico sobre Malasaña cumple el presupuesto (con todos los objetos montados)', () => {
  const m = crearMateriales('azul', ATLAS);

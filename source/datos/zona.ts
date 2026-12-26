@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { toCrossings } from '../src/crossings.ts';
 import { leerLatin1, parseFarolas, parseSenales } from './lib/fuentes.ts';
+import { compactarZona, redondearAngulos } from './lib/compacto.ts';
 import { montarZona, validarZona, vistaPrevia } from './lib/zona.ts';
 
 const CRUDO = fileURLToPath(new URL('./crudo/', import.meta.url));
@@ -16,16 +17,17 @@ const MAXIMO_GZIP = 1_000_000;     // bytes con gzip
 async function main() {
  const leer = (f: string) => readFile(CRUDO + f, 'utf8');
  const teselas = (await readdir(`${CRUDO}catastro`)).filter(f => f.endsWith('.xml')).sort();
- const zona = montarZona({
+ const zona = redondearAngulos(montarZona({
   osm: JSON.parse(await leer('osm.json')),
   catastro: await Promise.all(teselas.map(async f => leerLatin1(await readFile(`${CRUDO}catastro/${f}`)))),
   senales: parseSenales(leerLatin1(await readFile(`${CRUDO}senales.csv`))),
   farolas: parseFarolas(await leer('farolas.csv')),
   cruces: toCrossings(await leer('cruces.csv')),
   descargado: JSON.parse(await leer('descarga.json')).fecha,
- });
+ }));
 
- const json = JSON.stringify(zona);
+ // Se escribe compacta (versión 2, sin pérdidas): ver lib/compacto.ts.
+ const json = JSON.stringify(compactarZona(zona));
  const bytes = Buffer.byteLength(json);
  const gzip = gzipSync(json, { level: 9 }).length;
  await writeFile(`${CRUDO}malasana.svg`, vistaPrevia(zona));

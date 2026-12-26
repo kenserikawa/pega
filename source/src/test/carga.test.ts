@@ -39,7 +39,7 @@ test('esZona: acepta el fichero real', () => {
 test('esZona: rechaza una zona sin fuentes, calles o límite', () => {
  const z = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8'));
  for (const campo of ['fuentes', 'calles', 'limite', 'edificios', 'pegables', 'cruces']) assert.equal(esZona({ ...z, [campo]: undefined }), false, campo);
- assert.equal(esZona({ ...z, version: 2 }), false);
+ assert.equal(esZona({ ...z, version: 3 }), false);
  assert.equal(esZona(null), false);
 });
 

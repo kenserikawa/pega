@@ -1,4 +1,5 @@
 // Monta, valida y dibuja el fichero de zona a partir de las fuentes en crudo.
+import { ALTURA_PLANTA } from './compacto.ts';
 import type { Crossing } from '../../src/crossings.ts';
 import type { Calle, Cruce, Edificio, Fuente, Pegable, Punto, Utm, Zona } from './tipos.ts';
 import type { FarolaCruda, SenalCruda } from './fuentes.ts';
@@ -10,7 +11,6 @@ import { colocarSemaforos, farolasEnColumna, senalesEnPostes } from './pegables.
 
 const RELACION = 8815803;
 const DECORADO = 60;        // edificios y calles con algún vértice a menos de 60 m del límite
-const ALTURA_PLANTA = 3.2;
 const TOL_EDIFICIO = 0.15;
 const TOL_CALLE = 0.5;
 const RECORTE_CALLES = 90;  // las calles se cortan a la caja del límite + 90 m (lo que cubre el suelo)
