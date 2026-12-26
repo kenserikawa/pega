@@ -20,23 +20,44 @@ export function agrupar<T>(items: T[], punto: (t: T) => Punto, lado: number): Ma
  return grupos;
 }
 
-/** Acumula triángulos y les da el orden que hace que su cara mire hacia la normal. */
+/**
+ * Acumula triángulos y les da el orden que hace que su cara mire hacia la normal.
+ * Escribe directamente en arrays tipados que crecen al doble: sin arrays temporales por triángulo.
+ */
 class Malla {
- pos: number[] = [];
- nor: number[] = [];
- tri(a: V3, b: V3, c: V3, n: V3) {
-  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  const cruz = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const [p, q] = cruz[0] * n[0] + cruz[1] * n[1] + cruz[2] * n[2] >= 0 ? [b, c] : [c, b];
-  this.pos.push(...a, ...p, ...q);
-  this.nor.push(...n, ...n, ...n);
+ private pos = new Float32Array(3 * 1024);
+ private nor = new Float32Array(3 * 1024);
+ private n = 0;
+ private sitio(extra: number) {
+  if (this.n + extra <= this.pos.length) return;
+  let c = this.pos.length * 2;
+  while (c < this.n + extra) c *= 2;
+  const p = new Float32Array(c), q = new Float32Array(c);
+  p.set(this.pos.subarray(0, this.n)); q.set(this.nor.subarray(0, this.n));
+  this.pos = p; this.nor = q;
  }
+ private vertice(x: number, y: number, z: number, nx: number, ny: number, nz: number) {
+  const k = this.n;
+  this.pos[k] = x; this.pos[k + 1] = y; this.pos[k + 2] = z;
+  this.nor[k] = nx; this.nor[k + 1] = ny; this.nor[k + 2] = nz;
+  this.n = k + 3;
+ }
+ /** Triángulo a-b-c con normal n, en números sueltos (sin arrays por vértice). */
+ triXYZ(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, nx: number, ny: number, nz: number) {
+  const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+  const px = uy * vz - uz * vy, py = uz * vx - ux * vz, pz = ux * vy - uy * vx;
+  this.sitio(9);
+  this.vertice(ax, ay, az, nx, ny, nz);
+  if (px * nx + py * ny + pz * nz >= 0) { this.vertice(bx, by, bz, nx, ny, nz); this.vertice(cx, cy, cz, nx, ny, nz); }
+  else { this.vertice(cx, cy, cz, nx, ny, nz); this.vertice(bx, by, bz, nx, ny, nz); }
+ }
+ tri(a: V3, b: V3, c: V3, n: V3) { this.triXYZ(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], n[0], n[1], n[2]); }
  /** Cuadrilátero a-b-c-d (en orden alrededor) como dos triángulos. */
  quad(a: V3, b: V3, c: V3, d: V3, n: V3) { this.tri(a, b, c, n); this.tri(a, c, d, n); }
  geometria(): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos.slice(0, this.n), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor.slice(0, this.n), 3));
   return g;
  }
 }
@@ -70,11 +91,13 @@ export function geometriaEdificios(edificios: Edificio[]): THREE.BufferGeometry 
    const a = anillo[i], b = anillo[(i + 1) % anillo.length];
    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
    if (!l) continue;
-   const n: V3 = [(s * dz) / l, 0, (-s * dx) / l];
-   m.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], n);
+   const nx = (s * dz) / l, nz = (-s * dx) / l;
+   // Pared a(suelo)-b(suelo)-b(tejado)-a(tejado), como quad(): dos triángulos a-b-c y a-c-d.
+   m.triXYZ(a[0], 0, a[1], b[0], 0, b[1], b[0], h, b[1], nx, 0, nz);
+   m.triXYZ(a[0], 0, a[1], b[0], h, b[1], a[0], h, a[1], nx, 0, nz);
   }
   const caras = THREE.ShapeUtils.triangulateShape(anillo.map(([x, z]) => new THREE.Vector2(x, z)), []);
-  for (const [i, j, k] of caras) m.tri([anillo[i][0], h, anillo[i][1]], [anillo[j][0], h, anillo[j][1]], [anillo[k][0], h, anillo[k][1]], ARRIBA);
+  for (const [i, j, k] of caras) m.triXYZ(anillo[i][0], h, anillo[i][1], anillo[j][0], h, anillo[j][1], anillo[k][0], h, anillo[k][1], 0, 1, 0);
  }
  return m.geometria();
 }
