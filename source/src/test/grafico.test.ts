@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Atlas } from '../calle/caras.ts';
 import { crearMateriales } from '../calle/estilo.ts';
-import { construirGrafico, distanciaACaja, poseAerea } from '../calle/grafico.ts';
+import { construirGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, crearGrafico, poseAerea, prepararTrazos } from '../calle/grafico.ts';
 import { trazosFachada } from '../calle/trazos.ts';
 
 const ATLAS: Atlas = { textura: null, mascaraLuces: null, celda: () => [0, 0, 1, 1] };
@@ -27,16 +27,68 @@ test('distanciaACaja', () => {
  assert.equal(distanciaACaja([13, 14], [[0, 0], [10, 10]]), 5);
 });
 
-test('construirGrafico sobre Malasaña cumple el presupuesto', () => {
- const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+
+test('construirGrafico sobre Malasaña cumple el presupuesto (con todos los objetos montados)', () => {
  const m = crearMateriales('azul', ATLAS);
- const g = construirGrafico(zona, m, ATLAS);
- const total = g.ciudad.reduce((a, x) => a + dibujos(x), 0) + g.objetos.reduce((a, o) => a + o.mallas.reduce((b, x) => b + dibujos(x), 0), 0);
+ const g = construirGrafico(zona, m);
+ for (const t of g.objetos) montarObjetos(g, t, m, ATLAS);
+ const trazos = prepararTrazos(g, zona);
+ const total = g.ciudad.reduce((a, x) => a + dibujos(x), 0) + g.objetos.reduce((a, o) => a + o.mallas!.reduce((b, x) => b + dibujos(x), 0), 0);
  assert.ok(total <= 300, `${total} dibujos`);
  const edificios = g.ciudad.filter(x => x.material === m.edificio).reduce((a, x) => a + triangulos(x.geometry), 0);
  assert.ok(edificios > 100000 && edificios <= 300000, `${edificios} triángulos de edificios`);
- assert.ok(g.objetos.length >= 1 && g.trazos.length >= 1);
- for (const o of g.objetos) { const t = o.mallas.reduce((a, x) => a + triangulos(x.geometry), 0); assert.ok(t <= 60000, `trozo de objetos con ${t} triángulos`); }
- for (const t of g.trazos) { const s = t.fachadas.reduce((a, f) => a + trazosFachada(f).length / 6, 0); assert.ok(s <= 60000, `trozo de trazos con ${s} segmentos`); }
- console.log(`# grafico: ${total} dibujos, ${edificios} triángulos de edificios, ${g.objetos.length} trozos de objetos, ${g.trazos.length} de trazos`);
+ assert.ok(g.objetos.length >= 1 && trazos.length >= 1);
+ for (const o of g.objetos) { const t = o.mallas!.reduce((a, x) => a + triangulos(x.geometry), 0); assert.ok(t <= 60000, `trozo de objetos con ${t} triángulos`); }
+ for (const t of trazos) { const s = t.fachadas.reduce((a, f) => a + trazosFachada(f).length / 6, 0); assert.ok(s <= 60000, `trozo de trazos con ${s} segmentos`); }
+ console.log(`# grafico: ${total} dibujos, ${edificios} triángulos de edificios, ${g.objetos.length} trozos de objetos, ${trazos.length} de trazos`);
+});
+
+test('construirGrafico monta la ciudad pero no los objetos ni las fachadas de los trazos', () => {
+ const g = construirGrafico(zona, crearMateriales('azul', ATLAS));
+ assert.ok(g.ciudad.length > 10);
+ assert.ok(g.objetos.length > 10 && g.objetos.every(o => o.mallas === null && o.tramosCuerpo.length === 0));
+ assert.equal(g.trazos, null);
+});
+
+test('cada pegable está en un solo trozo de objetos', () => {
+ const g = crearGrafico(zona);
+ const ids = g.objetos.flatMap(o => o.pegables.map(p => p.id));
+ assert.equal(ids.length, zona.pegables.length);
+ assert.equal(new Set(ids).size, ids.length);
+});
+
+test('montarObjetos monta un trozo una sola vez, con sus tramos y oculto', () => {
+ const m = crearMateriales('azul', ATLAS);
+ const g = crearGrafico(zona), t = g.objetos.find(o => o.pegables.some(p => p.tipo === 'semaforo'))!;
+ const mallas = montarObjetos(g, t, m, ATLAS), hijos = g.raiz.children.length;
+ assert.ok(mallas.length >= 2 && mallas.every(x => x.visible === false && x.parent === g.raiz));
+ assert.ok(t.tramosCuerpo.length > 0);
+ assert.equal(montarObjetos(g, t, m, ATLAS), mallas);
+ assert.equal(g.raiz.children.length, hijos);
+});
+
+test('prepararTrazos calcula las fachadas una vez', () => {
+ const g = crearGrafico(zona);
+ const a = prepararTrazos(g, zona);
+ assert.ok(a.length > 5 && a.every(t => t.objeto === null && t.fachadas.length > 0));
+ assert.equal(prepararTrazos(g, zona), a);
+});
+
+test('pasosCiudad cede tras cada trozo y monta lo mismo que construirGrafico', () => {
+ const m = crearMateriales('azul', ATLAS), g = crearGrafico(zona);
+ let pasos = 0;
+ for (const _ of pasosCiudad(g, zona, m)) pasos++;
+ const entero = construirGrafico(zona, m);
+ assert.ok(pasos >= g.ciudad.length - 1, `${pasos} pasos para ${g.ciudad.length} mallas`);
+ assert.deepEqual(g.ciudad.map(x => [x.material, x.geometry.getAttribute('position').count]), entero.ciudad.map(x => [x.material, x.geometry.getAttribute('position').count]));
+ assert.deepEqual(g.raiz.children, g.ciudad);
+});
+
+test('masCercanoPendiente: el trozo pendiente más cercano dentro del radio', () => {
+ const trozos = [{ caja: [[0, 0], [200, 200]] as [Punto, Punto], hecho: true }, { caja: [[200, 0], [400, 200]] as [Punto, Punto], hecho: false }, { caja: [[600, 0], [800, 200]] as [Punto, Punto], hecho: false }];
+ assert.equal(masCercanoPendiente(trozos, [100, 100], t => !t.hecho), trozos[1]);
+ assert.equal(masCercanoPendiente(trozos, [700, 100], t => !t.hecho), trozos[2]);
+ assert.equal(masCercanoPendiente(trozos, [100, 100], t => !t.hecho, 50), null);
+ assert.equal(masCercanoPendiente(trozos, [100, 100], () => false), null);
 });

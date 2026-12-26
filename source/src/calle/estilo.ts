@@ -104,6 +104,9 @@ export class Contornos {
  private plano: THREE.Scene;
  private ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
  private tam = new THREE.Vector2();
+ private pruebaNormales = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.normales);
+ /** Cámara que no ve nada (muy por debajo del suelo, mirando hacia abajo): para ensayar solo la sombra. */
+ private ciega = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2);
 
  constructor(tinta: string) {
   this.tinta = new THREE.Color(tinta);
@@ -137,6 +140,8 @@ export class Contornos {
     }`,
    depthTest: false, depthWrite: false,
   });
+  this.ciega.position.set(0, -1e5, 0);
+  this.ciega.lookAt(0, -2e5, 0);
   this.plano = new THREE.Scene();
   this.plano.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.composicion));
  }
@@ -146,6 +151,54 @@ export class Contornos {
   this.rtColor?.dispose(); this.rtNormal?.dispose();
   this.rtColor = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType });
   this.rtNormal = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h) });
+ }
+
+ /**
+  * Con KHR_parallel_shader_compile, empieza a compilar (sin parar la página) los programas que usará render:
+  * la escena en su destino de color y la pasada de normales en el suyo, porque el programa depende del destino.
+  * Sin la extensión no hace nada: los compila ensayar, de golpe, como haría el primer dibujo.
+  */
+ compilar(renderer: THREE.WebGLRenderer, escena: THREE.Scene, camara: THREE.PerspectiveCamera): Promise<unknown> {
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) return Promise.resolve();
+  renderer.getDrawingBufferSize(this.tam);
+  this.preparar(this.tam.x, this.tam.y);
+  const antes = renderer.getRenderTarget();
+  try {
+   renderer.setRenderTarget(this.rtColor);
+   const color = renderer.compileAsync(escena, camara);
+   renderer.setRenderTarget(this.rtNormal);
+   const normales = renderer.compileAsync(this.pruebaNormales, camara, escena);
+   return Promise.all([color, normales]);
+  } finally {
+   renderer.setRenderTarget(antes);
+  }
+ }
+
+ /**
+  * Ensaya una pasada de render en un destino de 1 × 1 píxel del mismo tipo que el suyo: estrena sus programas
+  * sin cambiar lo que se ve en pantalla. «sombra» dibuja solo el mapa de sombras (la escena, con una cámara que no ve nada).
+  */
+ ensayar(renderer: THREE.WebGLRenderer, escena: THREE.Scene, camara: THREE.PerspectiveCamera, pasada: 'sombra' | 'color' | 'normales') {
+  const destino = pasada === 'normales'
+   ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1) })
+   : new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType });
+  const antes = renderer.getRenderTarget(), fondo = escena.overrideMaterial;
+  try {
+   renderer.setRenderTarget(destino);
+   if (pasada === 'sombra') renderer.render(escena, this.ciega);
+   else if (pasada === 'color') renderer.render(escena, camara);
+   else {
+    camara.layers.disable(CAPA_TRAZOS);
+    escena.overrideMaterial = this.normales;
+    renderer.render(escena, camara);
+   }
+  } finally {
+   escena.overrideMaterial = fondo;
+   camara.layers.enable(CAPA_TRAZOS);
+   renderer.setRenderTarget(antes);
+   destino.depthTexture?.dispose();
+   destino.dispose();
+  }
  }
 
  render(renderer: THREE.WebGLRenderer, escena: THREE.Scene, camara: THREE.PerspectiveCamera, enAire: boolean) {
@@ -176,6 +229,6 @@ export class Contornos {
 
  dispose() {
   this.rtColor?.dispose(); this.rtNormal?.dispose();
-  this.normales.dispose(); this.composicion.dispose();
+  this.normales.dispose(); this.composicion.dispose(); this.pruebaNormales.geometry.dispose();
  }
 }

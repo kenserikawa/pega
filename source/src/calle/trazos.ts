@@ -81,12 +81,21 @@ export function fachadasACalle(edificios: Edificio[], calles: Calle[]): Fachada[
 
 /** Segmentos (x, y, z, x, y, z…) de una fachada, 3 cm por fuera de la pared. */
 export function trazosFachada(f: Fachada): number[] {
+ const out: number[] = [];
+ escribirTrazos(f, (x0, y0, z0, x1, y1, z1) => out.push(x0, y0, z0, x1, y1, z1));
+ return out;
+}
+
+/** Recibe cada segmento de los trazos: sus dos puntos (x, y, z). */
+type Segmento = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => void;
+
+/** Los segmentos de los trazos de una fachada, en orden, sin arrays intermedios. */
+function escribirTrazos(f: Fachada, segmento: Segmento) {
  const { a, b, normal: n } = f;
  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
- const u: Punto = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
- const P = (s: number, y: number): number[] => [a[0] + u[0] * s + n[0] * FUERA, y, a[1] + u[1] * s + n[1] * FUERA];
- const out: number[] = [];
- const seg = (s0: number, y0: number, s1: number, y1: number) => out.push(...P(s0, y0), ...P(s1, y1));
+ const u0 = (b[0] - a[0]) / L, u1 = (b[1] - a[1]) / L;
+ const seg = (s0: number, y0: number, s1: number, y1: number) =>
+  segmento(a[0] + u0 * s0 + n[0] * FUERA, y0, a[1] + u1 * s0 + n[1] * FUERA, a[0] + u0 * s1 + n[0] * FUERA, y1, a[1] + u1 * s1 + n[1] * FUERA);
  const rect = (s0: number, y0: number, s1: number, y1: number) => { seg(s0, y0, s1, y0); seg(s1, y0, s1, y1); seg(s1, y1, s0, y1); seg(s0, y1, s0, y0); };
  const rnd = azar(f.semilla);
  const vanos = Math.max(1, Math.round(L / VANO)), ancho = L / vanos;
@@ -101,14 +110,18 @@ export function trazosFachada(f: Fachada): number[] {
    seg(c - 0.72, y0 + 0.08, c + 0.72, y0 + 0.08);
   }
  }
- return out;
 }
 
-/** Un solo objeto de líneas con los trazos de todas las fachadas dadas. */
+/** Un solo objeto de líneas con los trazos de todas las fachadas dadas (escritos directamente en un array tipado). */
 export function crearTrazos(fachadas: Fachada[], material: LineMaterial): LineSegments2 {
- const pos: number[] = [];
- for (const f of fachadas) for (const v of trazosFachada(f)) pos.push(v);
- const l = new LineSegments2(new LineSegmentsGeometry().setPositions(pos), material);
+ let pos = new Float32Array(6 * 1024), n = 0;
+ const segmento: Segmento = (x0, y0, z0, x1, y1, z1) => {
+  if (n + 6 > pos.length) { const q = new Float32Array(pos.length * 2); q.set(pos); pos = q; }
+  pos[n] = x0; pos[n + 1] = y0; pos[n + 2] = z0; pos[n + 3] = x1; pos[n + 4] = y1; pos[n + 5] = z1;
+  n += 6;
+ };
+ for (const f of fachadas) escribirTrazos(f, segmento);
+ const l = new LineSegments2(new LineSegmentsGeometry().setPositions(pos.slice(0, n)), material);
  l.layers.set(CAPA_TRAZOS);
  return l;
 }

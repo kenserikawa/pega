@@ -1,10 +1,11 @@
 // La escena 3D en el navegador: renderer, luces, cámara aérea o a pie de calle y dibujo bajo demanda.
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import { crearAtlas, disenoCara } from './caras.ts';
+import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
-import { type Grafico, construirGrafico, distanciaACaja, poseAerea } from './grafico.ts';
+import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
+import { type Mundo, crearMundo } from './mundo.ts';
 import { type NombreTema, PAPEL, TEMAS } from './temas.ts';
 import { crearTrazos } from './trazos.ts';
 
@@ -17,6 +18,16 @@ const VISTA_OBJETOS = 150;
 const CALLE = { near: 0.2, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
 const SOMBRA = { lado: 60, mapa: 2048, redondeo: 10 };
+/** Trabajo por tarea (ms): al montar la ciudad y en segundo plano, para que la pantalla no se congele. */
+const MONTAJE_MS = 40, FONDO_MS = 12, ESPERA_FONDO_MS = 100;
+/** A pie de calle se dejan hechos los trazos hasta esta distancia, un poco más allá de lo que se ve. */
+const TRAZOS_PREVIOS = VISTA_OBJETOS + 100;
+const ceder = () => new Promise<void>(r => setTimeout(r, 0));
+/** Mide f con la User Timing API («estrato:<nombre>»), para verlo en las herramientas de rendimiento y en medir.mjs. */
+function medido<T>(nombre: string, f: () => T): T {
+ const t = performance.now();
+ try { return f(); } finally { try { performance.measure(`estrato:${nombre}`, { start: t }); } catch { /* navegador sin opciones en measure */ } }
+}
 
 const suave = (t: number) => t * t * (3 - 2 * t);
 
@@ -44,6 +55,18 @@ export class Escena {
  private animacion: ((ahora: number) => boolean) | null = null;
  private temporizador: ReturnType<typeof setTimeout> | undefined;
  private observador: ResizeObserver;
+ private atlas: Atlas;
+ private mundoHecho: Mundo | null = null;
+ private montada = false;
+ private dibujada = false;
+ private destruida = false;
+ /** Dónde se va a estar a pie de calle (destino del vuelo o la posición actual): lo de alrededor se prepara antes. */
+ private foco: Punto | null = null;
+ private fondo: ReturnType<typeof setTimeout> | undefined;
+ /** Calentar la calle: compilar sus programas (en paralelo si se puede) y estrenarlos con ensayos de 1 × 1 píxel. */
+ private calentado: 'no' | 'compilando' | 'sombra' | 'color' | 'normales' | 'hecho' = 'no';
+ /** Bajada pedida que espera a que esté listo lo que se verá al llegar (así el vuelo y el aterrizaje no se atascan). */
+ private bajada: { pose: Pose; ms: number } | null = null;
 
  constructor(private lienzo: HTMLCanvasElement, private zona: Zona, tema: NombreTema) {
   this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' });
@@ -67,9 +90,9 @@ export class Escena {
   this.escena.add(this.ambiente, this.sol, this.sol.target);
 
   const disenos = zona.pegables.flatMap(p => (p.tipo === 'senal' ? p.placas.map(q => disenoCara(q.codigo, q.descripcion)) : []));
-  const atlas = crearAtlas(disenos);
-  this.materiales = crearMateriales(tema, atlas);
-  this.grafico = construirGrafico(zona, this.materiales, atlas);
+  this.atlas = crearAtlas(disenos);
+  this.materiales = crearMateriales(tema, this.atlas);
+  this.grafico = crearGrafico(zona);
   this.escena.add(this.grafico.raiz);
   this.contornos = new Contornos(TEMAS[tema].tinta);
 
@@ -80,6 +103,147 @@ export class Escena {
   this.ajustarTamano();
   this.programarLuces();
   this.aerea();
+ }
+
+ // ---------- montaje ----------
+
+ /**
+  * Monta la ciudad que se ve desde el aire en tareas cortas (la pantalla no se congela) y dibuja la vista aérea.
+  * Los objetos, los trazos, el mundo y los programas de la calle se preparan después, en segundo plano.
+  */
+ async montar(): Promise<void> {
+  const pasos = pasosCiudad(this.grafico, this.zona, this.materiales);
+  const t = performance.now();
+  for (let hecho = false; !hecho;) {
+   await ceder();
+   if (this.destruida) return;
+   const t0 = performance.now();
+   while (!(hecho = !!pasos.next().done) && performance.now() - t0 < MONTAJE_MS);
+  }
+  try { performance.measure('estrato:montar', { start: t }); } catch { /* sin opciones en measure */ }
+  this.montada = true;
+  this.pedirDibujo(); // el segundo plano empieza tras el primer fotograma: antes, que se vea la ciudad
+ }
+
+ /** El mundo de choques y aceras: se crea la primera vez que hace falta (o antes, en segundo plano). */
+ mundo(): Mundo {
+  return this.mundoHecho ??= medido('mundo', () => crearMundo(this.zona));
+ }
+
+ private trazos(): TrozoTrazos[] {
+  return this.grafico.trazos ?? medido('fachadas', () => prepararTrazos(this.grafico, this.zona));
+ }
+
+ private seVe(t: { caja: [Punto, Punto] }): boolean {
+  return this.modo === 'calle' && distanciaACaja(this.calleActual.p, t.caja) <= VISTA_OBJETOS;
+ }
+
+ private montarTrozo(t: TrozoObjetos) {
+  const ver = this.seVe(t);
+  for (const x of medido('objetos', () => montarObjetos(this.grafico, t, this.materiales, this.atlas))) x.visible = ver;
+ }
+
+ private crearTrazosDe(t: TrozoTrazos) {
+  t.objeto = medido('trazos', () => crearTrazos(t.fachadas, this.materiales.trazos));
+  t.objeto.visible = this.seVe(t);
+  this.grafico.raiz.add(t.objeto);
+ }
+
+ private programarFondo() {
+  if (this.fondo === undefined && this.dibujada && !this.destruida) this.fondo = setTimeout(this.trabajarFondo, 0);
+ }
+
+ private trabajarFondo = () => {
+  this.fondo = undefined;
+  const t0 = performance.now();
+  let queda = true;
+  do queda = this.unTrabajoDeFondo(); while (queda && performance.now() - t0 < FONDO_MS);
+  this.intentarBajar();
+  if (queda) this.programarFondo();
+ };
+
+ /** Hace un trabajo pendiente, del más al menos urgente. Devuelve false si no queda ninguno. */
+ private unTrabajoDeFondo(): boolean {
+  const g = this.grafico, foco = this.foco;
+  if (foco) {
+   // Lo que se verá al llegar (o al seguir andando): objetos a la vista y trazos un poco más allá.
+   const o = masCercanoPendiente(g.objetos, foco, t => !t.mallas, VISTA_OBJETOS);
+   if (o) { this.montarTrozo(o); return true; }
+   const t = masCercanoPendiente(this.trazos(), foco, t => !t.objeto, this.modo === 'calle' ? TRAZOS_PREVIOS : VISTA_OBJETOS);
+   if (t) { this.crearTrazosDe(t); return true; }
+  }
+  if (!this.mundoHecho) { this.mundo(); return true; }
+  const cerca = foco ?? this.centro();
+  if (this.calentado !== 'hecho' && this.pasoDeCalentar(cerca)) return true;
+  const o = masCercanoPendiente(g.objetos, cerca, t => !t.mallas);
+  if (o) { this.montarTrozo(o); return true; }
+  return false; // si aún se está compilando, al acabar se vuelve a programar
+ }
+
+ private centro(): Punto {
+  const { mira } = poseAerea(this.zona.limite, FOV, 1);
+  return [mira[0], mira[2]];
+ }
+
+ /**
+  * Un paso para tener listos los programas de la calle antes de bajar (si no, el aterrizaje se atasca compilándolos):
+  * un trozo de objetos y uno de trazos cerca de donde se bajará, compilar y ensayar. Devuelve false si está esperando.
+  */
+ private pasoDeCalentar(cerca: Punto): boolean {
+  const g = this.grafico;
+  const o = masCercanoPendiente(g.objetos, cerca, () => true);
+  if (o && !o.mallas) { this.montarTrozo(o); return true; }
+  if (!g.trazos) { this.trazos(); return true; }
+  const t = masCercanoPendiente(g.trazos, cerca, () => true);
+  if (t && !t.objeto) { this.crearTrazosDe(t); return true; }
+  if (this.calentado === 'no') {
+   this.calentado = 'compilando';
+   // Si la compilación en paralelo no acaba (o falla), se sigue igual a los 3 s: el ensayo compila lo que falte.
+   const listo = () => { if (this.calentado === 'compilando') { this.calentado = 'sombra'; this.programarFondo(); } };
+   setTimeout(listo, 3000);
+   try { this.conSombra(() => this.contornos.compilar(this.renderer, this.escena, this.camara)).then(listo, listo); }
+   catch { listo(); }
+   return true;
+  }
+  if (this.calentado === 'compilando' || this.calentado === 'hecho') return false;
+  // Tres ensayos en tareas separadas (sombra, color y normales), con los objetos y trazos de cerca a la vista.
+  const pasada = this.calentado;
+  this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : [])].filter(x => !x.visible);
+  for (const x of ocultos) x.visible = true;
+  const sombra = this.renderer.shadowMap.needsUpdate;
+  this.renderer.shadowMap.needsUpdate = pasada === 'sombra';
+  try { this.conSombra(() => medido(`ensayo-${pasada}`, () => this.contornos.ensayar(this.renderer, this.escena, this.camara, pasada))); }
+  catch (e) { this.calentado = 'hecho'; console.warn('No se pudo preparar la calle de antemano', e); } // se compilará al llegar, como antes
+  finally {
+   for (const x of ocultos) x.visible = false;
+   this.renderer.shadowMap.needsUpdate = sombra;
+  }
+  return true;
+ }
+
+ /** ¿Está hecho lo que se verá al llegar a p (objetos, trazos y programas de la calle)? */
+ private listoEn(p: Punto): boolean {
+  return this.calentado === 'hecho'
+   && !masCercanoPendiente(this.grafico.objetos, p, t => !t.mallas, VISTA_OBJETOS)
+   && !!this.grafico.trazos && !masCercanoPendiente(this.grafico.trazos, p, t => !t.objeto, VISTA_OBJETOS);
+ }
+
+ private intentarBajar() {
+  const b = this.bajada;
+  if (!b || !this.listoEn(b.pose.p)) return;
+  this.bajada = null;
+  const destino = new THREE.Object3D();
+  destino.position.set(b.pose.p[0], OJOS, b.pose.p[1]);
+  destino.rotation.set(0, b.pose.rumbo + Math.PI, 0, 'YXZ');
+  this.volar(destino.position, destino.quaternion, b.ms, () => this.calle(b.pose));
+ }
+
+ /** Hace f con el sol proyectando sombra, como en la calle. */
+ private conSombra<T>(f: () => T): T {
+  const antes = this.sol.castShadow;
+  this.sol.castShadow = true;
+  try { return f(); } finally { this.sol.castShadow = antes; }
  }
 
  // ---------- modos ----------
@@ -105,21 +269,26 @@ export class Escena {
  /** A pie de calle en la pose dada, a la altura de los ojos. */
  calle(pose: Pose, cabeceo = 0) {
   this.animacion = null;
+  this.bajada = null;
   this.calleActual = { p: [...pose.p] as Punto, rumbo: pose.rumbo, cabeceo };
   this.ponerModo('calle');
   this.colocarCamaraCalle();
  }
 
- /** Baja volando desde donde esté la cámara hasta la pose dada. */
+ /**
+  * Baja volando desde donde esté la cámara hasta la pose dada. Si lo que se verá al llegar aún no está hecho,
+  * el vuelo espera a que lo esté (se hace en segundo plano): así ni el vuelo ni el aterrizaje se atascan.
+  */
  bajarA(pose: Pose, ms = 2500) {
-  const destino = new THREE.Object3D();
-  destino.position.set(pose.p[0], OJOS, pose.p[1]);
-  destino.rotation.set(0, pose.rumbo + Math.PI, 0, 'YXZ');
-  this.volar(destino.position, destino.quaternion, ms, () => this.calle(pose));
+  this.foco = [...pose.p] as Punto;
+  this.bajada = { pose: { p: [...pose.p] as Punto, rumbo: pose.rumbo }, ms };
+  this.intentarBajar();
+  if (this.bajada) this.programarFondo();
  }
 
  /** Sube volando a la vista aérea. */
  subir(ms = 1500) {
+  this.bajada = null;
   if (this.modo === 'calle') this.ultimaCalle = { p: [...this.calleActual.p] as Punto, rumbo: this.calleActual.rumbo };
   const { posicion, mira } = this.poseAereaActual();
   const destino = new THREE.Object3D();
@@ -130,7 +299,7 @@ export class Escena {
  }
 
  /** Hay un vuelo en marcha (bajando o subiendo): los controles esperan. */
- get volando(): boolean { return this.animacion !== null; }
+ get volando(): boolean { return this.animacion !== null || this.bajada !== null; }
 
  /** Media apertura horizontal de la cámara (rad): en un móvil en vertical, unos 16°. */
  semiAnchoVista(): number {
@@ -169,8 +338,8 @@ export class Escena {
   this.niebla.near = enCalle ? CALLE.nieblaCerca : AIRE.niebla;
   this.niebla.far = enCalle ? CALLE.nieblaLejos : AIRE.niebla * 2;
   if (!enCalle) {
-   for (const o of this.grafico.objetos) for (const x of o.mallas) x.visible = false;
-   for (const t of this.grafico.trazos) if (t.objeto) t.objeto.visible = false;
+   for (const o of this.grafico.objetos) for (const x of o.mallas ?? []) x.visible = false;
+   for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
   }
  }
 
@@ -196,17 +365,20 @@ export class Escena {
   this.pedirDibujo();
  }
 
+ /** Muestra lo que queda a la vista y oculta lo demás. Lo que se ve y aún no estaba hecho se hace ya. */
  private actualizarVisibles() {
-  const p = this.calleActual.p;
+  this.foco = [...this.calleActual.p] as Punto;
   for (const o of this.grafico.objetos) {
-   const ver = distanciaACaja(p, o.caja) <= VISTA_OBJETOS;
-   for (const x of o.mallas) x.visible = ver;
+   const ver = this.seVe(o);
+   if (ver && !o.mallas) this.montarTrozo(o);
+   for (const x of o.mallas ?? []) x.visible = ver;
   }
-  for (const t of this.grafico.trazos) {
-   const ver = distanciaACaja(p, t.caja) <= VISTA_OBJETOS;
-   if (ver && !t.objeto) { t.objeto = crearTrazos(t.fachadas, this.materiales.trazos); this.grafico.raiz.add(t.objeto); }
+  for (const t of this.trazos()) {
+   const ver = this.seVe(t);
+   if (ver && !t.objeto) this.crearTrazosDe(t);
    if (t.objeto) t.objeto.visible = ver;
   }
+  this.programarFondo();
  }
 
  // ---------- aspecto ----------
@@ -240,7 +412,7 @@ export class Escena {
  };
 
  pedirDibujo() {
-  if (!this.raf) this.raf = requestAnimationFrame(this.fotograma);
+  if (this.montada && !this.raf) this.raf = requestAnimationFrame(this.fotograma);
  }
 
  private fotograma = (ahora: number) => {
@@ -251,11 +423,15 @@ export class Escena {
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
+  // El segundo plano empieza un poco después del primer fotograma, para que la página pinte antes sus botones.
+  if (!this.dibujada) { this.dibujada = true; this.fondo = setTimeout(() => { this.fondo = undefined; this.programarFondo(); }, ESPERA_FONDO_MS); }
  };
 
  destruir() {
+  this.destruida = true;
   cancelAnimationFrame(this.raf);
   clearTimeout(this.temporizador);
+  clearTimeout(this.fondo);
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });

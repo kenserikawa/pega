@@ -4,8 +4,8 @@ import type { Cruce, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
-import { crearMundo, type Mundo, poseCruce } from './mundo.ts';
-import { esZona } from './validar.ts';
+import { type Mundo, poseCruce } from './mundo.ts';
+import { esFalloDeWebgl, esZona } from './validar.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
@@ -14,11 +14,9 @@ const clave = () => `estrato.v2:${location.pathname.replace(/\/index\.html$/, '/
 function leerTinta(): string | null { try { return localStorage.getItem(clave()); } catch { return null; } }
 function guardarTinta(t: NombreTema) { try { localStorage.setItem(clave(), t); } catch { /* sin almacenamiento: solo esta visita */ } }
 
+/** Sin crear un contexto de prueba (crear uno cuesta lo suyo): si el navegador tiene WebGL 2 pero no lo da, lo avisa la escena. */
 function hayWebgl2(): boolean {
- const c = document.createElement('canvas');
- const gl = c.getContext('webgl2');
- gl?.getExtension('WEBGL_lose_context')?.loseContext();
- return !!gl;
+ return typeof WebGL2RenderingContext === 'function';
 }
 
 
@@ -49,7 +47,6 @@ export function cruceCentral(zona: Zona): Cruce | null {
 export function VistaCalle({ cruce }: { cruce: number | null }) {
  const lienzo = useRef<HTMLCanvasElement>(null);
  const escena = useRef<Escena | null>(null);
- const mundo = useRef<Mundo | null>(null);
  const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
  const [zona, setZona] = useState<Zona | null>(null);
  const [intento, setIntento] = useState(0);
@@ -74,24 +71,29 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
 
  useEffect(() => {
   if (!zona || !lienzo.current) return;
-  let e: Escena | null = null, c: Controles | null = null;
-  // Se monta tras pintar «Cargando…»: construir la ciudad lleva un momento.
+  let e: Escena | null = null, c: Controles | null = null, vivo = true;
+  const fallo = (err: unknown) => {
+   if (!vivo) return;
+   if (esFalloDeWebgl(err)) setEstado({ tipo: 'sinWebgl' });
+   else setEstado({ tipo: 'error', mensaje: err instanceof Error ? err.message : String(err) });
+  };
+  // Se monta tras pintar «Cargando…», en tareas cortas: la pantalla no se congela mientras se construye la ciudad.
   const t = setTimeout(() => {
    try {
     e = new Escena(lienzo.current!, zona, tema);
-    e.alCambiarModo = setModo;
-    if (MEDIR) e.alDibujar = medidor(setMedida);
-    mundo.current = crearMundo(zona);
-    c = new Controles(e, lienzo.current!, mundo.current);
+   } catch (err) { fallo(err); return; }
+   e.alCambiarModo = setModo;
+   if (MEDIR) e.alDibujar = medidor(setMedida);
+   e.montar().then(() => {
+    if (!vivo || !e) return;
+    c = new Controles(e, lienzo.current!);
     c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
     c.alAvisar = setNota;
     escena.current = e;
     setEstado({ tipo: 'lista' });
-   } catch (err) {
-    setEstado({ tipo: 'error', mensaje: err instanceof Error ? err.message : String(err) });
-   }
+   }, fallo);
   }, 30);
-  return () => { clearTimeout(t); c?.destruir(); e?.destruir(); escena.current = null; mundo.current = null; };
+  return () => { vivo = false; clearTimeout(t); c?.destruir(); e?.destruir(); escena.current = null; };
  }, [zona]);
 
  useEffect(() => {
@@ -100,17 +102,17 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
   if (!c) { setAviso('Ese cruce todavía no está en 3D.'); return; }
   setAviso(null);
   // Con #/3d/<id> la escena empieza en el aire y baja sola al cruce.
-  if (escena.current && mundo.current) escena.current.bajarA(poseDeCruce(escena.current, mundo.current, zona, c));
+  if (escena.current) escena.current.bajarA(poseDeCruce(escena.current, escena.current.mundo(), zona, c));
  }, [cruce, estado.tipo, zona]);
 
  const elegirTema = (t: NombreTema) => { setTema(t); guardarTinta(t); escena.current?.ponerTema(t); };
  const bajar = () => {
-  const e = escena.current, m = mundo.current;
-  if (!e || !m || !zona) return;
+  const e = escena.current;
+  if (!e || !zona) return;
   // Vuelve a donde estabas; si nunca bajaste, al cruce de la dirección o al más céntrico.
   if (e.ultimaCalle) { e.bajarA(e.ultimaCalle); return; }
   const c = zona.cruces.find(k => k.id === cruce) ?? cruceCentral(zona);
-  if (c) e.bajarA(poseDeCruce(e, m, zona, c));
+  if (c) e.bajarA(poseDeCruce(e, e.mundo(), zona, c));
  };
 
  const tinta = TEMAS[tema].tinta;

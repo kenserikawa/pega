@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
-import { type Mundo, mover, puntoDeAcera, rumboHacia } from './mundo.ts';
+import { mover, puntoDeAcera, rumboHacia } from './mundo.ts';
 
 const GRADO = Math.PI / 180;
 const MIRAR = 0.25 * GRADO;          // por píxel arrastrado
@@ -28,7 +28,7 @@ export class Controles {
  private ultimo = 0;
  private rayo = new THREE.Raycaster();
 
- constructor(private escena: Escena, private lienzo: HTMLCanvasElement, private mundo: Mundo) {
+ constructor(private escena: Escena, private lienzo: HTMLCanvasElement) {
   lienzo.addEventListener('pointerdown', this.abajo);
   lienzo.addEventListener('pointermove', this.mueve);
   lienzo.addEventListener('pointerup', this.arriba);
@@ -132,7 +132,7 @@ export class Controles {
   const punto: Punto = [i.point.x, i.point.z];
   if (this.escena.modo === 'aire') {
    // Desde el aire vale tocar un tejado: se baja a la acera más cercana desde la que se llega a una calle.
-   const p = puntoDeAcera(this.mundo, punto);
+   const p = puntoDeAcera(this.escena.mundo(), punto);
    if (!p) { this.alAvisar?.('Ahí no hay calle: toca una calle para bajar.'); return; }
    const rumbo = Math.hypot(p[0] - punto[0], p[1] - punto[1]) > 1 ? rumboHacia(p, punto) : this.escena.rumboCamara();
    this.escena.bajarA({ p, rumbo });
@@ -194,7 +194,7 @@ export class Controles {
    if (l < 0.05) this.destino = null; else delta = [(dx / l) * s, (dz / l) * s];
   }
   if (delta) {
-   const p = mover(this.mundo, c.p, delta);
+   const p = mover(this.escena.mundo(), c.p, delta);
    if (Math.hypot(p[0] - c.p[0], p[1] - c.p[1]) < 1e-4) this.destino = null; // chocó: se para
    c.p = p;
   }

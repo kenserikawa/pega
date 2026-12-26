@@ -71,6 +71,7 @@ async function visitar() {
  await espera(6000); // deja terminar lo diferido y, en #/3d/<id>, el vuelo y el aterrizaje
  const lista = await evaluar('window.__lista');
  const tareas = (await evaluar('window.__tareas')) ?? [];
+ const fases = (await evaluar(`performance.getEntriesByType('measure').filter(m => m.name.startsWith('estrato:')).map(m => [m.name.slice(8), Math.round(m.startTime), Math.round(m.duration)])`)) ?? [];
  const red = [...peticiones.values()].filter(p => !p.url.startsWith('data:'));
  const local = red.filter(p => p.url.startsWith(`http://127.0.0.1:${PUERTO}/`) && !p.cache);
  const fuera = red.filter(p => !p.url.startsWith(`http://127.0.0.1:${PUERTO}/`) && !p.cache);
@@ -79,6 +80,7 @@ async function visitar() {
   tareaMasLargaAntes: Math.max(0, ...tareas.filter(([t]) => lista === null || t < lista).map(([, d]) => d)),
   tareaMasLargaDespues: Math.max(0, ...tareas.filter(([t]) => lista !== null && t >= lista).map(([, d]) => d)),
   tareas,
+  fases,
   kbPropiosGzip: Math.round(local.reduce((a, p) => a + (gzipLocal(p.url) ?? p.bytes), 0) / 1024),
   kbFuera: Math.round(fuera.reduce((a, p) => a + p.bytes, 0) / 1024),
   desdeCache: red.filter(p => p.cache).length,
@@ -98,4 +100,9 @@ if (salida) writeFileSync(salida, JSON.stringify(resultado, null, 1));
 for (const [i, v] of resultado.visitas.entries())
  console.log(`${ruta} · CPU ${cpu}× · visita ${i + 1}: lista a ${v.lista ?? '—'} ms · tarea más larga ${v.tareaMasLargaAntes} ms antes y ${v.tareaMasLargaDespues} ms después · ` +
   `propios ${v.kbPropiosGzip} KB (gzip) + fuera ${v.kbFuera} KB · ${v.desdeCache} desde caché · Three.js ${v.three ? 'sí' : 'no'}`);
+for (const v of resultado.visitas) if (v.fases.length) {
+ const suma = new Map();
+ for (const [n, , d] of v.fases) { const x = suma.get(n) ?? [0, 0, 0]; suma.set(n, [x[0] + 1, x[1] + d, Math.max(x[2], d)]); }
+ console.log('  fases: ' + [...suma].map(([n, [k, d, m]]) => `${n}${k > 1 ? ` ×${k}` : ''} ${d} ms${k > 1 ? ` (máx. ${m})` : ''}`).join(' · '));
+}
 process.exit(0);

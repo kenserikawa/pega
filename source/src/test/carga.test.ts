@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { LimiteDeError } from '../LimiteDeError.ts';
-import { esZona } from '../calle/validar.ts';
+import { esFalloDeWebgl, esZona } from '../calle/validar.ts';
 
 const texto = (n: unknown): string => {
  if (n === null || n === undefined || typeof n === 'boolean') return '';
@@ -41,4 +41,11 @@ test('esZona: rechaza una zona sin fuentes, calles o límite', () => {
  for (const campo of ['fuentes', 'calles', 'limite', 'edificios', 'pegables', 'cruces']) assert.equal(esZona({ ...z, [campo]: undefined }), false, campo);
  assert.equal(esZona({ ...z, version: 2 }), false);
  assert.equal(esZona(null), false);
+});
+
+test('esFalloDeWebgl: reconoce el error de Three.js al no poder crear el contexto', () => {
+ assert.equal(esFalloDeWebgl(new Error('Error creating WebGL context.')), true);
+ assert.equal(esFalloDeWebgl(new Error('Error creating WebGL context with your selected attributes.')), true);
+ assert.equal(esFalloDeWebgl(new Error('El fichero de la zona no es válido.')), false);
+ assert.equal(esFalloDeWebgl('Error creating WebGL context.'), false);
 });
