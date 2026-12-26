@@ -172,6 +172,37 @@ export function poseCruce(m: Mundo, cruce: Punto, focos: Punto[] = [], semi = Ma
  return { p, rumbo: Math.hypot(p[0] - cruce[0], p[1] - cruce[1]) > 0.5 ? rumboHacia(p, cruce) : 0 };
 }
 
+/**
+ * Dónde bajar desde el aire hacia `punto` (una calle tocada, o lo que se mira al pulsar «Bajar a la calle»):
+ * a la acera más cercana, mirando hacia el punto; si el punto ya es acera, ahí mismo con `rumbo`. null si no hay acera a mano.
+ */
+export function bajadaHacia(m: Mundo, punto: Punto, rumbo: number): { p: Punto; rumbo: number } | null {
+ const p = puntoDeAcera(m, punto);
+ if (!p) return null;
+ return { p, rumbo: Math.hypot(p[0] - punto[0], p[1] - punto[1]) > 1 ? rumboHacia(p, punto) : rumbo };
+}
+
+const RUMBOS = 72; // cada 5°: a lo largo de una calle torcida, un rayo de 15° de error ya choca con la fachada
+
+/**
+ * Dónde bajar con «Bajar a la calle» y la vista acercada: a la acera más cercana a lo que se mira, mirando a lo largo de
+ * la calle. Lo mirado suele caer dentro de una manzana, y mirar hacia allí dejaría ante una pared a un metro. Entre las
+ * direcciones que ven casi tan lejos como la mejor (el 80 %), la más parecida a `rumbo` (el de la vista aérea).
+ * null si no hay acera a mano.
+ */
+export function bajadaALaCalle(m: Mundo, punto: Punto, rumbo: number): { p: Punto; rumbo: number } | null {
+ const p = puntoDeAcera(m, punto);
+ if (!p) return null;
+ const vistas = Array.from({ length: RUMBOS }, (_, k) => {
+  const a = angulo(Math.sin((k / RUMBOS) * 2 * Math.PI), Math.cos((k / RUMBOS) * 2 * Math.PI));
+  return { a, v: vistaLibre(m, p, [p[0] + Math.sin(a), p[1] + Math.cos(a)]) };
+ });
+ const mejor = Math.max(...vistas.map(x => x.v));
+ const giro = (a: number) => Math.abs(Math.atan2(Math.sin(a - rumbo), Math.cos(a - rumbo)));
+ const elegida = vistas.filter(x => x.v >= 0.8 * mejor).reduce((x, y) => (giro(y.a) < giro(x.a) ? y : x));
+ return { p, rumbo: elegida.a };
+}
+
 export function rumboHacia(desde: Punto, hasta: Punto): number {
  return angulo(hasta[0] - desde[0], hasta[1] - desde[1]);
 }

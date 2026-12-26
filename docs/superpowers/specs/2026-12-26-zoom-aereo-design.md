@@ -48,3 +48,9 @@ Desde el aire hoy solo se puede acercar al doble que la vista inicial y siempre 
 
 - Dónde viven las funciones puras y sus nombres.
 - El texto del README.
+
+## Cambios tras la revisión (aprobados por el usuario el 26-12-2026)
+
+- **El zoom se limita a la forma del barrio, no a su caja.** El polígono de Malasaña ocupa el 61 % de su caja: con la caja se podía acercar del todo a una esquina vacía y ver la pantalla en blanco. `centro` se limita al polígono del barrio encogido por `s` alrededor del centro de la caja; si queda fuera, va al punto más cercano de su borde.
+- **«Bajar a la calle» con la vista movida baja a la acera más cercana a lo que se mira**, como al tocar una calle desde el aire (`puntoDeAcera`), mirando a lo largo de la calle: hacia donde más se ve y, entre las vistas casi igual de largas, la más parecida al rumbo de la vista aérea. (Mirar hacia el punto dejaba ante una pared: lo mirado suele caer dentro de una manzana.) Solo hay 13 cruces y el más cercano solía quedar fuera de pantalla. Si ahí no hay acera a mano, al cruce más cercano. Volver a la última posición sigue teniendo preferencia si está igual o más cerca de lo mirado.
+- Detalles: la preparación en segundo plano en el aire se centra en lo mirado; `Caja` se importa de `grafico.ts`; el rayo del zoom actualiza la matriz de la cámara; tests más estrictos (llegar al borde, anclaje, alejar hacia un punto).

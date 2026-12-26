@@ -4,7 +4,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
 import { acercarHacia } from './aire.ts';
 import { ANDAR, CORRER, pasoIr, velocidadIr } from './andar.ts';
-import { mover, puntoDeAcera, rumboHacia } from './mundo.ts';
+import { bajadaHacia, mover } from './mundo.ts';
 
 const GRADO = Math.PI / 180;
 const MIRAR = 0.25 * GRADO;          // por píxel arrastrado
@@ -116,7 +116,7 @@ export class Controles {
  /** Acerca o aleja hacia el punto del suelo bajo (x, y): el ratón o el punto medio entre los dos dedos. */
  private acercar(factor: number, x: number, y: number) {
   const e = this.escena;
-  e.aireActual = acercarHacia(e.aireActual, factor, this.puntoDelSuelo(x, y), e.cajaZona, e.distanciaAerea());
+  e.aireActual = acercarHacia(e.aireActual, factor, this.puntoDelSuelo(x, y), e.barrio, e.distanciaAerea());
   this.interaccion();
   e.aerea();
  }
@@ -130,6 +130,7 @@ export class Controles {
 
  private lanzarRayo(x: number, y: number) {
   const r = this.lienzo.getBoundingClientRect();
+  this.escena.camara.updateMatrixWorld(); // por si la cámara giró en este mismo fotograma (arrastrar y rueda a la vez)
   this.rayo.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.escena.camara);
  }
 
@@ -146,10 +147,9 @@ export class Controles {
   const punto: Punto = [i.point.x, i.point.z];
   if (this.escena.modo === 'aire') {
    // Desde el aire vale tocar un tejado: se baja a la acera más cercana desde la que se llega a una calle.
-   const p = puntoDeAcera(this.escena.mundo(), punto);
-   if (!p) { this.alAvisar?.('Ahí no hay calle: toca una calle para bajar.'); return; }
-   const rumbo = Math.hypot(p[0] - punto[0], p[1] - punto[1]) > 1 ? rumboHacia(p, punto) : this.escena.rumboCamara();
-   this.escena.bajarA({ p, rumbo });
+   const pose = bajadaHacia(this.escena.mundo(), punto, this.escena.rumboCamara());
+   if (!pose) { this.alAvisar?.('Ahí no hay calle: toca una calle para bajar.'); return; }
+   this.escena.bajarA(pose);
    return;
   }
   // A pie de calle solo se anda hacia el suelo (normal hacia arriba y a ras de tierra), no hacia una fachada.

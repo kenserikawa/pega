@@ -5,7 +5,7 @@ import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
-import { type Mundo, poseCruce } from './mundo.ts';
+import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
 import { esFalloDeWebgl } from './webgl.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
@@ -112,12 +112,15 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const bajar = () => {
   const e = escena.current;
   if (!e || !zona) return;
-  // Con la vista acercada a otra parte del barrio, al cruce más cercano a lo que se mira.
-  // Si no, vuelve a donde estabas; si nunca bajaste, al cruce de la dirección o al más céntrico.
-  // Tras subir sin tocar la vista, lo mirado es donde estabas: se vuelve allí.
+  // Con la vista acercada a otra parte del barrio, a la acera más cercana a lo que se mira, mirando a lo largo de la calle (sin acera a mano, al cruce
+  // más cercano); pero si donde estabas está igual o más cerca, allí (tras subir sin tocar la vista, lo mirado es donde estabas).
+  // Con la vista centrada, vuelve a donde estabas; si nunca bajaste, al cruce de la dirección o al más céntrico.
   if (vistaMovida(e.aireActual, e.cajaZona)) {
-   const k = cruceMasCercano(zona.cruces, e.aireActual.centro);
-   if (e.ultimaCalle && volverAUltima(e.aireActual.centro, e.ultimaCalle.p, k?.p ?? null)) { e.bajarA(e.ultimaCalle); return; }
+   const centro = e.aireActual.centro;
+   const acera = bajadaALaCalle(e.mundo(), centro, e.rumboCamara());
+   const k = acera ? null : cruceMasCercano(zona.cruces, centro);
+   if (e.ultimaCalle && volverAUltima(centro, e.ultimaCalle.p, acera?.p ?? k?.p ?? null)) { e.bajarA(e.ultimaCalle); return; }
+   if (acera) { e.bajarA(acera); return; }
    if (k) { e.bajarA(poseDeCruce(e, e.mundo(), zona, k)); return; }
   }
   if (e.ultimaCalle) { e.bajarA(e.ultimaCalle); return; }

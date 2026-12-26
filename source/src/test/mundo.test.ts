@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import { crearMundo, libre, mover, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -153,3 +153,33 @@ test('Malasaña: tocar un tejado o el suelo nunca baja a un patio ni fuera de la
  }
  assert.ok(bajadas > toques.length / 3, `solo ${bajadas} de ${toques.length} toques encuentran dónde bajar`);
 });
+
+// Bajar desde el aire hacia un punto (al tocar una calle o con «Bajar a la calle» y la vista acercada): a la acera más cercana.
+test('bajadaHacia: a la acera más cercana, mirando hacia el punto', () => {
+ const b = bajadaHacia(m, [55, 12], 1.23)!;
+ assert.ok(b && b.p[1] <= 10 + 1e-6 && b.p[1] > 4, `${b?.p}`);
+ assert.equal(b.rumbo, rumboHacia(b.p, [55, 12]));
+});
+test('bajadaHacia: si el punto ya es acera, ahí mismo y con el rumbo dado', () => {
+ assert.deepEqual(bajadaHacia(m, [20, 6], 1.23), { p: [20, 6], rumbo: 1.23 });
+});
+test('bajadaHacia: lejos de cualquier calle, ninguna', () => assert.equal(bajadaHacia(m, [150, 150], 0), null));
+
+// «Bajar a la calle» con la vista acercada: lo mirado suele caer dentro de una manzana. Mirar hacia allí deja ante una
+// pared a un metro; se mira a lo largo de la calle (hacia donde más se ve), conservando lo posible el rumbo de la vista aérea.
+const FACHADA = crearMundo({ ...ZONA, edificios: [{ id: 'f', planta: [[40, 6], [60, 6], [60, 20], [40, 20], [40, 6]], plantas: 4, altura: 12.8 }] });
+const ESTE = angulo(1, 0), OESTE = angulo(-1, 0);
+const delante = (b: { p: Punto; rumbo: number }) => vistaLibre(FACHADA, b.p, [b.p[0] + Math.sin(b.rumbo) * 10, b.p[1] + Math.cos(b.rumbo) * 10]);
+test('bajadaALaCalle: a la acera más cercana a lo mirado', () => {
+ const b = bajadaALaCalle(FACHADA, [50, 15], ESTE)!;
+ assert.ok(b && Math.abs(b.p[0] - 50) < 1 && b.p[1] > 4 && b.p[1] < 6, `${b?.p}`);
+});
+test('bajadaALaCalle: no se queda mirando la pared de la manzana', () => {
+ const b = bajadaALaCalle(FACHADA, [50, 15], angulo(0, 1))!; // la vista aérea miraba justo hacia la fachada
+ assert.ok(delante(b) >= 30, `ve ${delante(b)} m con rumbo ${b.rumbo}`);
+});
+test('bajadaALaCalle: entre las vistas largas, la más parecida al rumbo de la vista aérea', () => {
+ assert.ok(Math.abs(bajadaALaCalle(FACHADA, [50, 15], ESTE)!.rumbo - ESTE) < 0.1);
+ assert.ok(Math.abs(Math.abs(bajadaALaCalle(FACHADA, [50, 15], OESTE)!.rumbo) - Math.abs(OESTE)) < 0.1);
+});
+test('bajadaALaCalle: lejos de cualquier calle, ninguna', () => assert.equal(bajadaALaCalle(FACHADA, [150, 150], 0), null));

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
-import { type Aire, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
+import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
@@ -44,8 +44,10 @@ export class Escena {
  calleActual = { p: [0, 0] as Punto, rumbo: 0, cabeceo: 0 };
  /** Vista aérea: giro alrededor de `centro` (rad), zoom relativo a la vista inicial y punto del suelo que se mira. */
  aireActual: Aire = { giro: 0, zoom: 1, centro: [0, 0] };
- /** La caja del barrio: la vista aérea nunca mira fuera de ella. */
+ /** La caja del barrio (su centro es el de la vista inicial). */
  readonly cajaZona: Caja;
+ /** La caja y el contorno del barrio: la vista aérea nunca mira fuera de él. */
+ readonly barrio: Barrio;
  /** La última posición a pie de calle (al subir se guarda para volver a ella). */
  ultimaCalle: Pose | null = null;
  alCambiarModo: ((m: Modo) => void) | null = null;
@@ -75,6 +77,7 @@ export class Escena {
 
  constructor(private lienzo: HTMLCanvasElement, private zona: Zona, tema: NombreTema) {
   this.cajaZona = caja(zona.limite, 0);
+  this.barrio = { caja: this.cajaZona, limite: zona.limite };
   this.aireActual.centro = centroDeCaja(this.cajaZona);
   this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' });
   this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -187,9 +190,9 @@ export class Escena {
   return false; // si aún se está compilando, al acabar se vuelve a programar
  }
 
+ /** Lo que se mira desde el aire (el centro del barrio si no se ha acercado): lo primero que se prepara sin foco. */
  private centro(): Punto {
-  const { mira } = poseAerea(this.zona.limite, FOV, 1);
-  return [mira[0], mira[2]];
+  return [this.aireActual.centro[0], this.aireActual.centro[1]];
  }
 
  /**
@@ -310,7 +313,7 @@ export class Escena {
   if (this.modo === 'calle') this.ultimaCalle = { p: [...this.calleActual.p] as Punto, rumbo: this.calleActual.rumbo };
   // Con la vista acercada, sube encima de donde estás; sin acercar, a la vista de todo el barrio.
   const a = this.aireActual;
-  if (a.zoom < 1) a.centro = limitarCentro(this.calleActual.p, a.zoom, zoomMinimo(this.distanciaAerea()), this.cajaZona);
+  if (a.zoom < 1) a.centro = limitarCentro(this.calleActual.p, a.zoom, zoomMinimo(this.distanciaAerea()), this.barrio);
   const { posicion, mira } = this.poseAereaActual();
   const destino = new THREE.Object3D();
   destino.position.copy(posicion);
@@ -416,7 +419,7 @@ export class Escena {
   this.camara.updateProjectionMatrix();
   // La vista inicial depende de la forma de la pantalla: girar el móvil acercado no debe acercar ni alejar.
   const d = this.distanciaAerea();
-  if (this.distanciaPrevia) this.aireActual = reencuadrar(this.aireActual, this.distanciaPrevia, d, this.cajaZona);
+  if (this.distanciaPrevia) this.aireActual = reencuadrar(this.aireActual, this.distanciaPrevia, d, this.barrio);
   this.distanciaPrevia = d;
   if (this.modo === 'aire' && !this.animacion) this.aerea();
   else this.pedirDibujo();

@@ -1,11 +1,15 @@
 // Vista aérea: hasta dónde se acerca la cámara y hacia dónde. El zoom va hacia el punto del suelo bajo el ratón
 // o los dedos (ese punto se queda quieto en pantalla) y, al alejarse, la vista vuelve sola al centro del barrio.
 import type { Punto } from '../../datos/lib/tipos.ts';
+import { dentro } from '../../datos/lib/plano.ts';
+import type { Caja } from './grafico.ts';
 
 export const DISTANCIA_MINIMA = 150; // m de la cámara al punto mirado, igual en móvil que en ordenador
 export const ZOOM_MAXIMO = 1.6;      // relativo a la vista inicial de todo el barrio
 
-export type Caja = [min: Punto, max: Punto];
+export type { Caja };
+/** El barrio: su caja (de ella sale el centro de la vista inicial) y su contorno (la vista nunca mira fuera de él). */
+export type Barrio = { caja: Caja; limite: Punto[] };
 /** giro alrededor de `centro` (rad), zoom relativo a la vista inicial y `centro`, el punto del suelo que se mira. */
 export type Aire = { giro: number; zoom: number; centro: Punto };
 
@@ -19,23 +23,37 @@ export function centroDeCaja([[x0, z0], [x1, z1]]: Caja): Punto {
 }
 
 /**
- * Recorta `centro` a la caja del barrio encogida alrededor de su centro: acercado del todo se llega a cualquier punto,
- * desde la vista inicial (zoom 1) hacia fuera la vista queda centrada, y en medio en proporción.
+ * Recorta `centro` al contorno del barrio encogido alrededor del centro de su caja: acercado del todo se llega a cualquier
+ * punto del barrio (y no a los huecos de su caja), desde la vista inicial (zoom 1) hacia fuera la vista queda centrada,
+ * y en medio en proporción. Fuera del contorno encogido, al punto más cercano de su borde.
  */
-export function limitarCentro(centro: Punto, zoom: number, zMin: number, c: Caja): Punto {
+export function limitarCentro(centro: Punto, zoom: number, zMin: number, b: Barrio): Punto {
  const s = zMin >= 1 ? 0 : Math.max(0, Math.min(1, (1 - zoom) / (1 - zMin)));
- const [cx, cz] = centroDeCaja(c), [[x0, z0], [x1, z1]] = c;
- const mx = ((x1 - x0) / 2) * s, mz = ((z1 - z0) / 2) * s;
- return [Math.max(cx - mx, Math.min(cx + mx, centro[0])), Math.max(cz - mz, Math.min(cz + mz, centro[1]))];
+ const [cx, cz] = centroDeCaja(b.caja);
+ if (s === 0) return [cx, cz];
+ const poligono = b.limite.map(([x, z]): Punto => [cx + (x - cx) * s, cz + (z - cz) * s]);
+ return dentro(centro, poligono) ? [centro[0], centro[1]] : masCercanoDelBorde(centro, poligono);
+}
+
+function masCercanoDelBorde(p: Punto, poligono: Punto[]): Punto {
+ let mejor: Punto = poligono[0], dMejor = Infinity;
+ for (let i = 0; i < poligono.length; i++) {
+  const a = poligono[i], b = poligono[(i + 1) % poligono.length];
+  const vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / l2)) : 0;
+  const q: Punto = [a[0] + vx * t, a[1] + vz * t], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (d < dMejor) { mejor = q; dMejor = d; }
+ }
+ return mejor;
 }
 
 /** Acerca (factor < 1) o aleja (factor > 1) hacia `punto` del suelo; sin punto (el puntero apunta al cielo), hacia `centro`. */
-export function acercarHacia(a: Aire, factor: number, punto: Punto | null, c: Caja, distanciaInicial: number): Aire {
+export function acercarHacia(a: Aire, factor: number, punto: Punto | null, b: Barrio, distanciaInicial: number): Aire {
  const zMin = zoomMinimo(distanciaInicial);
  const zoom = Math.max(zMin, Math.min(ZOOM_MAXIMO, a.zoom * factor));
  const k = zoom / a.zoom;
  const centro: Punto = punto ? [punto[0] + (a.centro[0] - punto[0]) * k, punto[1] + (a.centro[1] - punto[1]) * k] : [a.centro[0], a.centro[1]];
- return { giro: a.giro, zoom, centro: limitarCentro(centro, zoom, zMin, c) };
+ return { giro: a.giro, zoom, centro: limitarCentro(centro, zoom, zMin, b) };
 }
 
 /** ¿Se ha apartado la vista del centro del barrio (más de 1 m)? Entonces lo que se mira manda al bajar a la calle. */
@@ -69,7 +87,7 @@ export function volverAUltima(centro: Punto, ultima: Punto | null, alternativa: 
  * Con la vista acercada se conserva la distancia de la cámara (sin pasar de la vista inicial); sin acercar, se sigue
  * viendo todo el barrio. Después, los límites de siempre.
  */
-export function reencuadrar(a: Aire, distanciaAntes: number, distanciaAhora: number, c: Caja): Aire {
+export function reencuadrar(a: Aire, distanciaAntes: number, distanciaAhora: number, b: Barrio): Aire {
  const zoom = a.zoom >= 1 ? a.zoom : Math.min(1, (a.zoom * distanciaAntes) / distanciaAhora);
- return acercarHacia({ ...a, zoom }, 1, null, c, distanciaAhora);
+ return acercarHacia({ ...a, zoom }, 1, null, b, distanciaAhora);
 }
