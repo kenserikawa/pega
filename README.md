@@ -51,7 +51,7 @@ Malasaña a pie de calle, con edificios blancos de contorno de cómic, señales,
 
 - `#/3d` abre la vista aérea del barrio. `#/3d/<cruce>` (por ejemplo `#/3d/1071`, San Bernardo con Luna) baja sola a la acera de ese cruce, mirando a sus semáforos. Un cruce que no está en Malasaña muestra «Ese cruce todavía no está en 3D.».
 - **En el aire**: arrastra para girar, rueda o pellizco para acercar, y toca una calle para bajar a la acera más cercana.
-- **En la calle**: arrastra para mirar; W y S o ↑ y ↓ para andar (con Mayúsculas, más rápido), A y D de lado, ← y → para girar. En el móvil, toca el suelo para ir andando hasta allí. No se atraviesan las paredes.
+- **En la calle**: arrastra para mirar; W y S o ↑ y ↓ para andar, A y D de lado, ← y → para girar. Se anda deprisa, a 4 m/s, y con Mayúsculas a 10 m/s. Toca el suelo para ir hasta allí: llegas en unos 2 segundos, esté cerca o lejos. No se atraviesan las paredes.
 - **Tinta**: azul (por defecto) o negra, con el selector de la barra. Se recuerda en el navegador. `?tinta=negro` o `?tinta=azul` en la URL la fija solo para esa visita.
 - `?medir=1` muestra en la barra los fotogramas por segundo mientras te mueves y cuántos dibujos hace cada fotograma, para probar la fluidez en un móvil real.
 - Con «reducir movimiento» activado en el sistema, la cámara baja y sube sin animación.

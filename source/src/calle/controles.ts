@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
+import { ANDAR, CORRER, velocidadIr } from './andar.ts';
 import { mover, puntoDeAcera, rumboHacia } from './mundo.ts';
 
 const GRADO = Math.PI / 180;
 const MIRAR = 0.25 * GRADO;          // por píxel arrastrado
 const CABECEO_MAX = 80 * GRADO;
-const ANDAR = 1.4, CORRER = 3, IR = 1.6;  // m/s
 const GIRAR_TECLA = 90 * GRADO;      // rad/s con ← y →
 const TOQUE = { px: 8, ms: 300 };
 const ZOOM = { min: 0.5, max: 1.6 };
@@ -24,6 +24,7 @@ export class Controles {
  private teclas = new Set<string>();
  private corre = false;
  private destino: Punto | null = null;
+ private velocidad = ANDAR;          // m/s del viaje hasta el punto tocado
  private raf = 0;
  private ultimo = 0;
  private rayo = new THREE.Raycaster();
@@ -141,6 +142,8 @@ export class Controles {
   // A pie de calle solo se anda hacia el suelo (normal hacia arriba y a ras de tierra), no hacia una fachada.
   const n = i.face?.normal;
   if (!n || n.y <= 0.9 || i.point.y > 1) return;
+  const c = this.escena.calleActual;
+  this.velocidad = velocidadIr(Math.hypot(punto[0] - c.p[0], punto[1] - c.p[1]));
   this.destino = punto;
   this.arrancar();
  }
@@ -190,7 +193,7 @@ export class Controles {
    if (l > 0) { x = (x / l) * v * dt; z = (z / l) * v * dt; delta = [x, z]; }
   } else if (this.destino) {
    const dx = this.destino[0] - c.p[0], dz = this.destino[1] - c.p[1], l = Math.hypot(dx, dz);
-   const s = Math.min(l, IR * dt);
+   const s = Math.min(l, this.velocidad * dt);
    if (l < 0.05) this.destino = null; else delta = [(dx / l) * s, (dz / l) * s];
   }
   if (delta) {
