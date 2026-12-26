@@ -7,7 +7,7 @@ export const DATA_URL = 'https://datos.madrid.es/dataset/300275-0-cruces-semafor
 const TIMEOUT_MS = 20000;
 
 // CSV separado por «;» con campos opcionalmente entre comillas («""» escapa una comilla).
-function parseCsv(text: string, separator = ';'): string[][] {
+export function parseCsv(text: string, separator = ';'): string[][] {
  const rows: string[][] = [];
  let row: string[] = [], field = '', quoted = false;
  for (let i = 0; i < text.length; i++) {
