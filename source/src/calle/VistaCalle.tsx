@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Cruce, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
-import { centroDeCaja, cruceMasCercano, vistaMovida } from './aire.ts';
+import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
 import { type Mundo, poseCruce } from './mundo.ts';
@@ -114,8 +114,10 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (!e || !zona) return;
   // Con la vista acercada a otra parte del barrio, al cruce más cercano a lo que se mira.
   // Si no, vuelve a donde estabas; si nunca bajaste, al cruce de la dirección o al más céntrico.
+  // Tras subir sin tocar la vista, lo mirado es donde estabas: se vuelve allí.
   if (vistaMovida(e.aireActual, e.cajaZona)) {
    const k = cruceMasCercano(zona.cruces, e.aireActual.centro);
+   if (e.ultimaCalle && volverAUltima(e.aireActual.centro, e.ultimaCalle.p, k?.p ?? null)) { e.bajarA(e.ultimaCalle); return; }
    if (k) { e.bajarA(poseDeCruce(e, e.mundo(), zona, k)); return; }
   }
   if (e.ultimaCalle) { e.bajarA(e.ultimaCalle); return; }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
-import { type Aire, type Caja, centroDeCaja, limitarCentro, zoomMinimo } from './aire.ts';
+import { type Aire, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
@@ -62,6 +62,7 @@ export class Escena {
  private atlas: Atlas;
  private mundoHecho: Mundo | null = null;
  private montada = false;
+ private distanciaPrevia = 0;
  private dibujada = false;
  private destruida = false;
  /** Dónde se va a estar a pie de calle (destino del vuelo o la posición actual): lo de alrededor se prepara antes. */
@@ -413,6 +414,10 @@ export class Escena {
   this.renderer.setSize(w, h, false);
   this.camara.aspect = w / h;
   this.camara.updateProjectionMatrix();
+  // La vista inicial depende de la forma de la pantalla: girar el móvil acercado no debe acercar ni alejar.
+  const d = this.distanciaAerea();
+  if (this.distanciaPrevia) this.aireActual = reencuadrar(this.aireActual, this.distanciaPrevia, d, this.cajaZona);
+  this.distanciaPrevia = d;
   if (this.modo === 'aire' && !this.animacion) this.aerea();
   else this.pedirDibujo();
  }

@@ -53,3 +53,23 @@ export function cruceMasCercano<T extends { p: Punto }>(cruces: T[], p: Punto): 
  }
  return mejor;
 }
+
+/**
+ * Al bajar con la vista movida: ¿volver a la última posición a pie de calle en vez de ir a `alternativa`?
+ * Sí si está igual o más cerca de lo mirado. Tras subir sin tocar nada, lo mirado es justo donde estabas.
+ */
+export function volverAUltima(centro: Punto, ultima: Punto | null, alternativa: Punto | null): boolean {
+ if (!ultima) return false;
+ if (!alternativa) return true;
+ return Math.hypot(ultima[0] - centro[0], ultima[1] - centro[1]) <= Math.hypot(alternativa[0] - centro[0], alternativa[1] - centro[1]);
+}
+
+/**
+ * Al cambiar la forma de la pantalla (girar el móvil) cambia la vista inicial, `distanciaAntes` → `distanciaAhora`.
+ * Con la vista acercada se conserva la distancia de la cámara (sin pasar de la vista inicial); sin acercar, se sigue
+ * viendo todo el barrio. Después, los límites de siempre.
+ */
+export function reencuadrar(a: Aire, distanciaAntes: number, distanciaAhora: number, c: Caja): Aire {
+ const zoom = a.zoom >= 1 ? a.zoom : Math.min(1, (a.zoom * distanciaAntes) / distanciaAhora);
+ return acercarHacia({ ...a, zoom }, 1, null, c, distanciaAhora);
+}

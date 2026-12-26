@@ -1,7 +1,7 @@
 // Desde el aire se acerca hasta 150 m hacia el punto bajo el ratón o los dedos, y al alejarse la vista se recentra.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { type Aire, type Caja, acercarHacia, cruceMasCercano, limitarCentro, vistaMovida, zoomMinimo } from '../calle/aire.ts';
+import { type Aire, type Caja, acercarHacia, cruceMasCercano, limitarCentro, reencuadrar, vistaMovida, volverAUltima, zoomMinimo } from '../calle/aire.ts';
 
 const C: Caja = [[-500, -500], [500, 500]];
 const D = 1000; // distancia de la vista inicial: zoom mínimo 0,15
@@ -57,4 +57,31 @@ test('vistaMovida: solo si el centro mirado se ha apartado más de 1 m del centr
  assert.equal(vistaMovida(aire(1, [0, 0]), C), false);
  assert.equal(vistaMovida(aire(0.5, [0.5, 0]), C), false);
  assert.equal(vistaMovida(aire(0.5, [30, 0]), C), true);
+});
+
+// Subir con la vista acercada pone el centro encima de donde estabas: bajar sin tocar nada debe devolverte allí.
+test('volverAUltima: si la última posición está igual o más cerca de lo mirado que la alternativa, se vuelve a ella', () => {
+ assert.equal(volverAUltima([0, 0], [0, 0], [226, 0]), true);
+ assert.equal(volverAUltima([10, 0], [0, 0], [20, 0]), true);
+ assert.equal(volverAUltima([300, 0], [0, 0], [280, 0]), false);
+ assert.equal(volverAUltima([0, 0], null, [226, 0]), false);
+ assert.equal(volverAUltima([0, 0], [400, 0], null), true);
+});
+
+// Al girar el móvil cambia la vista inicial, y con ella lo que significa el zoom relativo.
+test('reencuadrar: con la vista acercada conserva la distancia (girar el móvil no acerca ni aleja)', () => {
+ const a = reencuadrar(aire(0.5, [0, 0]), 1000, 2000, C);
+ assert.ok(cerca(a.zoom, 0.25), String(a.zoom)); // 500 m antes y después
+});
+test('reencuadrar: nunca por debajo de 150 m ni por encima de la vista inicial al acercar', () => {
+ assert.ok(cerca(reencuadrar(aire(0.06, [0, 0]), 2500, 1000, C).zoom, 0.15)); // 150 m en vertical → 150 m en horizontal
+ assert.ok(cerca(reencuadrar(aire(0.9, [0, 0]), 2000, 1000, C).zoom, 1));
+});
+test('reencuadrar: sin acercar (zoom 1 o más) sigue viendo todo el barrio', () => {
+ assert.equal(reencuadrar(aire(1, [0, 0]), 1000, 2500, C).zoom, 1);
+ assert.equal(reencuadrar(aire(1.3, [0, 0]), 1000, 2500, C).zoom, 1.3);
+});
+test('reencuadrar: el centro vuelve dentro de lo permitido para el zoom nuevo', () => {
+ const a = reencuadrar(aire(0.5, [290, 0]), 1000, 600, C); // zoom 0,83 en la pantalla nueva: centro ≤ 500·0,17/0,75
+ assert.ok(a.centro[0] <= (500 * (1 - a.zoom)) / (1 - 0.25) + 1e-9, `${a.zoom} ${a.centro}`);
 });
