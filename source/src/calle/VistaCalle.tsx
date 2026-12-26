@@ -52,6 +52,9 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [zona, setZona] = useState<Zona | null>(null);
  const [intento, setIntento] = useState(0);
  const [tema, setTema] = useState<NombreTema>(() => temaInicial(location.search, leerTinta()));
+ // La tinta elegida ahora: se puede cambiar mientras se monta la ciudad, antes de que exista `escena.current`.
+ const temaActual = useRef(tema);
+ temaActual.current = tema;
  const [modo, setModo] = useState<Modo>('aire');
  const [aviso, setAviso] = useState<string | null>(null);
  const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
@@ -79,13 +82,15 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   };
   // Se monta tras pintar «Cargando…», en tareas cortas: la pantalla no se congela mientras se construye la ciudad.
   const t = setTimeout(() => {
+   const temaDeMontaje = temaActual.current;
    try {
-    e = new Escena(lienzo.current!, zona, tema);
+    e = new Escena(lienzo.current!, zona, temaDeMontaje);
    } catch (err) { fallo(err); return; }
    e.alCambiarModo = setModo;
    if (MEDIR) e.alDibujar = medidor(setMedida);
    e.montar().then(() => {
     if (!vivo || !e) return;
+    if (temaActual.current !== temaDeMontaje) e.ponerTema(temaActual.current);
     c = new Controles(e, lienzo.current!);
     c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
     c.alAvisar = setNota;
