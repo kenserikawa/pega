@@ -19,6 +19,7 @@
     "package-lock.json",
     "dirploy.config.json",
     "docs",
-    ".superpowers"
+    ".superpowers",
+    ".token-savior-cache.json"
   ]
 }
