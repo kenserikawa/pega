@@ -2,6 +2,7 @@ import React, {useEffect,useMemo,useRef,useState} from 'react';
 import { useBrowserState } from './local';
 import { loadCrossings, type Crossing } from './crossings';
 import { roads } from './roads';
+import { ruta } from './calle/ruta.ts';
 
 const districts = ['','Centro','Arganzuela','Retiro','Salamanca','Chamartín','Tetuán','Chamberí','Fuencarral-El Pardo','Moncloa-Aravaca','Latina','Carabanchel','Usera','Puente de Vallecas','Moratalaz','Ciudad Lineal','Hortaleza','Villaverde','Villa de Vallecas','Vicálvaro','San Blas-Canillejas','Barajas'];
 const zones = [['Malasaña',1071],['Lavapiés',383],['Chamberí',91],['Gran Vía',47]] as const;
@@ -103,7 +104,7 @@ function CityMap({map,setMap,selected,choose,active}:{map:{x:number;y:number;z:n
 function Head(){return <header className="pega-head"><div className="pega-brand"><span>✳</span> estrato<span>.</span></div><div className="pega-meta"><span>CUADERNO DE CALLE</span><b>PROTOTIPO / 01</b></div></header>}
 
 const failure=(e:unknown)=>e instanceof DOMException&&e.name==='AbortError'?'El portal tardó demasiado en responder.':e instanceof TypeError?'Comprueba tu conexión e inténtalo de nuevo.':e instanceof Error?e.message:'';
-export function App(){
+function Mapa2D(){
  const [state,setState]=useState<{status:'loading'}|{status:'ready'}|{status:'error';message:string}>({status:'loading'}),[attempt,A]=useState(0);
  useEffect(()=>{
   let live=true;
@@ -167,4 +168,14 @@ function Estrato(){
   </section>
   <footer className="pega-bottom"><b>✳ ESTRATO / MADRID</b><p>Las pegatinas de ejemplo son ficticias. Las tuyas no se comparten ni se sincronizan. El poste es virtual y las líneas del mapa son un esquema, no el trazado de las calles ni datos de tráfico en directo.</p><p>Origen de los datos: Ayuntamiento de Madrid, <a href={source} target="_blank" rel="noopener noreferrer">Tráfico. Cruces semaforizados</a>, <a href={license} target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Los cruces se descargan del portal de datos abiertos cada vez que abres la página y se proyectan para dibujar el mapa. Las líneas esquemáticas se generaron a partir de los datos de diciembre de 2026.</p><p role="status">{mode==='available'?'Tu zona, tu firma y tus pegatinas se guardan en este navegador.':mode==='recovered'?'No se pudo leer la copia anterior. Al guardar un nuevo cambio, se creará otra.':'El navegador no permite guardar. Los cambios se perderán al recargar o cerrar la página.'}</p></footer>
  </main></div>;
+}
+
+// La calle 3D se carga aparte (con Three.js) solo al entrar en #/3d; el mapa de siempre no la descarga.
+const VistaCalle=React.lazy(()=>import('./calle/VistaCalle.tsx').then(m=>({default:m.VistaCalle})));
+export function App(){
+ const [hash,setHash]=useState(location.hash);
+ useEffect(()=>{const f=()=>setHash(location.hash);addEventListener('hashchange',f);return ()=>removeEventListener('hashchange',f);},[]);
+ const r=ruta(hash);
+ if(r.vista==='3d')return <React.Suspense fallback={<div className="calle"><p className="calle-mensaje" role="status">Cargando Malasaña…</p></div>}><VistaCalle cruce={r.cruce}/></React.Suspense>;
+ return <Mapa2D/>;
 }

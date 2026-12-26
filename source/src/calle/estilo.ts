@@ -167,7 +167,7 @@ export class Contornos {
   u.tDepth.value = this.rtNormal!.depthTexture;
   u.texel.value.set(1 / this.tam.x, 1 / this.tam.y);
   u.near.value = camara.near; u.far.value = camara.far;
-  u.thick.value = 0.8 * renderer.getPixelRatio();
+  u.thick.value = (enAire ? 0.4 : 0.8) * renderer.getPixelRatio();
   u.fadeNear.value = enAire ? 1e8 : 40;
   u.fadeFar.value = enAire ? 2e8 : 200;
   renderer.setRenderTarget(null);

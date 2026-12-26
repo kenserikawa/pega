@@ -26,3 +26,20 @@ body{background:none}
 .pega-status{padding:28px 19px 34px;display:grid;gap:14px;max-width:62ch}
 .pega-status div{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
 .pega-status a{font-size:13px}
+.calle{--tinta:#1f3fae;position:fixed;inset:0;background:#fcfcfa;color:var(--tinta);font:650 12px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden}
+.calle-lienzo{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.calle-barra{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
+.calle-barra>*{pointer-events:auto}
+.calle-boton,.calle-tinta button{min-height:44px;padding:0 14px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:uppercase;letter-spacing:.06em;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
+.calle-boton{box-shadow:3px 3px 0 var(--tinta)}
+.calle-tinta{margin-left:auto;display:flex;align-items:center;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
+.calle-tinta span{padding:0 8px;text-transform:uppercase;letter-spacing:.06em}
+.calle-tinta button{border:0;border-left:2px solid var(--tinta)}
+.calle-tinta button[aria-pressed=true]{background:var(--tinta);color:#fff}
+.calle-mensaje{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,420px);margin:0;padding:16px 18px;background:#fff;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta);text-align:center}
+.calle-mensaje p{margin:0 0 12px}.calle-mensaje a{color:inherit}
+.calle-aviso{position:absolute;left:12px;right:12px;top:120px;margin:0 auto;max-width:420px;padding:10px 12px;background:#fff;border:2px solid var(--tinta);text-align:center}
+.calle-pista{position:absolute;left:12px;right:12px;bottom:54px;margin:0 auto;max-width:420px;padding:8px 10px;background:rgba(255,255,255,.9);border:2px solid var(--tinta);text-align:center;pointer-events:none}
+.calle-creditos{position:absolute;left:0;right:0;bottom:0;padding:6px 12px max(6px,env(safe-area-inset-bottom));font:500 10px/1.3 system-ui,sans-serif;color:#3b3a39;background:rgba(252,252,250,.88)}
+.calle-creditos a{color:inherit}
+.calle a:focus-visible,.calle button:focus-visible{outline:2px solid #9167ff;outline-offset:2px}

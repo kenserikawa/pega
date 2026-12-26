@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import type { Punto, Zona } from '../../datos/lib/tipos.ts';
+import type { Atlas } from '../calle/caras.ts';
+import { crearMateriales } from '../calle/estilo.ts';
+import { construirGrafico, distanciaACaja, poseAerea } from '../calle/grafico.ts';
+import { trazosFachada } from '../calle/trazos.ts';
+
+const ATLAS: Atlas = { textura: null, mascaraLuces: null, celda: () => [0, 0, 1, 1] };
+const LIMITE: Punto[] = [[0, 0], [1000, 0], [1000, 800], [0, 800], [0, 0]];
+const triangulos = (g: THREE.BufferGeometry) => (g.getIndex() ? g.getIndex()!.count : g.getAttribute('position').count) / 3;
+const dibujos = (m: THREE.Mesh) => Math.max(1, m.geometry.groups.length);
+
+test('poseAerea: mira al centro desde el sur y por encima', () => {
+ const { posicion, mira } = poseAerea(LIMITE, 65, 1.5);
+ assert.deepEqual(mira, [500, 0, 400]);
+ assert.ok(posicion[2] > 400 && posicion[1] > 0 && posicion[0] === 500);
+});
+test('poseAerea: en vertical (móvil) se aleja más para que quepa de ancho', () => {
+ const lejos = (a: number) => { const { posicion: p, mira: m } = poseAerea(LIMITE, 65, a); return Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]); };
+ assert.ok(lejos(0.46) > lejos(1.5));
+});
+test('distanciaACaja', () => {
+ assert.equal(distanciaACaja([5, 5], [[0, 0], [10, 10]]), 0);
+ assert.equal(distanciaACaja([13, 14], [[0, 0], [10, 10]]), 5);
+});
+
+test('construirGrafico sobre Malasaña cumple el presupuesto', () => {
+ const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+ const m = crearMateriales('azul', ATLAS);
+ const g = construirGrafico(zona, m, ATLAS);
+ const total = g.ciudad.reduce((a, x) => a + dibujos(x), 0) + g.objetos.reduce((a, o) => a + o.mallas.reduce((b, x) => b + dibujos(x), 0), 0);
+ assert.ok(total <= 300, `${total} dibujos`);
+ const edificios = g.ciudad.filter(x => x.material === m.edificio).reduce((a, x) => a + triangulos(x.geometry), 0);
+ assert.ok(edificios > 100000 && edificios <= 300000, `${edificios} triángulos de edificios`);
+ assert.ok(g.objetos.length >= 1 && g.trazos.length >= 1);
+ for (const o of g.objetos) { const t = o.mallas.reduce((a, x) => a + triangulos(x.geometry), 0); assert.ok(t <= 60000, `trozo de objetos con ${t} triángulos`); }
+ for (const t of g.trazos) { const s = t.fachadas.reduce((a, f) => a + trazosFachada(f).length / 6, 0); assert.ok(s <= 60000, `trozo de trazos con ${s} segmentos`); }
+ console.log(`# grafico: ${total} dibujos, ${edificios} triángulos de edificios, ${g.objetos.length} trozos de objetos, ${g.trazos.length} de trazos`);
+});
