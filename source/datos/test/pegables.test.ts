@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Calle, Edificio, Punto, Utm } from '../lib/tipos.ts';
+import type { FarolaCruda, SenalCruda } from '../lib/fuentes.ts';
+import { aLocal, mismoAngulo } from '../lib/geo.ts';
+import { senalesEnPostes, farolasEnColumna } from '../lib/pegables.ts';
+
+const LIMITE: Punto[] = [[-100, -100], [100, -100], [100, 100], [-100, 100], [-100, -100]];
+const igual = (u: Utm): Punto => [u[0], u[1]];
+const senal = (utm: Utm, codigo = 'R-101', vigente = true): SenalCruda => ({ utm, alta: '2016-10-07', vigente, codigo, descripcion: codigo });
+const calle = (sentido: Calle['sentido']): Calle => ({ id: 'osm:1', nombre: 'Prueba', eje: [[-20, 0], [20, 0]], ancho: 6, sentido, peatonal: false });
+
+test('varias placas en el mismo poste: una señal, id estable, sin las retiradas', () => {
+ const crudas = [senal([439606.23, 4473549.73], 'R-101'), senal([439606.23, 4473549.73], 'R-400e'), senal([439606.23, 4473549.73], 'S-17', false)];
+ const lista = senalesEnPostes(crudas, [], u => aLocal(u, [439600, 4473550]), LIMITE);
+ assert.equal(lista.length, 1);
+ assert.equal(lista[0].id, 'senal:4396062-44735497');
+ assert.deepEqual(lista[0].placas.map(p => p.codigo), ['R-101', 'R-400e']);
+});
+test('rumbo en sentido único: la placa mira al conductor que llega', () => {
+ const [s] = senalesEnPostes([senal([0, 4])], [calle('unico')], igual, LIMITE);
+ assert.ok(mismoAngulo(s.rumbo, -Math.PI / 2), `rumbo ${s.rumbo}`);
+});
+test('rumbo en doble sentido: elige el sentido que la tiene a la derecha', () => {
+ const [s] = senalesEnPostes([senal([0, -4])], [calle('doble')], igual, LIMITE);
+ assert.ok(mismoAngulo(s.rumbo, Math.PI / 2), `rumbo ${s.rumbo}`);
+});
+test('una señal fuera del límite no aparece', () => assert.equal(senalesEnPostes([senal([500, 500])], [], igual, LIMITE).length, 0));
+
+const EDIFICIO: Edificio = { id: 'e1', planta: [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], plantas: 5, altura: 16 };
+const farola = (utm: Utm): FarolaCruda => ({ utm, modelo: 'LBE002', luz: 'DESCARGA' });
+test('farola de fachada (a menos de 0,8 m de un edificio) se descarta; la de columna se conserva', () => {
+ const lista = farolasEnColumna([farola([-0.5, 5]), farola([-3, 5])], [EDIFICIO], igual, LIMITE);
+ assert.deepEqual(lista.map(f => f.p), [[-3, 5]]);
+ assert.equal(lista[0].id, 'farola:-30-50');
+});
+test('determinismo: mismas entradas, mismo resultado', () => {
+ const entradas = [senal([0, 4]), senal([3, -4], 'R-400e'), senal([0, 4], 'S-17')];
+ assert.deepEqual(senalesEnPostes(entradas, [calle('doble')], igual, LIMITE), senalesEnPostes(entradas, [calle('doble')], igual, LIMITE));
+});
+test('una farola fuera del límite no aparece', () => assert.equal(farolasEnColumna([farola([500, 5])], [EDIFICIO], igual, LIMITE).length, 0));
