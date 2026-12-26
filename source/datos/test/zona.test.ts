@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Utm } from '../lib/tipos.ts';
+import type { Osm } from '../lib/osm.ts';
+import type { SenalCruda, FarolaCruda } from '../lib/fuentes.ts';
+import { lonLatAUtm } from '../lib/geo.ts';
+import { montarZona, validarZona, vistaPrevia } from '../lib/zona.ts';
+
+// Un cuadrado de unos 100 m en el centro de Madrid como límite del barrio (relación 8815803).
+const LON = -3.705, LAT = 40.425, DLON = 0.0006, DLAT = 0.00045;
+const esquinas: [number, number][] = [[LON - DLON, LAT - DLAT], [LON + DLON, LAT - DLAT], [LON + DLON, LAT + DLAT], [LON - DLON, LAT + DLAT]];
+const OSM: Osm = { elements: [
+ ...esquinas.map(([lon, lat], i) => ({ type: 'node' as const, id: i + 1, lon, lat })),
+ { type: 'node', id: 10, lon: LON - DLON / 2, lat: LAT },
+ { type: 'node', id: 11, lon: LON + DLON / 2, lat: LAT },
+ { type: 'way', id: 100, nodes: [1, 2, 3] },
+ { type: 'way', id: 101, nodes: [3, 4, 1] },
+ { type: 'way', id: 200, nodes: [10, 11], tags: { highway: 'residential', name: 'Calle de Prueba' } },
+ { type: 'relation', id: 8815803, members: [{ type: 'way', ref: 101, role: 'outer' }, { type: 'way', ref: 100, role: 'outer' }] },
+] };
+const C = lonLatAUtm(LON, LAT);
+const mas = (de: number, dn: number): Utm => [C[0] + de, C[1] + dn];
+const parte = (id: string, centro: Utm) => {
+ const [e, n] = centro;
+ const anillo = [[e, n], [e + 10, n], [e + 10, n + 10], [e, n + 10], [e, n]].map(p => p.join(' ')).join(' ');
+ return `<bu-ext2d:BuildingPart gml:id="ES.SDGC.BU.${id}"><gml:exterior><gml:LinearRing><gml:posList srsDimension="2" count="5">${anillo}</gml:posList></gml:LinearRing></gml:exterior><bu-ext2d:numberOfFloorsAboveGround>4</bu-ext2d:numberOfFloorsAboveGround></bu-ext2d:BuildingPart>`;
+};
+const SENALES: SenalCruda[] = ['R-101', 'R-400e'].map(codigo => ({ utm: mas(5, 8), alta: '2016-10-07', vigente: true, codigo, descripcion: codigo }));
+const FAROLAS: FarolaCruda[] = [{ utm: mas(300, 0), modelo: 'LBE002', luz: 'DESCARGA' }];
+const entrada = () => ({ osm: OSM, catastro: [parte('DENTRO_part1', mas(-20, 15)), parte('LEJOS_part1', mas(200, 0))], senales: SENALES, farolas: FAROLAS, cruces: [], descargado: '2026-12-26' });
+
+test('montarZona: solo el edificio cercano, una señal con dos placas y sin la farola de fuera', () => {
+ const z = montarZona(entrada());
+ assert.equal(z.id, 'malasana');
+ assert.deepEqual(z.edificios.map(e => e.id), ['catastro:DENTRO_part1']);
+ assert.equal(z.edificios[0].altura, 12.8);
+ assert.equal(z.calles.length, 1);
+ const senales = z.pegables.filter(p => p.tipo === 'senal');
+ assert.equal(senales.length, 1);
+ assert.equal(senales[0].tipo === 'senal' && senales[0].placas.length, 2);
+ assert.equal(z.pegables.some(p => p.tipo === 'farola'), false);
+ assert.equal(z.fuentes.length, 3);
+});
+test('validarZona: sin problemas salvo los tipos de pegable vacíos', () => {
+ const problemas = validarZona(montarZona(entrada()));
+ assert.deepEqual(problemas.filter(p => !p.startsWith('No hay ningún')), []);
+ assert.deepEqual(problemas.filter(p => p.startsWith('No hay ningún')).sort(), ['No hay ningún pegable de tipo farola', 'No hay ningún pegable de tipo semaforo']);
+});
+test('determinismo: dos montajes dan el mismo JSON', () => assert.equal(JSON.stringify(montarZona(entrada())), JSON.stringify(montarZona(entrada()))));
+test('validarZona detecta un id repetido', () => {
+ const z = montarZona(entrada());
+ z.pegables.push({ ...z.pegables[0] });
+ assert.ok(validarZona(z).some(p => p.includes('repetido')));
+});
+test('vistaPrevia: SVG de 1200 px de ancho', () => assert.match(vistaPrevia(montarZona(entrada())), /^<svg[^>]*width="1200"/));
+test('decorado: entra lo que está a menos de 60 m del límite, no todo el rectángulo', () => {
+ // Cerca de la esquina NE (≈ +51 m, +50 m): dentro del rectángulo + 60 m, pero a unos 64 m del límite.
+ const z = montarZona({ ...entrada(), catastro: [parte('ESQUINA_part1', mas(96, 95)), parte('BORDE_part1', mas(60, 0))] });
+ assert.deepEqual(z.edificios.map(e => e.id), ['catastro:BORDE_part1']);
+});

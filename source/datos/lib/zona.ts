@@ -1,0 +1,107 @@
+// Monta, valida y dibuja el fichero de zona a partir de las fuentes en crudo.
+import type { Crossing } from '../../src/crossings.ts';
+import type { Calle, Edificio, Fuente, Pegable, Punto, Utm, Zona } from './tipos.ts';
+import type { FarolaCruda, SenalCruda } from './fuentes.ts';
+import { type Osm, callesOsm, limiteBarrio, semaforosOsm } from './osm.ts';
+import { edificiosCatastro } from './catastro.ts';
+import { aLocal, caja, dentro, distanciaASegmento, lonLatAUtm, r1, simplificar } from './geo.ts';
+import { colocarSemaforos, farolasEnColumna, senalesEnPostes } from './pegables.ts';
+
+const RELACION = 8815803;
+const DECORADO = 60;        // edificios y calles con algún vértice a menos de 60 m del límite
+const ALTURA_PLANTA = 3.2;
+const TOL_EDIFICIO = 0.15;
+const TOL_CALLE = 0.5;
+const TIPOS: Pegable['tipo'][] = ['senal', 'farola', 'semaforo'];
+
+export type Entrada = { osm: Osm; catastro: string[]; senales: SenalCruda[]; farolas: FarolaCruda[]; cruces: Crossing[]; descargado: string };
+
+const porId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const enCaja = (p: Punto, [min, max]: [Punto, Punto]) => p[0] >= min[0] && p[0] <= max[0] && p[1] >= min[1] && p[1] <= max[1];
+
+export function montarZona(e: Entrada): Zona {
+ const limiteUtm = limiteBarrio(e.osm, RELACION, lonLatAUtm);
+ const [minU, maxU] = caja(limiteUtm, 0);
+ const origen: Utm = [Math.round((minU[0] + maxU[0]) / 2), Math.round((minU[1] + maxU[1]) / 2)];
+ const aL = (u: Utm) => aLocal(u, origen);
+ const alPunto = (lon: number, lat: number) => aL(lonLatAUtm(lon, lat));
+ const limite = limiteUtm.map(u => aL(u as Utm));
+ const decorado = caja(limite, DECORADO);
+ const cerca = (p: Punto) => enCaja(p, decorado) && (dentro(p, limite) || limite.some((q, i) => i > 0 && distanciaASegmento(p, limite[i - 1], q) <= DECORADO));
+ const cercaUtm = caja(limiteUtm, DECORADO) as [Utm, Utm];
+ const enZonaUtm = (u: Utm) => enCaja(u, cercaUtm);
+
+ const vistos = new Set<string>();
+ const edificios: Edificio[] = [];
+ for (const xml of e.catastro) {
+  for (const b of edificiosCatastro(xml)) {
+   const id = `catastro:${b.id.replace(/^ES\.SDGC\.BU\./, '')}`;
+   if (vistos.has(id)) continue;
+   vistos.add(id);
+   const planta = simplificar(b.anillo.map(aL), TOL_EDIFICIO);
+   if (planta.length < 4 || !planta.some(cerca)) continue;
+   edificios.push({ id, planta, plantas: b.plantas, altura: r1(b.plantas * ALTURA_PLANTA) });
+  }
+ }
+ edificios.sort(porId);
+
+ const todas = callesOsm(e.osm, alPunto).filter(c => c.eje.some(cerca));
+ const nodos = semaforosOsm(e.osm, todas, alPunto);
+ const calles: Calle[] = todas.map(c => ({ ...c, eje: simplificar(c.eje, TOL_CALLE) })).sort(porId);
+
+ const cruces = e.cruces.map(([id, , , lon, lat]) => ({ id, p: alPunto(lon, lat) })).filter(c => enCaja(c.p, decorado));
+ const pegables: Pegable[] = [
+  ...senalesEnPostes(e.senales.filter(s => enZonaUtm(s.utm)), todas, aL, limite),
+  ...farolasEnColumna(e.farolas.filter(f => enZonaUtm(f.utm)), edificios, aL, limite),
+  ...colocarSemaforos(nodos, cruces, limite),
+ ].sort(porId);
+
+ const fuentes: Fuente[] = [
+  { nombre: 'Ayuntamiento de Madrid: Señalización vertical, Unidades luminosas (farolas) y Cruces semaforizados', url: 'https://datos.madrid.es', licencia: 'CC BY 4.0', descargado: e.descargado },
+  { nombre: '© colaboradores de OpenStreetMap (base de datos derivada, publicada bajo ODbL)', url: 'https://www.openstreetmap.org/copyright', licencia: 'ODbL 1.0', descargado: e.descargado },
+  { nombre: 'Dirección General del Catastro', url: 'https://www.sedecatastro.gob.es', licencia: 'CC BY 4.0', descargado: e.descargado },
+ ];
+ return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, fuentes };
+}
+
+function numerosRaros(v: unknown, ruta: string, salida: string[]) {
+ if (typeof v === 'number') { if (!Number.isFinite(v)) salida.push(`Número no finito en ${ruta}`); return; }
+ if (Array.isArray(v)) { v.forEach((x, i) => numerosRaros(x, `${ruta}[${i}]`, salida)); return; }
+ if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) numerosRaros(x, `${ruta}.${k}`, salida);
+}
+
+export function validarZona(z: Zona): string[] {
+ const problemas: string[] = [];
+ const ids = new Set<string>();
+ for (const o of [...z.edificios, ...z.calles, ...z.pegables]) {
+  if (ids.has(o.id)) problemas.push(`Id repetido: ${o.id}`);
+  ids.add(o.id);
+ }
+ for (const p of z.pegables) if (!dentro(p.p, z.limite)) problemas.push(`Pegable fuera del límite: ${p.id}`);
+ for (const t of TIPOS) if (!z.pegables.some(p => p.tipo === t)) problemas.push(`No hay ningún pegable de tipo ${t}`);
+ for (const e of z.edificios) if (new Set(e.planta.map(p => p.join())).size < 3) problemas.push(`Edificio con menos de 3 vértices: ${e.id}`);
+ numerosRaros(z, 'zona', problemas);
+ return problemas;
+}
+
+const COLOR: Record<Pegable['tipo'], string> = { senal: '#d62828', farola: '#e0a800', semaforo: '#2a9d3a' };
+
+/** Vista previa en SVG (1200 px de ancho): edificios en gris, calles, límite discontinuo y pegables por color. */
+export function vistaPrevia(z: Zona): string {
+ const [min, max] = caja([...z.limite, ...z.edificios.flatMap(e => e.planta)], 10);
+ const escala = 1200 / (max[0] - min[0]);
+ const alto = Math.round((max[1] - min[1]) * escala);
+ const x = (v: number) => ((v - min[0]) * escala).toFixed(1);
+ const y = (v: number) => ((v - min[1]) * escala).toFixed(1);
+ const puntos = (l: Punto[]) => l.map(p => `${x(p[0])},${y(p[1])}`).join(' ');
+ const partes = [
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="${alto}" viewBox="0 0 1200 ${alto}">`,
+  '<rect width="100%" height="100%" fill="#fbfaf6"/>',
+  ...z.calles.map(c => `<polyline points="${puntos(c.eje)}" fill="none" stroke="${c.peatonal ? '#c9c2e8' : '#d9d4c7'}" stroke-width="${(c.ancho * escala).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`),
+  ...z.edificios.map(e => `<polygon points="${puntos(e.planta)}" fill="#b9b9b9" stroke="#8a8a8a" stroke-width="0.5"/>`),
+  `<polyline points="${puntos(z.limite)}" fill="none" stroke="#1d3fbb" stroke-width="2" stroke-dasharray="8 6"/>`,
+  ...z.pegables.map(p => `<circle cx="${x(p.p[0])}" cy="${y(p.p[1])}" r="2.2" fill="${COLOR[p.tipo]}"/>`),
+  '</svg>',
+ ];
+ return partes.join('\n') + '\n';
+}
