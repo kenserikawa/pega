@@ -2,7 +2,9 @@
 // Con la web servida desde la raíz del repositorio en 127.0.0.1:$PUERTO (por defecto 8765):
 //   node herramientas/medir.mjs '/index.html#/3d' --cpu 4 [--visitas 2] [--salida medida.json]
 // --cpu 4 frena la CPU 4 veces (aprox. un móvil medio). --visitas 2 repite la visita con la caché llena.
-// Los ficheros propios se sirven sin comprimir en local: el resumen estima su peso con gzip, como GitHub Pages.
+// --red lenta frena la red como un móvil con 4G regular (150 ms de latencia, 1,6 Mbit/s de bajada, 750 kbit/s de subida);
+// para eso sirve la web con herramientas/servir.mjs, que comprime como GitHub Pages.
+// Si el servidor no comprime (python -m http.server), el resumen estima el peso de los ficheros propios con gzip.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,8 +14,9 @@ import { gzipSync } from 'node:zlib';
 const args = process.argv.slice(2);
 const opcion = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const ruta = args.find(a => a.startsWith('/'));
-if (!ruta) { console.error("Uso: node herramientas/medir.mjs '/index.html#/3d' [--cpu 4] [--visitas 2] [--salida f.json]"); process.exit(2); }
+if (!ruta) { console.error("Uso: node herramientas/medir.mjs '/index.html#/3d' [--cpu 4] [--red lenta] [--visitas 2] [--salida f.json]"); process.exit(2); }
 const cpu = Number(opcion('--cpu', '1')), visitas = Number(opcion('--visitas', '1')), salida = opcion('--salida', null);
+const redLenta = opcion('--red', null) === 'lenta';
 const PUERTO = process.env.PUERTO ?? '8765', PUERTO_CDP = Number(process.env.PUERTO_CDP ?? 9223);
 const RAIZ = new URL('../../', import.meta.url);
 const url = `http://127.0.0.1:${PUERTO}${ruta}`;
@@ -38,7 +41,10 @@ ws.addEventListener('message', e => {
  if (m.id && pendientes.has(m.id)) { pendientes.get(m.id)(m); pendientes.delete(m.id); return; }
  const p = m.params && peticiones.get(m.params.requestId);
  if (m.method === 'Network.requestWillBeSent') peticiones.set(m.params.requestId, { url: m.params.request.url, bytes: 0, cache: false });
- else if (p && m.method === 'Network.responseReceived') p.cache ||= m.params.response.fromDiskCache || m.params.response.fromMemoryCache;
+ else if (p && m.method === 'Network.responseReceived') {
+  p.cache ||= m.params.response.fromDiskCache || m.params.response.fromMemoryCache;
+  p.comprimido = /gzip|br/.test(Object.entries(m.params.response.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-encoding')?.[1] ?? '');
+ }
  else if (p && m.method === 'Network.requestServedFromCache') p.cache = true;
  else if (p && m.method === 'Network.loadingFinished') p.bytes = m.params.encodedDataLength;
 });
@@ -50,6 +56,7 @@ await cdp('Page.enable');
 await cdp('Runtime.enable');
 await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await cdp('Emulation.setCPUThrottlingRate', { rate: cpu });
+if (redLenta) await cdp('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 });
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `
  window.__tareas = []; window.__lista = null;
  new PerformanceObserver(l => { for (const e of l.getEntries()) window.__tareas.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true });
@@ -81,15 +88,15 @@ async function visitar() {
   tareaMasLargaDespues: Math.max(0, ...tareas.filter(([t]) => lista !== null && t >= lista).map(([, d]) => d)),
   tareas,
   fases,
-  kbPropiosGzip: Math.round(local.reduce((a, p) => a + (gzipLocal(p.url) ?? p.bytes), 0) / 1024),
+  kbPropiosGzip: Math.round(local.reduce((a, p) => a + (p.comprimido ? p.bytes : gzipLocal(p.url) ?? p.bytes), 0) / 1024),
   kbFuera: Math.round(fuera.reduce((a, p) => a + p.bytes, 0) / 1024),
   desdeCache: red.filter(p => p.cache).length,
   three: red.some(p => /three@/.test(p.url)),
-  red: red.map(p => ({ url: p.url, bytes: p.bytes, gzip: p.url.includes('127.0.0.1') ? gzipLocal(p.url) : null, cache: p.cache })),
+  red: red.map(p => ({ url: p.url, bytes: p.bytes, gzip: p.comprimido ? p.bytes : p.url.includes('127.0.0.1') ? gzipLocal(p.url) : null, cache: p.cache })),
  };
 }
 
-const resultado = { ruta, cpu, visitas: [] };
+const resultado = { ruta, cpu, red: redLenta ? 'lenta' : 'sin freno', visitas: [] };
 for (let v = 0; v < visitas; v++) {
  if (v) { await cdp('Page.navigate', { url: 'about:blank' }); await espera(1000); }
  resultado.visitas.push(await visitar());
@@ -98,7 +105,7 @@ ws.close();
 chrome.kill();
 if (salida) writeFileSync(salida, JSON.stringify(resultado, null, 1));
 for (const [i, v] of resultado.visitas.entries())
- console.log(`${ruta} · CPU ${cpu}× · visita ${i + 1}: lista a ${v.lista ?? '—'} ms · tarea más larga ${v.tareaMasLargaAntes} ms antes y ${v.tareaMasLargaDespues} ms después · ` +
+ console.log(`${ruta} · CPU ${cpu}×${redLenta ? ' · red lenta' : ''} · visita ${i + 1}: lista a ${v.lista ?? '—'} ms · tarea más larga ${v.tareaMasLargaAntes} ms antes y ${v.tareaMasLargaDespues} ms después · ` +
   `propios ${v.kbPropiosGzip} KB (gzip) + fuera ${v.kbFuera} KB · ${v.desdeCache} desde caché · Three.js ${v.three ? 'sí' : 'no'}`);
 for (const v of resultado.visitas) if (v.fases.length) {
  const suma = new Map();
