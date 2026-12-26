@@ -17,6 +17,8 @@
     "README.md",
     "package.json",
     "package-lock.json",
-    "dirploy.config.json"
+    "dirploy.config.json",
+    "docs",
+    ".superpowers"
   ]
 }

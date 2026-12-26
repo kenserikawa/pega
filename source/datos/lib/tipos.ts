@@ -1,0 +1,19 @@
+// Tipos del fichero de zona (assets/zonas/<zona>.json).
+// Metros locales: x hacia el este, z hacia el sur (el norte es −z), y hacia arriba.
+// Rumbo: dirección hacia la que mira un objeto, en radianes; vector (sin r, cos r) en (x, z).
+
+export type Utm = [e: number, n: number];
+export type Punto = [x: number, z: number];
+export type Rumbo = number;
+
+export type Edificio = { id: string; planta: Punto[]; plantas: number; altura: number };
+export type Calle = { id: string; nombre: string; eje: Punto[]; ancho: number; sentido: 'doble' | 'unico'; peatonal: boolean };
+
+export type Placa = { codigo: string; descripcion: string; alta: string }; // alta: 'AAAA-MM-DD'
+export type Senal = { id: string; tipo: 'senal'; p: Punto; rumbo: Rumbo; placas: Placa[]; posicion: 'real' };
+export type Farola = { id: string; tipo: 'farola'; p: Punto; modelo: string; luz: string; posicion: 'real' };
+export type Semaforo = { id: string; tipo: 'semaforo'; p: Punto; coches: Rumbo | null; peatones: Rumbo | null; pulsador: boolean; cruce: number | null; posicion: 'aproximada' };
+export type Pegable = Senal | Farola | Semaforo;
+
+export type Fuente = { nombre: string; url: string; licencia: string; descargado: string };
+export type Zona = { version: 1; id: string; nombre: string; origen: Utm; limite: Punto[]; edificios: Edificio[]; calles: Calle[]; pegables: Pegable[]; fuentes: Fuente[] };
