@@ -73,6 +73,8 @@ export class Escena {
   this.escena.add(this.grafico.raiz);
   this.contornos = new Contornos(TEMAS[tema].tinta);
 
+  // Tras perder el contexto (móvil en segundo plano, GPU reiniciada) Three lo recupera solo, pero hay que volver a dibujar.
+  lienzo.addEventListener('webglcontextrestored', this.alRestaurar);
   this.observador = new ResizeObserver(() => this.ajustarTamano());
   this.observador.observe(lienzo);
   this.ajustarTamano();
@@ -232,6 +234,11 @@ export class Escena {
 
  // ---------- dibujo ----------
 
+ private alRestaurar = () => {
+  if (this.modo === 'calle' && !this.animacion) this.colocarCamaraCalle();
+  else this.pedirDibujo();
+ };
+
  pedirDibujo() {
   if (!this.raf) this.raf = requestAnimationFrame(this.fotograma);
  }
@@ -250,6 +257,7 @@ export class Escena {
   cancelAnimationFrame(this.raf);
   clearTimeout(this.temporizador);
   this.observador.disconnect();
+  this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();
   this.contornos.dispose();

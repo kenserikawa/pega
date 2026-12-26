@@ -17,6 +17,8 @@ const m = crearMundo(ZONA);
 test('libre: dentro del edificio no', () => assert.equal(libre(m, [55, 55]), false));
 test('libre: a menos de 0,25 m de una pared no', () => assert.equal(libre(m, [49.9, 55]), false));
 test('libre: a 0,5 m de la pared sí', () => assert.equal(libre(m, [49.5, 55]), true));
+// El plano cercano de la cámara (0,2 m) llega en sus esquinas a ~0,38 m en una pantalla 21:9: con menos margen se ve a través de la pared.
+test('libre: a 0,35 m de una pared no (la cámara no la atraviesa en pantallas anchas)', () => assert.equal(libre(m, [49.65, 55]), false));
 test('libre: a más de 25 m fuera del límite no', () => assert.equal(libre(m, [-30, 10]), false));
 test('libre: a 20 m fuera del límite sí', () => assert.equal(libre(m, [-20, 10]), true));
 test('mover: contra la pared en diagonal se desliza a lo largo de ella', () => {
@@ -94,4 +96,60 @@ test('Malasaña: desde la pose de cada cruce se ve el cruce y alguno de sus sem�
   assert.ok(vistaLibre(mundo, pose.p, c.p) >= d, `cruce ${c.id} (${c.nombre}): no se ve el cruce`);
   if (focos.length) assert.ok(visibles(mundo, pose.p, c.p, focos, semi) >= 1, `cruce ${c.id} (${c.nombre}): ningún semáforo a la vista de ${focos.length}`);
  }
+});
+
+// ---------- bajar desde el aire: solo a una acera desde la que se llegue andando a una calle ----------
+
+/** ¿Se llega andando (con `mover`) desde p hasta alguna calle cercana? Oráculo independiente del criterio de mundo.ts. */
+function llegaAUnaCalle(mm: ReturnType<typeof crearMundo>, zona: Zona, p: Punto): boolean {
+ const cerca: { q: Punto; r: number; d: number }[] = [];
+ for (const c of zona.calles) for (let i = 0; i + 1 < c.eje.length; i++) {
+  const [a, b] = [c.eje[i], c.eje[i + 1]], vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / l2)) : 0;
+  const q: Punto = [a[0] + vx * t, a[1] + vz * t], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+  if (d <= c.ancho / 2 + 6.5) cerca.push({ q, r: c.ancho / 2, d });
+ }
+ cerca.sort((x, y) => x.d - y.d);
+ for (const { q, r } of cerca) {
+  let x: Punto = [p[0], p[1]];
+  for (let i = 0; i < 60; i++) {
+   const dx = q[0] - x[0], dz = q[1] - x[1], l = Math.hypot(dx, dz);
+   if (l < r) return true;
+   const s = Math.min(0.5, l), y = mover(mm, x, [(dx / l) * s, (dz / l) * s]);
+   if (Math.hypot(y[0] - x[0], y[1] - x[1]) < 1e-3) break;
+   x = y;
+  }
+ }
+ return false;
+}
+
+test('puntoDeAcera: desde un patio cerrado sin calle cerca no hay sitio para bajar', () => {
+ const caja = (id: string, x0: number, z0: number, x1: number, z1: number) => ({ id, planta: [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]] as Punto[], plantas: 3, altura: 9.6 });
+ const zona: Zona = { ...ZONA, edificios: [caja('n', 90, 90, 120, 100), caja('s', 90, 110, 120, 120), caja('o', 90, 100, 100, 110), caja('e', 110, 100, 120, 110)] };
+ const mm = crearMundo(zona);
+ assert.equal(puntoDeAcera(mm, [105, 105]), null);
+});
+test('puntoDeAcera: junto a la calle devuelve el mismo punto', () => assert.deepEqual(puntoDeAcera(m, [100, 6]), [100, 6]));
+test('puntoDeAcera: muy lejos de la zona no hay sitio para bajar', () => assert.equal(puntoDeAcera(m, [-200, -200]), null));
+
+test('Malasaña: tocar un tejado o el suelo nunca baja a un patio ni fuera de la zona', () => {
+ const zona = JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')) as Zona;
+ const mm = crearMundo(zona);
+ const toques: Punto[] = [[-735.4, -674.3], [-575.4, -544.3]];
+ zona.edificios.forEach((e, i) => {
+  if (i % 10) return;
+  const n = e.planta.length - 1;
+  toques.push([e.planta.slice(0, n).reduce((a, q) => a + q[0], 0) / n, e.planta.slice(0, n).reduce((a, q) => a + q[1], 0) / n]);
+ });
+ let xs = zona.limite.map(q => q[0]), zs = zona.limite.map(q => q[1]);
+ for (let x = Math.min(...xs) - 90; x <= Math.max(...xs) + 90; x += 40) for (let z = Math.min(...zs) - 90; z <= Math.max(...zs) + 90; z += 40) toques.push([x, z]);
+ let bajadas = 0;
+ for (const t of toques) {
+  const p = puntoDeAcera(mm, t);
+  if (p === null) continue;
+  bajadas++;
+  assert.ok(libre(mm, p) && !sobreCalzada(mm, p), `toque ${t} → ${p}: no es una acera libre`);
+  assert.ok(llegaAUnaCalle(mm, zona, p), `toque ${t} → ${p}: desde ahí no se llega a ninguna calle`);
+ }
+ assert.ok(bajadas > toques.length / 3, `solo ${bajadas} de ${toques.length} toques encuentran dónde bajar`);
 });

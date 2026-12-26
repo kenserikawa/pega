@@ -17,6 +17,8 @@ type Puntero = { x: number; y: number; x0: number; y0: number; t0: number };
 export class Controles {
  /** Se llama la primera vez que alguien mira, anda o toca (para ocultar la pista). */
  alInteractuar: (() => void) | null = null;
+ /** Avisos breves para el visitante (por ejemplo, al tocar un sitio sin calle). */
+ alAvisar: ((texto: string) => void) | null = null;
  private punteros = new Map<number, Puntero>();
  private pellizco = 0;
  private teclas = new Set<string>();
@@ -129,8 +131,9 @@ export class Controles {
   this.interaccion();
   const punto: Punto = [i.point.x, i.point.z];
   if (this.escena.modo === 'aire') {
-   // Desde el aire vale cualquier sitio (también un tejado): se baja a la acera libre más cercana.
+   // Desde el aire vale tocar un tejado: se baja a la acera más cercana desde la que se llega a una calle.
    const p = puntoDeAcera(this.mundo, punto);
+   if (!p) { this.alAvisar?.('Ahí no hay calle: toca una calle para bajar.'); return; }
    const rumbo = Math.hypot(p[0] - punto[0], p[1] - punto[1]) > 1 ? rumboHacia(p, punto) : this.escena.rumboCamara();
    this.escena.bajarA({ p, rumbo });
    return;

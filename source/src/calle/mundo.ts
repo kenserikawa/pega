@@ -3,15 +3,16 @@ import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { angulo, dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 
 const CELDA = 20;
-const RADIO = 0.25;          // distancia mínima a una pared
+const RADIO = 0.4;           // distancia mínima a una pared (más que las esquinas del plano cercano de la cámara)
 const FUERA_LIMITE = 25;     // se puede salir hasta 25 m del límite
 const PASO = 0.5;            // los movimientos largos se parten en pasos de 0,5 m
 const ACERA = { anillo: 0.5, maximo: 40, angulos: 24 };
+const JUNTO_A_CALLE = 6;      // para bajar, a 6 m o menos del borde de una calle y con paso libre hasta ella
 const POSTE = 2;              // la pose de un cruce queda a 2 m o más de cualquier poste
 const VISTA = { paso: 0.5, maximo: 60, rMin: 6, rMax: 25 };
 
 type Segmento = { a: Punto; b: Punto; r: number };
-type Celda = { edificios: Edificio[]; paredes: Segmento[]; calzada: Segmento[]; postes: Punto[] };
+type Celda = { edificios: Edificio[]; paredes: Segmento[]; calzada: Segmento[]; calles: Segmento[]; postes: Punto[] };
 export type Mundo = { celdas: Map<string, Celda>; limite: Punto[] };
 
 const clave = (x: number, z: number) => `${x},${z}`;
@@ -21,7 +22,7 @@ function enCeldas(m: Map<string, Celda>, [x0, z0]: Punto, [x1, z1]: Punto, poner
   for (let j = Math.floor(z0 / CELDA); j <= Math.floor(z1 / CELDA); j++) {
    const k = clave(i, j);
    let c = m.get(k);
-   if (!c) { c = { edificios: [], paredes: [], calzada: [], postes: [] }; m.set(k, c); }
+   if (!c) { c = { edificios: [], paredes: [], calzada: [], calles: [], postes: [] }; m.set(k, c); }
    poner(c);
   }
 }
@@ -40,13 +41,12 @@ export function crearMundo(zona: Zona): Mundo {
    enCeldas(celdas, ...cajaSegmento(s.a, s.b, RADIO), c => c.paredes.push(s));
   }
  }
- for (const c of zona.calles) {
-  if (c.peatonal) continue;
+ for (const c of zona.calles)
   for (let i = 0; i + 1 < c.eje.length; i++) {
    const s = { a: c.eje[i], b: c.eje[i + 1], r: c.ancho / 2 };
-   enCeldas(celdas, ...cajaSegmento(s.a, s.b, s.r), x => x.calzada.push(s));
+   if (!c.peatonal) enCeldas(celdas, ...cajaSegmento(s.a, s.b, s.r), x => x.calzada.push(s));
+   enCeldas(celdas, ...cajaSegmento(s.a, s.b, s.r + JUNTO_A_CALLE), x => x.calles.push(s));
   }
- }
  for (const x of zona.pegables) enCeldas(celdas, ...cajaSegmento(x.p, x.p, POSTE), c => c.postes.push(x.p));
  return { celdas, limite: zona.limite };
 }
@@ -59,7 +59,7 @@ function cercaDelLimite(m: Mundo, p: Punto): boolean {
  return false;
 }
 
-/** Fuera de los edificios, a 0,25 m o más de toda pared y dentro del límite (o a menos de 25 m de él). */
+/** Fuera de los edificios, a 0,4 m o más de toda pared y dentro del límite (o a menos de 25 m de él). */
 export function libre(m: Mundo, p: Punto): boolean {
  const c = celdaDe(m, p);
  if (c) {
@@ -89,17 +89,40 @@ export function mover(m: Mundo, desde: Punto, delta: Punto): Punto {
  return p;
 }
 
-/** El punto libre y fuera de la calzada más cercano al cruce, buscando en anillos de 0,5 m hasta 40 m. */
-export function puntoDeAcera(m: Mundo, cruce: Punto): Punto {
- const vale = (p: Punto) => libre(m, p) && !sobreCalzada(m, p);
- if (vale(cruce)) return [cruce[0], cruce[1]];
+/** El punto del segmento a–b más cercano a p. */
+function proyectar(p: Punto, a: Punto, b: Punto): Punto {
+ const vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz;
+ const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / l2)) : 0;
+ return [a[0] + vx * t, a[1] + vz * t];
+}
+
+/** Junto a una calle: a 6 m o menos de su borde y con paso libre en línea recta hasta su eje (no un patio ni detrás de un muro). */
+function juntoACalle(m: Mundo, p: Punto): boolean {
+ for (const s of celdaDe(m, p)?.calles ?? []) {
+  const q = proyectar(p, s.a, s.b), d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (d > s.r + JUNTO_A_CALLE) continue;
+  // Paso libre hasta el eje mismo: la franja de una calle puede invadir un patio si su ancho es una estimación.
+  let paso = libre(m, q);
+  for (let k = PASO / 2; k < d && paso; k += PASO / 2) paso = libre(m, [p[0] + ((q[0] - p[0]) / d) * k, p[1] + ((q[1] - p[1]) / d) * k]);
+  if (paso) return true;
+ }
+ return false;
+}
+
+/**
+ * El punto de acera más cercano a p desde el que se puede llegar a una calle: libre, fuera de la calzada y junto a una calle.
+ * Busca en anillos de 0,5 m hasta 40 m. Si no hay ninguno (un patio cerrado, muy fuera de la zona), null: ahí no se baja.
+ */
+export function puntoDeAcera(m: Mundo, p: Punto): Punto | null {
+ const vale = (q: Punto) => libre(m, q) && !sobreCalzada(m, q) && juntoACalle(m, q);
+ if (vale(p)) return [p[0], p[1]];
  for (let r = ACERA.anillo; r <= ACERA.maximo + 1e-9; r += ACERA.anillo)
   for (let k = 0; k < ACERA.angulos; k++) {
    const a = (k / ACERA.angulos) * 2 * Math.PI;
-   const p: Punto = [cruce[0] + Math.cos(a) * r, cruce[1] + Math.sin(a) * r];
-   if (vale(p)) return p;
+   const q: Punto = [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r];
+   if (vale(q)) return q;
   }
- return [cruce[0], cruce[1]];
+ return null;
 }
 
 const enEdificio = (m: Mundo, p: Punto) => !!celdaDe(m, p)?.edificios.some(e => dentro(p, e.planta));
@@ -131,7 +154,7 @@ function focosVisibles(m: Mundo, p: Punto, c: Punto, focos: Punto[], semi: numbe
  * Dónde ponerse para ver un cruce: un punto de acera a 6–25 m, a 2 m o más de cualquier poste, desde el que se ve el cruce.
  * Gana el que deja ver más `focos` (sus semáforos) dentro de un encuadre de ±`semi` rad;
  * a igualdad, el que ve más lejos más allá del cruce (mirando a lo largo de una calle, no a una fachada);
- * y a igualdad, el más cercano. Si no hay ninguno, la acera libre más cercana.
+ * y a igualdad, el más cercano. Si no hay ninguno, la acera más cercana (y si tampoco, el propio cruce).
  */
 export function poseCruce(m: Mundo, cruce: Punto, focos: Punto[] = [], semi = Math.PI): { p: Punto; rumbo: number } {
  let mejor: Punto | null = null, mejorNota = -Infinity;
@@ -145,7 +168,7 @@ export function poseCruce(m: Mundo, cruce: Punto, focos: Punto[] = [], semi = Ma
    const nota = focosVisibles(m, p, cruce, focos, semi) * 1000 + mas;
    if (nota > mejorNota) { mejor = p; mejorNota = nota; }
   }
- const p = mejor ?? puntoDeAcera(m, cruce);
+ const p = mejor ?? puntoDeAcera(m, cruce) ?? [cruce[0], cruce[1]];
  return { p, rumbo: Math.hypot(p[0] - cruce[0], p[1] - cruce[1]) > 0.5 ? rumboHacia(p, cruce) : 0 };
 }
 

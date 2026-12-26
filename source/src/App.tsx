@@ -3,6 +3,7 @@ import { useBrowserState } from './local';
 import { loadCrossings, type Crossing } from './crossings';
 import { roads } from './roads';
 import { ruta } from './calle/ruta.ts';
+import { LimiteDeError } from './LimiteDeError.ts';
 
 const districts = ['','Centro','Arganzuela','Retiro','Salamanca','Chamartín','Tetuán','Chamberí','Fuencarral-El Pardo','Moncloa-Aravaca','Latina','Carabanchel','Usera','Puente de Vallecas','Moratalaz','Ciudad Lineal','Hortaleza','Villaverde','Villa de Vallecas','Vicálvaro','San Blas-Canillejas','Barajas'];
 const zones = [['Malasaña',1071],['Lavapiés',383],['Chamberí',91],['Gran Vía',47]] as const;
@@ -176,6 +177,6 @@ export function App(){
  const [hash,setHash]=useState(location.hash);
  useEffect(()=>{const f=()=>setHash(location.hash);addEventListener('hashchange',f);return ()=>removeEventListener('hashchange',f);},[]);
  const r=ruta(hash);
- if(r.vista==='3d')return <React.Suspense fallback={<div className="calle"><p className="calle-mensaje" role="status">Cargando Malasaña…</p></div>}><VistaCalle cruce={r.cruce}/></React.Suspense>;
+ if(r.vista==='3d')return <LimiteDeError><React.Suspense fallback={<div className="calle"><p className="calle-mensaje" role="status">Cargando Malasaña…</p></div>}><VistaCalle cruce={r.cruce}/></React.Suspense></LimiteDeError>;
  return <Mapa2D/>;
 }

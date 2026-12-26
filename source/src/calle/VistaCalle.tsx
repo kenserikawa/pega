@@ -5,6 +5,7 @@ import { caja } from '../../datos/lib/plano.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
 import { crearMundo, type Mundo, poseCruce } from './mundo.ts';
+import { esZona } from './validar.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
@@ -20,10 +21,6 @@ function hayWebgl2(): boolean {
  return !!gl;
 }
 
-function esZona(x: unknown): x is Zona {
- const z = x as Zona;
- return !!z && z.version === 1 && Array.isArray(z.edificios) && Array.isArray(z.pegables) && Array.isArray(z.cruces);
-}
 
 /** «Ayuntamiento de Madrid: Señalización…» → «Ayuntamiento de Madrid»; quita también los paréntesis finales. */
 const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
@@ -61,6 +58,8 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
  const [aviso, setAviso] = useState<string | null>(null);
  const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
  const [medida, setMedida] = useState<string | null>(null);
+ const [nota, setNota] = useState<string | null>(null);
+ useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), 3000); return () => clearTimeout(t); }, [nota]);
 
  useEffect(() => {
   if (!hayWebgl2()) { setEstado({ tipo: 'sinWebgl' }); return; }
@@ -85,6 +84,7 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
     mundo.current = crearMundo(zona);
     c = new Controles(e, lienzo.current!, mundo.current);
     c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
+    c.alAvisar = setNota;
     escena.current = e;
     setEstado({ tipo: 'lista' });
    } catch (err) {
@@ -131,6 +131,7 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2). <a href="#/">Volver al mapa</a></p>}
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}
   {aviso && <p className="calle-aviso" role="status">{aviso}</p>}
+  {nota && !aviso && <p className="calle-aviso" role="status">{nota}</p>}
   {estado.tipo === 'lista' && pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}
  </div>;
