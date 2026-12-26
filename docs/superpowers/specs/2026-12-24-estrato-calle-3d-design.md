@@ -176,7 +176,7 @@ Salida: un fichero por zona en coordenadas locales en metros, con edificios, cal
 ### 6.5 Código y publicación
 - Se mantiene React para la interfaz y esbuild. Se añaden Three.js y el cliente de Supabase (o `fetch` directo a la API REST, a elección del constructor), cargados desde esm.sh y fijados con hash en el import map.
 - La CSP sigue igual en `script-src`. Si se añade `connect-src`, debe permitir el dominio del proyecto Supabase.
-- Se mantiene la publicación con dirploy en `kenserikawa.github.io/pega/`.
+- Se mantiene la publicación con dirploy en `kenserikawa.github.io/pega/`: la versión 3D sustituye a la web actual, sin dirección de prueba aparte (decidido por el usuario el 26-12-2026).
 - **Créditos visibles:** Ayuntamiento de Madrid (CC BY 4.0, por dataset), © colaboradores de OpenStreetMap (ODbL) y Dirección General del Catastro, si se usa.
 - **Hay que reescribir los textos legales y de privacidad**, porque las pegatinas, el dibujo, la nota y el alias **son públicos**. Hoy la web promete lo contrario. Hay que escribir cuatro piezas: quién está detrás y cómo contactar para pedir retiradas, privacidad (qué se guarda, dónde, para qué y cómo borrarlo), normas de uso y créditos de los datos.
 - **Pendiente del usuario: nombre del responsable y correo de contacto.** De momento se dejan como marcadores (`{RESPONSABLE}` y `{CONTACTO}`). Va a crear un correo dedicado. **No se publica la versión con pegatinas públicas mientras falten.**
