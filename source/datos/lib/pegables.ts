@@ -1,7 +1,8 @@
 // Objetos pegables: señales (un poste por coordenada), farolas de columna y semáforos.
-import type { Calle, Edificio, Farola, Punto, Senal, Utm } from './tipos.ts';
+import type { Calle, Edificio, Farola, Punto, Semaforo, Senal, Utm } from './tipos.ts';
 import type { FarolaCruda, SenalCruda } from './fuentes.ts';
-import { angulo, dentro, distanciaASegmento } from './geo.ts';
+import type { NodoSemaforo } from './osm.ts';
+import { angulo, dentro, distanciaASegmento, r1 } from './geo.ts';
 
 type AlLocal = (u: Utm) => Punto;
 
@@ -78,4 +79,54 @@ export function farolasEnColumna(crudas: FarolaCruda[], edificios: Edificio[], a
   lista.set(k, { id: `farola:${k}`, tipo: 'farola', p, modelo: f.modelo, luz: f.luz, posicion: 'real' });
  }
  return [...lista.values()].sort(porId);
+}
+
+const SEPARACION = 0.4; // del bordillo al poste
+const RETRASO = 1.0;    // el semáforo de coches queda antes de la línea del paso
+const FUSION = 1.5;
+const RADIO_CRUCE = 40;
+
+const distancia = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/**
+ * Postes de semáforo en posición aproximada (spec §6.2):
+ * - peatones: uno en cada acera (p ± n·d), mirando a la de enfrente, con pulsador;
+ * - coches: uno por sentido que llega, a la derecha y 1 m antes del nodo;
+ * - un poste de coches a menos de 1,5 m de uno de peatones se funde con él.
+ * Ids por nodo y papel: p1/p2 (aceras +n/−n), c1/c2 (sentido t/−t).
+ */
+export function colocarSemaforos(nodos: NodoSemaforo[], cruces: { id: number; p: Punto }[], limite: Punto[]): Semaforo[] {
+ const poste = (id: string, x: number, z: number): Semaforo => ({ id, tipo: 'semaforo', p: [r1(x), r1(z)], coches: null, peatones: null, pulsador: false, cruce: null, posicion: 'aproximada' });
+ const peatones: Semaforo[] = [], coches: Semaforo[] = [];
+ for (const n of nodos) {
+  const [tx, tz] = n.t, [px, pz] = n.p, d = n.ancho / 2 + SEPARACION;
+  if (n.clase === 'peatones') {
+   const nx = -tz, nz = tx;
+   const a = poste(`semaforo:osm${n.nodo}-p1`, px + nx * d, pz + nz * d);
+   const b = poste(`semaforo:osm${n.nodo}-p2`, px - nx * d, pz - nz * d);
+   a.peatones = angulo(-nx, -nz); b.peatones = angulo(nx, nz);
+   a.pulsador = b.pulsador = true;
+   peatones.push(a, b);
+  } else {
+   const sentidos: Punto[] = n.sentido === 'doble' ? [[tx, tz], [-tx, -tz]] : [[tx, tz]];
+   sentidos.forEach(([sx, sz], i) => {
+    const c = poste(`semaforo:osm${n.nodo}-c${i + 1}`, px - sx * RETRASO - sz * d, pz - sz * RETRASO + sx * d);
+    c.coches = angulo(-sx, -sz);
+    coches.push(c);
+   });
+  }
+ }
+ const lista: Semaforo[] = [];
+ for (const s of peatones) if (!lista.some(o => distancia(o.p, s.p) < FUSION)) lista.push(s);
+ for (const c of coches) {
+  let destino: Semaforo | null = null;
+  for (const o of lista) if (o.peatones !== null && distancia(o.p, c.p) < FUSION && (!destino || distancia(o.p, c.p) < distancia(destino.p, c.p))) destino = o;
+  if (destino) { if (destino.coches === null) destino.coches = c.coches; continue; }
+  if (!lista.some(o => distancia(o.p, c.p) < FUSION)) lista.push(c);
+ }
+ for (const s of lista) {
+  let mejor = RADIO_CRUCE;
+  for (const c of cruces) { const d = distancia(s.p, c.p); if (d <= mejor) { mejor = d; s.cruce = c.id; } }
+ }
+ return lista.filter(s => dentro(s.p, limite)).sort(porId);
 }
