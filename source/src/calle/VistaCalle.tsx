@@ -5,8 +5,7 @@ import { caja } from '../../datos/lib/plano.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
 import { type Mundo, poseCruce } from './mundo.ts';
-import { expandirZona } from '../../datos/lib/compacto.ts';
-import { esFalloDeWebgl, esZona } from './validar.ts';
+import { esFalloDeWebgl } from './webgl.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
@@ -45,7 +44,8 @@ export function cruceCentral(zona: Zona): Cruce | null {
  return mejor;
 }
 
-export function VistaCalle({ cruce }: { cruce: number | null }) {
+/** `cargar` da la zona ya validada y expandida: la descarga empieza en App al entrar en #/3d (precarga.ts). */
+export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: () => Promise<Zona> }) {
  const lienzo = useRef<HTMLCanvasElement>(null);
  const escena = useRef<Escena | null>(null);
  const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
@@ -63,12 +63,11 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
   if (!hayWebgl2()) { setEstado({ tipo: 'sinWebgl' }); return; }
   let vivo = true;
   setEstado({ tipo: 'cargando' });
-  fetch(new URL('assets/zonas/malasana.json', document.baseURI))
-   .then(r => { if (!r.ok) throw new Error(`El servidor respondió ${r.status}.`); return r.json(); })
-   .then(j => { if (!esZona(j)) throw new Error('El fichero de la zona no es válido.'); if (vivo) setZona(expandirZona(j)); })
+  cargar()
+   .then(z => { if (vivo) setZona(z); })
    .catch(e => { if (vivo) setEstado({ tipo: 'error', mensaje: e instanceof TypeError ? 'Comprueba tu conexión e inténtalo de nuevo.' : e instanceof Error ? e.message : String(e) }); });
   return () => { vivo = false; };
- }, [intento]);
+ }, [intento, cargar]);
 
  useEffect(() => {
   if (!zona || !lienzo.current) return;
@@ -95,7 +94,8 @@ export function VistaCalle({ cruce }: { cruce: number | null }) {
    }, fallo);
   }, 30);
   return () => { vivo = false; clearTimeout(t); c?.destruir(); e?.destruir(); escena.current = null; };
- }, [zona]);
+  // `intento`: la zona llega ya guardada (la misma), así que «Reintentar» tras un fallo de la escena la vuelve a montar.
+ }, [zona, intento]);
 
  useEffect(() => {
   if (estado.tipo !== 'lista' || !zona || cruce === null) { setAviso(null); return; }

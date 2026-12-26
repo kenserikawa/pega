@@ -2,46 +2,43 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' https://esm.sh 'sha256-gVtlLA8SZOmk3oVK9Jfp14tAYNOZA1GdU98ukgfRoIg='; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' https://esm.sh 'sha256-IqGeEgeINGosQ6zbct9kzIgEtg9MlkIHgUGZXn34AzY='; object-src 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#16161a">
 <meta name="description" content="Explora los cruces de Madrid y dibuja tu propia pegatina para dejar una nota en un poste virtual.">
 <title>Estrato · Madrid, poste a poste</title>
 <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./assets/estrato.css">
+<link rel="preconnect" href="https://esm.sh" crossorigin>
+<link rel="preconnect" href="https://datos.madrid.es" crossorigin>
 <script type="importmap">
 {
  "imports": {
-  "react": "https://esm.sh/react@19.2.3?target=es2022",
-  "react-dom/client": "https://esm.sh/react-dom@19.2.3/client?target=es2022",
+  "react": "https://esm.sh/react@19.2.3/es2022/react.mjs",
+  "react-dom/client": "https://esm.sh/react-dom@19.2.3/es2022/client.mjs",
   "https://esm.sh/scheduler@^0.27.0?target=es2022": "https://esm.sh/scheduler@0.27.0/es2022/scheduler.mjs",
-  "three": "https://esm.sh/three@0.188.0?target=es2022",
-  "three/addons/lines/LineSegments2.js": "https://esm.sh/three@0.188.0/examples/jsm/lines/LineSegments2.js?target=es2022",
-  "three/addons/lines/LineSegmentsGeometry.js": "https://esm.sh/three@0.188.0/examples/jsm/lines/LineSegmentsGeometry.js?target=es2022",
-  "three/addons/lines/LineMaterial.js": "https://esm.sh/three@0.188.0/examples/jsm/lines/LineMaterial.js?target=es2022",
-  "three/addons/utils/BufferGeometryUtils.js": "https://esm.sh/three@0.188.0/examples/jsm/utils/BufferGeometryUtils.js?target=es2022"
+  "three": "https://esm.sh/three@0.188.0/es2022/three.mjs",
+  "three/addons/lines/LineSegments2.js": "https://esm.sh/three@0.188.0/es2022/examples/jsm/lines/LineSegments2.mjs",
+  "three/addons/lines/LineSegmentsGeometry.js": "https://esm.sh/three@0.188.0/es2022/examples/jsm/lines/LineSegmentsGeometry.mjs",
+  "three/addons/lines/LineMaterial.js": "https://esm.sh/three@0.188.0/es2022/examples/jsm/lines/LineMaterial.mjs"
  },
  "integrity": {
-  "https://esm.sh/react-dom@19.2.3/client?target=es2022": "sha384-VvvrLF4vREHzfjDDIhPD7IWOThNvASvPVqD1AaFHc0OLbdA8VzoiUaPrckwswBem",
   "https://esm.sh/react-dom@19.2.3/es2022/client.mjs": "sha384-PJ6K6/QhxU2NDv3tdOUubN+gxUmaREj7MmiRD2itUbIQVZmOVNKU8fGpw8V5WHsJ",
   "https://esm.sh/react-dom@19.2.3/es2022/react-dom.mjs": "sha384-cMRZvdUTOsLKvgCAiiu20lMJqcb5EHxBHP3MQb7Ep5QW1fCZh5T5vLBi0FQMC9RO",
   "https://esm.sh/react@19.2.3/es2022/react.mjs": "sha384-Epcz3fnZzSclvSdfMYY2qv+/pmW1tXvu+ASNii1oSIJBz3UUGFlSsDgvmDxH8X6e",
-  "https://esm.sh/react@19.2.3?target=es2022": "sha384-7odQkGkerRuVQP/oXgzIz5gsvqR2B9qsaNmVK3jGy/0YcwHjpkJFqjzZo+3jKRRN",
   "https://esm.sh/scheduler@0.27.0/es2022/scheduler.mjs": "sha384-FlH+dunulq4haKZQI6cgqxRdEF65XdB6qi6BJPf2tC0mxkN+PmNGZVIvhcobyxKX",
   "https://esm.sh/three@0.188.0/es2022/build/three.core.mjs": "sha384-uAjwI8p2g5v1mzgOBkAMUZYxBPeFPgHOyuHtEvyO+q494jL1WFHZPMfuOHKMMKX2",
   "https://esm.sh/three@0.188.0/es2022/examples/jsm/lines/LineMaterial.mjs": "sha384-BeGX7wF9dy+W136UUcgdFDaRNB4v9aH3ht2N5+HWGb+D8/J1Vq2C9tRI0lV4kQ+6",
   "https://esm.sh/three@0.188.0/es2022/examples/jsm/lines/LineSegments2.mjs": "sha384-ClAnefh8//49cT0tJIWnjrK/upp4MXqZVM4D6V0m/kJ/JgwqtvlyKQQ8h1TtD+w0",
   "https://esm.sh/three@0.188.0/es2022/examples/jsm/lines/LineSegmentsGeometry.mjs": "sha384-55iuuxfGtFy/yIt6p3OoOgxYEQo629yDYaLZGPgzbtarICNzl7iNDdOwetXZjQPu",
-  "https://esm.sh/three@0.188.0/es2022/examples/jsm/utils/BufferGeometryUtils.mjs": "sha384-cddDOyRCS2UFAH3Db57K71JNgW4YHRcu78mqFg1TPVFxe9YKApTHGvT3WPgoAfxl",
-  "https://esm.sh/three@0.188.0/es2022/three.mjs": "sha384-UaH431Ybe25Wpw7L5CA/fW7wLIylflSJEu5YCyFkOO+jwj4qkyVadCzoIl4VeJL5",
-  "https://esm.sh/three@0.188.0/examples/jsm/lines/LineMaterial.js?target=es2022": "sha384-kjvfzHY5Lxf0bgopLXOcb5BIHQPuHLkDDsB1LpQNpWgEawDFp8vRXc+/wEL8LOUQ",
-  "https://esm.sh/three@0.188.0/examples/jsm/lines/LineSegments2.js?target=es2022": "sha384-+y7qxaMJSGJbUehItjb93D5sy2P1HDJmIqmxDtIKCLNe2Qe2XJwSjeTmhJrUUsCI",
-  "https://esm.sh/three@0.188.0/examples/jsm/lines/LineSegmentsGeometry.js?target=es2022": "sha384-kLPdjR9RDuJ3pA0Z7FwmZWF94RY8GBZAyqB4j28AmVJ+LoBj3nKNqtFtD95MVa9O",
-  "https://esm.sh/three@0.188.0/examples/jsm/utils/BufferGeometryUtils.js?target=es2022": "sha384-uzWqrWIAqQsJVBMCF43qi3JZOMSWh/S/ecaZh+roZkOm3zKdtDzydA7PlKFFQIlX",
-  "https://esm.sh/three@0.188.0?target=es2022": "sha384-be6lGl10KTwDRFjo4TQtZk8Bh43x41jCzBpUWvTYfgRPigZOlj+G7T9lkeyrHsuG"
+  "https://esm.sh/three@0.188.0/es2022/three.mjs": "sha384-UaH431Ybe25Wpw7L5CA/fW7wLIylflSJEu5YCyFkOO+jwj4qkyVadCzoIl4VeJL5"
  }
 }
 </script>
+<link rel="modulepreload" href="https://esm.sh/react-dom@19.2.3/es2022/client.mjs" integrity="sha384-PJ6K6/QhxU2NDv3tdOUubN+gxUmaREj7MmiRD2itUbIQVZmOVNKU8fGpw8V5WHsJ">
+<link rel="modulepreload" href="https://esm.sh/react-dom@19.2.3/es2022/react-dom.mjs" integrity="sha384-cMRZvdUTOsLKvgCAiiu20lMJqcb5EHxBHP3MQb7Ep5QW1fCZh5T5vLBi0FQMC9RO">
+<link rel="modulepreload" href="https://esm.sh/react@19.2.3/es2022/react.mjs" integrity="sha384-Epcz3fnZzSclvSdfMYY2qv+/pmW1tXvu+ASNii1oSIJBz3UUGFlSsDgvmDxH8X6e">
+<link rel="modulepreload" href="https://esm.sh/scheduler@0.27.0/es2022/scheduler.mjs" integrity="sha384-FlH+dunulq4haKZQI6cgqxRdEF65XdB6qi6BJPf2tC0mxkN+PmNGZVIvhcobyxKX">
 <script type="module" src="./assets/estrato.js"></script>
 </head>
 <body><div id="root"></div><noscript>Estrato necesita JavaScript para mostrar el mapa y dibujar pegatinas.</noscript></body>

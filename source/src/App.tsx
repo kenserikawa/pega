@@ -4,6 +4,7 @@ import { loadCrossings, type Crossing } from './crossings';
 import { roads } from './roads';
 import { ruta } from './calle/ruta.ts';
 import { LimiteDeError } from './LimiteDeError.ts';
+import { cargarZona, precargarCalle } from './calle/precarga.ts';
 
 const districts = ['','Centro','Arganzuela','Retiro','Salamanca','Chamartín','Tetuán','Chamberí','Fuencarral-El Pardo','Moncloa-Aravaca','Latina','Carabanchel','Usera','Puente de Vallecas','Moratalaz','Ciudad Lineal','Hortaleza','Villaverde','Villa de Vallecas','Vicálvaro','San Blas-Canillejas','Barajas'];
 const zones = [['Malasaña',1071],['Lavapiés',383],['Chamberí',91],['Gran Vía',47]] as const;
@@ -172,11 +173,12 @@ function Estrato(){
 }
 
 // La calle 3D se carga aparte (con Three.js) solo al entrar en #/3d; el mapa de siempre no la descarga.
+// Al entrar, la zona y Three.js empiezan a bajar a la vez que el trozo de la calle (precargarCalle es idempotente).
 const VistaCalle=React.lazy(()=>import('./calle/VistaCalle.tsx').then(m=>({default:m.VistaCalle})));
 export function App(){
  const [hash,setHash]=useState(location.hash);
  useEffect(()=>{const f=()=>setHash(location.hash);addEventListener('hashchange',f);return ()=>removeEventListener('hashchange',f);},[]);
  const r=ruta(hash);
- if(r.vista==='3d')return <LimiteDeError><React.Suspense fallback={<div className="calle"><p className="calle-mensaje" role="status">Cargando Malasaña…</p></div>}><VistaCalle cruce={r.cruce}/></React.Suspense></LimiteDeError>;
+ if(r.vista==='3d'){precargarCalle();return <LimiteDeError><React.Suspense fallback={<div className="calle"><p className="calle-mensaje" role="status">Cargando Malasaña…</p></div>}><VistaCalle cruce={r.cruce} cargar={cargarZona}/></React.Suspense></LimiteDeError>;}
  return <Mapa2D/>;
 }

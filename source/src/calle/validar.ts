@@ -12,6 +12,3 @@ export function esZona(x: unknown): x is Zona | ZonaCompacta {
  return Array.isArray(ids) && Array.isArray(ids[0]) && Array.isArray(ids[1]) && ids[0].length === n && ids[1].length === n
   && z.edificios.every(f => Array.isArray(f) && f.length >= 7 && f.length % 2 === 1 && f.every(Number.isInteger));
 }
-
-/** El error que lanza Three.js cuando el navegador no da un contexto WebGL 2 (tarjeta gráfica bloqueada o aceleración desactivada). */
-export const esFalloDeWebgl = (e: unknown): boolean => e instanceof Error && /WebGL context/.test(e.message);

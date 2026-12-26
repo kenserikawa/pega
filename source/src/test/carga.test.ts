@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { LimiteDeError } from '../LimiteDeError.ts';
-import { esFalloDeWebgl, esZona } from '../calle/validar.ts';
+import { esZona } from '../calle/validar.ts';
+import { esFalloDeWebgl } from '../calle/webgl.ts';
 
 const texto = (n: unknown): string => {
  if (n === null || n === undefined || typeof n === 'boolean') return '';

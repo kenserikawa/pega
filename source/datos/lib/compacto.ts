@@ -1,6 +1,5 @@
 // Fichero de zona compacto (versión 2): los edificios, que son casi todo el peso, en una lista de números.
 // Sin pérdidas: expandirZona(compactarZona(z)) es exactamente z. La web acepta también la versión 1.
-import { r1 } from './plano.ts';
 import type { Edificio, Punto, Zona } from './tipos.ts';
 
 export const ALTURA_PLANTA = 3.2;
@@ -14,6 +13,9 @@ export type ZonaCompacta = Omit<Zona, 'version' | 'edificios'> & {
 };
 
 const dm = (v: number) => Math.round(v * 10);
+// El mismo redondeo que r1 de plano.ts (con el que el generador calcula la altura), copiado para que el paquete
+// principal de la web no comparta plano.ts con la calle 3D. Si dejaran de coincidir, compactarZona lo detecta y falla.
+const r1 = (v: number): number => Math.round(v * 10) / 10 || 0;
 
 export function compactarZona(z: Zona): ZonaCompacta {
  const comun: number[] = [], resto: string[] = [];

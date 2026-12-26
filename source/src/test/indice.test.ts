@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8');
 const bloque = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
@@ -26,4 +26,40 @@ test('una sola copia de Three.js 0.188.0', () => {
  const nucleos = Object.keys(mapa.integrity).filter(u => u.endsWith('/three@0.188.0/es2022/three.mjs'));
  assert.equal(nucleos.length, 1);
  for (const u of Object.keys(mapa.integrity)) assert.ok(!/three@(?!0\.188\.0[/?])/.test(u), `otra versión de three: ${u}`);
+});
+
+const enlaces = (rel: string) => [...html.matchAll(/<link\b[^>]*>/g)].map(m => m[0]).filter(l => l.includes(`rel="${rel}"`));
+const atributo = (enlace: string, nombre: string) => new RegExp(`\\b${nombre}="([^"]*)"`).exec(enlace)?.[1] ?? '';
+
+test('react, react-dom y three apuntan al módulo final de esm.sh, no al que solo lo reexporta', () => {
+ for (const [nombre, url] of Object.entries(mapa.imports)) assert.match(url, /^https:\/\/esm\.sh\/[^?]+\/es2022\/[^?]+\.mjs$/, nombre);
+});
+test('cada modulepreload lleva la misma integrity que el import map', () => {
+ const lista = enlaces('modulepreload');
+ assert.ok(lista.length > 0, 'sin modulepreload');
+ for (const l of lista) assert.equal(atributo(l, 'integrity'), mapa.integrity[atributo(l, 'href')], atributo(l, 'href'));
+});
+test('se precargan todos los módulos de React', () => {
+ const precargados = new Set(enlaces('modulepreload').map(l => atributo(l, 'href')));
+ const react = Object.keys(mapa.integrity).filter(u => /\/(react|react-dom|scheduler)@/.test(u));
+ assert.ok(react.length >= 4, react.join(' '));
+ for (const u of react) assert.ok(precargados.has(u), u);
+});
+test('ningún modulepreload estático de three: el mapa 2D no lo descarga', () => {
+ for (const l of enlaces('modulepreload')) assert.ok(!atributo(l, 'href').includes('three@'), atributo(l, 'href'));
+});
+test('hay preconnect a esm.sh y al portal de datos, sin credenciales como las descargas', () => {
+ const lista = enlaces('preconnect');
+ for (const origen of ['https://esm.sh', 'https://datos.madrid.es']) assert.ok(lista.some(l => atributo(l, 'href') === origen && /\bcrossorigin\b/.test(l)), origen);
+});
+test('el import map solo lleva los addons de three que importa la web', () => {
+ const codigo = readdirSync(new URL('../', import.meta.url), { recursive: true, encoding: 'utf8' })
+  .filter(f => /\.tsx?$/.test(f) && !f.startsWith('test'))
+  .map(f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
+ for (const nombre of Object.keys(mapa.imports).filter(n => n.startsWith('three/addons/'))) assert.ok(codigo.includes(`'${nombre}'`), nombre);
+});
+test('el paquete principal no importa de forma estática ningún trozo: el mapa 2D baja un solo fichero propio', () => {
+ const principal = readFileSync(new URL('../../../assets/estrato.js', import.meta.url), 'utf8');
+ assert.ok(!/(?:^|[;\n])import[^;(]*from\s*["']\.\/estrato-/.test(principal), 'estrato.js importa un trozo compartido');
+ assert.ok(principal.includes('import("./estrato-VistaCalle.js")'), 'la calle 3D ya no se carga aparte');
 });
