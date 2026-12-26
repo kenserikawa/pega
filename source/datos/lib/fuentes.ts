@@ -32,12 +32,14 @@ const numero = (s: string | undefined) => Number((s ?? '').trim().replace(',', '
 export function parseSenales(texto: string): SenalCruda[] {
  const [cabecera, ...filas] = parseCsv(texto.replace(/^\uFEFF/, ''));
  if (!cabecera) return [];
- const [x, y, alta, baja, codigo, desc] = columnas(cabecera, ['Gis_X', 'Gis_Y', 'Fecha de Alta', 'Fecha de Baja', 'Código', 'Descripción']);
+ const [x, y, alta, baja, tipo, codigo, desc] = columnas(cabecera, ['Gis_X', 'Gis_Y', 'Fecha de Alta', 'Fecha de Baja', 'Tipo de Señalización', 'Código', 'Descripción']);
  const lista: SenalCruda[] = [];
  for (const f of filas) {
   const e = numero(f[x]), n = numero(f[y]);
-  if (!Number.isFinite(e) || !Number.isFinite(n) || !f[codigo]?.trim()) continue;
-  lista.push({ utm: [e, n], alta: fecha(f[alta]), vigente: (f[baja] ?? '').trim().startsWith('31/12/99'), codigo: f[codigo].trim(), descripcion: (f[desc] ?? '').trim() });
+  // Los «Carteles de Orientación» no traen código ni descripción: se describen por su tipo.
+  const cod = (f[codigo] ?? '').trim(), descripcion = (f[desc] ?? '').trim() || (f[tipo] ?? '').trim();
+  if (!Number.isFinite(e) || !Number.isFinite(n) || (!cod && !descripcion)) continue;
+  lista.push({ utm: [e, n], alta: fecha(f[alta]), vigente: (f[baja] ?? '').trim().startsWith('31/12/99'), codigo: cod, descripcion });
  }
  return lista;
 }

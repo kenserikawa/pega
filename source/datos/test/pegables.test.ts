@@ -7,7 +7,7 @@ import { senalesEnPostes, farolasEnColumna } from '../lib/pegables.ts';
 
 const LIMITE: Punto[] = [[-100, -100], [100, -100], [100, 100], [-100, 100], [-100, -100]];
 const igual = (u: Utm): Punto => [u[0], u[1]];
-const senal = (utm: Utm, codigo = 'R-101', vigente = true): SenalCruda => ({ utm, alta: '2016-10-07', vigente, codigo, descripcion: codigo });
+const senal = (utm: Utm, codigo = 'R-301', vigente = true): SenalCruda => ({ utm, alta: '2016-10-07', vigente, codigo, descripcion: codigo });
 const calle = (sentido: Calle['sentido']): Calle => ({ id: 'osm:1', nombre: 'Prueba', eje: [[-20, 0], [20, 0]], ancho: 6, sentido, peatonal: false });
 
 test('varias placas en el mismo poste: una señal, id estable, sin las retiradas', () => {
@@ -29,13 +29,17 @@ test('una señal fuera del límite no aparece', () => assert.equal(senalesEnPost
 
 const EDIFICIO: Edificio = { id: 'e1', planta: [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], plantas: 5, altura: 16 };
 const farola = (utm: Utm): FarolaCruda => ({ utm, modelo: 'LBE002', luz: 'DESCARGA' });
-test('farola de fachada (a menos de 0,8 m de un edificio) se descarta; la de columna se conserva', () => {
- const lista = farolasEnColumna([farola([-0.5, 5]), farola([-3, 5])], [EDIFICIO], igual, LIMITE);
- assert.deepEqual(lista.map(f => f.p), [[-3, 5]]);
- assert.equal(lista[0].id, 'farola:-30-50');
+test('farola de fachada (a menos de 0,3 m de un edificio o dentro) se descarta; la de columna se conserva', () => {
+ const lista = farolasEnColumna([farola([-0.2, 5]), farola([4, 5]), farola([-0.5, 5])], [EDIFICIO], igual, LIMITE);
+ assert.deepEqual(lista.map(f => f.p), [[-0.5, 5]]);
+ assert.equal(lista[0].id, 'farola:-5-50');
 });
 test('determinismo: mismas entradas, mismo resultado', () => {
  const entradas = [senal([0, 4]), senal([3, -4], 'R-400e'), senal([0, 4], 'S-17')];
  assert.deepEqual(senalesEnPostes(entradas, [calle('doble')], igual, LIMITE), senalesEnPostes(entradas, [calle('doble')], igual, LIMITE));
 });
 test('una farola fuera del límite no aparece', () => assert.equal(farolasEnColumna([farola([500, 5])], [EDIFICIO], igual, LIMITE).length, 0));
+test('«Entrada prohibida» (R-101) en sentido único mira a quien entraría contra dirección', () => {
+ const [s] = senalesEnPostes([senal([0, 4], 'R-101')], [calle('unico')], igual, LIMITE);
+ assert.ok(mismoAngulo(s.rumbo, Math.PI / 2), `rumbo ${s.rumbo}`);
+});

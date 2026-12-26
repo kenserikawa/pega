@@ -29,8 +29,8 @@ test('las aceras (footway) se descartan', () => assert.ok(!callesOsm(OSM, a).som
 test('nodo con semáforo de coches y de peatones da dos entradas con la dirección del eje', () => {
  const nodos = semaforosOsm(OSM, callesOsm(OSM, a), a);
  assert.deepEqual(nodos, [
-  { nodo: 2, p: [10, 0], clase: 'coches', t: [-1, 0], ancho: 6, sentido: 'unico' },
-  { nodo: 2, p: [10, 0], clase: 'peatones', t: [-1, 0], ancho: 6, sentido: 'unico' },
+  { nodo: 2, p: [10, 0], clase: 'coches', t: [-1, 0], ancho: 6, sentido: 'unico', direccion: 'ambas', pulsador: false },
+  { nodo: 2, p: [10, 0], clase: 'peatones', t: [-1, 0], ancho: 6, sentido: 'unico', direccion: 'ambas', pulsador: false },
  ]);
 });
 test('un semáforo fuera de las calles conservadas se descarta', () => assert.ok(!semaforosOsm(OSM, callesOsm(OSM, a), a).some(n => n.nodo === 4)));
@@ -39,4 +39,29 @@ test('límite: une los miembros outer en un anillo cerrado', () => {
  assert.equal(l.length, 5);
  assert.deepEqual(l[0], l[l.length - 1]);
  assert.deepEqual(new Set(l.map(p => p.join())), new Set(['0,0', '10,0', '10,10', '0,10']));
+});
+
+const vias = (extra: Record<string, string>[]): Osm => ({ elements: [
+ { type: 'node', id: 1, lon: 0, lat: 0 }, { type: 'node', id: 2, lon: 10, lat: 0 },
+ ...extra.map((tags, i) => ({ type: 'way' as const, id: 300 + i, nodes: [1, 2], tags: { highway: 'residential', ...tags } })),
+] });
+test('plazas (area=yes), túneles, pasajes y vías bajo tierra no son calles', () => {
+ const calles = callesOsm(vias([{ highway: 'pedestrian', area: 'yes' }, { tunnel: 'yes' }, { tunnel: 'building_passage' }, { layer: '-1' }, { tunnel: 'no', layer: '0' }]), a);
+ assert.deepEqual(calles.map(c => c.id), ['osm:304']);
+});
+const conSemaforo = (via: Record<string, string>, nodo: Record<string, string>): Osm => ({ elements: [
+ { type: 'node', id: 1, lon: 0, lat: 0, tags: nodo }, { type: 'node', id: 2, lon: 10, lat: 0 },
+ { type: 'way', id: 400, nodes: [1, 2], tags: { highway: 'residential', ...via } },
+] });
+const nodo = (osm: Osm) => semaforosOsm(osm, callesOsm(osm, a), a)[0];
+test('traffic_signals:direction se traduce a la dirección del eje (también si oneway=-1 lo invirtió)', () => {
+ assert.equal(nodo(conSemaforo({}, { highway: 'traffic_signals', 'traffic_signals:direction': 'forward' })).direccion, 'adelante');
+ assert.equal(nodo(conSemaforo({}, { highway: 'traffic_signals', 'traffic_signals:direction': 'backward' })).direccion, 'atras');
+ assert.equal(nodo(conSemaforo({ oneway: '-1' }, { highway: 'traffic_signals', 'traffic_signals:direction': 'backward' })).direccion, 'adelante');
+ assert.equal(nodo(conSemaforo({}, { highway: 'traffic_signals' })).direccion, 'ambas');
+});
+test('pulsador solo si OSM dice button_operated=yes', () => {
+ assert.equal(nodo(conSemaforo({}, { crossing: 'traffic_signals', button_operated: 'yes' })).pulsador, true);
+ assert.equal(nodo(conSemaforo({}, { crossing: 'traffic_signals', button_operated: 'no' })).pulsador, false);
+ assert.equal(nodo(conSemaforo({}, { crossing: 'traffic_signals' })).pulsador, false);
 });

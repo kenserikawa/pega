@@ -8,7 +8,8 @@ type ViaOsm = { type: 'way'; id: number; nodes: number[]; tags?: Etiquetas };
 type RelacionOsm = { type: 'relation'; id: number; members: { type: string; ref: number; role: string }[]; tags?: Etiquetas };
 export type Osm = { elements: (NodoOsm | ViaOsm | RelacionOsm)[] };
 export type AlPunto = (lon: number, lat: number) => Punto;
-export type NodoSemaforo = { nodo: number; p: Punto; clase: 'coches' | 'peatones'; t: Punto; ancho: number; sentido: 'doble' | 'unico' };
+/** direccion: a qué sentido del eje (t) se aplica un semáforo de coches según traffic_signals:direction. pulsador: button_operated=yes. */
+export type NodoSemaforo = { nodo: number; p: Punto; clase: 'coches' | 'peatones'; t: Punto; ancho: number; sentido: 'doble' | 'unico'; direccion: 'ambas' | 'adelante' | 'atras'; pulsador: boolean };
 
 const ANCHO: Record<string, number> = { primary: 12, secondary: 10, tertiary: 8, unclassified: 6, residential: 6, living_street: 5, pedestrian: 6, service: 4 };
 
@@ -53,6 +54,8 @@ export function callesOsm(osm: Osm, a: AlPunto): Calle[] {
   const t = v.tags ?? {};
   const tipo = t.highway;
   if (!tipo || !(tipo in ANCHO)) continue;
+  // Plazas dibujadas como área, túneles, pasajes bajo edificios y vías bajo tierra no son calzada en superficie.
+  if (t.area === 'yes' || (t.tunnel && t.tunnel !== 'no') || Number(t.layer) < 0) continue;
   const eje = puntos(v, nodos, a);
   if (!eje || eje.length < 2) continue;
   const unico = t.oneway === 'yes' || t.oneway === '-1' || (t.junction === 'roundabout' && t.oneway !== 'no');
@@ -71,6 +74,7 @@ function unitario(desde: Punto, hasta: Punto): Punto {
 }
 
 export function semaforosOsm(osm: Osm, calles: Calle[], a: AlPunto): NodoSemaforo[] {
+ const { vias } = indices(osm);
  const lista: NodoSemaforo[] = [];
  for (const e of osm.elements) {
   if (e.type !== 'node' || !e.tags) continue;
@@ -87,7 +91,12 @@ export function semaforosOsm(osm: Osm, calles: Calle[], a: AlPunto): NodoSemafor
   if (!encontrado) continue;
   const { calle, i } = encontrado;
   const t = i < calle.eje.length - 1 ? unitario(calle.eje[i], calle.eje[i + 1]) : unitario(calle.eje[i - 1], calle.eje[i]);
-  for (const clase of clases) lista.push({ nodo: e.id, p, clase, t, ancho: calle.ancho, sentido: calle.sentido });
+  // forward/backward se refieren al orden de nodos de la vía en OSM; con oneway=-1 el eje está invertido.
+  const invertida = vias.get(Number(calle.id.slice(4)))?.tags?.oneway === '-1';
+  const dir = e.tags['traffic_signals:direction'];
+  const direccion: NodoSemaforo['direccion'] = dir === 'forward' ? (invertida ? 'atras' : 'adelante') : dir === 'backward' ? (invertida ? 'adelante' : 'atras') : 'ambas';
+  const pulsador = e.tags.button_operated === 'yes';
+  for (const clase of clases) lista.push({ nodo: e.id, p, clase, t, ancho: calle.ancho, sentido: calle.sentido, direccion, pulsador });
  }
  return lista;
 }

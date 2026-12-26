@@ -29,11 +29,15 @@ function calleCercana(p: Punto, calles: Calle[]) {
  return mejor;
 }
 
-/** La placa mira al conductor que se acerca y la tiene a su derecha. Sin calle a menos de 25 m, rumbo 0. */
-function rumboSenal(p: Punto, calles: Calle[]): number {
+/**
+ * La placa mira al conductor que se acerca y la tiene a su derecha. Sin calle a menos de 25 m, rumbo 0.
+ * Excepción: la «Entrada prohibida» (R-101) en una calle de sentido único está a la salida y mira a quien entraría en contra (+t).
+ */
+function rumboSenal(p: Punto, calles: Calle[], entradaProhibida: boolean): number {
  const c = calleCercana(p, calles);
  if (!c) return 0;
  let t = c.t;
+ if (c.calle.sentido === 'unico' && entradaProhibida) return angulo(t[0], t[1]);
  if (c.calle.sentido === 'doble') {
   const derecha: Punto = [-t[1], t[0]];
   if ((p[0] - c.proy[0]) * derecha[0] + (p[1] - c.proy[1]) * derecha[1] <= 0) t = [-t[0], -t[1]];
@@ -50,15 +54,17 @@ export function senalesEnPostes(crudas: SenalCruda[], calles: Calle[], a: AlLoca
   if (!poste) {
    const p = a(s.utm);
    if (!dentro(p, limite)) continue;
-   poste = { id: `senal:${k}`, tipo: 'senal', p, rumbo: rumboSenal(p, calles), placas: [], posicion: 'real' };
+   poste = { id: `senal:${k}`, tipo: 'senal', p, rumbo: 0, placas: [], posicion: 'real' };
    postes.set(k, poste);
   }
   poste.placas.push({ codigo: s.codigo, descripcion: s.descripcion, alta: s.alta });
  }
+ for (const s of postes.values()) s.rumbo = rumboSenal(s.p, calles, s.placas.some(pl => pl.codigo.startsWith('R-101')));
  return [...postes.values()].sort(porId);
 }
 
-const FACHADA = 0.8;
+// Las farolas de pared caen dentro de la planta del Catastro o a menos de 0,3 m; las de columna, casi siempre más lejos.
+const FACHADA = 0.3;
 
 function deFachada(p: Punto, edificios: Edificio[]): boolean {
  for (const e of edificios) {
@@ -68,7 +74,7 @@ function deFachada(p: Punto, edificios: Edificio[]): boolean {
  return false;
 }
 
-/** Farolas con poste propio: se descartan las de fachada (a menos de 0,8 m de un edificio o dentro de él). */
+/** Farolas con poste propio: se descartan las de fachada (a menos de 0,3 m de un edificio o dentro de él). */
 export function farolasEnColumna(crudas: FarolaCruda[], edificios: Edificio[], a: AlLocal, limite: Punto[]): Farola[] {
  const lista = new Map<string, Farola>();
  for (const f of crudas) {
@@ -87,13 +93,16 @@ const FUSION = 1.5;
 const RADIO_CRUCE = 40;
 
 const distancia = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** De v y −v, el que apunta al este (o al sur si es norte-sur exacto). */
+const canonico = (v: Punto): Punto => ((Math.abs(v[0]) > 1e-9 ? v[0] > 0 : v[1] > 0) ? v : [-v[0], -v[1]]);
 
 /**
  * Postes de semáforo en posición aproximada (spec §6.2):
  * - peatones: uno en cada acera (p ± n·d), mirando a la de enfrente, con pulsador;
  * - coches: uno por sentido que llega, a la derecha y 1 m antes del nodo;
  * - un poste de coches a menos de 1,5 m de uno de peatones se funde con él.
- * Ids por nodo y papel: p1/p2 (aceras +n/−n), c1/c2 (sentido t/−t).
+ * Ids por nodo y papel, con un sentido canónico que no depende de cómo esté dibujada la vía en OSM:
+ * p1/p2 = acera a un lado u otro de la normal canónica; c1/c2 = sentido canónico o contrario.
  */
 export function colocarSemaforos(nodos: NodoSemaforo[], cruces: { id: number; p: Punto }[], limite: Punto[]): Semaforo[] {
  const poste = (id: string, x: number, z: number): Semaforo => ({ id, tipo: 'semaforo', p: [r1(x), r1(z)], coches: null, peatones: null, pulsador: false, cruce: null, posicion: 'aproximada' });
@@ -101,19 +110,21 @@ export function colocarSemaforos(nodos: NodoSemaforo[], cruces: { id: number; p:
  for (const n of nodos) {
   const [tx, tz] = n.t, [px, pz] = n.p, d = n.ancho / 2 + SEPARACION;
   if (n.clase === 'peatones') {
-   const nx = -tz, nz = tx;
+   const [nx, nz] = canonico([-tz, tx]);
    const a = poste(`semaforo:osm${n.nodo}-p1`, px + nx * d, pz + nz * d);
    const b = poste(`semaforo:osm${n.nodo}-p2`, px - nx * d, pz - nz * d);
    a.peatones = angulo(-nx, -nz); b.peatones = angulo(nx, nz);
-   a.pulsador = b.pulsador = true;
+   a.pulsador = b.pulsador = n.pulsador;
    peatones.push(a, b);
   } else {
-   const sentidos: Punto[] = n.sentido === 'doble' ? [[tx, tz], [-tx, -tz]] : [[tx, tz]];
-   sentidos.forEach(([sx, sz], i) => {
-    const c = poste(`semaforo:osm${n.nodo}-c${i + 1}`, px - sx * RETRASO - sz * d, pz - sz * RETRASO + sx * d);
+   const sentidos: Punto[] = n.direccion === 'adelante' ? [[tx, tz]] : n.direccion === 'atras' ? [[-tx, -tz]] : n.sentido === 'doble' ? [[tx, tz], [-tx, -tz]] : [[tx, tz]];
+   for (const [sx, sz] of sentidos) {
+    const s: Punto = [sx, sz];
+    const papel = canonico(s) === s ? 'c1' : 'c2';
+    const c = poste(`semaforo:osm${n.nodo}-${papel}`, px - sx * RETRASO - sz * d, pz - sz * RETRASO + sx * d);
     c.coches = angulo(-sx, -sz);
     coches.push(c);
-   });
+   }
   }
  }
  const lista: Semaforo[] = [];

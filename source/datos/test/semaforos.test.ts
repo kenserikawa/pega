@@ -7,9 +7,9 @@ import { colocarSemaforos } from '../lib/pegables.ts';
 
 const LIMITE: Punto[] = [[-100, -100], [100, -100], [100, 100], [-100, 100], [-100, -100]];
 const CRUCES = [{ id: 1071, p: [2, 2] as Punto }];
-const nodos = (sentido: NodoSemaforo['sentido'], p: Punto = [0, 0]): NodoSemaforo[] => [
- { nodo: 7, p, clase: 'coches', t: [1, 0], ancho: 6, sentido },
- { nodo: 7, p, clase: 'peatones', t: [1, 0], ancho: 6, sentido },
+const nodos = (sentido: NodoSemaforo['sentido'], t: Punto = [1, 0], direccion: NodoSemaforo['direccion'] = 'ambas'): NodoSemaforo[] => [
+ { nodo: 7, p: [0, 0], clase: 'coches', t, ancho: 6, sentido, direccion, pulsador: false },
+ { nodo: 7, p: [0, 0], clase: 'peatones', t, ancho: 6, sentido, direccion: 'ambas', pulsador: true },
 ];
 const en = (lista: Semaforo[], p: Punto) => lista.find(s => s.p[0] === p[0] && s.p[1] === p[1]);
 const rumbo = (r: number | null, esperado: number) => assert.ok(r !== null && mismoAngulo(r, esperado), `rumbo ${r}, esperado ${esperado}`);
@@ -33,6 +33,24 @@ test('sin cruce del Ayuntamiento a menos de 40 m: cruce null', () => {
  for (const s of colocarSemaforos(nodos('unico'), [{ id: 5, p: [0, 53.4] }], LIMITE)) assert.equal(s.cruce, null);
 });
 test('un poste que cae fuera del límite no aparece', () => {
- const lista = colocarSemaforos([{ nodo: 8, p: [0, 98], clase: 'peatones', t: [1, 0], ancho: 6, sentido: 'unico' }], CRUCES, LIMITE);
+ const lista = colocarSemaforos([{ nodo: 8, p: [0, 98], clase: 'peatones', t: [1, 0], ancho: 6, sentido: 'unico', direccion: 'ambas', pulsador: false }], CRUCES, LIMITE);
  assert.deepEqual(lista.map(s => s.p), [[0, 94.6]]);
+});
+test('traffic_signals:direction: en doble sentido solo se pone el semáforo del sentido indicado', () => {
+ const lista = colocarSemaforos(nodos('doble', [1, 0], 'adelante'), CRUCES, LIMITE);
+ rumbo(en(lista, [0, 3.4])!.coches, -Math.PI / 2);
+ assert.equal(en(lista, [0, -3.4])!.coches, null);
+});
+test('ids que no dependen del sentido en que está dibujada la vía en OSM', () => {
+ const ids = (t: Punto) => colocarSemaforos(nodos('doble', t), CRUCES, LIMITE).map(s => `${s.id}@${s.p.join()}`).sort();
+ assert.deepEqual(ids([-1, 0]), ids([1, 0]));
+ assert.deepEqual(ids([0, -1]), ids([0, 1]));
+});
+test('el pulsador sale del nodo de OSM, no se inventa', () => {
+ const sin = nodos('unico').map(n => ({ ...n, pulsador: false }));
+ for (const s of colocarSemaforos(sin, CRUCES, LIMITE)) assert.equal(s.pulsador, false);
+});
+test('calle norte-sur de doble sentido sin paso de peatones: dos postes de coches con ids distintos', () => {
+ const lista = colocarSemaforos([{ nodo: 9, p: [0, 0], clase: 'coches', t: [0, 1], ancho: 6, sentido: 'doble', direccion: 'ambas', pulsador: false }], CRUCES, LIMITE);
+ assert.deepEqual(lista.map(s => s.id).sort(), ['semaforo:osm9-c1', 'semaforo:osm9-c2']);
 });

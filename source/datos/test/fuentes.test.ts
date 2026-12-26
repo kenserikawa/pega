@@ -17,3 +17,8 @@ test('señales: vigente y retirada', () => {
  assert.equal(b.vigente, false);
 });
 test('farolas: coma decimal y cabecera con tipos', () => assert.deepEqual(parseFarolas(FAROLAS), [{ utm: [445648.4812, 4480670.6702], modelo: 'LBE002', luz: 'DESCARGA' }]));
+test('señales sin código: el cartel de orientación se conserva con su tipo como descripción', () => {
+ const fila = 'Gis_X;Gis_Y;Fecha de Alta;Fecha de Baja;Distrito;Barrio;Calle;N Finca;Tipo de Señalización;Código;Descripción\r\n'
+  + '440000.1;4475000.1;01/01/20 00:00;31/12/99 00:00;1 Centro;15 Universidad;PRUEBA, CALLE, DE LA;1;Carteles de Orientación;;\r\n';
+ assert.deepEqual(parseSenales(fila), [{ utm: [440000.1, 4475000.1], alta: '2020-01-01', vigente: true, codigo: '', descripcion: 'Carteles de Orientación' }]);
+});
