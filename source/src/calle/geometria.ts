@@ -44,12 +44,12 @@ class Malla {
 const ARRIBA: V3 = [0, 1, 0];
 
 /** Quita el vértice que repite el primero (las plantas vienen cerradas). */
-function abierto(planta: Punto[]): Punto[] {
+export function abierto(planta: Punto[]): Punto[] {
  const n = planta.length;
  return n > 1 && planta[0][0] === planta[n - 1][0] && planta[0][1] === planta[n - 1][1] ? planta.slice(0, -1) : planta.slice();
 }
 
-function areaConSigno(anillo: Punto[]): number {
+export function areaConSigno(anillo: Punto[]): number {
  let a = 0;
  for (let i = 0; i < anillo.length; i++) {
   const [x0, z0] = anillo[i], [x1, z1] = anillo[(i + 1) % anillo.length];
