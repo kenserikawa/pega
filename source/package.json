@@ -2,7 +2,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test --experimental-strip-types \"datos/test/*.test.ts\"",
+    "test": "node --test --experimental-strip-types \"datos/test/*.test.ts\" \"src/test/*.test.ts\"",
     "datos:descargar": "node --experimental-strip-types datos/descargar.ts",
     "datos:zona": "node --experimental-strip-types datos/zona.ts"
   },
@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "esbuild": "0.25.12",
-    "proj4": "^2.23.0"
+    "proj4": "^2.23.0",
+    "three": "0.188.0"
   }
 }
