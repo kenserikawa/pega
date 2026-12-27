@@ -523,7 +523,7 @@ export class Escena {
 
  /** Muestra lo que queda a la vista y oculta lo demás. Lo que se ve y aún no estaba hecho se hace ya. */
  private actualizarVisibles() {
-  this.foco = [...this.calleActual.p] as Punto;
+  if (!this.bajada) this.foco = [...this.calleActual.p] as Punto; // con una bajada pendiente se prepara su destino
   for (const o of this.grafico.objetos) {
    const ver = this.seVe(o);
    if (ver && !o.mallas) this.montarTrozo(o);

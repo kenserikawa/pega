@@ -178,9 +178,12 @@ export function moverCuerpo(m: Mundo, desde: Punto, delta: Punto): Punto {
  const vale = (q: Punto) => libre(m, q) && !pegadoAPoste(m, q, RADIO_POSTE);
  let p: Punto = [desde[0], desde[1]];
  for (let i = 0; i < n; i++) {
-  const q = empujar(m, [p[0] + delta[0] / n, p[1] + delta[1] / n]);
-  if (!vale(q)) break;
-  p = q;
+  // En el borde del barrio (o en un rincón) el empujón no basta: como mover, se prueba solo en x y luego solo en z.
+  const dx = delta[0] / n, dz = delta[1] / n;
+  const q = empujar(m, [p[0] + dx, p[1] + dz]);
+  const siguiente = vale(q) ? q : ([[p[0] + dx, p[1]], [p[0], p[1] + dz]] as Punto[]).find(r => (r[0] !== p[0] || r[1] !== p[1]) && vale(r));
+  if (!siguiente) break;
+  p = siguiente;
  }
  return p;
 }

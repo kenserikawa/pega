@@ -60,6 +60,16 @@ test('en la zona real nunca entra en un edificio', () => {
   }
  }
 });
+test('al alejarse de una pared, la cámara no tiembla', () => {
+ let d = 0, antes = -Infinity;
+ for (let k = 0; k < 240; k++) {
+  const z = 60.4 + (k * 2) / 60, pies: [number, number, number] = [55, 0, z];
+  d = acercar(d, camaraDetras(m, pies, 0, 0, DETRAS).distancia, 1 / 60);
+  const c = z - d;
+  if (k > 30) assert.ok(c >= antes - 0.002, `retrocede ${(antes - c).toFixed(3)} m en el fotograma ${k}`);
+  antes = c;
+ }
+});
 test('se acerca al instante y se aleja poco a poco', () => {
  assert.equal(acercar(3, 1, 1 / 60), 1);
  let d = 1, t = 0;

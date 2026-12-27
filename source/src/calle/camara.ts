@@ -29,10 +29,14 @@ function recorrido(m: Mundo, de: Vec, d: Vec, max: number): number {
   const suelo = alturaSuelo(m, [de[0], de[2]]) + SOBRE_SUELO;
   l = Math.min(l, Math.max(0, (de[1] - suelo) / -d[1]));
  }
+ const cabe = (t: number) => cabeCamara(m, [de[0] + d[0] * t, de[2] + d[2] * t], de[1] + d[1] * t, MARGEN);
  for (let s = PASO; ; s += PASO) {
   const t = Math.min(s, l);
-  if (!cabeCamara(m, [de[0] + d[0] * t, de[2] + d[2] * t], de[1] + d[1] * t, MARGEN)) return Math.max(0, s - PASO);
-  if (t >= l) return l;
+  if (cabe(t)) { if (t >= l) return l; continue; }
+  // El límite exacto (a menos de 1 mm), por mitades: a saltos de 10 cm, la cámara temblaría al moverse.
+  let si = s - PASO, no = t;
+  for (let k = 0; k < 7; k++) { const medio = (si + no) / 2; if (cabe(medio)) si = medio; else no = medio; }
+  return si;
  }
 }
 
