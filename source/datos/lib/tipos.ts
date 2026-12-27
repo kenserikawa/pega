@@ -5,6 +5,8 @@
 export type Utm = [e: number, n: number];
 export type Punto = [x: number, z: number];
 export type Rumbo = number;
+/** El contorno y, después, sus huecos: anillos sin repetir el primer punto al final. */
+export type Poligono = Punto[][];
 
 export type Edificio = { id: string; planta: Punto[]; plantas: number; altura: number };
 export type Calle = { id: string; nombre: string; eje: Punto[]; ancho: number; sentido: 'doble' | 'unico'; peatonal: boolean };
@@ -19,4 +21,6 @@ export type Pegable = Senal | Farola | Semaforo;
 export type Cruce = { id: number; nombre: string; p: Punto }; // cruce semaforizado del Ayuntamiento
 
 export type Fuente = { nombre: string; url: string; licencia: string; descargado: string };
-export type Zona = { version: 1; id: string; nombre: string; origen: Utm; limite: Punto[]; edificios: Edificio[]; calles: Calle[]; pegables: Pegable[]; cruces: Cruce[]; fuentes: Fuente[] };
+export type Zona = { version: 1; id: string; nombre: string; origen: Utm; limite: Punto[]; edificios: Edificio[]; calles: Calle[]; pegables: Pegable[]; cruces: Cruce[]; fuentes: Fuente[];
+ /** El suelo menos la calzada (islas incluidas), y las calles peatonales, que van a ras de acera. */
+ aceras: Poligono[]; peatonales: Poligono[] };

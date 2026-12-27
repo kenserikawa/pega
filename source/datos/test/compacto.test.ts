@@ -74,3 +74,19 @@ test('el fichero real no tiene números con más de 6 decimales (los 16 decimale
  const texto = readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8');
  assert.equal(texto.match(/\d\.\d{7,}/g)?.length ?? 0, 0);
 });
+
+test('las aceras van en decímetros, cada punto respecto al anterior', () => {
+ const z: Zona = { ...real, edificios: [], aceras: [[[[0, 0], [10, 0], [10, 10.5]], [[2, 1], [3, 1], [3, 2]]]], peatonales: [] };
+ const c = compactarZona(z);
+ assert.deepEqual(c.aceras, [[[0, 0, 100, 0, 0, 105], [20, 10, 10, 0, 0, 10]]]);
+ assert.deepEqual(expandirZona(c), z);
+});
+test('un fichero sin aceras (el que puede quedar en la caché) se abre con listas vacías', () => {
+ const { aceras: _a, peatonales: _p, ...antes } = compactarZona(real);
+ assert.equal(esZona(antes), true);
+ const z = expandirZona(antes as ReturnType<typeof compactarZona>);
+ assert.deepEqual([z.aceras, z.peatonales], [[], []]);
+});
+test('esZona rechaza unas aceras que no son listas de anillos', () => {
+ for (const aceras of [5, [5], [[5]], [[[1, 2, 3]]], [[[0, 0, 1, 0, 0, 0.5]]]]) assert.equal(esZona({ ...compactarZona(real), aceras }), false, JSON.stringify(aceras));
+});

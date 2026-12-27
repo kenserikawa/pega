@@ -1,5 +1,5 @@
 // Geometría plana en metros locales (x este, z sur). Sin proyección: la usa también la web.
-import type { Punto, Rumbo } from './tipos.ts';
+import type { Poligono, Punto, Rumbo } from './tipos.ts';
 
 /** Redondea a 1 decimal y convierte −0 en 0 (para que el JSON y las comparaciones sean estables). */
 export const r1 = (v: number): number => Math.round(v * 10) / 10 || 0;
@@ -12,6 +12,11 @@ export function dentro(p: Punto, poligono: Punto[]): boolean {
   if ((zi > p[1]) !== (zj > p[1]) && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) d = !d;
  }
  return d;
+}
+
+/** Dentro del contorno y fuera de los huecos (par-impar sobre todos los anillos). */
+export function dentroDePoligono(p: Punto, poligono: Poligono): boolean {
+ return poligono.reduce((d, r) => (dentro(p, r) ? !d : d), false);
 }
 
 export function caja(poligono: Punto[], margen: number): [min: Punto, max: Punto] {
