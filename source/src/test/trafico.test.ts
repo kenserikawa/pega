@@ -64,6 +64,16 @@ test('tras atropellar frena, espera a que se levante y sigue', () => solo(() => 
  for (let k = 0; k < 100; k++) t.avanzar(0.05, { p: [4, 5], segundos: 5 });
  assert.ok(x.velocidad > 3);
 }));
+test('el que te ha tirado arranca despacio si sigues delante, y luego vuelve a lo suyo', () => solo(() => {
+ const { t, c } = montar(zona([calle({})])), x = t.poner(c[0], 300);
+ t.golpeado(x.id);
+ for (let k = 0; k < 40; k++) t.avanzar(0.05, { p: [6, 0], segundos: 5, caido: [6, 0] });
+ let maxima = 0;
+ for (let k = 0; k < 400 && x.p[0] < 6; k++) { t.avanzar(0.05, { p: [6, 0], segundos: 5 }); maxima = Math.max(maxima, x.velocidad); }
+ assert.ok(maxima > 0.5 && maxima * 3.6 < AJUSTES.atropello.empujon, String(maxima * 3.6));
+ for (let k = 0; k < 100; k++) t.avanzar(0.05, { p: [6, 9], segundos: 5 });
+ assert.ok(x.velocidad > 7);
+}));
 test('en cola: para detrás del de delante sin tocarlo', () => solo(() => {
  const { t, c } = montar(zona([calle({ ancho: 12 })], CEBRA)), a = t.poner(c[0], 350), b = t.poner(c[0], 320);
  let hueco = Infinity;

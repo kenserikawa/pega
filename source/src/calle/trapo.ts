@@ -51,11 +51,13 @@ const TENSION = 1.1;                          // 1/s: lo que se frena cada parte
 const MAXIMA = 28;                            // m/s
 const QUIETO = 0.22, QUIETO_S = 0.35;
 
+/** Un coche: su forma, a qué altura está y cuánto sube por metro hacia delante. */
+export type EnElSuelo = EnMarcha & { casco: Casco; y: number; sube?: number };
 /** `suelo`: su altura en (x, z). `apartar`: saca a una parte de radio r de paredes y postes. Los coches, donde acaban este fotograma. */
 export type Alrededor = {
  suelo: (x: number, z: number) => number;
  apartar?: (antes: Punto, p: Punto, r: number) => Punto;
- coches?: (EnMarcha & { casco: Casco; y: number })[];
+ coches?: EnElSuelo[];
 };
 
 const resta = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -168,12 +170,12 @@ export class Trapo {
   this.rozar(i, [dx / d, 0, dz / d], d * ROCE_SUELO, [0, 0, 0]);
  }
 
- private contraCoche(c: EnMarcha & { casco: Casco; y: number }, falta: number) {
+ private contraCoche(c: EnElSuelo, falta: number) {
   const s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), cx = c.p[0] - s * c.velocidad * falta, cz = c.p[1] - k * c.velocidad * falta;
   for (let i = 0; i < N; i++) {
    const p = this.x[i], dx = p[0] - cx, dz = p[2] - cz;
    if (dx * dx + dz * dz > 7) continue;
-   const g = dentroDelCasco(c.casco, k * dx - s * dz, p[1] - c.y, s * dx + k * dz, RADIO[i]);
+   const frente = s * dx + k * dz, g = dentroDelCasco(c.casco, k * dx - s * dz, p[1] - c.y - (c.sube ?? 0) * frente, frente, RADIO[i]);
    if (!g) continue;
    const n: V3 = [k * g.n[0] + s * g.n[2], g.n[1], k * g.n[2] - s * g.n[0]];
    for (const e of [0, 1, 2]) p[e] += n[e] * g.hondo;

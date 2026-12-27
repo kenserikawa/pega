@@ -25,6 +25,7 @@ const CRUZA = 1.95;                    // a menos de esto de mi camino, estorba
 const PREVER = [0, 0.7, 1.4, 2.1];     // s: dónde estarán los demás
 const TORCER = 3.5;                    // m antes y después de un cruce en los que se toma la curva
 const RAMPA = 3;                       // m/s² con los que se afloja antes de una curva
+const MANSO = 1.8;                     // m/s: 6 km/h, un empujón
 const BLOQUEO = 4;                     // s: dos que se ceden el paso el uno al otro
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -100,6 +101,8 @@ type Interno = CocheTrafico & {
  estorba: number | null; cede: number; parado: number;
  /** Ha atropellado al jugador: frena y espera estos segundos desde que se levante. */
  golpe: number | null;
+ /** Después arranca despacio mientras lo tenga delante: lo aparta, pero no lo vuelve a tirar. */
+ manso: boolean;
 };
 
 export class Trafico {
@@ -119,7 +122,7 @@ export class Trafico {
  }
 
  /** Ese coche acaba de atropellar al jugador: solo ahora frena. */
- golpeado(id: number): void { const c = this.lista.find(x => x.id === id); if (c) c.golpe = 2; }
+ golpeado(id: number): void { const c = this.lista.find(x => x.id === id); if (c) { c.golpe = 2; c.manso = true; } }
 
  /** Quita los que no se ven desde `p`, a menos de 8 m de esos puntos (para dejar paso a la patrulla). */
  despejar(p: Punto, puntos: Punto[]): void {
@@ -128,12 +131,25 @@ export class Trafico {
 
  vaciar(): void { this.lista = []; }
 
+ /** Cuántos metros libres tiene por delante un coche en `p` que mira a `rumbo`, hasta 25. */
+ hueco(p: Punto, rumbo: number, caido: Punto | null): number {
+  const s = Math.sin(rumbo), c = Math.cos(rumbo);
+  let r = 25;
+  const mirar = (q: Punto, suyo: number) => {
+   const dx = q[0] - p[0], dz = q[1] - p[1], f = s * dx + c * dz;
+   if (f > 0 && f < 25 + suyo && Math.abs(c * dx - s * dz) < CRUZA) r = Math.min(r, f - suyo);
+  };
+  for (const o of this.lista) mirar(o.p, HUECO);
+  if (caido) mirar(caido, MEDIO_LARGO + 1);
+  return Math.max(0, r);
+ }
+
  /** Pone un coche en ese carril, a `t` metros de su principio. */
  poner(carril: Carril, t: number, velocidad = carril.velocidad): CocheTrafico {
   const c: Interno = {
    id: this.siguiente++, p: carril.a, rumbo: 0, velocidad, modelo: Math.min(MODELOS - 1, Math.floor(this.azar() * MODELOS)),
    puntos: [carril.a, carril.b], acum: [0, carril.largo], s: t, carril, barreras: [...carril.barreras], curvas: [], limites: [{ s: -Infinity, v: carril.velocidad }],
-   estorba: null, cede: 0, parado: 0, golpe: null,
+   estorba: null, cede: 0, parado: 0, golpe: null, manso: false,
   };
   this.colocar(c);
   this.lista.push(c);
@@ -248,6 +264,10 @@ export class Trafico {
   if (estorbo) {
    const v = Math.sqrt(2 * frena * Math.max(0, estorbo.hueco));
    if (v < quiere) { quiere = v; luz = false; }
+  }
+  if (c.manso) {
+   const dx = e.p[0] - c.p[0], dz = e.p[1] - c.p[1], s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), f = s * dx + k * dz;
+   if (f > 0 && f < 9 && Math.abs(k * dx - s * dz) < 1.7) quiere = Math.min(quiere, MANSO); else if (c.velocidad > MANSO - 0.1) c.manso = false;
   }
   if (quiere < 0.1) quiere = 0;
   c.cede = estorbo?.mutuo && c.velocidad < 0.5 ? c.cede + dt : 0;

@@ -208,3 +208,41 @@ test('patrulla: en el borde del barrio el coche para donde los policías pueden 
   assert.deepEqual(nombres, ['aviso', 'bajan', 'atrapado'], String(p));
  }
 });
+
+// ---------- con el tráfico ----------
+test('patrulla: a quien está en el suelo tras un atropello no lo detienen hasta que se levanta', () => {
+ const x = avisada();
+ correr(x, 20, () => en(PARED), () => x.estado.fase === 'persecucion');
+ assert.deepEqual(correr(x, 5, () => ({ ...en(PARED, false), caido: true })).nombres, []);
+ assert.equal(x.estado.fase, 'persecucion');
+ assert.deepEqual(correr(x, 2, () => en(PARED, false), () => x.estado.fase === 'detenido').nombres, ['atrapado']);
+});
+test('patrulla: si mueres lo dejan, venga aún el coche o ya corran, y la calle se vacía', () => {
+ for (const fase of ['aviso', 'persecucion']) {
+  const x = avisada();
+  correr(x, 20, () => en(PARED), () => x.estado.fase === fase);
+  x.abandonar();
+  assert.deepEqual([x.estado.fase, x.alerta], ['calma', false]);
+  assert.deepEqual(correr(x, 60, () => en(OCULTO, false), () => !x.estado.coche).nombres, []);
+  assert.deepEqual([x.estado.coche, x.estado.agentes.length], [null, 0]);
+ }
+});
+test('patrulla: con un coche delante no lo atraviesa: para detrás y los policías se bajan ahí', () => {
+ const x = avisada(), libre = x.camino;
+ assert.ok(libre.length > 10);
+ // Un coche parado 5 m antes de donde iba a parar; la patrulla sale 15 m antes.
+ const fin = libre.reduce((a, b) => (Math.hypot(b[0] - PARED[0], b[1] - PARED[1]) < Math.hypot(a[0] - PARED[0], a[1] - PARED[1]) ? b : a)), i = libre.indexOf(fin), otro = libre[Math.max(0, i - 1)];
+ x.hueco = p => { const d = Math.hypot(p[0] - otro[0], p[1] - otro[1]); return d < 25 ? Math.max(0, d - 5.5) : 25; };
+ let minimo = Infinity;
+ const r = correr(x, 25, () => { const c = x.estado.coche!; minimo = Math.min(minimo, Math.hypot(c.p[0] - otro[0], c.p[1] - otro[1])); return en(PARED); }, () => x.estado.fase !== 'aviso');
+ assert.deepEqual(r.nombres, ['bajan']);
+ assert.ok(minimo > 4.3, `a ${minimo.toFixed(1)} m`);
+});
+test('patrulla: bloqueada para siempre, al final se abre paso y se va', () => {
+ const x = avisada();
+ correr(x, 20, () => en(PARED), () => x.estado.fase === 'persecucion');
+ x.abandonar();
+ x.hueco = () => 0;
+ correr(x, 90, () => en(OCULTO, false), () => !x.estado.coche);
+ assert.equal(x.estado.coche, null);
+});

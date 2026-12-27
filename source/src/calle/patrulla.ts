@@ -123,12 +123,13 @@ export type EstadoPatrulla = {
  secreta: boolean;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
-/** El jugador: dónde está, a qué velocidad va y si está pintando. */
-type Quien = { p: Punto; v: Punto; creando: boolean };
+/** El jugador: dónde está, a qué velocidad va, si está pintando y si está en el suelo tras un atropello (mientras tanto no lo detienen). */
+type Quien = { p: Punto; v: Punto; creando: boolean; caido?: boolean };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
 const ANTES = 3;     // m antes de entrar en una peatonal ya va despacio
 const SITIO = 45;    // m que necesita el coche para llegar en marcha durante el aviso, y para irse sin esfumarse a la vista
+const BLOQUEO = { bajan: 2.5, pasa: 12, aLaVista: 40 }; // s y m: detenido por otro coche, los policías se bajan ahí o, al final, se abre paso
 const entre = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 /** La velocidad del coche a `d` metros de la ruta: afloja al acercarse a donde para y frena para quedarse en `parada`. */
@@ -161,6 +162,9 @@ export class Patrulla {
  private deCalle = false;
  private vigilada: { p: Punto; cuenta: number } | null = null;
  private libre: Agente | null = null;
+ private bloqueado = 0;
+ /** Metros libres delante del coche; lo pone quien lleva el tráfico. */
+ hueco: ((p: Punto, rumbo: number) => number) | null = null;
  /** El coche: su ruta (ida o vuelta), por qué metro va, dónde para (null: se va), lo que aún espera en el extremo y si se va marcha atrás. */
  private coche: { r: Ruta; d: number; velocidad: number; parada: number | null; quieto: number; atras: boolean } | null = null;
 
@@ -212,6 +216,21 @@ export class Patrulla {
   this.fase = 'persecucion';
  }
 
+ /** El jugador ha muerto: lo dejan y vuelven al coche. */
+ abandonar(): void {
+  if (this.fase === 'calma') return;
+  const c = this.coche;
+  // Si aún venían de camino, siguen de largo.
+  if (this.fase === 'aviso') { this.caza = null; if (c) c.parada = null; }
+  this.calmar();
+ }
+
+ /** Por dónde pasa el coche, cada 5 m. */
+ get camino(): Punto[] {
+  const c = this.coche;
+  return c ? Array.from({ length: Math.ceil(c.r.largo / 5) }, (_, k) => enRuta(c.r, k * 5).p) : [];
+ }
+
  /** El policía secreta que acaba de dejarlo, una vez, para que vuelva con los transeúntes. */
  soltar(): Agente | null { const a = this.libre; this.libre = null; return a; }
 
@@ -222,6 +241,7 @@ export class Patrulla {
   if (this.vigilada && (this.vigilada.cuenta -= dt) <= 1e-9) this.vigilada = null;
   if (this.fase === 'persecucion') {
    const r = this.caza!.avanzar(dt, j.p, j.v);
+   if (r === 'atrapado' && j.caido) { this.caza!.puestos = null; return; }
    if (r === 'atrapado') { this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; this.suelo = [j.p[0], j.p[1]]; sucesos.push('atrapado'); }
    else if (r) { this.calmar(); sucesos.push('escapas'); }
    return;
@@ -236,6 +256,9 @@ export class Patrulla {
    this.cuenta = Math.max(0, this.cuenta - dt);
    this.mover(c!, dt);
    this.caza!.mirar(j.p, dt, ve(this.m, enRuta(c!.r, c!.d).p, j.p));
+   // Detrás de otro coche y ya cerca: se bajan ahí mismo.
+   const aqui = enRuta(c!.r, c!.d).p;
+   if (this.bloqueado > BLOQUEO.bajan && libre(this.m, aqui) && lejos(aqui, j.p) < BLOQUEO.aLaVista) c!.parada = c!.d;
    if (c!.d >= c!.parada!) {
     c!.velocidad = this.cuenta = 0;
     this.caza!.bajar(pose(c!.r, c!.d));
@@ -264,6 +287,11 @@ export class Patrulla {
  private mover(c: NonNullable<Patrulla['coche']>, dt: number) {
   if (c.quieto > 0) { c.quieto -= dt; return; }
   c.velocidad = Math.min(crucero(c.r, c.d, c.parada), c.parada === null && c.atras ? AJUSTES.coche.peatonal : Infinity, c.velocidad + AJUSTES.coche.frenada * dt);
+  if (this.hueco && !(c.parada === null && c.atras)) {
+   const { p, rumbo } = pose(c.r, c.d), h = this.hueco(p, rumbo);
+   this.bloqueado = h < 1 && c.d < (c.parada ?? Infinity) - 0.5 ? this.bloqueado + dt : 0;
+   if (this.bloqueado < BLOQUEO.pasa) c.velocidad = Math.min(c.velocidad, Math.sqrt(2 * AJUSTES.coche.frenada * Math.max(0, h - 0.3)));
+  }
   c.d = c.parada === null && c.atras ? c.d - c.velocidad * dt : Math.min(c.parada ?? Infinity, c.d + c.velocidad * dt);
  }
 
