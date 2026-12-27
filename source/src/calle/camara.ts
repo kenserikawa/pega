@@ -1,6 +1,6 @@
 // La cámara de detrás del jugador: dónde va, cuánto se acerca si hay una fachada y dónde ponerse para que quepa.
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { alturaSuelo, cabeCamara, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { alturaSuelo, cabeCamara, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
 
 /** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. */
 export type Encuadre = { distancia: number; lado: number; altura: number };
@@ -75,6 +75,16 @@ export const mezclarEncuadre = (a: Encuadre, b: Encuadre, t: number): Encuadre =
 
 const giro = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
+/**
+ * Desde dónde se mira al bajar a p mirando a `rumbo`. null si detrás no cabe la cámara o si un poste (a menos de 1 m del
+ * punto que queda un metro por delante de ella) taparía media vista.
+ */
+export function ojoDetras(m: Mundo, p: Punto, rumbo: number, e: Encuadre): Punto | null {
+ const pies: Vec = [p[0], alturaSuelo(m, p), p[1]];
+ const { posicion: [x, , z], distancia } = camaraDetras(m, pies, rumbo, 0, { ...e, lado: ladoLibre(m, pies, rumbo, 0, e) });
+ return distancia < SITIO_DETRAS || pegadoAPoste(m, [x + Math.sin(rumbo), z + Math.cos(rumbo)], 1) ? null : [x, z];
+}
+
 function* primero(p: Punto, resto: Iterable<Punto>): Generator<Punto> { yield p; yield* resto; }
 
 /** ¿Cabe la cámara detrás de quien esté en p mirando a `rumbo`? */
@@ -87,12 +97,12 @@ export function haySitioDetras(m: Mundo, p: Punto, rumbo: number, e: Encuadre = 
  * La pose dada si detrás cabe la cámara. Si no, girado en el mismo sitio lo menos posible (con 8 m de vista delante) y,
  * si tampoco, en la acera más cercana donde quepa, a 8 m como mucho. Sin nada mejor, la pose dada.
  */
-export function conSitioDetras(m: Mundo, pose: { p: Punto; rumbo: number }): { p: Punto; rumbo: number } {
- if (haySitioDetras(m, pose.p, pose.rumbo)) return pose;
+export function conSitioDetras(m: Mundo, pose: { p: Punto; rumbo: number }, e: Encuadre = DETRAS): { p: Punto; rumbo: number } {
+ if (haySitioDetras(m, pose.p, pose.rumbo, e)) return pose;
  for (const p of primero(pose.p, puntosDeAcera(m, pose.p, RADIO))) {
   const rumbos = Array.from({ length: RUMBOS }, (_, k) => (k / RUMBOS) * 2 * Math.PI).sort((a, b) => giro(a, pose.rumbo) - giro(b, pose.rumbo));
   for (const r of rumbos)
-   if (vistaLibre(m, p, [p[0] + Math.sin(r), p[1] + Math.cos(r)], DELANTE) >= DELANTE && haySitioDetras(m, p, r)) return { p: [p[0], p[1]], rumbo: r };
+   if (vistaLibre(m, p, [p[0] + Math.sin(r), p[1] + Math.cos(r)], DELANTE) >= DELANTE && haySitioDetras(m, p, r, e)) return { p: [p[0], p[1]], rumbo: r };
  }
  return pose;
 }

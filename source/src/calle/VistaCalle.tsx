@@ -76,7 +76,7 @@ const PISTA = {
 /** La pose para ver un cruce con sus semáforos dentro del encuadre de esta pantalla (con un 10 % de margen). */
 function poseDeCruce(e: Escena, mundo: Mundo, zona: Zona, c: Cruce) {
  const focos = zona.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === c.id ? [x.p] : []));
- return poseCruce(mundo, c.p, focos, e.semiAnchoVista() * 0.9);
+ return poseCruce(mundo, c.p, focos, e.semiAnchoVista() * 0.9, (p, rumbo) => e.ojoEn(p, rumbo));
 }
 
 /** El cruce de la zona más cercano al centro (para «Bajar a la calle» sin cruce elegido). */

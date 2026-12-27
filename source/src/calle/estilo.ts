@@ -10,6 +10,7 @@ import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 export type Materiales = {
  edificio: THREE.MeshToonMaterial;
  blanco: THREE.MeshToonMaterial;
+ muneco: THREE.MeshToonMaterial;
  calzada: THREE.MeshToonMaterial;
  peatonal: THREE.MeshToonMaterial;
  suelo: THREE.MeshToonMaterial;
@@ -66,6 +67,7 @@ export function crearMateriales(tema: NombreTema, atlas: Atlas): Materiales {
   // El desplazamiento solo se activa desde el aire (Escena.ponerModo), para que no tape media arista.
   edificio: Object.assign(toon(BLANCO), { polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
   blanco: toon(BLANCO),
+  muneco: toon(BLANCO),
   calzada: toon(t.calzada), // sin adelantarla: de lejos se vería a través de la acera
   peatonal: toon(t.peatonal, -1),
   suelo: toon(SUELO),
@@ -110,7 +112,8 @@ export class Contornos {
  private plano: THREE.Scene;
  private ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
  private tam = new THREE.Vector2();
- private pruebaNormales = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.normales);
+ /** Una malla normal y otra con huesos (la del muñeco): la pasada de normales usa un programa distinto para cada una. */
+ private pruebaNormales = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.normales).add(new THREE.SkinnedMesh(new THREE.PlaneGeometry(1, 1), this.normales));
  /** Cámara que no ve nada (muy por debajo del suelo, mirando hacia abajo): para ensayar solo la sombra. */
  private ciega = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2);
 
@@ -241,6 +244,6 @@ export class Contornos {
 
  dispose() {
   this.rtColor?.dispose(); this.rtNormal?.dispose();
-  this.normales.dispose(); this.composicion.dispose(); this.pruebaNormales.geometry.dispose();
+  this.normales.dispose(); this.composicion.dispose(); this.pruebaNormales.traverse(o => (o as THREE.Mesh).geometry.dispose());
  }
 }

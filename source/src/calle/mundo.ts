@@ -231,7 +231,7 @@ export function vistaLibre(m: Mundo, desde: Punto, hacia: Punto, max = VISTA.max
  return max;
 }
 
-const pegadoAPoste = (m: Mundo, p: Punto, radio = POSTE) => !!celdaDe(m, p)?.postes.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < radio);
+export const pegadoAPoste = (m: Mundo, p: Punto, radio = POSTE) => !!celdaDe(m, p)?.postes.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < radio);
 
 /** Cuántos de `focos` caben en el encuadre (a ≤ `semi` rad de la línea p→c) y no los tapa un edificio. */
 function focosVisibles(m: Mundo, p: Punto, c: Punto, focos: Punto[], semi: number): number {

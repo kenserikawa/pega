@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { acercar, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, opacidad, SITIO_DETRAS } from '../calle/camara.ts';
+import { acercar, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, ojoDetras, opacidad, SITIO_DETRAS } from '../calle/camara.ts';
 import { alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { zonaReal } from './zonaReal.ts';
-import { ZONA_PRUEBA } from './zonaPrueba.ts';
+import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
 
 const m = crearMundo(ZONA_PRUEBA);
 const cerca = (a: number[], b: number[], e = 1e-6) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < e, `${a} ≠ ${b}`));
@@ -80,6 +80,12 @@ test('en vertical, más lejos y más centrado; y se puede pasar de un encuadre a
 
 // ---------- dónde ponerse al bajar ----------
 const sitio = (mm: typeof m, p: Punto, rumbo: number) => camara(mm, p, rumbo).distancia;
+test('ojoDetras: desde dónde se mira al bajar; ninguno si la cámara no cabe o le queda un poste justo delante', () => {
+ cerca(ojoDetras(m, [20, 20], 0, DETRAS)!, [19.5, 17]);
+ assert.equal(ojoDetras(m, [55, 60.5], 0, DETRAS), null);
+ const conPoste = crearMundo({ ...ZONA_PRUEBA, pegables: [farola([19.5, 18.2])] });
+ assert.equal(ojoDetras(conPoste, [20, 20], 0, DETRAS), null);
+});
 test('conSitioDetras: con sitio de sobra devuelve la misma pose', () => {
  const pose = { p: [20, 20] as Punto, rumbo: 1 };
  assert.deepEqual(conSitioDetras(m, pose), pose);
@@ -104,7 +110,7 @@ test('conSitioDetras: en toda la zona real, tocando cualquier calle, hay sitio y
 });
 test('poseCruce mira desde la cámara: se ven tantos semáforos o más que con la pose de los ojos', () => {
  const zona = zonaReal(), mm = crearMundo(zona), semi = 0.28;
- const ojo = (p: Punto, rumbo: number): Punto | null => { const c = camara(mm, p, rumbo); return c.distancia < SITIO_DETRAS ? null : [c.posicion[0], c.posicion[2]]; };
+ const ojo = (p: Punto, rumbo: number) => ojoDetras(mm, p, rumbo, DETRAS);
  // Semáforos dentro del encuadre de la cámara (sin contar tapados: basta para comparar).
  const vistos = (pose: { p: Punto; rumbo: number }, focos: Punto[]) => {
   const c = camara(mm, pose.p, pose.rumbo).posicion;
