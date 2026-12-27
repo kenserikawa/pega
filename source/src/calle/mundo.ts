@@ -153,7 +153,7 @@ function proyectar(p: Punto, a: Punto, b: Punto): Punto {
 }
 
 /** Saca p de los postes y de las paredes que pisa, hasta quedar justo a su radio. */
-function empujar(m: Mundo, p: Punto): Punto {
+function empujar(m: Mundo, p: Punto, pared = RADIO, poste = RADIO_POSTE): Punto {
  let q = p;
  for (let vez = 0; vez < 4; vez++) {
   const c = celdaDe(m, q);
@@ -165,11 +165,24 @@ function empujar(m: Mundo, p: Punto): Punto {
    const r = radio + 1e-6; // un pelo más, para que el redondeo no lo deje dentro
    q = d > 1e-9 ? [de[0] + (dx / d) * r, de[1] + (dz / d) * r] : [de[0] + r, de[1]];
   };
-  for (const s of c?.paredes ?? []) fuera(proyectar(q, s.a, s.b), RADIO);
-  for (const x of c?.postes ?? []) fuera(x, RADIO_POSTE);
+  for (const s of c?.paredes ?? []) fuera(proyectar(q, s.a, s.b), pared);
+  for (const x of c?.postes ?? []) fuera(x, poste);
   if (!tocado) break;
  }
  return q;
+}
+
+/** Una parte del cuerpo, de `radio` m, que iba de `antes` a `p`: fuera de paredes y postes, y sin colarse en un edificio. */
+export function apartar(m: Mundo, antes: Punto, p: Punto, radio: number): Punto {
+ const q = empujar(m, p, radio, radio + 0.06);
+ return enEdificio(m, q) && !enEdificio(m, antes) ? antes : q;
+}
+/** El sitio más cercano a p donde cabe de pie el jugador. */
+export function sitioDePie(m: Mundo, p: Punto): Punto {
+ const vale = (q: Punto) => libre(m, q) && !pegadoAPoste(m, q, RADIO_POSTE), cerca = empujar(m, p);
+ if (vale(cerca)) return cerca;
+ for (let r = 0.25; r <= 6; r += 0.25) for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, q: Punto = [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r]; if (vale(q)) return q; }
+ return p;
 }
 
 /**

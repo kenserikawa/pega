@@ -5,8 +5,8 @@ import { cabeCamara, libre, type Mundo } from './mundo.ts';
 import type { Ruta } from './patrulla.ts';
 import { seVe } from './persecucion.ts';
 
-/** Un tramo recto entre dos vértices. `cabe`: undefined hasta que se mira. */
-type Lado = { a: Punto; b: Punto; largo: number; peatonal: boolean; cabe?: boolean };
+/** Un tramo recto entre dos vértices; si es de sentido `unico`, se circula de a hacia b. `cabe`: undefined hasta que se mira. */
+export type Lado = { a: Punto; b: Punto; largo: number; peatonal: boolean; ancho: number; unico: boolean; cabe?: boolean };
 type Salida = { hasta: Punto; lado: Lado };
 export type Red = { lados: Lado[]; desde: Map<string, Salida[]> };
 /** Un trozo de camino desde la parada: los puntos por los que pasa, si cada tramo es peatonal, y lo que mide y gira. */
@@ -35,7 +35,7 @@ export function crearRed(zona: Zona): Red {
    .sort((x, y) => x.t - y.t).map(x => x.p);
   const puntos = [a, ...enMedio, b];
   for (let k = 0; k + 1 < puntos.length; k++) {
-   const lado: Lado = { a: puntos[k], b: puntos[k + 1], largo: lejos(puntos[k], puntos[k + 1]), peatonal: c.peatonal };
+   const lado: Lado = { a: puntos[k], b: puntos[k + 1], largo: lejos(puntos[k], puntos[k + 1]), peatonal: c.peatonal, ancho: c.ancho, unico: c.sentido === 'unico' };
    if (!lado.largo) continue;
    lados.push(lado);
    unir(lado.a, { hasta: lado.b, lado });
