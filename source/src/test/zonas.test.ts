@@ -5,9 +5,9 @@ import { AJUSTES } from '../calle/ajustes.ts';
 import type { Pieza } from '../calle/graffiti.ts';
 import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
 import { crearMundo, libre, poseCruce, puntoDeAcera } from '../calle/mundo.ts';
-import { ALCANCE, enMundo, sitioTocado, type Sitio } from '../calle/pared.ts';
+import { ALCANCE, enMundo, sitioTocado, type Sitio, tramos } from '../calle/pared.ts';
 import { type Ruta, rutaPatrulla } from '../calle/patrulla.ts';
-import { conParedAMano, paredParaPoster, zonaParaPintar } from '../calle/zonas.ts';
+import { conParedAMano, paredParaPoster, puestoParaPegar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const ZONA: Zona = {
@@ -106,4 +106,23 @@ test('pintar: entre dos piezas que pisaría, se retoma la más cercana, no la m�
  const r = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [lejana, cercana]);
  assert.ok(typeof r === 'object');
  assert.equal(r.pieza?.id, 'gc');
+});
+
+test('pegar: el muñeco se pone a un paso, a la izquierda del póster; si no cabe, a la derecha', () => {
+ const t = tramos(ZONA.edificios[0])[0], x = (s: number) => puestoParaPegar(M, { tramo: t, s, y: 1.5 }, [55, 47]);
+ const lado = (s: number) => { const c = enMundo(t, s, 1.5, 0).centro, p = x(s); return (p[0] - c[0]) * t.normal[1] - (p[1] - c[2]) * t.normal[0]; };
+ assert.ok(lado(5) < -0.3 && libre(M, x(5)));
+ assert.ok(Math.abs(x(5)[1] - 49.5) < 0.05);
+});
+test('pegar: en la esquina real, desde donde se propone una pared hay sitio para pegar', () => {
+ let n = 0, cerca = 0;
+ for (let k = 0; k < 60; k++) {
+  const a = (k / 60) * 2 * Math.PI, r = 5 + (k % 5) * 5, p = puntoDeAcera(MR, [CRUCE[0] + Math.cos(a) * r, CRUCE[1] + Math.sin(a) * r])!, q = paredParaPoster(MR, p);
+  if (!q || q.camino) continue;
+  n++;
+  const s = puestoParaPegar(MR, q.sitio, p);
+  assert.ok(libre(MR, s), `${p}`);
+  if (lejos(s, pie(q.sitio)) < 0.9) cerca++;
+ }
+ assert.ok(n > 30 && cerca / n > 0.9, `${cerca} de ${n}`);
 });

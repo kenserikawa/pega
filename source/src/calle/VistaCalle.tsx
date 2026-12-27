@@ -15,7 +15,8 @@ import { COLORES, Paint } from './Paint.tsx';
 import { ALCANCE, enMundo, type Sitio } from './pared.ts';
 import { conParedAMano, type NoPintar, paredParaPoster, zonaParaPintar } from './zonas.ts';
 import { AJUSTES } from './ajustes.ts';
-import { encuadrePara, type Encuadre } from './camara.ts';
+import { encuadrePara, encuadrePared } from './camara.ts';
+import { accionDe } from './teclado.ts';
 import { esFalloDeWebgl } from './webgl.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
@@ -110,13 +111,14 @@ const PISTA = {
  aire: 'Arrastra para girar · toca una calle para bajar',
 };
 
-/** El encuadre para ver una pared con el muñeco a un lado, sin que la tape. */
-const encuadrePared = (aspecto: number): Encuadre => ({ distancia: aspecto < 1 ? 3 : 2.6, lado: 0.85, altura: 1.6 });
 /** Cada cuánto se mira si, al andar, ha cambiado la pared que toca. */
 const MIRAR_PARED_MS = 120;
 /** La pared propuesta para el póster: a mano, o `metros` andando hacia `flecha` (rad en pantalla, 0 hacia delante). */
 type Pared = { sitio: Sitio; metros: number; flecha: number | null };
 const lejosDe = (s: Sitio, p: readonly [number, number]) => { const c = enMundo(s.tramo, s.s, s.y, 0).centro; return Math.hypot(c[0] - p[0], c[2] - p[1]); };
+
+/** La tecla que hace lo mismo que el botón; con pantalla táctil no se dice. */
+const Tecla = ({ k }: { k: string }) => (TACTIL ? null : <kbd className="calle-tecla" aria-hidden="true">{k}</kbd>);
 
 /** La pose para ver un cruce con sus semáforos dentro del encuadre de esta pantalla (con un 10 % de margen). */
 function poseDeCruce(e: Escena, mundo: Mundo, zona: Zona, c: Cruce) {
@@ -200,6 +202,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     c.alTocarPoster = id => manejadores.current.alTocar(id === null ? null : { tipo: 'poster', id });
     c.alTocarPieza = id => manejadores.current.alTocar({ tipo: 'pieza', id });
     c.alTrazo = t => manejadores.current.alTrazo(t);
+    c.alGrosor = n => manejadores.current.alGrosor(n);
     controles.current = c;
     escena.current = e;
     setEstado({ tipo: 'lista' });
@@ -241,9 +244,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  }, [fase, color, grosor, estado.tipo]);
  useEffect(() => {
   if (fase !== 'crear') return;
-  const alPulsar = (e: KeyboardEvent) => { if (e.key === 'Escape') setFase('nada'); };
-  addEventListener('keydown', alPulsar);
-  return () => { removeEventListener('keydown', alPulsar); controles.current?.soltarTrazo(); escena.current?.crear(null); pintando.current = null; };
+  return () => { controles.current?.soltarTrazo(); escena.current?.crear(null); pintando.current = null; };
  }, [fase]);
  // Andando se mira cada poco si aquí se puede pintar, para decirlo en el botón.
  useEffect(() => {
@@ -296,12 +297,12 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   return () => { clearInterval(t); e.posteres.previa(null); };
  }, [fase, modo, actual]);
  // Al dejar de apuntar, la cámara vuelve a su sitio (tras pegar, cuando ya se ha visto cómo queda).
- const apuntaba = useRef(false);
+ const apuntaba = useRef(false), tarda = useRef(0);
  useEffect(() => {
   if (fase === 'apuntar') { apuntaba.current = true; return; }
   if (fase !== 'nada' || !apuntaba.current) return;
   apuntaba.current = false;
-  const t = setTimeout(() => { if (escena.current?.modo === 'calle') escena.current.encuadrar(null); }, escena.current?.pegando ? 2400 : 0);
+  const t = setTimeout(() => { if (escena.current?.modo === 'calle') escena.current.encuadrar(null); }, escena.current?.pegando ? tarda.current + 400 : 0);
   return () => clearTimeout(t);
  }, [fase]);
 
@@ -325,7 +326,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   };
   const r = guardar(conPoster(d, p));
   if (r === 'lleno') { setNota('No queda espacio para guardar el póster. Lo que ya tenías sigue intacto.'); return; }
-  e.pegarPoster(p, d.firmas[d.actual]);
+  tarda.current = e.pegarPoster(p, d.firmas[d.actual]);
   setFase('nada');
   if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: el póster se perderá al recargar.');
   else if (!d.posters.length) setNota('Pegado. De momento solo se ve en este navegador: los demás todavía no lo ven.');
@@ -375,9 +376,6 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   setAlerta(a => (a?.segundos === nueva?.segundos && a?.viendo === nueva?.viendo && a?.flecha === nueva?.flecha ? a : nueva));
   setVigilada(x.fase === 'vigilada' ? Math.ceil(x.cuenta) : 0);
  };
- // Controles se crea una vez: llama a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ alTocar, alTrazo, alPatrulla });
- manejadores.current = { alTocar, alTrazo, alPatrulla };
 
  const bajar = () => {
   const e = escena.current;
@@ -398,6 +396,37 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (c) e.bajarA(poseDeCruce(e, e.mundo(), zona, c));
  };
 
+ // ---------- con el teclado ----------
+ const subir = () => { if (alerta) setNota(EN_ALERTA); else escena.current?.subir(); };
+ const quererPegar = () => { if (alerta) setNota(EN_ALERTA); else empezarAPegar(); };
+ const pegarAqui = () => { if (pared && pared.flecha === null) alPegar(pared.sitio); };
+ const alGrosor = (n: number) => setGrosor(g => { const l = AJUSTES.grosores; return l[Math.max(0, Math.min(l.length - 1, l.indexOf(g) + n))]; });
+ const alColor = (n: number) => setColor(c => COLORES[(COLORES.indexOf(c) + n + COLORES.length) % COLORES.length]);
+ const alTeclear = (e: KeyboardEvent) => {
+  const x = escena.current, t = e.target instanceof Element ? e.target : null;
+  if (!x || estado.tipo !== 'lista' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || x.volando || x.pegando || fase === 'paint' || fase === 'cambiar') return;
+  // Intro sobre un botón o un enlace lo pulsa, como siempre.
+  if (t?.matches('input, textarea, select') || (e.key === 'Enter' && t?.closest('button, a'))) return;
+  const a = accionDe(e.key, modo === 'aire' ? 'aire' : fase === 'nada' ? 'calle' : fase);
+  if (!a) return;
+  e.preventDefault();
+  if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
+  ({
+   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear,
+   quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
+   cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
+   'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alGrosor(-1), grueso: () => alGrosor(1),
+  })[a]();
+ };
+ useEffect(() => {
+  const f = (e: KeyboardEvent) => manejadores.current.alTeclear(e);
+  addEventListener('keydown', f);
+  return () => removeEventListener('keydown', f);
+ }, []);
+ // Los oyentes se ponen una vez: llaman a los manejadores de este render a través de la referencia.
+ const manejadores = useRef({ alTocar, alTrazo, alPatrulla, alGrosor, alTeclear });
+ manejadores.current = { alTocar, alTrazo, alPatrulla, alGrosor, alTeclear };
+
  const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && fase !== 'paint' && fase !== 'cambiar' && fase !== 'crear';
  const sePuede = !alerta && !vigilada && (paraPintar === 'nueva' || paraPintar === 'seguir');
  return <div className={mandos ? 'calle calle-con-mandos' : 'calle'}>
@@ -406,29 +435,29 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {/* Tras pulsar un botón con el ratón o el dedo se le quita el foco: si no, Espacio lo pulsaría otra vez en vez de saltar. */}
   <header className="calle-barra" onClick={e => { if (e.detail) (e.target as Element).closest('button')?.blur(); }}>
    {estado.tipo === 'lista' && (modo === 'aire'
-    ? <button className="calle-boton" type="button" onClick={bajar}>Bajar a la calle</button>
+    ? <button className="calle-boton" type="button" onClick={bajar}>Bajar a la calle<Tecla k="M" /></button>
     : fase === 'apuntar'
      ? <>
-      <button className="calle-boton calle-principal" type="button" disabled={!pared || pared.flecha !== null} onClick={() => { if (pared) alPegar(pared.sitio); }}>Pegar aquí</button>
-      <button className="calle-boton" type="button" onClick={() => setFase('nada')}>Cancelar</button>
-      <button className="calle-boton" type="button" onClick={() => setFase('cambiar')}>Cambiar firma</button>
+      <button className="calle-boton calle-principal" type="button" disabled={!pared || pared.flecha !== null} onClick={pegarAqui}>Pegar aquí<Tecla k="E" /></button>
+      <button className="calle-boton" type="button" onClick={() => setFase('nada')}>Cancelar<Tecla k="Esc" /></button>
+      <button className="calle-boton" type="button" onClick={() => setFase('cambiar')}>Cambiar firma<Tecla k="R" /></button>
      </>
      : fase === 'crear'
      ? <>
       <strong className="calle-rotulo">Creando</strong>
-      <button className="calle-boton calle-principal" type="button" onClick={() => setFase('nada')}>Salir</button>
+      <button className="calle-boton calle-principal" type="button" onClick={() => setFase('nada')}>Salir<Tecla k="Esc" /></button>
      </>
      : <>
       {/* Sin `disabled`: así, al tocarlos, dicen por qué ahora no se puede. */}
-      <button className="calle-boton" type="button" aria-disabled={!!alerta} onClick={() => { if (alerta) setNota(EN_ALERTA); else escena.current?.subir(); }}>Vista aérea</button>
-      <button className="calle-boton" type="button" aria-disabled={!!alerta} onClick={() => { if (alerta) setNota(EN_ALERTA); else empezarAPegar(); }}>Pegar póster</button>
-      <button className="calle-boton" type="button" aria-disabled={!sePuede} onClick={empezarACrear}>{vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar'}</button>
+      <button className="calle-boton" type="button" aria-disabled={!!alerta} onClick={subir}>Vista aérea<Tecla k="M" /></button>
+      <button className="calle-boton" type="button" aria-disabled={!!alerta} onClick={quererPegar}>Pegar póster<Tecla k="E" /></button>
+      <button className="calle-boton" type="button" aria-disabled={!sePuede} onClick={empezarACrear}>{vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar'}{!vigilada && <Tecla k="F" />}</button>
       {elegido && (confirmar
        ? <>
-        <button className="calle-boton" type="button" onClick={despegar}>{elegido.tipo === 'pieza' ? '¿Borrar? Sí' : '¿Despegar? Sí'}</button>
-        <button className="calle-boton" type="button" onClick={() => setConfirmar(false)}>No</button>
+        <button className="calle-boton" type="button" onClick={despegar}>{elegido.tipo === 'pieza' ? '¿Borrar? Sí' : '¿Despegar? Sí'}<Tecla k="Supr" /></button>
+        <button className="calle-boton" type="button" onClick={() => setConfirmar(false)}>No<Tecla k="Esc" /></button>
        </>
-       : <button className="calle-boton" type="button" onClick={() => setConfirmar(true)}>{elegido.tipo === 'pieza' ? 'Borrar pieza' : 'Despegar'}</button>)}
+       : <button className="calle-boton" type="button" onClick={() => setConfirmar(true)}>{elegido.tipo === 'pieza' ? 'Borrar pieza' : 'Despegar'}<Tecla k="Supr" /></button>)}
      </>)}
    {medida && <span className="calle-medida">{medida}</span>}
   </header>
@@ -442,7 +471,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     : pared.flecha === null ? 'Tu póster quedará así · toca otra pared para cambiarlo de sitio'
      : <><span className="calle-flecha" aria-hidden="true" style={{ transform: `rotate(${pared.flecha}rad)` }}>↑</span> Acércate a la pared marcada: {pared.metros} m</>}</p>
    : fase === 'crear'
-    ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">Arrastra por la pared para pintar</p>
+    ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra para pintar, o WASD y Espacio · 1–7 color · rueda o Z X grosor'}</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
   {enCalle && fase === 'crear' && <Crear color={color} grosor={grosor} alColor={setColor} alGrosor={setGrosor} />}
   {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}

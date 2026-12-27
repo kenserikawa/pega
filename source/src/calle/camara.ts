@@ -130,3 +130,6 @@ export function mirarDesdeDetras(m: Mundo, pies: Vec, meta: Vec, e: Encuadre): {
  }
  return { rumbo, cabeceo };
 }
+
+/** El encuadre para ver una pared con el muñeco a un lado, sin que la tape. */
+export const encuadrePared = (aspecto: number): Encuadre => ({ distancia: aspecto < 1 ? 3 : 2.6, lado: 0.85, altura: 1.6 });

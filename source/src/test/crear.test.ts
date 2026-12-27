@@ -67,7 +67,7 @@ function montar() {
  const mano: (number[] | null)[] = [], enCurso: (Trazo | null)[] = [], ordenes: unknown[] = [];
  const escena = {
   modo: 'calle', volando: false, pegando: false, camara, alPaso: null as ((dt: number) => boolean) | null,
-  calleActual: { p: [55, 48], rumbo: 1, cabeceo: 0 }, dejarDeMirar() {}, apuntarMano: (p: number[] | null) => { mano.push(p); }, despertar() {},
+  calleActual: { p: [55, 48], rumbo: 1, cabeceo: 0 }, dejarDeMirar() {}, ponerPincel() {}, apuntarMano: (p: number[] | null) => { mano.push(p); }, despertar() {},
   avanzarCalle: (o: unknown) => { ordenes.push(o); return false; },
   piezas: { enCurso: (_: Sitio, t: Trazo | null) => enCurso.push(t) },
  };
@@ -76,7 +76,7 @@ function montar() {
  c.modoCrear = { sitio: SITIO, color: '#f96358', grosor: 50 };
  c.alTrazo = t => trazos.push(t);
  const evento = (tipo: string, x: number, y: number, id = 1, pointerType = 'touch') => lienzo.dispatchEvent(Object.assign(new Event(tipo), { clientX: x, clientY: y, pointerId: id, pointerType, button: 0 }));
- return { c, escena, mano, trazos, enCurso, ordenes, evento };
+ return { c, escena, lienzo, mano, trazos, enCurso, ordenes, evento };
 }
 
 test('trazo: se ve mientras se pinta y se guarda uno al levantar el dedo', () => {
@@ -120,6 +120,28 @@ test('mano: con el ratón sigue al puntero sin pintar, solo dentro de la zona', 
  assert.equal(mano.length, 2);
  assert.ok(Math.abs(mano[0]![0] - 55) < 0.01 && Math.abs(mano[0]![1] - 1.25) < 0.01);
  assert.deepEqual([trazos.length, enCurso.length], [0, 0]);
+});
+test('teclado: Espacio mantenido pinta con el pincel; al soltarlo se guarda un trazo', () => {
+ const { c, escena, trazos, enCurso, mano } = montar();
+ const tecla = (tipo: string, key: string) => ventana.dispatchEvent(Object.assign(new Event(tipo, { cancelable: true }), { key }));
+ tecla('keydown', 'd'); escena.alPaso!(0.1); tecla('keyup', 'd');
+ assert.deepEqual([trazos.length, enCurso.length], [0, 0]);
+ assert.ok(mano.length > 0, 'la mano sigue al pincel');
+ tecla('keydown', ' '); escena.alPaso!(0.1); tecla('keydown', 'w'); escena.alPaso!(0.1); escena.alPaso!(0.1); tecla('keyup', 'w'); tecla('keyup', ' '); escena.alPaso!(0.1);
+ assert.equal(trazos.length, 1);
+ const p = trazos[0].puntos;
+ assert.ok(Math.abs(p[0] - 80) <= 1 && p[1] === 0 && Math.abs(p.at(-1)! - 160) <= 1, String(p));
+ tecla('keydown', ' '); escena.alPaso!(0.1); tecla('keyup', ' '); escena.alPaso!(0.1);
+ assert.equal(trazos[1].puntos.length, 2, 'un toque es un punto');
+ c.destruir();
+});
+test('rueda: al pintar cambia el grosor, a saltos', () => {
+ const { c, lienzo } = montar(), pasos: number[] = [];
+ c.alGrosor = n => pasos.push(n);
+ const rueda = (deltaY: number) => lienzo.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { deltaY, clientX: 0, clientY: 0 }));
+ rueda(-100); rueda(10); rueda(10); rueda(100);
+ assert.deepEqual(pasos, [1, -1]);
+ c.destruir();
 });
 test('trazo: soltarTrazo lo descarta', () => {
  const { c, trazos, enCurso, evento } = montar();

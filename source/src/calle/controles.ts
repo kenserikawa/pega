@@ -9,7 +9,8 @@ import { QUIETO } from './fisica.ts';
 import { bajadaHacia } from './mundo.ts';
 import { simplificarTrazo, type Trazo } from './graffiti.ts';
 import { ALCANCE, enMundo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
-import { aZona } from './piezas.ts';
+import { aZona, deZona } from './piezas.ts';
+import { Pincel } from './teclado.ts';
 
 const GRADO = Math.PI / 180;
 const MIRAR = 0.25 * GRADO;          // por píxel arrastrado
@@ -18,6 +19,9 @@ const GIRAR_TECLA = 90 * GRADO;      // rad/s con ← y →
 const TOQUE = { px: 8, ms: 300 };
 /** Tras soltar el ratón con Esc, el navegador no deja capturarlo otra vez durante algo más de un segundo: no es una negativa. */
 const RECIEN_SUELTO_MS = 2000;
+/** El trazo que se pinta con el teclado, frente a los de un puntero. */
+const TECLADO = -1000;
+const PASO_RUEDA = 50;
 
 type Puntero = { x: number; y: number; x0: number; y0: number; t0: number };
 
@@ -38,6 +42,8 @@ export class Controles {
  /** Pintando en una pared: arrastrar pinta, y ni la cámara ni el muñeco se mueven. */
  modoCrear: { sitio: Sitio; color: string; grosor: number } | null = null;
  alTrazo: ((t: Trazo) => void) | null = null;
+ /** La rueda al pintar: 1, más grueso; −1, más fino. */
+ alGrosor: ((pasos: number) => void) | null = null;
  private trazo: { puntero: number; sitio: Sitio; color: string; grosor: number; puntos: number[] | null } | null = null;
  /** El ratón se ha capturado (true) o soltado (false). */
  alCapturar: ((si: boolean) => void) | null = null;
@@ -49,6 +55,9 @@ export class Controles {
  private pidiendoCaptura: { x: number; y: number } | null = null;
  private soltadoEn = -Infinity;
  private rayo = new THREE.Raycaster();
+ private pincel = new Pincel();
+ private toqueEspacio = false; // Espacio pulsado desde el último fotograma: así un toque corto también pinta
+ private giroRueda = 0;
  private suelo = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
  private escena: Escena;
@@ -94,14 +103,21 @@ export class Controles {
   if (this.trazo) return; // el segundo dedo no pinta
   const { sitio, color, grosor } = this.modoCrear!;
   this.trazo = { puntero: e.pointerId, sitio, color, grosor, puntos: null };
+  this.escena.ponerPincel(null);
   this.pintarHasta(e.clientX, e.clientY);
+ }
+
+ /** El pincel del teclado sigue desde donde se dejó el ratón. */
+ private llevarPincel(p: THREE.Vector3) {
+  [this.pincel.x, this.pincel.y] = aZona(this.modoCrear!.sitio, p)!;
+  this.escena.ponerPincel(null);
  }
 
  private seguirTrazo(e: PointerEvent) {
   if (!this.trazo) {
    // Sin pintar, la mano acompaña al ratón.
    const p = e.pointerType === 'mouse' && this.enLaZona(this.modoCrear!.sitio, e.clientX, e.clientY);
-   if (p) this.escena.apuntarMano([p.x, p.y, p.z]);
+   if (p) { this.escena.apuntarMano([p.x, p.y, p.z]); this.llevarPincel(p); }
    return;
   }
   if (e.pointerId !== this.trazo.puntero) return;
@@ -118,12 +134,31 @@ export class Controles {
  }
 
  private pintarHasta(x: number, y: number) {
-  const t = this.trazo!, p = this.enLaZona(t.sitio, x, y), q = p && aZona(t.sitio, p);
+  const p = this.enLaZona(this.trazo!.sitio, x, y);
   // Al salirse de la zona el trazo se acaba; si el dedo vuelve, empieza otro.
-  if (!q) { this.terminarTrazo(); return; }
-  (t.puntos ??= []).push(...q);
+  if (p) this.pintarEn(p); else this.terminarTrazo();
+ }
+
+ private pintarEn(p: THREE.Vector3) {
+  const t = this.trazo!;
+  (t.puntos ??= []).push(...aZona(t.sitio, p)!);
   this.escena.piezas.enCurso(t.sitio, { color: t.color, grosor: t.grosor, puntos: t.puntos });
   this.escena.apuntarMano([p.x, p.y, p.z]);
+ }
+
+ /** El pincel del teclado: se mueve por la zona y, con Espacio, pinta. */
+ private avanzarPincel(dt: number) {
+  const q = this.pincel, { sitio, color, grosor } = this.modoCrear!, conTeclado = this.trazo?.puntero === TECLADO;
+  if (this.trazo && !conTeclado) return; // se está pintando con el ratón o el dedo
+  const movido = q.avanzar(dt), empieza = this.toqueEspacio && !conTeclado;
+  this.toqueEspacio = false;
+  if (movido || empieza || conTeclado) {
+   const p = deZona(sitio, q.x, q.y);
+   if (empieza) this.trazo = { puntero: TECLADO, sitio, color, grosor, puntos: null };
+   if (this.trazo && (movido || empieza)) this.pintarEn(p); else this.escena.apuntarMano([p.x, p.y, p.z]);
+   this.escena.ponerPincel(p, grosor);
+  }
+  if (this.trazo && !q.pinta) { this.terminarTrazo(); this.trazo = null; }
  }
 
  /** Lo pintado hasta aquí es un trazo: se entrega (para guardarlo) antes de quitar el provisional, y así no parpadea. */
@@ -140,6 +175,8 @@ export class Controles {
  soltarTrazo() {
   const t = this.trazo;
   this.trazo = null;
+  this.toqueEspacio = false;
+  this.pincel = new Pincel();
   if (t?.puntos) this.escena.piezas.enCurso(t.sitio, null);
  }
 
@@ -215,6 +252,14 @@ export class Controles {
  }
 
  private rueda = (e: WheelEvent) => {
+  if (this.modoCrear) {
+   // Hacia arriba, más grueso. Un panel táctil manda muchos pasos pequeños: se juntan.
+   e.preventDefault();
+   if (Math.sign(e.deltaY) !== Math.sign(this.giroRueda)) this.giroRueda = 0;
+   this.giroRueda += e.deltaY;
+   if (Math.abs(this.giroRueda) >= PASO_RUEDA) { this.alGrosor?.(this.giroRueda < 0 ? 1 : -1); this.giroRueda = 0; }
+   return;
+  }
   if (this.escena.modo !== 'aire' || this.escena.volando || this.pausado) return;
   e.preventDefault();
   this.acercar(Math.exp(e.deltaY * 0.001), e.clientX, e.clientY);
@@ -317,19 +362,26 @@ export class Controles {
  // ---------- moverse ----------
 
  private tecla = (e: KeyboardEvent) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || this.escena.modo !== 'calle' || this.escena.volando || this.pausado || this.modoCrear) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || this.escena.modo !== 'calle' || this.escena.volando || this.pausado) return;
   const t = e.target instanceof Element ? e.target : null;
   if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
   // Espacio salta, salvo sobre un botón al que se ha llegado con el teclado: ahí lo pulsa.
   if (e.key === ' ' && t?.matches('button:focus-visible, a:focus-visible')) return;
+  if (this.modoCrear) {
+   if (!this.pincel.tecla(e.key, true, e.shiftKey)) return;
+   if (e.key === ' ' && !e.repeat) this.toqueEspacio = true;
+   e.preventDefault();
+   this.escena.despertar();
+   return;
+  }
   if (!this.entrada.tecla(e.key.length === 1 ? e.key.toLowerCase() : e.key, true, e.shiftKey)) return;
   e.preventDefault();
   this.interaccion();
   this.escena.despertar();
  };
 
- private suelta = (e: KeyboardEvent) => { this.entrada.tecla(e.key.length === 1 ? e.key.toLowerCase() : e.key, false, e.shiftKey); };
- private sueltaTodo = () => { this.entrada.soltar(); };
+ private suelta = (e: KeyboardEvent) => { this.pincel.tecla(e.key, false, e.shiftKey); this.entrada.tecla(e.key.length === 1 ? e.key.toLowerCase() : e.key, false, e.shiftKey); };
+ private sueltaTodo = () => { this.entrada.soltar(); this.pincel.soltar(); };
 
  /** El joystick de la pantalla táctil, de −1 a 1 (`y`, hacia delante). */
  joystick(x: number, y: number) {
@@ -346,6 +398,7 @@ export class Controles {
   if (this.escena.modo !== 'calle' || this.escena.volando) { this.entrada.soltar(); return false; }
   const c = this.escena.calleActual;
   if (!this.pausado && !this.modoCrear) c.rumbo += this.entrada.giro * GIRAR_TECLA * dt;
+  if (this.modoCrear) this.avanzarPincel(dt);
   const orden = this.entrada.orden(c.rumbo);
   const sigue = this.escena.avanzarCalle(this.escena.pegando || this.pausado || this.modoCrear ? QUIETO : orden, dt);
   return sigue || this.entrada.activa;

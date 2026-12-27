@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import type { Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from '../calle/guardado.ts';
 import { CAPA, SEPARACION, tramos } from '../calle/pared.ts';
+import { Brazo } from '../calle/brazo.ts';
+import { poseReposo } from '../calle/poses.ts';
 import { capas, type FabricaHoja, Posteres } from '../calle/posteres.ts';
 
 const ZONA: Zona = {
@@ -145,4 +147,41 @@ test('previa: al subir al aire se quita', () => {
  p.previa({ sitio: { tramo: tramos(ZONA.edificios[0])[0], s: 5, y: 1.5 }, firma: 'f1', imagen: PNG });
  p.ver(null);
  assert.equal(raiz.getObjectByName('previa'), undefined);
+});
+
+// ---------- la mano que lo pega ----------
+const A_MANO: [number, number, number] = [55.5, 0, 49.5]; // junto al póster A, a su izquierda, mirando a la pared z = 50
+test('pegar con espera: bloquea, pero no se ve nada ni corre el tiempo hasta empezar', () => {
+ const { raiz, p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, true, true); p.poner([A], { f1: PNG });
+ const grupo = raiz.getObjectByName('pegando')!;
+ assert.equal(p.animar(1000), false); p.animar(9000);
+ assert.deepEqual([p.bloquea, grupo.visible, p.mano, instancias(raiz).length], [true, false, null, 0]);
+ p.empezar();
+ assert.equal(p.animar(10000), true);
+ assert.deepEqual([p.bloquea, grupo.visible], [true, true]);
+ assert.ok(p.mano);
+ p.animar(12100);
+ assert.deepEqual([p.bloquea, p.mano], [false, null]);
+});
+test('la mano lleva la brocha y luego baja el papel: el brazo no se queda atrás', () => {
+ const { raiz, p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, true);
+ const brazo = new Brazo(), grupo = raiz.getObjectByName('pegando')!, dt = 1 / 60;
+ const brocha = grupo.children.find(x => x instanceof THREE.Group && x.children.length === 2 && x.children[0] instanceof THREE.Mesh && x.children[1] instanceof THREE.Group)!;
+ let rumbo = 0, conBrocha = 0, peor = 0, suma = 0;
+ for (let ms = 0; ms < 2000; ms += dt * 1000) {
+  if (ms) brazo.apuntar(p.mano);
+  const b = brazo.avanzar(poseReposo(0), { pies: A_MANO, rumbo, libre: false }, dt);
+  rumbo = b.rumbo;
+  p.animar(ms);
+  const enCola = ms > 150 && ms < 700, alisando = ms > 1550;
+  if (!brocha.visible || !(enCola || alisando)) continue;
+  conBrocha++;
+  const d = new THREE.Vector3(...b.punto).distanceTo(brocha.localToWorld(new THREE.Vector3(0, -0.115, 0.079)));
+  peor = Math.max(peor, d); suma += d;
+ }
+ assert.ok(conBrocha > 40, String(conBrocha));
+ // Al acabar cada banda de cola la brocha salta a la siguiente, 20 cm más abajo: ahí la mano tarda un instante.
+ assert.ok(peor < 0.2 && suma / conBrocha < 0.05, `la mano se separa del mango ${peor} m, y de media ${suma / conBrocha}`);
 });

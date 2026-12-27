@@ -70,7 +70,7 @@ Antes hace falta que el primer póster se pueda pegar sin atascarse. En la web p
 ### Caminar y Crear
 
 - **Caminar:** joystick o teclado, y arrastrar para mirar.
-- **Crear:** el joystick y el salto desaparecen, la cámara queda fija y un dedo (o el ratón) solo pinta. Un segundo dedo no hace nada. Las teclas de andar tampoco: se sale con «Salir» o Esc.
+- **Crear:** el joystick y el salto desaparecen, la cámara queda fija y un dedo (o el ratón) solo pinta. Un segundo dedo no hace nada. Con teclado, W A S D o las flechas mueven el pincel y Espacio pinta mientras se mantiene (añadido el 27-12 [usuario]); se sale con «Salir», Esc o F. Las teclas de cada momento están en `teclado.ts` y se ven en los botones, salvo en pantallas táctiles.
 - En ambos modos se lee en pantalla en cuál se está.
 
 ### Pintar

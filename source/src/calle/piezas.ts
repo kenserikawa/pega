@@ -24,6 +24,12 @@ export function aZona(sitio: Sitio, p: THREE.Vector3): [number, number] | null {
  return Math.abs(x) <= X_MAX && Math.abs(y) <= Y_MAX ? [x * 1000, y * 1000] : null;
 }
 
+/** Al revés que aZona: el punto de la pared que está a (x, y) mm del centro de la zona. */
+export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
+ const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION);
+ return new THREE.Vector3(centro[0] + (normal[1] * x) / 1000, centro[1] + y / 1000, centro[2] - (normal[0] * x) / 1000);
+}
+
 /** Pinta un trazo entero de una vez: así el borde flojo no se acumula y se ve igual al pintarlo que al recargar. */
 export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo): void {
  const px = (x: number) => LIENZO.ancho / 2 + x * PX, py = (y: number) => LIENZO.alto / 2 - y * PX;

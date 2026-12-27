@@ -5,19 +5,20 @@ import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad } from './camara.ts';
+import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Coche } from './coche.ts';
 import { type EstadoPatrulla, pasosEscondite, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
-import { enMundo, SEPARACION, type Sitio } from './pared.ts';
+import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { Piezas } from './piezas.ts';
-import { distanciaPintar, type Puesto, puestoParaPintar } from './zonas.ts';
+import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar } from './zonas.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { alturaSuelo, type Mundo, crearMundo } from './mundo.ts';
+import { TIEMPOS } from './pegado.ts';
 import { Muneco } from './muneco.ts';
 import { Animador, poseReposo } from './poses.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
@@ -28,6 +29,7 @@ export type Pose = { p: Punto; rumbo: number };
 export type Modo = 'aire' | 'calle';
 
 const FOV = 65;
+const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
 const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
@@ -119,6 +121,9 @@ export class Escena {
  /** Pintando: la cámara y el muñeco van a su puesto (`t` de 0 a 1) y, al salir, la cámara vuelve detrás (`entra` a false). */
  private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean } | null = null;
  private marco: THREE.Mesh | null = null;
+ private pincel: THREE.Mesh | null = null;
+ /** Pegando un póster: el muñeco va a su puesto (`t` de 0 a 1) y entonces empieza la animación, que sigue con la mano. */
+ private pegado: { sitio: Sitio; pies: Punto; de: Punto; t: number; s: number } | null = null;
  private rutaHecha: Ruta | null | undefined;
  private patrulla: Patrulla | null = null;
  private coche: Coche | null = null;
@@ -376,6 +381,7 @@ export class Escena {
   this.animacion = null;
   this.bajada = null;
   this.dejarDeCrear();
+  this.dejarDePegar();
   this.ponerJugador(pose, cabeceo);
   this.ponerModo('calle');
   this.colocarCamaraCalle();
@@ -405,7 +411,7 @@ export class Escena {
   if (this.creacion?.entra || this.reaparicion) o = QUIETO;
   const m = this.mundo(), c = this.calleActual;
   this.jugador = pasoJugador(m, this.jugador, o, dt);
-  const andando = this.avanzarCreacion(dt), j = this.jugador;
+  const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt), j = this.jugador;
   c.p = [j.p[0], j.p[1]];
   const g = this.giro;
   if (g) {
@@ -429,7 +435,7 @@ export class Escena {
   this.distancia = acercar(Math.min(this.distancia, e.distancia), posible, dt);
   this.colocarCamaraCalle();
   const ronda = this.avanzarPatrulla(dt);
-  return ronda || !!this.creacion || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
+  return ronda || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- pintar y la patrulla ----------
@@ -455,6 +461,7 @@ export class Escena {
   }
   if (!ruta) return;
   this.dejarDeCrear();
+  this.dejarDePegar();
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
@@ -490,6 +497,7 @@ export class Escena {
  }
 
  private quitarMarco() {
+  this.ponerPincel(null);
   if (!this.marco) return;
   this.escena.remove(this.marco);
   this.marco.geometry.dispose();
@@ -505,16 +513,68 @@ export class Escena {
   c.t = Math.max(0, Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1) * (c.entra ? 1 : -1)));
   if (!c.entra) { if (c.t <= 0) this.creacion = null; return 0; }
   if (antes >= 1) return 0;
-  const k = suave(c.t), dx = c.puesto.pies[0] - c.de[0], dz = c.puesto.pies[1] - c.de[1], metros = Math.hypot(dx, dz);
-  const p: Punto = [c.de[0] + dx * k, c.de[1] + dz * k], n = c.sitio.tramo.normal;
-  const llega = c.t >= 1 || metros < 0.3;
-  this.jugador = { ...this.jugador, p, y: alturaSuelo(this.mundo(), p), v: [0, 0], rumbo: llega ? Math.atan2(-n[0], -n[1]) : Math.atan2(dx, dz) };
+  const velocidad = this.acercarse(c, c.puesto.pies), p = this.jugador.p, n = c.sitio.tramo.normal;
   // Ya en su sitio, el brazo se levanta hacia el borde de la zona que le queda a mano, listo para pintar.
   if (c.t >= 1) {
    const { centro } = enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, SEPARACION), lado = Math.sign((p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0]);
    this.apuntarMano([centro[0] + n[1] * lado * LISTO, centro[1], centro[2] - n[0] * lado * LISTO]);
   }
+  return velocidad;
+ }
+
+ /** Pone al muñeco donde toca de camino a `pies` y, al llegar, de cara a la pared. Devuelve a qué velocidad va. */
+ private acercarse(c: { sitio: Sitio; de: Punto; t: number; s: number }, pies: Punto): number {
+  const k = suave(c.t), dx = pies[0] - c.de[0], dz = pies[1] - c.de[1], metros = Math.hypot(dx, dz);
+  const p: Punto = [c.de[0] + dx * k, c.de[1] + dz * k], n = c.sitio.tramo.normal, llega = c.t >= 1 || metros < 0.3;
+  this.jugador = { ...this.jugador, p, y: alturaSuelo(this.mundo(), p), v: [0, 0], rumbo: llega ? Math.atan2(-n[0], -n[1]) : Math.atan2(dx, dz) };
   return llega ? 0 : metros / c.s;
+ }
+
+ /** El muñeco va a la pared y pega el póster: la mano lleva la brocha, baja el papel y lo alisa. */
+ private avanzarPegado(dt: number): number {
+  const c = this.pegado;
+  if (!c) return 0;
+  if (c.t < 1) {
+   c.t = Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1));
+   const velocidad = this.acercarse(c, c.pies);
+   if (c.t < 1) return velocidad;
+   this.posteres.empezar();
+   this.mirarA(enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, 0).centro, encuadrePared(this.camara.aspect));
+  }
+  this.brazo.apuntar(this.posteres.mano);
+  if (!this.posteres.bloquea) this.pegado = null;
+  return 0;
+ }
+
+ /** Deja al muñeco libre; si iba de camino, el póster se pega sin él. */
+ private dejarDePegar() {
+  if (!this.pegado) return;
+  this.pegado = null;
+  this.brazo.apuntar(null);
+  this.posteres.empezar();
+ }
+
+ /** Dónde está el pincel que se mueve con el teclado, con su grosor en mm; null lo quita. */
+ ponerPincel(p: THREE.Vector3 | null, grosor = 0) {
+  const c = this.creacion;
+  if (this.pincel && (!p || this.pincel.userData.grosor !== grosor)) {
+   this.escena.remove(this.pincel);
+   this.pincel.geometry.dispose();
+   (this.pincel.material as THREE.Material).dispose();
+   this.pincel = null;
+  }
+  if (p && c) {
+   const r = grosor / 2000, n = c.sitio.tramo.normal;
+   if (!this.pincel) {
+    this.pincel = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.012, 32), new THREE.MeshBasicMaterial({ color: TINTA }));
+    this.pincel.userData.grosor = grosor;
+    this.pincel.layers.set(CAPA_TRAZOS);
+    this.escena.add(this.pincel);
+   }
+   this.pincel.position.set(p.x + n[0] * 0.01, p.y, p.z + n[1] * 0.01);
+   this.pincel.rotation.y = Math.atan2(n[0], n[1]);
+  }
+  this.pedirDibujo();
  }
 
  /** Un fotograma de la patrulla. Devuelve si hace falta otro: mientras se pinta, viene, está aquí o vigila. */
@@ -624,10 +684,22 @@ export class Escena {
   this.volar(destino.position, destino.quaternion, ms, () => this.aerea());
  }
 
- /** Pega un póster con la animación de la cola (sin ella con «reducir movimiento»: aparece ya pegado y seco). */
- pegarPoster(p: Poster, firma: string) {
-  this.posteres.pegar(p, firma, !sinMovimiento());
+ /**
+  * Pega un póster: el muñeco se acerca y lo pega con la mano (con «reducir movimiento» aparece ya pegado y seco).
+  * Devuelve los ms que tarda hasta quedar pegado.
+  */
+ pegarPoster(p: Poster, firma: string): number {
+  this.dejarDePegar();
+  const t = tramoDe(new Map(this.zona.edificios.map(e => [e.id, e])), p.edificio, p.tramo, this.grafico.terreno);
+  const anima = !sinMovimiento(), va = anima && !!t && this.modo === 'calle' && !this.volando;
+  this.posteres.pegar(p, firma, anima, va);
   this.pedirDibujo();
+  if (!va) return anima ? PEGAR_MS : 0;
+  const sitio = { tramo: t, s: p.s, y: p.y }, de: Punto = [...this.calleActual.p], pies = puestoParaPegar(this.mundo(), sitio, de);
+  const metros = Math.hypot(pies[0] - de[0], pies[1] - de[1]), s = metros < 0.05 ? 0 : Math.max(0.3, metros / 3);
+  this.pegado = { sitio, pies, de, t: 0, s };
+  this.despertar();
+  return s * 1000 + PEGAR_MS;
  }
 
  /** Se está pegando un póster: no se anda ni se pega otro (mirar sí). */

@@ -5,6 +5,8 @@ Rama local `poc-patrulla`. Sin push ni despliegue. La web publicada no cambia.
 ## Qué cambia
 
 - **Póster**: al pulsar «Pegar póster» se propone sola la pared más cercana, con tu firma puesta encima. «Pegar aquí» lo pega; tocar otra pared lo cambia de sitio. Si hay que andar, una flecha y los metros que faltan. En San Bernardo con Luna se llega con una pared a mano.
+- **Pegar con la mano**: el muñeco va andando a la pared, se pone a un lado y pega el póster con la mano derecha: cola, papel y alisado. En los pósters más altos (por encima de 1,8 m) la mano se queda corta y solo apunta.
+- **Teclado**: E pegar, R firma, F pintar, M mapa, Supr quitar, Esc cancelar; pintando, W A S D y Espacio, 1–7 o Q/E color, rueda o Z/X grosor. La firma se sigue dibujando con el ratón.
 - **Graffiti**: «Pintar» lleva a la pared, y ahí arrastrar pinta: la cámara mira de frente y no se mueve, y el muñeco sigue el trazo con la mano derecha. Cada trazo se guarda al levantar el dedo. «Seguir pintando» retoma la pieza; tocarla andando permite borrarla.
 - **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Aviso rojo, flecha y cuenta atrás. Mientras te ve se llena una barra, y al esconderte baja el doble de rápido; si se llena (1,5 s), te pilla: apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s. Te libras cuando el coche ha pasado el cruce, se ha alejado 20 m y lleva 2 s sin verte.
 - **Tinta**: solo azul. Se ha quitado la negra, con su selector y `?tinta=`.
@@ -44,7 +46,7 @@ Tras unir el relieve se han repetido todas menos las dos últimas, y se ha visto
 
 ## Qué queda fuera
 
-Compartir con otros, sonido, que el muñeco pegue el póster con la mano (sigue en otra rama), y pintar fuera de esta esquina.
+Compartir con otros, sonido, y pintar fuera de esta esquina.
 
 ## Paso mínimo para que dos navegadores vean la misma marca
 

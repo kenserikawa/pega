@@ -81,6 +81,7 @@ El usuario dejó el cómo a mi criterio y elegí el 1.
    3. La brocha da una pasada de arriba abajo por encima, alisándolo.
    4. El póster queda con un brillo de mojado que se va apagando en unos segundos (este último paso no bloquea nada: ya se puede andar).
    Con «reducir movimiento» en el sistema, el póster aparece ya pegado y seco, sin animación, como la cámara.
+   En la rama `poc-patrulla`, antes el muñeco va andando hasta la pared, y hace los pasos 1 a 3 con la mano derecha.
    Mientras dura (pasos 1 a 3) no se anda ni se pega otro; mirar sí.
 5. **Tocar un póster** (fuera del modo pegar): aparece «Despegar» junto a él, o en la barra. Despegar lo quita (sin animación; con una confirmación ligera, porque no se puede deshacer). Todos los pósters de esta parte son tuyos, porque solo están en tu navegador.
 6. **Cambiar firma**: abre el Paint en modo «Cambia de firma». Los pósters ya pegados conservan su dibujo, como en el 2D.

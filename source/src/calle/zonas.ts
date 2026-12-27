@@ -153,3 +153,13 @@ export function puestoParaPintar(m: Mundo, r: Ruta, sitio: Sitio, desde: Punto, 
  const c = en(0, distancia);
  return { camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(-n[0], -n[1]), pies };
 }
+
+/** Dónde se planta para pegar un póster: a un paso de la pared y a su izquierda si cabe, para no taparlo; si no cabe en ningún lado, donde está. */
+export function puestoParaPegar(m: Mundo, sitio: Sitio, desde: Punto): Punto {
+ const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
+ for (const [x, z] of [[-0.5, 0.5], [-0.5, 0.65], [-0.25, 0.5], [0.5, 0.5], [0.5, 0.65], [0, 0.5], [0, 0.7]]) {
+  const p: Punto = [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
+  if (libre(m, p)) return p;
+ }
+ return [desde[0], desde[1]];
+}

@@ -28,7 +28,9 @@ const COLA = '#c9d0dc';
 const PREVIA = { opacidad: 0.82, marco: 0.05 };
 const ANCHO_COLA = LADO + 0.04, ALTO_BANDA = ANCHO_COLA / 3;
 const RADIO_ROLLO = 0.02;
-const BROCHA = { fuera: 0.06, cabeza: [0.14, 0.04, 0.03], mango: 0.22, radioMango: 0.01, inclinacion: -0.6 };
+const BROCHA = { fuera: 0.06, cabeza: [0.14, 0.04, 0.03], mango: 0.22, radioMango: 0.01, inclinacion: -0.6, agarre: 0.14 };
+/** La mano va detrás del punto que se le pide: se le pide el de dentro de un momento, y así coincide con la brocha. */
+const ADELANTO_MS = 65;
 
 /** La hoja en el navegador: papel, la firma inscrita entre 32 y 480 px y el filo de tinta (que no se graba en lo guardado). */
 export const hojaDeLienzo: FabricaHoja = (firma, tinta, listo) => {
@@ -83,7 +85,7 @@ export function capas(lista: Poster[], alto: (p: Poster) => number = p => p.y): 
 
 type Grupo = { malla: THREE.InstancedMesh; ids: string[]; centros: Punto[] };
 type Animacion = {
- p: Poster; imagen: string; inicio: number; fase: Fase;
+ p: Poster; imagen: string; inicio: number; ms: number; espera: boolean; fase: Fase;
  grupo: THREE.Group; papel: THREE.Mesh; geometria: THREE.PlaneGeometry; uv: THREE.BufferAttribute; material: THREE.MeshToonMaterial;
  rollo: THREE.Mesh; brillo: THREE.Mesh; cola: THREE.Mesh[]; brocha: THREE.Group;
 };
@@ -131,13 +133,17 @@ export class Posteres {
   this.alCambiar();
  }
 
- /** Pega un póster nuevo; con `animar`, se ve cómo se pega. El anterior, si aún se estaba secando, queda pegado y seco. */
- pegar(p: Poster, imagen: string, animar: boolean): void {
+ /** Pega un póster nuevo; con `animar`, se ve cómo se pega (con `espera`, al llamar a `empezar`). El anterior, si aún se estaba secando, queda pegado y seco. */
+ pegar(p: Poster, imagen: string, animar: boolean, espera = false): void {
   if (this.animado) this.terminar();
   this.firmas = { ...this.firmas, [p.firma]: imagen };
   if (!this.lista.some(q => q.id === p.id)) this.lista = [...this.lista, p];
   const t = this.tramo(p);
-  if (animar && this.montado && this.desde && t) this.animado = this.crearAnimacion(p, imagen, t);
+  if (animar && this.montado && this.desde && t) {
+   this.animado = this.crearAnimacion(p, imagen, t);
+   this.animado.espera = espera;
+   this.animado.grupo.visible = !espera;
+  }
   if (this.montado) this.reconstruir();
   this.alCambiar();
  }
@@ -171,12 +177,32 @@ export class Posteres {
   this.vista = null;
  }
 
+ /** Quien lo pega ya está en su sitio: empieza la animación que esperaba. */
+ empezar(): void {
+  if (!this.animado?.espera) return;
+  this.animado.espera = false;
+  this.animado.grupo.visible = true;
+  this.alCambiar();
+ }
+
+ /** Dónde va la mano derecha: en el mango de la brocha o en el rollo del papel; null si no se está pegando. */
+ get mano(): [number, number, number] | null {
+  const a = this.animado;
+  if (!a || a.espera || !a.fase.bloquea) return null;
+  // Al cambiar la brocha por el papel (o al revés) no se adelanta: soltaría antes de tiempo.
+  const luego = fase(a.ms + ADELANTO_MS), f = !luego.brocha === !a.fase.brocha ? luego : a.fase, { agarre, inclinacion, fuera } = BROCHA;
+  const p = f.brocha ? new THREE.Vector3(f.brocha[0] * LADO, f.brocha[1] * LADO - agarre * Math.cos(inclinacion), fuera - agarre * Math.sin(inclinacion))
+   : new THREE.Vector3(LADO / 5, LADO / 2 - LADO * f.papel, SEPARACION + 2 * RADIO_ROLLO);
+  return a.grupo.localToWorld(p).toArray();
+ }
+
  /** Avanza la animación (el inicio es el primer `ahora`). Devuelve true mientras quede animación. */
  animar(ahora: number): boolean {
   const a = this.animado;
-  if (!a) return false;
+  if (!a || a.espera) return false;
   if (a.inicio < 0) a.inicio = ahora;
-  a.fase = fase(ahora - a.inicio);
+  a.ms = ahora - a.inicio;
+  a.fase = fase(a.ms);
   if (a.fase.fin) { this.terminar(); return false; }
   this.aplicarFase(a);
   return true;
@@ -296,7 +322,7 @@ export class Posteres {
   brocha.add(cabeza, inclinado);
   grupo.add(brocha);
   this.raiz.add(grupo);
-  const a: Animacion = { p, imagen, inicio: -1, fase: fase(0), grupo, papel, geometria, uv: geometria.getAttribute('uv') as THREE.BufferAttribute, material, rollo, brillo, cola, brocha };
+  const a: Animacion = { p, imagen, inicio: -1, ms: 0, espera: false, fase: fase(0), grupo, papel, geometria, uv: geometria.getAttribute('uv') as THREE.BufferAttribute, material, rollo, brillo, cola, brocha };
   this.aplicarFase(a);
   return a;
  }
