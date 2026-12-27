@@ -84,7 +84,7 @@ export function edificiosCerca(m: Mundo, p: Punto): Edificio[] {
  return [...vistos];
 }
 
-function cercaDelLimite(m: Mundo, p: Punto): boolean {
+export function cercaDelLimite(m: Mundo, p: Punto): boolean {
  if (dentro(p, m.limite)) return true;
  for (let i = 0; i + 1 < m.limite.length; i++) if (distanciaASegmento(p, m.limite[i], m.limite[i + 1]) <= FUERA_LIMITE) return true;
  return false;
