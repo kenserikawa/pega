@@ -5,7 +5,7 @@ import { materialAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { EstadoLuces } from './luces.ts';
 import { BLANCO, type NombreTema, SUELO, TEMAS } from './temas.ts';
-import { CAPA_TRAZOS } from './trazos.ts';
+import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 
 export type Materiales = {
  edificio: THREE.MeshToonMaterial;
@@ -66,14 +66,14 @@ export function crearMateriales(tema: NombreTema, atlas: Atlas): Materiales {
   // El desplazamiento solo se activa desde el aire (Escena.ponerModo), para que no tape media arista.
   edificio: Object.assign(toon(BLANCO), { polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
   blanco: toon(BLANCO),
-  calzada: toon(t.calzada, -1),
+  calzada: toon(t.calzada), // sin adelantarla: de lejos se vería a través de la acera
   peatonal: toon(t.peatonal, -1),
   suelo: toon(SUELO),
   cebra: toon(BLANCO, -2),
   tinta: new THREE.MeshBasicMaterial({ color: t.tinta }),
   caras: new THREE.MeshBasicMaterial({ map: atlas.textura }),
   luces: materialLuces(atlas.mascaraLuces),
-  trazos: new LineMaterial({ color: t.tinta, linewidth: 0.045, worldUnits: true, fog: true }),
+  trazos: new LineMaterial({ color: t.tinta, linewidth: ANCHO_TRAZO, worldUnits: true, fog: true }),
   aristas: materialAristas(t.tinta),
  };
 }

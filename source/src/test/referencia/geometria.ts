@@ -2,7 +2,7 @@
 // Geometría de la ciudad a partir del fichero de zona: edificios, calles, cebras y suelo.
 // Metros locales: x este, z sur, y arriba. Todo sale sin índice, con posición y normal.
 import * as THREE from 'three';
-import type { Calle, Edificio, Pegable, Punto } from '../../../datos/lib/tipos.ts';
+import type { Edificio, Punto } from '../../../datos/lib/tipos.ts';
 import { caja } from '../../../datos/lib/plano.ts';
 
 type V3 = [number, number, number];
@@ -76,52 +76,6 @@ export function geometriaEdificios(edificios: Edificio[]): THREE.BufferGeometry 
   }
   const caras = THREE.ShapeUtils.triangulateShape(anillo.map(([x, z]) => new THREE.Vector2(x, z)), []);
   for (const [i, j, k] of caras) m.tri([anillo[i][0], h, anillo[i][1]], [anillo[j][0], h, anillo[j][1]], [anillo[k][0], h, anillo[k][1]], ARRIBA);
- }
- return m.geometria();
-}
-
-const LADOS_ESQUINA = 12;
-
-/** Un rectángulo de `ancho` por tramo y un dodecágono de radio ancho/2 en cada vértice, en y = 0. */
-export function geometriaCalles(calles: Calle[]): THREE.BufferGeometry {
- const m = new Malla();
- for (const c of calles) {
-  const r = c.ancho / 2;
-  for (let i = 0; i + 1 < c.eje.length; i++) {
-   const a = c.eje[i], b = c.eje[i + 1];
-   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
-   if (!l) continue;
-   const px = (-dz / l) * r, pz = (dx / l) * r;
-   m.quad([a[0] + px, 0, a[1] + pz], [b[0] + px, 0, b[1] + pz], [b[0] - px, 0, b[1] - pz], [a[0] - px, 0, a[1] - pz], ARRIBA);
-  }
-  for (const [x, z] of c.eje) {
-   for (let k = 0; k < LADOS_ESQUINA; k++) {
-    const a0 = (k / LADOS_ESQUINA) * 2 * Math.PI, a1 = ((k + 1) / LADOS_ESQUINA) * 2 * Math.PI;
-    m.tri([x, 0, z], [x + Math.cos(a0) * r, 0, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, 0, z + Math.sin(a1) * r], ARRIBA);
-   }
-  }
- }
- return m.geometria();
-}
-
-const FRANJA = 0.5, LARGO_FRANJA = 2.6, MARGEN_CEBRA = 0.6;
-
-/** Cebras entre los dos postes de peatones (p1 y p2) de cada nodo semaforizado. */
-export function geometriaCebras(pegables: Pegable[]): THREE.BufferGeometry {
- const m = new Malla();
- const porId = new Map(pegables.map(p => [p.id, p]));
- for (const p1 of pegables) {
-  const nodo = /^semaforo:osm(\d+)-p1$/.exec(p1.id)?.[1];
-  const p2 = nodo && porId.get(`semaforo:osm${nodo}-p2`);
-  if (!p2) continue;
-  const dx = p2.p[0] - p1.p[0], dz = p2.p[1] - p1.p[1], L = Math.hypot(dx, dz);
-  if (L < 2 * MARGEN_CEBRA) continue;
-  const u: Punto = [dx / L, dz / L], w: Punto = [-u[1], u[0]];
-  for (let k = MARGEN_CEBRA; k <= L - MARGEN_CEBRA + 1e-9; k += 1) {
-   const cx = p1.p[0] + u[0] * k, cz = p1.p[1] + u[1] * k;
-   const a = (su: number, sw: number): V3 => [cx + u[0] * su * FRANJA / 2 + w[0] * sw * LARGO_FRANJA / 2, 0, cz + u[1] * su * FRANJA / 2 + w[1] * sw * LARGO_FRANJA / 2];
-   m.quad(a(-1, -1), a(1, -1), a(1, 1), a(-1, 1), ARRIBA);
-  }
  }
  return m.geometria();
 }

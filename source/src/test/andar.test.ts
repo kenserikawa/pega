@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import { ANDAR, CORRER, IR_SEGUNDOS, pasoIr, velocidadIr } from '../calle/andar.ts';
+import { esSuelo, ANDAR, CORRER, IR_SEGUNDOS, pasoIr, velocidadIr } from '../calle/andar.ts';
 import { crearMundo } from '../calle/mundo.ts';
 
 test('andar a 4 m/s y correr a 10 m/s', () => { assert.equal(ANDAR, 4); assert.equal(CORRER, 10); });
@@ -20,7 +20,7 @@ const ZONA: Zona = {
  version: 1, id: 'prueba', nombre: 'Prueba', origen: [0, 0],
  limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]],
  edificios: [{ id: 'e', planta: [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]], plantas: 3, altura: 9.6 }],
- calles: [], pegables: [], cruces: [], fuentes: [],
+ calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [],
 };
 const m = crearMundo(ZONA);
 const viajar = (desde: Punto, destino: Punto, dt = 0.1) => {
@@ -48,4 +48,13 @@ test('pasoIr: en el borde del barrio se para, no resbala por el límite', () => 
 });
 test('pasoIr: un fotograma sin tiempo (dt = 0) no corta el viaje', () => {
  assert.deepEqual(pasoIr(m, [10, 20], [40, 20], 15, 0), { p: [10, 20], sigue: true });
+});
+
+test('esSuelo: acera, calzada y la cara del bordillo valen para andar; una fachada, su pie o un tejado, no', () => {
+ assert.equal(esSuelo(1, 0), true);
+ assert.equal(esSuelo(1, -0.14), true);
+ assert.equal(esSuelo(0, -0.07), true); // la cara vertical del bordillo
+ assert.equal(esSuelo(0, 0), false);
+ assert.equal(esSuelo(0, 1.6), false);
+ assert.equal(esSuelo(1, 9.6), false);
 });

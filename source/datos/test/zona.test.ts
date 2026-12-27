@@ -5,6 +5,7 @@ import type { Osm } from '../lib/osm.ts';
 import type { SenalCruda, FarolaCruda } from '../lib/fuentes.ts';
 import { caja, lonLatAUtm } from '../lib/geo.ts';
 import { montarZona, validarZona, vistaPrevia } from '../lib/zona.ts';
+import { dentroDePoligono } from '../lib/plano.ts';
 
 // Un cuadrado de unos 100 m en el centro de Madrid como límite del barrio (relación 8815803).
 const LON = -3.705, LAT = 40.425, DLON = 0.0006, DLAT = 0.00045;
@@ -76,4 +77,25 @@ test('validarZona detecta un cruce repetido', () => {
  const z = montarZona({ ...entrada(), cruces: [[1, 1, 'DENTRO - PRUEBA', LON, LAT]] });
  z.cruces.push({ ...z.cruces[0] });
  assert.ok(validarZona(z).some(p => p.includes('Cruce repetido')));
+});
+test('montarZona: la calle queda fuera de la acera', () => {
+ const z = montarZona(entrada());
+ assert.equal(z.aceras.some(a => dentroDePoligono([0, 0], a)), false);
+ assert.ok(z.aceras.some(a => dentroDePoligono([0, 10], a)));
+});
+test('validarZona detecta un poste en la calzada, pero no una señal de pared', () => {
+ const z = montarZona(entrada()), s = z.pegables[0];
+ if (s.tipo !== 'senal') throw new Error('se esperaba una señal');
+ const con = (soporte: 'poste' | 'pared') => validarZona({ ...z, pegables: [{ ...s, p: [0, 0], soporte }] }).filter(p => p.includes('calzada'));
+ assert.deepEqual(con('poste'), [`Poste en la calzada: ${s.id}`]);
+ assert.deepEqual(con('pared'), []);
+});
+test('las aceras del fichero real: ningún anillo degenerado', async () => {
+ const { readFileSync } = await import('node:fs');
+ const { expandirZona } = await import('../lib/compacto.ts');
+ const z = expandirZona(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')));
+ for (const r of [...z.aceras, ...z.peatonales].flat()) {
+  const area = Math.abs(r.reduce((s, [x, y], i) => { const [u, w] = r[(i + 1) % r.length]; return s + x * w - u * y; }, 0)) / 2;
+  assert.ok(area >= 0.4 && r.every((p, i) => p.join() !== r[(i + 1) % r.length].join()), `anillo en ${r[0]}: ${area} m²`);
+ }
 });

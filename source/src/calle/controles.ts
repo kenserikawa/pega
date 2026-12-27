@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
 import { acercarHacia } from './aire.ts';
-import { ANDAR, CORRER, pasoIr, velocidadIr } from './andar.ts';
+import { ANDAR, CORRER, esSuelo, pasoIr, velocidadIr } from './andar.ts';
 import { bajadaHacia, mover } from './mundo.ts';
 import { type Sitio, sitioTocado } from './pared.ts';
 
@@ -162,8 +162,8 @@ export class Controles {
   }
   // Mientras se pega un póster no se anda ni se pega otro (mirar sí).
   if (this.escena.pegando) return;
-  const n = i.face?.normal;
-  if (n && Math.abs(n.y) < 0.1 && this.modoPegar) {
+  const n = i.face?.normal, suelo = !!n && esSuelo(n.y, i.point.y);
+  if (n && !suelo && Math.abs(n.y) < 0.1 && this.modoPegar) {
    const r = sitioTocado(this.escena.mundo(), this.escena.calleActual.p, [i.point.x, i.point.y, i.point.z], [n.x, n.z]);
    if (r === 'lejos') this.alAvisar?.('Acércate más a la pared.');
    else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe el póster.');
@@ -176,8 +176,8 @@ export class Controles {
    if (tocado && tocado.distancia <= i.distance + 0.05) { this.alTocarPoster?.(tocado.id); return; }
    this.alTocarPoster?.(null);
   }
-  // A pie de calle solo se anda hacia el suelo (normal hacia arriba y a ras de tierra), no hacia una fachada.
-  if (!n || n.y <= 0.9 || i.point.y > 1) return;
+  // A pie de calle solo se anda hacia el suelo (bordillos incluidos), no hacia una fachada.
+  if (!suelo) return;
   const c = this.escena.calleActual;
   this.velocidad = velocidadIr(Math.hypot(punto[0] - c.p[0], punto[1] - c.p[1]));
   this.destino = punto;

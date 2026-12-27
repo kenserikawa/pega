@@ -80,6 +80,13 @@ export function leer(almacen: Storage | null, clave: string): { datos: Pegado; m
 }
 
 /** Sin espacio, 'lleno' y lo que había sigue intacto (setItem no escribe a medias). */
+/** Ante un evento 'storage' (otra pestaña guardó): lo que ahora hay en mi clave, o null si no me toca o no se lee bien. */
+export function deOtraPestana(clave: string | null, almacen: Storage | null, miClave: string): Pegado | null {
+ if (clave !== null && clave !== miClave) return null;
+ const r = leer(almacen, miClave);
+ return r.modo === 'disponible' ? r.datos : null;
+}
+
 export function escribir(almacen: Storage, clave: string, d: Pegado): 'guardado' | 'lleno' | 'error' {
  try { almacen.setItem(clave, JSON.stringify(limpiar(d))); return 'guardado'; }
  catch (e) {

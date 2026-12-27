@@ -23,3 +23,11 @@ export function pasoIr(m: Mundo, desde: Punto, destino: Punto, velocidad: number
  const choca = Math.hypot(p[0] - desde[0], p[1] - desde[1]) < 0.9 * s;
  return { p, sigue: !choca && l - s >= 0.05 };
 }
+
+/**
+ * ¿Lo tocado es suelo al que ir andando? Una cara que mira hacia arriba a ras de tierra, o la del bordillo: es vertical,
+ * pero queda por debajo de la acera (y < 0), donde no llega ninguna fachada.
+ */
+export function esSuelo(normalY: number, y: number): boolean {
+ return (normalY > 0.9 && y <= 1) || y < -1e-4;
+}

@@ -22,7 +22,7 @@ test('aplicarTema: pasa todo a negro sin crear materiales nuevos', () => {
  assert.equal(m.trazos.color.getHexString(), '161616');
  assert.equal(contornos.tinta.getHexString(), '161616');
  assert.equal(ambiente.color.getHexString(), 'e2e2de');
- assert.equal(m.calzada.color.getHexString(), 'ececea');
+ assert.equal(m.calzada.color.getHexString(), 'cacac6');
  assert.equal(m.peatonal.color.getHexString(), 'f3f3f1');
  for (const k of Object.keys(antes) as (keyof typeof m)[]) assert.equal(m[k], antes[k], `material nuevo: ${k}`);
 });

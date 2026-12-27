@@ -94,3 +94,22 @@ test('masCercanoPendiente: el trozo pendiente más cercano dentro del radio', ()
  assert.equal(masCercanoPendiente(trozos, [100, 100], t => !t.hecho, 50), null);
  assert.equal(masCercanoPendiente(trozos, [100, 100], () => false), null);
 });
+
+/** La altura a la que se dibuja: con matrixAutoUpdate apagado, position no basta. */
+const alturaDe = (x: THREE.Object3D) => { x.updateMatrixWorld(); return x.matrixWorld.elements[13]; };
+test('la calzada y sus cebras van 14 cm por debajo de la acera; las calles peatonales, a ras', () => {
+ const m = crearMateriales('azul', ATLAS), g = construirGrafico(zona, m);
+ const alturas = (mat: THREE.Material) => g.ciudad.filter(x => x.material === mat).map(alturaDe);
+ assert.deepEqual(alturas(m.calzada), [-0.14]);
+ const cebra = g.ciudad.find(x => x.material === m.cebra)!.geometry.getAttribute('position');
+ const ys = Array.from({ length: cebra.count }, (_, i) => Math.round(cebra.getY(i) * 100) / 100);
+ assert.deepEqual([...new Set(ys)].sort(), [-0.14, 0]); // también hay pasos en calles peatonales
+ assert.deepEqual(alturas(m.peatonal), [0]);
+ assert.deepEqual(alturas(m.suelo), [0, 0]); // la acera y los bordillos
+});
+test('con un fichero sin aceras, el suelo y las cebras siguen a y = 0 y no hay calzada', () => {
+ const m = crearMateriales('azul', ATLAS), g = construirGrafico({ ...zona, aceras: [], peatonales: [] }, m);
+ assert.equal(g.ciudad.some(x => x.material === m.calzada), false);
+ assert.equal(g.ciudad.filter(x => x.material === m.suelo).length, 1);
+ assert.ok(g.ciudad.every(x => alturaDe(x) === 0));
+});

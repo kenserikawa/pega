@@ -6,7 +6,8 @@ import type { FarolaCruda, SenalCruda } from './fuentes.ts';
 import { type Osm, callesOsm, limiteBarrio, semaforosOsm } from './osm.ts';
 import { edificiosCatastro } from './catastro.ts';
 import { aLocal, caja, dentro, distanciaASegmento, lonLatAUtm, r1, simplificar } from './geo.ts';
-import { recortarPolilinea } from './plano.ts';
+import { dentroDePoligono, recortarPolilinea } from './plano.ts';
+import { calcularAceras } from './aceras.ts';
 import { colocarSemaforos, farolasEnColumna, senalesEnPostes } from './pegables.ts';
 
 const RELACION = 8815803;
@@ -56,18 +57,19 @@ export function montarZona(e: Entrada): Zona {
 
  const cruces = e.cruces.map(([id, , nombre, lon, lat]) => ({ id, nombre, p: alPunto(lon, lat) })).filter(c => enCaja(c.p, decorado));
  const crucesZona: Cruce[] = cruces.filter(c => dentro(c.p, limite)).sort((a, b) => a.id - b.id);
- const pegables: Pegable[] = [
+ const colocados: Pegable[] = [
   ...senalesEnPostes(e.senales.filter(s => enZonaUtm(s.utm)), todas, aL, limite, edificios),
   ...farolasEnColumna(e.farolas.filter(f => enZonaUtm(f.utm)), edificios, aL, limite),
   ...colocarSemaforos(nodos, cruces, limite),
  ].sort(porId);
+ const { aceras, peatonales, pegables } = calcularAceras({ limite, edificios, calles, pegables: colocados });
 
  const fuentes: Fuente[] = [
   { nombre: 'Ayuntamiento de Madrid: Señalización vertical, Unidades luminosas (farolas) y Cruces semaforizados', url: 'https://datos.madrid.es', licencia: 'CC BY 4.0', descargado: e.descargado },
   { nombre: '© colaboradores de OpenStreetMap (base de datos derivada, publicada bajo ODbL)', url: 'https://www.openstreetmap.org/copyright', licencia: 'ODbL 1.0', descargado: e.descargado },
   { nombre: 'Dirección General del Catastro', url: 'https://www.sedecatastro.gob.es', licencia: 'CC BY 4.0', descargado: e.descargado },
  ];
- return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, cruces: crucesZona, fuentes };
+ return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, cruces: crucesZona, fuentes, aceras, peatonales };
 }
 
 function numerosRaros(v: unknown, ruta: string, salida: string[]) {
@@ -84,6 +86,8 @@ export function validarZona(z: Zona): string[] {
   ids.add(o.id);
  }
  for (const p of z.pegables) if (!dentro(p.p, z.limite)) problemas.push(`Pegable fuera del límite: ${p.id}`);
+ for (const p of z.pegables)
+  if (!(p.tipo === 'senal' && p.soporte === 'pared') && !z.aceras.some(a => dentroDePoligono(p.p, a))) problemas.push(`Poste en la calzada: ${p.id}`);
  const cruces = new Set<number>();
  for (const c of z.cruces) {
   if (cruces.has(c.id)) problemas.push(`Cruce repetido: ${c.id}`);
