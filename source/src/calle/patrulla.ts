@@ -174,3 +174,109 @@ export function* pasosReaparicion(m: Mundo, coche: Punto, desde: Punto): Generat
  const g = buscarAndando(m, desde, 1.6 * max, vale);
  return (yield* g)?.camino.at(-1) ?? reserva ?? desde;
 }
+
+// ---------- la patrulla en marcha ----------
+
+/** calma: no hay nadie; aviso: viene; pasada: está aquí; vigilada: te pilló y en la esquina no se pinta. */
+export type FasePatrulla = 'calma' | 'aviso' | 'pasada' | 'vigilada';
+/** `cuenta`: segundos que quedan de aviso o de vigilancia. `origen`: por dónde viene. `viendo`: de 0 a 1, a 1 te pilla. */
+export type EstadoPatrulla = { fase: FasePatrulla; cuenta: number; origen: Punto | null; coche: { p: Punto; rumbo: number; velocidad: number } | null; viendo: number };
+export type Suceso = 'aviso' | 'llega' | 'escapas' | 'pillado';
+
+const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
+const entre = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/** La velocidad del coche a `d` metros de la ruta: afloja poco a poco al acercarse al cruce. */
+function crucero(r: Ruta, d: number): number {
+ const { velocidad, enCruce, radioCruce } = AJUSTES.coche;
+ return enCruce + (velocidad - enCruce) * entre(Math.abs(d - r.cruce) / radioCruce - 1, 0, 1);
+}
+
+export class Patrulla {
+ private m: Mundo;
+ private ruta: Ruta;
+ private azar: () => number;
+ private fase: FasePatrulla = 'calma';
+ /** Segundos pintando que faltan para la próxima patrulla. */
+ private espera: number;
+ private cuenta = 0;
+ private viendo = 0;
+ /** El coche: su ruta (ida o vuelta), por qué metro va y lo que aún espera parado en el extremo. */
+ private coche: { r: Ruta; d: number; velocidad: number; parado: number } | null = null;
+
+ constructor(m: Mundo, ruta: Ruta, azar: () => number = Math.random, primera: [number, number] = AJUSTES.primera) {
+  this.m = m; this.ruta = ruta; this.azar = azar;
+  this.espera = this.sorteo(primera);
+ }
+
+ get estado(): EstadoPatrulla {
+  const c = this.coche;
+  return {
+   fase: this.fase, cuenta: this.cuenta, viendo: this.viendo,
+   origen: c && [...c.r.puntos[0]] as Punto,
+   coche: c && { ...enRuta(c.r, c.d), velocidad: c.parado > 0 ? 0 : c.velocidad },
+  };
+ }
+
+ /** Viene o está aquí: te puede ver, y ni se sube a la vista aérea ni se vuelve a pintar. */
+ get alerta(): boolean { return this.fase === 'aviso' || this.fase === 'pasada'; }
+
+ /** `escondite`: segundos corriendo hasta quedar fuera de la vista desde donde se pinta (pasosEscondite). */
+ avanzar(dt: number, j: { p: Punto; creando: boolean; escondite: number }): Suceso[] {
+  const sucesos: Suceso[] = [];
+  for (let queda = Math.min(dt, SALTO_MAX); queda > 1e-9; queda -= PASO) this.paso(Math.min(PASO, queda), j, sucesos);
+  return sucesos;
+ }
+
+ private sorteo([min, max]: [number, number]): number { return min + (max - min) * this.azar(); }
+
+ private paso(dt: number, j: { p: Punto; creando: boolean; escondite: number }, sucesos: Suceso[]) {
+  if (this.fase === 'calma') {
+   if (!j.creando || this.coche) return;
+   this.espera -= dt;
+   if (this.espera <= 0) { this.salir(j.p, j.escondite); sucesos.push('aviso'); }
+   return;
+  }
+  if (this.fase !== 'pasada') this.cuenta = Math.max(0, this.cuenta - dt);
+  if (this.fase === 'aviso' && this.cuenta <= 0) { this.fase = 'pasada'; sucesos.push('llega'); }
+  const c = this.coche;
+  if (c) {
+   const visto = this.alerta && c.parado <= 0 && ve(this.m, enRuta(c.r, c.d).p, j.p);
+   this.mover(c, visto, dt);
+   if (this.alerta) {
+    this.viendo = entre(this.viendo + (visto ? dt / AJUSTES.pillar : (-2 * dt) / AJUSTES.pillar), 0, 1);
+    if (this.viendo >= 1 - 1e-9) { this.fase = 'vigilada'; this.cuenta = AJUSTES.vigilada; this.viendo = 0; sucesos.push('pillado'); return; }
+   }
+   if (c.d >= c.r.largo) {
+    this.coche = null;
+    if (this.alerta) { sucesos.push('escapas'); this.calmar(); }
+   }
+  }
+  if (this.fase === 'vigilada' && this.cuenta <= 0) this.calmar();
+ }
+
+ private calmar() {
+  this.fase = 'calma';
+  this.cuenta = this.viendo = 0;
+  this.espera = this.sorteo(AJUSTES.siguientes);
+ }
+
+ /** Mientras te ve, frena hasta pararse; si te pierde, vuelve a acelerar. */
+ private mover(c: NonNullable<Patrulla['coche']>, visto: boolean, dt: number) {
+  if (c.parado > 0) { c.parado -= dt; return; }
+  const cambio = AJUSTES.coche.frenada * dt;
+  c.velocidad = visto ? Math.max(0, c.velocidad - cambio) : Math.min(crucero(c.r, c.d), c.velocidad + cambio);
+  c.d += c.velocidad * dt;
+ }
+
+ /** Sale de modo que, al acabar la cuenta, esté a un metro de empezar a ver `p`. Si la ruta se queda corta, espera en el extremo. */
+ private salir(p: Punto, escondite: number) {
+  const { margen, min, max } = AJUSTES.aviso;
+  const r = this.azar() < 0.5 ? this.ruta : alReves(this.ruta);
+  this.fase = 'aviso';
+  this.cuenta = entre(escondite + margen, min, max);
+  let d = Math.max(0, (primerAvistamiento(this.m, r, p) ?? r.cruce) - 1), queda = this.cuenta;
+  while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d) * PASO); queda -= PASO; }
+  this.coche = { r, d, velocidad: crucero(r, d), parado: Math.max(0, queda) };
+ }
+}
