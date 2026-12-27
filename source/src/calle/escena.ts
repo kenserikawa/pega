@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
+import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
 import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, ladoLibre, mezclarEncuadre, ojoDetras, opacidad } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
@@ -94,6 +95,7 @@ export class Escena {
  private muneco: Muneco | null = null;
  private creandoMuneco: Generator<void, Muneco> | null = null;
  private animador = new Animador();
+ private brazo = new Brazo();
  private despierta = false;     // hay que llamar a alPaso en el próximo fotograma
  private ultimoPaso = 0;
  // La cámara de detrás: a qué distancia y a qué lado va ahora.
@@ -348,6 +350,7 @@ export class Escena {
   this.calleActual = { p: [...pose.p] as Punto, rumbo: pose.rumbo, cabeceo };
   this.jugador = crearJugador(this.mundo(), pose.p, pose.rumbo);
   this.animador = new Animador();
+  this.brazo = new Brazo();
   this.muneco?.poner(poseReposo(0));
   this.muneco?.colocar([pose.p[0], this.jugador.y, pose.p[1]], pose.rumbo);
   this.muneco?.opacidad(1);
@@ -363,7 +366,12 @@ export class Escena {
  avanzarCalle(o: Orden, dt: number): boolean {
   const m = this.mundo(), j = this.jugador = pasoJugador(m, this.jugador, o, dt), c = this.calleActual;
   c.p = [j.p[0], j.p[1]];
-  this.muneco?.poner(this.animador.avanzar({ velocidad: Math.hypot(j.v[0], j.v[1]), vy: j.vy, estado: j.estado, t: j.t }, dt));
+  const velocidad = Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t }, dt);
+  const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: velocidad > 0.3 || j.estado !== 'suelo' }, dt);
+  j.rumbo = b.rumbo;
+  this.muneco?.poner(b.pose);
+  this.muneco?.colocar(this.pies(), j.rumbo);
+  this.muneco?.alcanzar(b.punto, b.peso, j.rumbo);
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
   const e = this.encuadre(), pies = this.pies();
@@ -372,7 +380,16 @@ export class Escena {
   const posible = camaraDetras(m, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado }).distancia;
   this.distancia = acercar(Math.min(this.distancia, e.distancia), posible, dt);
   this.colocarCamaraCalle();
-  return !parado(j) || !this.animador.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
+  return !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
+ }
+
+ /**
+  * El muñeco lleva la mano derecha a un punto del mundo y lo sigue (se puede llamar en cada movimiento del dedo); si no llega,
+  * apunta hacia él. Al andar o saltar la suelta, y al parar vuelve. null: la baja.
+  */
+ apuntarMano(punto: Vec3 | null) {
+  this.brazo.apuntar(punto);
+  this.despertar();
  }
 
  /** Cambia el encuadre de la cámara de detrás en `ms`; null vuelve al normal de esta pantalla. */

@@ -4,13 +4,18 @@ import * as THREE from 'three';
 
 type V3 = [number, number, number];
 export const MUSLO = 0.43, PIERNA = 0.4, CADERA = 0.9, ABIERTOS = 42 * Math.PI / 180;
+/** Del hombro al codo y del codo a la punta de la mano. */
+export const BRAZO = 0.275, ANTEBRAZO = 0.325;
+const MANO = 0.25;                    // del codo a la muñeca
 export const TOBILLO = CADERA - MUSLO - PIERNA; // altura del tobillo con el pie plano
+/** De la muñeca a la punta de la mano (el brazo derecho, tal como se modela). */
+export const PUNTA: V3 = [0, -Math.cos(ABIERTOS) * (ANTEBRAZO - MANO), Math.sin(ABIERTOS) * (ANTEBRAZO - MANO)];
 const ANCHO_CADERA = 0.09;
 
 const mas = (a: V3, d: V3, l: number): V3 => [a[0] + d[0] * l, a[1] + d[1] * l, a[2] + d[2] * l];
 function brazo(s: number) {
  const d: V3 = [0, -Math.cos(ABIERTOS), s * Math.sin(ABIERTOS)], hombro: V3 = [0, 1.385, s * 0.165];
- const codo = mas(hombro, d, 0.275), muneca = mas(codo, d, 0.25);
+ const codo = mas(hombro, d, BRAZO), muneca = mas(codo, d, MANO);
  return { d, hombro, codo, muneca, dedos: mas(muneca, d, 0.085) };
 }
 const LADOS = [['I', -1], ['D', 1]] as const;
