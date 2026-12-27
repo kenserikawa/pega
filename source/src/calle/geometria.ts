@@ -1,8 +1,10 @@
-// Geometría de la ciudad a partir del fichero de zona: edificios, calles, cebras y suelo.
+// Geometría de la ciudad a partir del fichero de zona: edificios, acera, bordillos, cebras y suelo.
 // Metros locales: x este, z sur, y arriba. Todo sale sin índice, con posición y normal.
 import * as THREE from 'three';
-import type { Calle, Edificio, Pegable, Punto } from '../../datos/lib/tipos.ts';
-import { caja } from '../../datos/lib/plano.ts';
+import type { Edificio, Pegable, Poligono, Punto } from '../../datos/lib/tipos.ts';
+import { BORDILLO, caja } from '../../datos/lib/plano.ts';
+
+export { BORDILLO };
 
 type V3 = [number, number, number];
 
@@ -102,27 +104,30 @@ export function geometriaEdificios(edificios: Edificio[]): THREE.BufferGeometry 
  return m.geometria();
 }
 
-const LADOS_ESQUINA = 12;
-
-/** Un rectángulo de `ancho` por tramo y un dodecágono de radio ancho/2 en cada vértice, en y = 0. */
-export function geometriaCalles(calles: Calle[]): THREE.BufferGeometry {
+/** Polígonos con huecos a ras de acera (y = 0): la propia acera y las calles peatonales. */
+export function geometriaPoligonos(poligonos: Poligono[]): THREE.BufferGeometry {
  const m = new Malla();
- for (const c of calles) {
-  const r = c.ancho / 2;
-  for (let i = 0; i + 1 < c.eje.length; i++) {
-   const a = c.eje[i], b = c.eje[i + 1];
-   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
-   if (!l) continue;
-   const px = (-dz / l) * r, pz = (dx / l) * r;
-   m.quad([a[0] + px, 0, a[1] + pz], [b[0] + px, 0, b[1] + pz], [b[0] - px, 0, b[1] - pz], [a[0] - px, 0, a[1] - pz], ARRIBA);
-  }
-  for (const [x, z] of c.eje) {
-   for (let k = 0; k < LADOS_ESQUINA; k++) {
-    const a0 = (k / LADOS_ESQUINA) * 2 * Math.PI, a1 = ((k + 1) / LADOS_ESQUINA) * 2 * Math.PI;
-    m.tri([x, 0, z], [x + Math.cos(a0) * r, 0, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, 0, z + Math.sin(a1) * r], ARRIBA);
-   }
-  }
+ for (const p of poligonos) {
+  const [contorno, ...huecos] = p.map(r => r.map(([x, z]) => new THREE.Vector2(x, z)));
+  const caras = THREE.ShapeUtils.triangulateShape(contorno, huecos), v = p.flat();
+  for (const [i, j, k] of caras) m.triXYZ(v[i][0], 0, v[i][1], v[j][0], 0, v[j][1], v[k][0], 0, v[k][1], 0, 1, 0);
  }
+ return m.geometria();
+}
+
+/** Los bordillos: una pared por arista de la acera, de la calzada a la acera, que mira a la calzada (fuera del polígono). */
+export function geometriaBordillos(aceras: Poligono[]): THREE.BufferGeometry {
+ const m = new Malla(), y = -BORDILLO;
+ for (const p of aceras)
+  p.forEach((r, k) => {
+   const s = (areaConSigno(r) >= 0 ? 1 : -1) * (k ? -1 : 1); // en los huecos, la calzada queda dentro del anillo
+   for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length];
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+    if (!l) continue;
+    m.quad([a[0], y, a[1]], [b[0], y, b[1]], [b[0], 0, b[1]], [a[0], 0, a[1]], [(s * dz) / l, 0, (-s * dx) / l]);
+   }
+  });
  return m.geometria();
 }
 
@@ -148,7 +153,7 @@ export function geometriaCebras(pegables: Pegable[]): THREE.BufferGeometry {
  return m.geometria();
 }
 
-/** Suelo (acera) que cubre la caja del límite más 90 m. */
+/** Rectángulo de suelo que cubre la caja del límite más 90 m. */
 export function geometriaSuelo(limite: Punto[]): THREE.BufferGeometry {
  const [[x0, z0], [x1, z1]] = caja(limite, 90);
  const m = new Malla();

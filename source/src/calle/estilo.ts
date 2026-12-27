@@ -63,7 +63,7 @@ export function crearMateriales(tema: NombreTema, atlas: Atlas): Materiales {
  return {
   edificio: toon(BLANCO),
   blanco: toon(BLANCO),
-  calzada: toon(t.calzada, -1),
+  calzada: toon(t.calzada), // sin adelantarla: de lejos se vería a través de la acera
   peatonal: toon(t.peatonal, -1),
   suelo: toon(SUELO),
   cebra: toon(BLANCO, -2),

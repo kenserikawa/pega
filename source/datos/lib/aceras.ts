@@ -8,6 +8,7 @@ const ESCALA = 1000;          // Clipper trabaja con enteros: milímetros
 const SUELO = 90;             // el suelo cubre la caja del límite + 90 m (como geometriaSuelo)
 const FRANJA = 0.5;           // acera mínima junto a un edificio
 const ESQUIRLA = 0.4;         // se quitan las lenguas de calzada de menos de 0,8 m de ancho
+const AGUJA = 0.25;           // ni islas ni puntas de acera de menos de 0,5 m de ancho
 const LIMPIEZA = 0.05;
 const AREA_MINIMA = 0.5;
 const ISLA = 0.8;             // radio de la isla de un poste
@@ -19,7 +20,11 @@ type P = { X: number; Y: number };
 type Rutas = P[][];
 
 const ruta = (l: Punto[]): P[] => l.map(([x, z]) => ({ X: Math.round(x * ESCALA), Y: Math.round(z * ESCALA) }));
-const anillo = (r: P[]): Punto[] => r.map(p => [r1(p.X / ESCALA), r1(p.Y / ESCALA)]);
+/** En metros con un decimal, sin los puntos que al redondear repiten el anterior. */
+const anillo = (r: P[]): Punto[] =>
+ r.map((p): Punto => [r1(p.X / ESCALA), r1(p.Y / ESCALA)]).filter((p, i, l) => { const q = l[(i + 1) % l.length]; return p[0] !== q[0] || p[1] !== q[1]; });
+const area = (r: Punto[]) => Math.abs(r.reduce((s, [x, z], i) => { const [u, w] = r[(i + 1) % r.length]; return s + x * w - u * z; }, 0)) / 2;
+const vale = (r: Punto[]) => r.length > 2 && area(r) >= AREA_MINIMA;
 const { ctUnion: UNION, ctDifference: RESTA, ctIntersection: CORTE } = C.ClipType;
 const { etOpenRound: ABIERTA, etClosedPolygon: CERRADA } = C.EndType;
 
@@ -47,7 +52,7 @@ function restarEnPoligonos(a: Rutas, b: Rutas): Poligono[] {
  c.AddPaths(a, C.PolyType.ptSubject, true);
  if (b.length) c.AddPaths(b, C.PolyType.ptClip, true);
  c.Execute(RESTA, arbol, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
- return (C.JS.PolyTreeToExPolygons(arbol) as { outer: P[]; holes: Rutas }[]).map(e => [e.outer, ...e.holes].map(anillo));
+ return (C.JS.PolyTreeToExPolygons(arbol) as { outer: P[]; holes: Rutas }[]).map(e => [e.outer, ...e.holes].map(anillo)).filter(p => vale(p[0])).map(p => p.filter(vale));
 }
 
 const rectangulo = ([[x0, z0], [x1, z1]]: [Punto, Punto]): Rutas => [ruta([[x0, z0], [x1, z0], [x1, z1], [x0, z1]])];
@@ -83,7 +88,8 @@ export function calcularAceras(z: { limite: Punto[]; edificios: Edificio[]; call
  // Un metro menos que el suelo, para que la calzada nunca toque su borde y sea siempre un hueco.
  const recorte = rectangulo(caja(z.limite, SUELO - 1));
  const bruta = operar(CORTE, operar(RESTA, viario(z.calles.filter(c => !c.peatonal)), edificios), recorte);
- const calles = limpiar(ensanchar(ensanchar(bruta, -ESQUIRLA, CERRADA), ESQUIRLA, CERRADA));
+ const gruesa = ensanchar(ensanchar(bruta, -ESQUIRLA, CERRADA), ESQUIRLA + AGUJA, CERRADA);
+ const calles = limpiar(ensanchar(gruesa, -AGUJA, CERRADA));
  const contorno = calles.map(anillo);
 
  // La posición de los semáforos es aproximada: el que cae en la calzada se lleva a la acera o isla más cercana de su paso.

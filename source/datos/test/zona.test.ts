@@ -90,3 +90,12 @@ test('validarZona detecta un poste en la calzada, pero no una señal de pared', 
  assert.deepEqual(con('poste'), [`Poste en la calzada: ${s.id}`]);
  assert.deepEqual(con('pared'), []);
 });
+test('las aceras del fichero real: ningún anillo degenerado', async () => {
+ const { readFileSync } = await import('node:fs');
+ const { expandirZona } = await import('../lib/compacto.ts');
+ const z = expandirZona(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')));
+ for (const r of [...z.aceras, ...z.peatonales].flat()) {
+  const area = Math.abs(r.reduce((s, [x, y], i) => { const [u, w] = r[(i + 1) % r.length]; return s + x * w - u * y; }, 0)) / 2;
+  assert.ok(area >= 0.4 && r.every((p, i) => p.join() !== r[(i + 1) % r.length].join()), `anillo en ${r[0]}: ${area} m²`);
+ }
+});

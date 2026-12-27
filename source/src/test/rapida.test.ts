@@ -35,10 +35,7 @@ test('edificios idénticos a la referencia, trozo a trozo', () => {
  }
  console.log(`# edificios: ${tv.toFixed(0)} ms antes → ${tn.toFixed(0)} ms ahora`);
 });
-test('calles, cebras y suelo idénticos a la referencia', () => {
- for (const peatonal of [false, true])
-  for (const [k, g] of nueva.agrupar(zona.calles.filter(c => c.peatonal === peatonal), c => c.eje[0], 200))
-   igual(nueva.geometriaCalles(g), vieja.geometriaCalles(g), `calles ${peatonal ? 'peatonales' : 'calzada'} ${k}`);
+test('cebras y suelo idénticos a la referencia', () => {
  igual(nueva.geometriaCebras(zona.pegables), vieja.geometriaCebras(zona.pegables), 'cebras');
  igual(nueva.geometriaSuelo(zona.limite), vieja.geometriaSuelo(zona.limite), 'suelo');
 });

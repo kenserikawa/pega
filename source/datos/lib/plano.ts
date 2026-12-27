@@ -1,6 +1,9 @@
 // Geometría plana en metros locales (x este, z sur). Sin proyección: la usa también la web.
 import type { Poligono, Punto, Rumbo } from './tipos.ts';
 
+/** Cuánto queda la calzada por debajo de la acera (m). La acera está en y = 0. */
+export const BORDILLO = 0.14;
+
 /** Redondea a 1 decimal y convierte −0 en 0 (para que el JSON y las comparaciones sean estables). */
 export const r1 = (v: number): number => Math.round(v * 10) / 10 || 0;
 

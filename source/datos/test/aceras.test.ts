@@ -88,3 +88,16 @@ test('dos semáforos que salen de la calzada no acaban en el mismo sitio', () =>
  const { pegables: [a, b] } = calcular([recta(50)], [semaforo([50, 51], Math.PI), semaforo([50, 52], Math.PI)]);
  assert.ok(Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]) >= 0.6 - 1e-9, `${a.p} y ${b.p}`);
 });
+test('dos calzadas que se juntan en ángulo no dejan una isla en forma de aguja', () => {
+ // Los bordes se separan muy poco a poco: la punta de la isla empieza cuando ya mide medio metro.
+ const { aceras } = calcular([calle([[-60, 50], [160, 50]]), calle([[0, 50], [160, 66]])]);
+ for (const x of [82, 83, 84]) assert.equal(que(aceras, [x, 54.1]), -1, `acera en x = ${x}`);
+ assert.ok(que(aceras, [120, 56]) >= 0);
+});
+test('los anillos no repiten puntos ni tienen menos de tres', () => {
+ const { aceras, peatonales } = calcular([recta(50), cruzada(33.33)], [senal([50, 50]), senal([70, 47])], []);
+ for (const r of [...aceras, ...peatonales].flat()) {
+  assert.ok(r.length >= 3);
+  r.forEach((p, i) => assert.notDeepEqual(p, r[(i + 1) % r.length]));
+ }
+});
