@@ -237,6 +237,24 @@ export function vistaLibre(m: Mundo, desde: Punto, hacia: Punto, max = VISTA.max
  return max;
 }
 
+/**
+ * El ancho de fachada a fachada de la calle más cercana a p (la mediana de tres cortes, para que un cruce no cuente como
+ * calle anchísima), hasta 40 m; 0 si no hay ninguna a mano.
+ */
+export function anchoCalle(m: Mundo, p: Punto): number {
+ let mejor: { q: Punto; u: Punto; d: number } | null = null;
+ for (const s of celdaDe(m, p)?.calles ?? []) {
+  const q = proyectar(p, s.a, s.b), d = Math.hypot(q[0] - p[0], q[1] - p[1]), l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+  if (l > 0 && (!mejor || d < mejor.d)) mejor = { q, u: [(s.b[0] - s.a[0]) / l, (s.b[1] - s.a[1]) / l], d };
+ }
+ if (!mejor) return 0;
+ const { q, u } = mejor;
+ return [-7, 0, 7].map(k => {
+  const c: Punto = [q[0] + u[0] * k, q[1] + u[1] * k];
+  return vistaLibre(m, c, [c[0] - u[1], c[1] + u[0]], 20) + vistaLibre(m, c, [c[0] + u[1], c[1] - u[0]], 20);
+ }).sort((a, b) => a - b)[1];
+}
+
 export const pegadoAPoste = (m: Mundo, p: Punto, radio = POSTE) => !!celdaDe(m, p)?.postes.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < radio);
 
 /** Cuántos de `focos` caben en el encuadre (a ≤ `semi` rad de la línea p→c) y no los tapa un edificio. */

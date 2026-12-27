@@ -20,7 +20,13 @@ export const AJUSTES = {
   * segundo va a `segundo` veces eso y te corta el paso. Te pillan a `alcance` metros. Se rinden tras `sinVerte` segundos
   * sin verte o a los `maximo`; al perderte de vista aún saben por dónde has ido durante `intuye` segundos.
   */
- policia: { velocidad: 7.2, cansado: 5.4, aguante: 10, segundo: 0.96, vista: 35, alcance: 0.9, sinVerte: 4, intuye: 1.2, maximo: 30 },
+ policia: { velocidad: 7.2, cansado: 5.4, aguante: 10, segundo: 0.96, vista: 35, alcance: 0.9, sinVerte: 4, intuye: 1.2, maximo: 30, reaccion: 0.8 },
+ /**
+  * Los transeúntes, cerca de la esquina (`radio`). Cuanto más ancha la calle, más gente: `porMetro` de fachada a fachada, entre `min` y `max`. Andan a `andar` m/s. Te ven a `ve` metros, hasta `angulo` grados a cada lado de
+  * hacia donde miran, y tardan `darseCuenta` segundos en notar que pintas o pegas; luego se quedan `visto` segundos mirándote y
+  * deciden: `secreta` (tanto por uno) va a por ti, `llaman` tarda `llamar` segundos en avisar y el resto sigue su camino.
+  */
+ gente: { porMetro: 0.4, min: 2, max: 9, radio: 70, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 2.5, llaman: 0.19, secreta: 0.01 },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
  /** Tras pillarte: tiempo sin pintar en la esquina, y a qué distancia apareces. */

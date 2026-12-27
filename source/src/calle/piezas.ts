@@ -84,8 +84,12 @@ export class Piezas {
   this.alCambiar();
  }
 
+ /** Se ha pintado algo desde la última vez que se miró (lo apaga quien lo mira). */
+ pintando = false;
+
  /** El trazo que se está pintando (sin guardar); null lo quita. */
  enCurso(sitio: Sitio, t: Trazo | null): void {
+  if (t) this.pintando = true;
   const k = lugar(sitio.tramo.edificio, sitio.tramo.indice, sitio.s);
   let h = this.hojas.get(k);
   if (!t) {

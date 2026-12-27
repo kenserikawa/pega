@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
+import { crearJugador } from '../calle/fisica.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import { Patrulla, rutaPatrulla, type Suceso } from '../calle/patrulla.ts';
 import { zonaReal } from './zonaReal.ts';
@@ -105,4 +106,26 @@ test('patrulla: mientras lo reducen sigue en alerta y ya no se puede escapar', (
  assert.ok(x.alerta && x.estado.detenido === 0);
  assert.deepEqual(correr(x, 1, () => en(OCULTO, false)).nombres, []);
  assert.ok(Math.abs(x.estado.detenido! - 1) < 0.05);
+});
+test('patrulla: si llaman, viene enseguida a donde pintabas, aunque ya no estés', () => {
+ const x = nueva();
+ x.llamar(PARED);
+ const r = correr(x, 30, () => en(OCULTO, false), () => x.estado.fase === 'calma' && x.estado.agentes.length > 0);
+ assert.deepEqual(r.nombres, ['aviso', 'bajan', 'escapas']);
+ assert.ok(r.sucesos[1].t < AJUSTES.aviso + 0.6, String(r.sucesos[1].t));
+ const c = x.estado.coche!.p;
+ assert.ok(Math.hypot(c[0] - PARED[0], c[1] - PARED[1]) < 20);
+});
+test('patrulla: el policía secreta va solo, sin coche, con un instante para reaccionar', () => {
+ const x = nueva(), p: Punto = [PARED[0], PARED[1] - 4];
+ x.secreta(crearJugador(M, p, 0), PARED);
+ assert.ok(x.alerta && x.estado.secreta && !x.estado.coche && x.estado.agentes.length === 1);
+ correr(x, AJUSTES.policia.reaccion - 0.1, () => en(PARED));
+ assert.ok(Math.hypot(x.estado.agentes[0].p[0] - p[0], x.estado.agentes[0].p[1] - p[1]) < 0.1);
+ assert.equal(x.soltar(), null);
+ const r = correr(x, 20, () => en(PARED), () => x.estado.fase === 'vigilada');
+ assert.deepEqual(r.nombres, ['atrapado', 'pillado']);
+ x.avanzar(DT, en(PARED, false));
+ assert.ok(x.soltar(), 'vuelve a ser un transeúnte'); assert.equal(x.soltar(), null);
+ assert.equal(x.estado.agentes.length, 0);
 });

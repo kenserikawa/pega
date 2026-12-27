@@ -3,6 +3,7 @@ import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import { libre, type Mundo, sobreCalzada } from './mundo.ts';
+import type { Jugador } from './fisica.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
 
 /** El recorrido del coche. `cruce`: a cuántos metros del principio queda el cruce. */
@@ -168,6 +169,8 @@ export type FasePatrulla = 'calma' | 'aviso' | 'persecucion' | 'detenido' | 'vig
 export type EstadoPatrulla = {
  fase: FasePatrulla; cuenta: number; origen: Punto | null; coche: { p: Punto; rumbo: number; velocidad: number } | null;
  agentes: Agente[]; cerca: number | null; perdido: number; detenido: number | null; puestos: Punto[];
+ /** Quien te persigue es un transeúnte que era policía. */
+ secreta: boolean;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
 /** El jugador: dónde está, a qué velocidad va y si está pintando. */
@@ -194,6 +197,10 @@ export class Patrulla {
  private caza: Persecucion | null = null;
  private jugador: Punto = [0, 0];
  private suelo: Punto = [0, 0];
+ /** Donde han dicho que pintabas, si alguien ha llamado. */
+ private llamada: Punto | null = null;
+ private deCalle = false;
+ private libre: Agente | null = null;
  /** El coche: su ruta (ida o vuelta), por qué metro va, dónde para (null: sigue hasta irse) y lo que aún espera en el extremo. */
  private coche: { r: Ruta; d: number; velocidad: number; parada: number | null; quieto: number } | null = null;
 
@@ -213,6 +220,7 @@ export class Patrulla {
    perdido: corren ? Math.min(1, corren.sinVerte / AJUSTES.policia.sinVerte) : 0,
    detenido: this.fase === 'detenido' ? AJUSTES.detencion - this.cuenta : null,
    puestos: this.caza?.puestos ?? [],
+   secreta: this.deCalle && !!this.caza,
   };
  }
 
@@ -225,6 +233,22 @@ export class Patrulla {
   for (let queda = Math.min(dt, SALTO_MAX); queda > 1e-9; queda -= PASO) this.paso(Math.min(PASO, queda), j, sucesos);
   return sucesos;
  }
+
+ /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio. */
+ llamar(p: Punto): void { if (this.fase === 'calma') this.llamada = [p[0], p[1]]; }
+
+ /** Un transeúnte resulta ser policía y va a por ti, sin coche ni aviso. */
+ secreta(j: Jugador, p: Punto): void {
+  if (this.fase !== 'calma' || this.caza || this.coche) return;
+  this.caza = new Persecucion(this.m, p);
+  this.caza.desde(j);
+  this.jugador = p;
+  this.deCalle = true;
+  this.fase = 'persecucion';
+ }
+
+ /** El policía secreta que acaba de dejarlo, una vez, para que vuelva con los transeúntes. */
+ soltar(): Agente | null { const a = this.libre; this.libre = null; return a; }
 
  private sorteo([min, max]: [number, number]): number { return min + (max - min) * this.azar(); }
 
@@ -255,10 +279,13 @@ export class Patrulla {
    return;
   }
   // Te hayan pillado o no, los policías vuelven al coche, el coche se va y hasta entonces no viene otro.
+  if (this.deCalle) { this.libre = this.caza?.agentes[0] ?? null; this.caza = null; this.deCalle = false; }
   if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) c.parada = null; } }
   else if (c) { this.mover(c, dt); if (c.d >= c.r.largo) this.coche = null; }
   if (this.fase === 'vigilada') { this.cuenta = Math.max(0, this.cuenta - dt); if (this.cuenta <= 0) this.calmar(); return; }
-  if (c || !j.creando) return;
+  if (c) return;
+  if (this.llamada) { this.salir(this.llamada); this.llamada = null; sucesos.push('aviso'); return; }
+  if (!j.creando) return;
   this.espera -= dt;
   if (this.espera <= 0) { this.salir(j.p); sucesos.push('aviso'); }
  }

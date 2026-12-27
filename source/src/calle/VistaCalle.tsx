@@ -6,7 +6,8 @@ import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './air
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
 import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, GIRO_MAX, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Poster, sinPoster } from './guardado.ts';
-import { type Alerta, AvisoPatrulla, Crear } from './Crear.tsx';
+import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type Testigo } from './Crear.tsx';
+import type { SucesoGente, Transeunte } from './transeuntes.ts';
 import { cambiarGraffiti, conTrazo, type Graffiti, leerGraffiti, llena, sinPieza, type Trazo } from './graffiti.ts';
 import { Mandos } from './Mandos.tsx';
 import type { EstadoPatrulla, Suceso } from './patrulla.ts';
@@ -92,6 +93,8 @@ const NO_PINTAR: Record<NoPintar, string> = {
  'no-cabe': 'Esta pared es demasiado estrecha.', 'sin-patrulla': 'Por aquí no pasa la patrulla.',
 };
 const EN_ALERTA = 'Espera a que pase la patrulla.';
+/** Con ?testigo=pasa, llama o secreta, todo el que te vea hace eso (para probarlo). */
+const SUERTE_TESTIGO = ({ pasa: 0.5, llama: 0.9, secreta: 0.999 } as Record<string, number>)[new URLSearchParams(location.search).get('testigo') ?? ''] ?? null;
 /** Con ?patrulla=ya, la primera llega a los 3 s de ponerse a pintar (para probarla). */
 const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') === 'ya';
 
@@ -162,6 +165,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const pintando = useRef<{ sitio: Sitio; id: string } | null>(null);
  /** Por qué no se puede pintar aquí, o si hay una pieza que seguir. */
  const [paraPintar, setParaPintar] = useState<NoPintar | 'nueva' | 'seguir'>('lejos');
+ const [testigo, setTestigo] = useState<Testigo | null>(null);
  const [alerta, setAlerta] = useState<Alerta | null>(null), [vigilada, setVigilada] = useState(0);
  const [pillado, setPillado] = useState(0);
 
@@ -190,6 +194,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    } catch (err) { fallo(err); return; }
    e.alCambiarModo = setModo;
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
+   e.suerteTestigo = SUERTE_TESTIGO;
+   e.alTestigo = (t, s) => manejadores.current.alTestigo(t, s);
    e.alPatrulla = (x, s) => manejadores.current.alPatrulla(x, s);
    if (MEDIR) e.alDibujar = medidor(setMedida);
    e.montar().then(() => {
@@ -363,6 +369,21 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   else if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: lo pintado se perderá al recargar.');
   else if (!antes.piezas.length) setNota('Guardado en este navegador. Los demás todavía no lo ven.');
  };
+ const flechaA = (q: readonly [number, number]) => {
+  const e = escena.current!, p = e.calleActual.p;
+  return Math.round((e.rumboCamara() - Math.atan2(q[0] - p[0], q[1] - p[1])) * 10) / 10;
+ };
+ const alTestigo = (t: Transeunte | null, s: SucesoGente[]) => {
+  for (const { tipo } of s) {
+   if (tipo === 'pasa') setNota('Sigue su camino: no va a decir nada.');
+   if (tipo === 'avisa') setNota('Ha llamado a la policía.');
+   if (tipo === 'secreta') setNota('¡Es policía secreta!');
+  }
+  // Que alguien pueda verte solo importa si estás a ello: paseando no se dice.
+  const ocupado = fase === 'crear' || escena.current?.pegando;
+  const nuevo: Testigo | null = t && (t.animo !== 'pasea' || ocupado || t.nota > 0) ? { que: t.animo === 'visto' || t.animo === 'llama' ? t.animo : 'cerca', nota: Math.round(t.nota * 10) / 10, flecha: flechaA(t.p) } : null;
+  setTestigo(a => (JSON.stringify(a) === JSON.stringify(nuevo) ? a : nuevo));
+ };
  const alPatrulla = (x: EstadoPatrulla, s: Suceso[]) => {
   const e = escena.current;
   if (!e) return;
@@ -373,7 +394,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? x.coche?.p ?? x.origen;
   const nueva: Alerta | null = x.fase !== 'calma' && x.fase !== 'vigilada' && viene ? {
    segundos: x.fase === 'aviso' ? Math.max(1, Math.ceil(x.cuenta)) : null, cerca: Math.round(x.cerca ?? 0), perdido: Math.round(x.perdido * 20) / 20,
-   flecha: Math.round((e.rumboCamara() - Math.atan2(viene[0] - p[0], viene[1] - p[1])) * 10) / 10, detenido: x.fase === 'detenido',
+   flecha: flechaA(viene), detenido: x.fase === 'detenido', secreta: x.secreta,
   } : null;
   setAlerta(a => (JSON.stringify(a) === JSON.stringify(nueva) ? a : nueva));
   setVigilada(x.fase === 'vigilada' ? Math.ceil(x.cuenta) : 0);
@@ -426,8 +447,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   return () => removeEventListener('keydown', f);
  }, []);
  // Los oyentes se ponen una vez: llaman a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ alTocar, alTrazo, alPatrulla, alGrosor, alTeclear });
- manejadores.current = { alTocar, alTrazo, alPatrulla, alGrosor, alTeclear };
+ const manejadores = useRef({ alTocar, alTrazo, alTestigo, alPatrulla, alGrosor, alTeclear });
+ manejadores.current = { alTocar, alTrazo, alTestigo, alPatrulla, alGrosor, alTeclear };
 
  const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && fase !== 'paint' && fase !== 'cambiar' && fase !== 'crear';
  const sePuede = !alerta && !vigilada && (paraPintar === 'nueva' || paraPintar === 'seguir');
@@ -477,6 +498,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
   {enCalle && fase === 'crear' && <Crear color={color} grosor={grosor} alColor={setColor} alGrosor={setGrosor} />}
   {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}
+  {enCalle && !alerta && testigo && <AvisoTestigo testigo={testigo} />}
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
   {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alSaltar={() => controles.current?.saltar()} />}
   {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}

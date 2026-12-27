@@ -59,6 +59,13 @@ export class Persecucion {
   this.t = this.oculto = 0;
  }
 
+ /** Uno solo, a pie desde donde está: tarda un instante en arrancar. */
+ desde(j: Jugador): void {
+  this.dos = [{ a: { ...j, porra: 0, golpe: 0 }, camino: [j.p], ve: true, mira: 0, meta: this.rastro[0], atasco: 0, rodeo: 0, lado: 1 }];
+  this.t = -AJUSTES.policia.reaccion;
+  this.oculto = 0;
+ }
+
  /** `v`: la velocidad del jugador, para cortarle el paso. */
  avanzar(dt: number, p: Punto, v: Punto): 'atrapado' | 'perdido' | null {
   const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = AJUSTES.policia;
@@ -69,6 +76,10 @@ export class Persecucion {
    if (!x.ve) x.meta = this.porElRastro(x);
   }
   this.mirar(p, dt, this.dos.some(x => x.ve));
+  if (this.t < 0) {
+   for (const x of this.dos) { this.correr(x, -1, null, 0, dt); x.a.porra = Math.min(1, x.a.porra + 3 * dt); x.a.rumbo = Math.atan2(p[0] - x.a.p[0], p[1] - x.a.p[1]); }
+   return null;
+  }
   // Aguantan un rato a tope y luego aflojan poco a poco.
   const k = Math.min(1, Math.max(0, (this.t - aguante) / 3)), rapidez = velocidad + (cansado - velocidad) * k;
   this.dos.forEach((x, i) => {

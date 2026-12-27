@@ -173,6 +173,10 @@ export function poseEncogido(p: Pose, k: number, golpe: number): Pose {
  }
  return mezclar(p, o, k);
 }
+/** Al teléfono: la mano derecha en la oreja. `k`, de 0 a 1. */
+export function poseTelefono(p: Pose, k: number): Pose {
+ return mezclar(p, { ...p, brazoD: 32 * G, codoD: 142 * G, abreD: 34 * G }, k);
+}
 /** Con la porra en alto (`alto`) y dando el golpe hacia el suelo (`golpe`), los dos de 0 a 1. */
 export function posePorra(p: Pose, alto: number, golpe: number): Pose {
  if (alto <= 0) return p;

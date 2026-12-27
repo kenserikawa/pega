@@ -9,7 +9,7 @@ import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePa
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Coche } from './coche.ts';
-import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
+import { enRuta, type EstadoPatrulla, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { Piezas } from './piezas.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar } from './zonas.ts';
@@ -21,7 +21,9 @@ import { alturaSuelo, type Mundo, crearMundo } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
 import { Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseReposo } from './poses.ts';
+import { Peaton } from './peaton.ts';
 import { Policia } from './policia.ts';
+import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS, crearTrazos } from './trazos.ts';
@@ -129,6 +131,17 @@ export class Escena {
  private patrulla: Patrulla | null = null;
  private coche: Coche | null = null;
  private policias: Policia[] = [];
+ /** La gente de la esquina, con su figura por número. */
+ private transeuntes: Transeuntes | null = null;
+ private peatones = new Map<number, Peaton>();
+ private secreta: number | null = null;
+ /** Segundos que aún se te nota lo que acabas de hacer, y dónde fue. */
+ private delito = 0;
+ private lugarDelito: Punto = [0, 0];
+ /** Quién te puede ver o te ha visto, y lo que acaba de pasar con la gente. */
+ alTestigo: ((t: Transeunte | null, s: SucesoGente[]) => void) | null = null;
+ /** Para probar: lo que decide quien te ve, de 0 a 1, en vez del azar. */
+ suerteTestigo: number | null = null;
  /** Te han cogido: de 0 (de pie) a 1 (en el suelo, encogido), y cómo se encoge con cada porrazo. */
  private caida = 0;
  private golpe = 0;
@@ -438,7 +451,7 @@ export class Escena {
   const posible = camaraDetras(m, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado }).distancia;
   this.distancia = acercar(Math.min(this.distancia, e.distancia), posible, dt);
   this.colocarCamaraCalle();
-  const ronda = this.avanzarPatrulla(dt);
+  const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
   return ronda || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
  }
 
@@ -473,7 +486,12 @@ export class Escena {
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
-  this.patrulla ??= new Patrulla(m, ruta, Math.random, this.primeraPatrulla);
+  this.prepararPatrulla(ruta);
+  this.despertar();
+ }
+
+ private prepararPatrulla(ruta: Ruta): Patrulla {
+  this.patrulla ??= new Patrulla(this.mundo(), ruta, Math.random, this.primeraPatrulla);
   if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
   for (let k = this.policias.length; k < 2 && this.muneco; k++) {
    const x = new Policia(this.muneco, TINTA);
@@ -481,7 +499,55 @@ export class Escena {
    this.escena.add(x.grupo);
    this.policias.push(x);
   }
-  this.despertar();
+  return this.patrulla;
+ }
+
+ /** Un fotograma de la gente: anda, te ve y decide. Devuelve si hace falta otro (hay gente cerca). */
+ private avanzarGente(dt: number): boolean {
+  const ruta = this.ruta(), p = this.calleActual.p;
+  if (!ruta || !this.muneco) return false;
+  const x = this.transeuntes ??= new Transeuntes(this.mundo(), enRuta(ruta, ruta.cruce).p);
+  x.suerte = this.suerteTestigo;
+  const libre = this.patrulla?.soltar();
+  if (libre && this.secreta !== null) { x.devolver(this.secreta, libre); this.secreta = null; }
+  if (!x.activos(p)) {
+   for (const q of this.peatones.values()) q.grupo.visible = false;
+   return false;
+  }
+  if (this.piezas.pintando || this.posteres.mano) { this.delito = 1; this.lugarDelito = [p[0], p[1]]; }
+  this.piezas.pintando = false;
+  this.delito = Math.max(0, this.delito - dt);
+  const e = this.patrulla?.estado, atento = !e || (e.fase === 'calma' && !e.coche);
+  const sucesos = x.avanzar(dt, { p, delinque: this.delito > 0, atento });
+  for (const s of sucesos) {
+   if (s.tipo === 'avisa') this.prepararPatrulla(ruta).llamar(this.lugarDelito);
+   if (s.tipo === 'secreta') { this.secreta = s.quien.id; this.prepararPatrulla(ruta).secreta(s.quien, [p[0], p[1]]); }
+  }
+  const gente = x.gente;
+  for (const [id, q] of this.peatones) q.grupo.visible = id === this.secreta || gente.some(a => a.id === id);
+  let nuevos = 1; // las figuras se hacen de una en una, para no parar la imagen
+  for (const a of gente) {
+   if (!this.peatones.has(a.id)) {
+    if (nuevos-- <= 0) continue;
+    const q = new Peaton(this.muneco, a.id, TINTA);
+    this.peatones.set(a.id, q);
+    this.escena.add(q.grupo);
+   }
+   this.ponerPeaton(this.peatones.get(a.id)!, a, dt);
+  }
+  this.alTestigo?.(atento ? x.testigo(p) : null, sucesos);
+  return true;
+ }
+
+ private ponerPeaton(q: Peaton, a: Parameters<Peaton['poner']>[0], dt: number) {
+  q.poner(a, dt, this.camara, !sinMovimiento());
+  q.opacidad(this.opacidadEn(a));
+ }
+
+ /** Lo opaco que se ve alguien según lo cerca que esté de la cámara. */
+ private opacidadEn(a: { p: Punto; y: number }): number {
+  const { x, y, z } = this.camara.position;
+  return opacidad(Math.hypot(x - a.p[0], z - a.p[1], Math.max(0, y - a.y - 1.6)));
  }
 
  private dejarDeCrear() {
@@ -596,13 +662,14 @@ export class Escena {
    if (e.coche) this.coche.poner(e.coche, performance.now(), !sinMovimiento());
   }
   this.policias.forEach((q, k) => {
-   const a = e.agentes[k];
+   const a = e.secreta ? undefined : e.agentes[k];
    q.grupo.visible = !!a;
    if (!a) return;
    q.poner(a, dt);
-   const { x: cx, y: cy, z: cz } = this.camara.position;
-   q.opacidad(opacidad(Math.hypot(cx - a.p[0], cz - a.p[1], Math.max(0, cy - a.y - 1.6))));
+   q.opacidad(this.opacidadEn(a));
   });
+  const secreto = e.secreta && this.secreta !== null ? this.peatones.get(this.secreta) : undefined;
+  if (secreto && e.agentes[0]) this.ponerPeaton(secreto, e.agentes[0], dt);
   if (sucesos.includes('atrapado')) {
    this.dejarDePegar();
    this.crear(null);
@@ -779,7 +846,7 @@ export class Escena {
    this.dejarDeCrear();
    this.reaparicion = null;
    if (this.coche) this.coche.grupo.visible = false;
-   for (const x of this.policias) x.grupo.visible = false;
+   for (const x of [...this.policias, ...this.peatones.values()]) x.grupo.visible = false;
    this.piezas.ver(null);
   }
   if (!enCalle) {
@@ -913,7 +980,7 @@ export class Escena {
   this.piezas.destruir();
   this.quitarMarco();
   this.coche?.dispose();
-  for (const x of this.policias) x.dispose();
+  for (const x of [...this.policias, ...this.peatones.values()]) x.dispose();
   this.muneco?.dispose();
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();

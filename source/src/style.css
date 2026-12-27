@@ -45,6 +45,9 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-borde-ven{border-width:14px;animation-duration:.4s}
 @keyframes calle-aviso-borde{from{opacity:1}to{opacity:.25}}
 .calle-alerta{position:absolute;z-index:11;left:0;right:0;top:66px;margin:0 auto;width:max-content;max-width:calc(100% - 40px);box-sizing:border-box;padding:8px 14px;background:#ff5a36;color:#16151c;border:2px solid #16151c;font-size:15px;text-align:center;pointer-events:none}
+.calle-testigo{background:#fff}
+.calle-testigo .calle-viendo{background:rgba(22,21,28,.15)}
+.calle-visto{background:#ffd23f}
 .calle-viendo{display:block;height:6px;margin-top:6px;background:rgba(255,255,255,.55)}
 .calle-viendo span{display:block;height:100%;background:#16151c;transform-origin:left}
 .calle-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

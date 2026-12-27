@@ -5,6 +5,7 @@ import { crearJugador } from '../calle/fisica.ts';
 import { poseEncogido, poseReposo } from '../calle/poses.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import { Muneco } from '../calle/muneco.ts';
+import { Peaton } from '../calle/peaton.ts';
 import { Policia } from '../calle/policia.ts';
 import { ZONA_PRUEBA as ZONA } from './zonaPrueba.ts';
 
@@ -50,4 +51,34 @@ test('jugador: cae y se queda recogido en el suelo, sin hundirse; al recolocarlo
  assert.ok(suelo.every(v => Math.hypot(v.x, v.z) < 0.75), 'hecho un ovillo');
  assert.ok(suelo[7].distanceTo(suelo[2]) < 0.4 && suelo[8].distanceTo(suelo[2]) < 0.4, 'las manos cubren la cabeza');
  assert.ok(ver(0)[2].y > 1.4);
+});
+test('transeúnte: el mismo cuerpo, con el móvil en la oreja al llamar, y la porra solo si es secreta', () => {
+ const p = new Peaton(jugador, 1, '#1f3fae'), a = crearJugador(M, [48, 48], 0);
+ const ver = (x: object) => { for (let i = 0; i < 30; i++) p.poner({ ...a, ...x }, 1 / 60, new THREE.PerspectiveCamera()); p.grupo.updateMatrixWorld(true); };
+ const visible = (n: string) => p.grupo.getObjectByName(n)!.visible;
+ ver({ animo: 'pasea', telefono: 0 });
+ assert.deepEqual(['marca', 'movil', 'porra'].map(visible), [false, false, false]);
+ ver({ animo: 'visto', telefono: 0 }); assert.equal(visible('marca'), true);
+ ver({ animo: 'llama', telefono: 1 }); assert.equal(visible('movil'), true);
+ assert.ok(sitio(p.muneco.hueso('manoD')).distanceTo(sitio(p.muneco.hueso('cabeza'))) < 0.3, 'la mano, en la oreja');
+ ver({ porra: 1, golpe: 0 }); assert.deepEqual(['marca', 'movil', 'porra'].map(visible), [true, false, true]);
+});
+test('signos: sobre la cabeza se lee lo que piensa cada uno', () => {
+ const p = new Peaton(jugador, 0, '#1f3fae'), a = crearJugador(M, [48, 48], 0), camara = new THREE.PerspectiveCamera();
+ camara.position.set(48, 1.7, 62); camara.lookAt(48, 1.7, 48);
+ const ver = (x: object, s = 0.5) => { for (let t = 0; t < s; t += 1 / 60) p.poner({ ...a, ...x }, 1 / 60, camara); return p.signo; };
+ assert.equal(ver({ animo: 'pasea', nota: 0 }), null);
+ assert.equal(ver({ animo: 'pasea', nota: 0.4 }), '?', 'sospecha');
+ assert.equal(ver({ animo: 'visto', nota: 1 }, 0.05), '!');
+ const marca = p.grupo.getObjectByName('marca')!, alto = () => marca.scale.y;
+ const salto = alto(); ver({ animo: 'visto', nota: 1 });
+ assert.ok(salto > alto() * 1.1, 'aparece de golpe, más grande');
+ assert.ok(alto() > 1.8, 'a 14 m se agranda para que se lea');
+ p.grupo.updateMatrixWorld(true);
+ const mira = new THREE.Vector3(0, 0, 1).applyQuaternion(marca.getWorldQuaternion(new THREE.Quaternion()));
+ assert.ok(mira.dot(camara.getWorldDirection(new THREE.Vector3())) < -0.99, 'siempre de frente a la cámara');
+ assert.equal(ver({ animo: 'llama', nota: 1, telefono: 1 }), 'telefono');
+ assert.equal(ver({ animo: 'pasa', nota: 1 }), '…');
+ assert.equal(ver({ animo: 'pasa', nota: 1 }, 2), null, 'y se va');
+ assert.equal(ver({ porra: 0.5, golpe: 0 }), '!', 'el secreta');
 });

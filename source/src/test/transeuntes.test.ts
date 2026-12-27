@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from '../calle/ajustes.ts';
+import { crearJugador } from '../calle/fisica.ts';
+import { anchoCalle, crearMundo, libre, sobreCalzada } from '../calle/mundo.ts';
+import { cuantosEn, decidir, type SucesoGente, Transeuntes } from '../calle/transeuntes.ts';
+import { zonaReal } from './zonaReal.ts';
+
+const Z = zonaReal(), M = crearMundo(Z), PARED: Punto = [81.7, 225.3], OCULTO: Punto = [120, 262], DT = 1 / 30;
+const CRUCE = Z.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
+/** Azar repetible. */
+const azar = (s = 1) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+const dist = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const quien = (delinque: boolean, atento = true, p = PARED) => ({ p, delinque, atento });
+/** Uno solo, a `d` metros por la acera, mirando hacia el jugador (o de espaldas), que decidirá según `suerte`. */
+function uno(suerte: number, d = 6, deEspaldas = false) {
+ const x = new Transeuntes(M, CRUCE, () => suerte, 0), p: Punto = [PARED[0], PARED[1] - d];
+ assert.ok(libre(M, p), 'sitio de la prueba');
+ x.meter(crearJugador(M, p, Math.atan2(PARED[0] - p[0], PARED[1] - p[1]) + (deEspaldas ? Math.PI : 0)));
+ return x;
+}
+function correr(x: Transeuntes, s: number, j: ReturnType<typeof quien>) {
+ const r: { t: number; s: SucesoGente['tipo'] }[] = [];
+ for (let t = 0; t < s; t += DT) for (const k of x.avanzar(DT, j)) r.push({ t, s: k.tipo });
+ return r;
+}
+
+test('decidir: el 80 % pasa, el 19 % llama y el 1 % es policía secreta', () => {
+ const n = { pasa: 0, llama: 0, secreta: 0 };
+ for (let i = 0; i < 10000; i++) n[decidir((i + 0.5) / 10000)]++;
+ assert.deepEqual(n, { pasa: 8000, llama: 1900, secreta: 100 });
+});
+test('gente: pasean por la acera sin pisar la calzada ni atravesar nada, y no se quedan atascados', () => {
+ const x = new Transeuntes(M, CRUCE, azar(7)), antes = new Map<number, Punto>(), andado = new Map<number, number>();
+ let pasos = 0, fuera = 0;
+ for (let t = 0; t < 60; t += DT) {
+  x.avanzar(DT, quien(false));
+  for (const g of x.gente) {
+   assert.ok(libre(M, g.p), String(g.p));
+   pasos++; if (sobreCalzada(M, g.p)) fuera++;
+   const a = antes.get(g.id);
+   if (a && dist(a, g.p) < 1) andado.set(g.id, (andado.get(g.id) ?? 0) + dist(a, g.p));
+   antes.set(g.id, g.p);
+  }
+ }
+ assert.equal(x.gente.length, cuantosEn(M, PARED));
+ assert.ok(fuera / pasos < 0.02, `${fuera} de ${pasos}`);
+ for (const [id, m] of andado) assert.ok(m > 45, `el ${id} solo anda ${m} m en un minuto`);
+});
+test('gente: cuanto más ancha la calle, más gente', () => {
+ const ancha: Punto = [81.7, 215], estrecha = OCULTO;
+ assert.ok(anchoCalle(M, ancha) > anchoCalle(M, estrecha) + 4, `${anchoCalle(M, ancha)} y ${anchoCalle(M, estrecha)}`);
+ assert.ok(cuantosEn(M, ancha) >= cuantosEn(M, estrecha) + 2, `${cuantosEn(M, ancha)} y ${cuantosEn(M, estrecha)}`);
+});
+test('gente: quien no te ve hacer nada sigue a lo suyo', () => {
+ assert.deepEqual(correr(uno(0.999), 4, quien(false)), []);
+});
+test('gente: te ve pintar, se para y te mira, y casi siempre sigue su camino; una sola vez', () => {
+ const x = uno(0.5);
+ let r = correr(x, AJUSTES.gente.darseCuenta + 0.2, quien(true));
+ assert.deepEqual(r.map(k => k.s), ['visto']);
+ const g = x.gente[0];
+ correr(x, 0.6, quien(true));
+ assert.equal(x.gente[0].animo, 'visto');
+ assert.ok(Math.hypot(...x.gente[0].v) < 0.1 && dist(g.p, x.gente[0].p) < 0.6);
+ assert.ok(Math.cos(Math.atan2(PARED[0] - x.gente[0].p[0], PARED[1] - x.gente[0].p[1]) - x.gente[0].rumbo) > 0.95);
+ r = correr(x, 6, quien(true));
+ assert.deepEqual(r.map(k => k.s), ['pasa']);
+});
+test('gente: el que llama tarda un poco, con el móvil en la oreja, y entonces avisa', () => {
+ const r = correr(uno(0.9), 8, quien(true)), en = (s: string) => r.find(k => k.s === s)!.t;
+ assert.deepEqual(r.map(k => k.s), ['visto', 'llama', 'avisa']);
+ assert.ok(Math.abs(en('llama') - en('visto') - AJUSTES.gente.visto) < 0.1);
+ assert.ok(Math.abs(en('avisa') - en('llama') - AJUSTES.gente.llamar) < 0.1);
+});
+test('gente: el policía secreta deja de ser un transeúnte hasta que se le devuelve', () => {
+ const x = uno(0.995), r = correr(x, 5, quien(true));
+ assert.deepEqual(r.map(k => k.s), ['visto', 'secreta']);
+ assert.equal(x.gente.length, 0);
+ x.devolver(0, crearJugador(M, [83, 229], 0));
+ assert.deepEqual(correr(x, 5, quien(true)), [], 'y ya no vuelve a reconocerte');
+ assert.equal(x.gente.length, 1);
+});
+test('gente: de espaldas o lejos no te ven', () => {
+ assert.deepEqual(correr(uno(0.5, 6, true), 1.5, quien(true)), []);
+ assert.deepEqual(correr(uno(0.5, AJUSTES.gente.ve + 4), 1.5, quien(true)), []);
+});
+test('gente: con la patrulla ya en marcha nadie más se mete', () => {
+ assert.deepEqual(correr(uno(0.9), 5, quien(true, false)), []);
+});
+test('gente: avisa de quien puede verte antes de que se dé cuenta', () => {
+ const x = uno(0.5);
+ correr(x, 0.1, quien(false));
+ assert.ok(x.testigo(PARED)); assert.equal(x.testigo(PARED)!.nota, 0);
+ assert.equal(uno(0.5, 6, true).testigo(PARED), null);
+});
