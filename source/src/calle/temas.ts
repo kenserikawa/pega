@@ -3,8 +3,8 @@ export type NombreTema = 'azul' | 'negro';
 export type Tema = { tinta: string; sombra: string; calzada: string; peatonal: string };
 
 export const TEMAS: Record<NombreTema, Tema> = {
- azul: { tinta: '#1f3fae', sombra: '#dfe6f6', calzada: '#d3dbee', peatonal: '#f2f4fa' },
- negro: { tinta: '#161616', sombra: '#e2e2de', calzada: '#d6d6d2', peatonal: '#f3f3f1' },
+ azul: { tinta: '#1f3fae', sombra: '#dfe6f6', calzada: '#c9cddb', peatonal: '#f2f4fa' },
+ negro: { tinta: '#161616', sombra: '#e2e2de', calzada: '#cacac6', peatonal: '#f3f3f1' },
 };
 export const PAPEL = '#fcfcfa', SUELO = '#fbfbf8', BLANCO = '#ffffff';
 

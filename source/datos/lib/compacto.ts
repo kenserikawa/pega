@@ -58,7 +58,7 @@ export function compactarZona(z: Zona): ZonaCompacta {
 
 /** La zona en memoria tal como la usa la web (versión 1). La versión 1 pasa tal cual. */
 export function expandirZona(x: Zona | ZonaCompacta): Zona {
- if (x.version === 1) return x;
+ if (x.version === 1) return x.aceras ? x : { ...x, aceras: [], peatonales: [] };
  const { idsEdificios: [comun, resto], ...z } = x;
  let anterior = '';
  const edificios = x.edificios.map((fila, i): Edificio => {

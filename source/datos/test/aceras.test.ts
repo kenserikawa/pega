@@ -65,10 +65,11 @@ test('un semáforo de peatones en la calzada sale por el eje de su paso', () => 
  assert.ok(pegables[0].p[1] >= 54.2 && pegables[0].p[1] <= 54.5, `${pegables[0].p}`);
  assert.equal(que(aceras, pegables[0].p), que(aceras, [50, 70]));
 });
-test('un semáforo de coches en la calzada sale de lado, no hacia los coches', () => {
+test('un semáforo de coches en la calzada sale por la derecha de los coches, no hacia ellos', () => {
+ // Mira al este: los coches vienen del este hacia el oeste y su derecha es el norte (−z), aunque la izquierda esté más cerca.
  const { pegables } = calcular([recta(50)], [semaforo([50, 51], null, Math.PI / 2)]);
  assert.equal(pegables[0].p[0], 50);
- assert.ok(pegables[0].p[1] > 54);
+ assert.ok(pegables[0].p[1] < 46, `${pegables[0].p}`);
 });
 test('una señal de pared no abre isla', () => {
  assert.equal(que(calcular([recta(50)], [senal([50, 50], 'pared')]).aceras, [50, 50]), -1);
@@ -100,4 +101,10 @@ test('los anillos no repiten puntos ni tienen menos de tres', () => {
   assert.ok(r.length >= 3);
   r.forEach((p, i) => assert.notDeepEqual(p, r[(i + 1) % r.length]));
  }
+});
+test('junto al borde, la acera solo se ensancha lo justo para el poste', () => {
+ const { aceras } = calcular([recta(50)], [senal([50, 46.2]), senal([70, 45.7])]);
+ assert.ok(que(aceras, [50, 46.4]) >= 0);
+ assert.equal(que(aceras, [50, 46.9]), -1);
+ assert.equal(que(aceras, [70, 46.2]), -1); // a 30 cm del borde ya está en la acera: no hace falta
 });

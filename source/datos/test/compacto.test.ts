@@ -88,5 +88,10 @@ test('un fichero sin aceras (el que puede quedar en la caché) se abre con lista
  assert.deepEqual([z.aceras, z.peatonales], [[], []]);
 });
 test('esZona rechaza unas aceras que no son listas de anillos', () => {
- for (const aceras of [5, [5], [[5]], [[[1, 2, 3]]], [[[0, 0, 1, 0, 0, 0.5]]]]) assert.equal(esZona({ ...compactarZona(real), aceras }), false, JSON.stringify(aceras));
+ for (const aceras of [5, [5], [[]], [[5]], [[[1, 2, 3]]], [[[0, 0, 1, 0, 0, 0.5]]]]) assert.equal(esZona({ ...compactarZona(real), aceras }), false, JSON.stringify(aceras));
+});
+test('una versión 1 sin aceras también se abre con listas vacías', () => {
+ const { aceras: _a, peatonales: _p, ...v1 } = real;
+ const z = expandirZona(v1 as Zona);
+ assert.deepEqual([z.aceras, z.peatonales], [[], []]);
 });

@@ -12,9 +12,10 @@ const AGUJA = 0.25;           // ni islas ni puntas de acera de menos de 0,5 m d
 const LIMPIEZA = 0.05;
 const AREA_MINIMA = 0.5;
 const ISLA = 0.8;             // radio de la isla de un poste
-const UNIR = 1.6;             // con el borde más cerca que esto, la isla se une a la acera
-const ROCE = 0.3;             // un poste a menos de esto del borde también necesita acera alrededor
-const SEMAFORO = { paso: 0.1, maximo: 15, separacion: 0.6 };
+const UNIR = 1.6;             // con el borde más cerca que esto no hay isla: la acera se ensancha hasta el poste
+const ENSANCHE = 0.45;        // cuánta acera le queda alrededor en ese caso
+const ROCE = 0.15;            // también para un poste de la acera a menos de esto del borde
+const SEMAFORO = { paso: 0.1, margen: 0.3, maximo: 15, separacion: 0.6 };
 
 type P = { X: number; Y: number };
 type Rutas = P[][];
@@ -75,7 +76,7 @@ function borde(calzada: Punto[][], p: Punto): { q: Punto; d: number } {
 
 /**
  * Hacia dónde puede salir de la calzada, a lo largo de su paso. El de peatones solo retrocede (mira a la acera de enfrente,
- * donde está su pareja: acercarse los juntaría en el mismo lado); el de coches, a cualquiera de los dos lados.
+ * donde está su pareja: acercarse los juntaría en el mismo lado); el de coches, a su derecha y, si ahí no hay sitio, a la izquierda.
  */
 const salidas = (s: Semaforo): Rumbo[] => (s.peatones !== null ? [s.peatones + Math.PI] : [(s.coches ?? 0) + Math.PI / 2, (s.coches ?? 0) - Math.PI / 2]);
 
@@ -97,10 +98,10 @@ export function calcularAceras(z: { limite: Punto[]; edificios: Edificio[]; call
  const enEdificio = (p: Punto) => z.edificios.some(e => dentro(p, e.planta));
  const pegables = z.pegables.slice();
  const colocar = (o: Semaforo): Semaforo => {
-  for (let d = SEMAFORO.paso; d <= SEMAFORO.maximo; d += SEMAFORO.paso)
-   for (const r of salidas(o)) {
+  for (const r of salidas(o))
+   for (let d = SEMAFORO.paso; d <= SEMAFORO.maximo; d += SEMAFORO.paso) {
     const en = (k: number): Punto => [r1(o.p[0] + Math.sin(r) * k), r1(o.p[1] + Math.cos(r) * k)];
-    const p = en(d + ROCE);
+    const p = en(d + SEMAFORO.margen);
     if (!enCalzada(contorno, en(d)) && !enCalzada(contorno, p) && dentro(p, z.limite) && !enEdificio(p) && !ocupa(p, o)) return { ...o, p };
    }
   return o; // sin sitio a mano: se queda y tendrá su isla
@@ -111,7 +112,7 @@ export function calcularAceras(z: { limite: Punto[]; edificios: Edificio[]; call
   if (o.tipo === 'senal' && o.soporte === 'pared') return [];
   const { q, d } = borde(contorno, o.p), dentroDe = enCalzada(contorno, o.p);
   if (!dentroDe && d >= ROCE) return [];
-  return ensanchar([ruta(dentroDe && d < UNIR ? [o.p, q] : [o.p])], ISLA, ABIERTA);
+  return d < UNIR ? ensanchar([ruta([o.p, q])], ENSANCHE, ABIERTA) : ensanchar([ruta([o.p])], ISLA, ABIERTA);
  });
  const calzada = huecos.length ? limpiar(operar(RESTA, calles, operar(UNION, huecos))) : calles;
  return {

@@ -3,7 +3,7 @@ import type { ZonaCompacta } from '../../datos/lib/compacto.ts';
 import type { Zona } from '../../datos/lib/tipos.ts';
 
 /** Polígonos compactos: listas de anillos de 3 puntos o más, en enteros. Pueden faltar (ficheros de antes de las aceras). */
-const sonPoligonos = (x: unknown) => x === undefined || (Array.isArray(x) && x.every(p => Array.isArray(p)
+const sonPoligonos = (x: unknown) => x === undefined || (Array.isArray(x) && x.every(p => Array.isArray(p) && p.length > 0
  && p.every(f => Array.isArray(f) && f.length >= 6 && f.length % 2 === 0 && f.every(Number.isInteger))));
 
 /** Versión 1 (edificios como objetos) o 2 (compacta: ver datos/lib/compacto.ts). */

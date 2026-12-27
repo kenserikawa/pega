@@ -85,3 +85,19 @@ test('la acera real se triangula entera: el área de cada polígono es la de sus
   assert.ok(Math.abs(sale - debe) <= Math.max(0.05, debe * 0.001), `${p[0][0]}: ${sale} m² de ${debe}`);
  }
 });
+
+const alturasCebra = (ps: Pegable[], enCalzada: (p: Punto) => boolean) => new Set(triangulos(geometriaCebras(ps, enCalzada)).flat().map(v => Math.round(v.p.y * 100) / 100));
+const PASO = [poste('semaforo:osm7-p1', [0, 6]), poste('semaforo:osm7-p2', [0, -6])];
+test('cebras: en una calle peatonal van a ras de acera; si pisan calzada, todas abajo aunque haya una isla en medio', () => {
+ assert.deepEqual([...alturasCebra(PASO, () => false)], [0]);
+ assert.deepEqual([...alturasCebra(PASO, () => true)], [-0.14]);
+ assert.deepEqual([...alturasCebra(PASO, ([, z]) => Math.abs(z) > 1)], [-0.14]);
+});
+test('cebras: de dos pasos que se pisan a lo largo solo se dibuja uno; dos que se cruzan en ángulo recto, los dos', () => {
+ const uno = triangulos(geometriaCebras(PASO)).length;
+ const casiIgual = [poste('semaforo:osm8-p1', [1, 6]), poste('semaforo:osm8-p2', [-1, -6])], cruzado = [poste('semaforo:osm9-p1', [6, 0]), poste('semaforo:osm9-p2', [-6, 0])];
+ assert.equal(triangulos(geometriaCebras([...PASO, ...casiIgual])).length, uno);
+ assert.equal(triangulos(geometriaCebras([...PASO, ...cruzado])).length, 2 * uno);
+ const seguido = [poste('semaforo:osm8-p1', [0, 18]), poste('semaforo:osm8-p2', [0, 6])];
+ assert.equal(triangulos(geometriaCebras([...PASO, ...seguido])).length, 2 * uno);
+});

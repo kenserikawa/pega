@@ -1,7 +1,7 @@
 // El grafo de Three.js de la zona, en trozos de 200 m. Se construye sin WebGL (sirve en Node).
 import * as THREE from 'three';
 import type { Pegable, Punto, Zona } from '../../datos/lib/tipos.ts';
-import { caja } from '../../datos/lib/plano.ts';
+import { caja, dentroDePoligono } from '../../datos/lib/plano.ts';
 import type { Atlas } from './caras.ts';
 import type { Materiales } from './estilo.ts';
 import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, geometriaPoligonos, geometriaSuelo } from './geometria.ts';
@@ -68,8 +68,8 @@ export function crearGrafico(zona: Zona): Grafico {
  */
 export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales): Generator<void, void, void> {
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
- const hay = zona.aceras.length > 0, calzada = hay ? -BORDILLO : 0;
- poner(malla(geometriaSuelo(zona.limite), hay ? m.calzada : m.suelo, { recibe: true, y: calzada }));
+ const hay = zona.aceras.length > 0;
+ poner(malla(geometriaSuelo(zona.limite), hay ? m.calzada : m.suelo, { recibe: true, y: hay ? -BORDILLO : 0 }));
  yield;
  if (hay) {
   poner(malla(geometriaPoligonos(zona.aceras), m.suelo, { recibe: true }));
@@ -85,8 +85,8 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales): Generator<v
   poner(malla(geometriaPoligonos(zona.peatonales), m.peatonal, { recibe: true }));
   yield;
  }
- const cebras = geometriaCebras(zona.pegables);
- if (!vacia(cebras)) poner(malla(cebras, m.cebra, { recibe: true, y: calzada }));
+ const cebras = geometriaCebras(zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)));
+ if (!vacia(cebras)) poner(malla(cebras, m.cebra, { recibe: true }));
 }
 
 /** La ciudad entera de una vez, sin objetos ni fachadas (Node y tests). */
