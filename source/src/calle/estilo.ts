@@ -20,7 +20,7 @@ export type Materiales = {
 };
 
 let gradiente: THREE.DataTexture | null = null;
-function dosTonos(): THREE.DataTexture {
+export function dosTonos(): THREE.DataTexture {
  if (gradiente) return gradiente;
  gradiente = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]), 2, 1, THREE.RGBAFormat);
  gradiente.minFilter = gradiente.magFilter = THREE.NearestFilter;

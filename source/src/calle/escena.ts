@@ -8,6 +8,7 @@ import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { type Mundo, crearMundo } from './mundo.ts';
+import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { type NombreTema, PAPEL, TEMAS } from './temas.ts';
 import { crearTrazos } from './trazos.ts';
 
@@ -39,6 +40,8 @@ export class Escena {
  readonly camara = new THREE.PerspectiveCamera(FOV, 1, AIRE.near, AIRE.far);
  readonly grafico: Grafico;
  readonly materiales: Materiales;
+ /** Los pósters pegados: solo se ven a pie de calle, a 150 m o menos. */
+ readonly posteres: Posteres;
  modo: Modo = 'aire';
  /** Posición a pie de calle: punto, rumbo (hacia dónde mira) y cabeceo (arriba/abajo). */
  calleActual = { p: [0, 0] as Punto, rumbo: 0, cabeceo: 0 };
@@ -104,6 +107,10 @@ export class Escena {
   this.materiales = crearMateriales(tema, this.atlas);
   this.grafico = crearGrafico(zona);
   this.escena.add(this.grafico.raiz);
+  const raizPosteres = new THREE.Group();
+  raizPosteres.name = 'posteres';
+  this.escena.add(raizPosteres);
+  this.posteres = new Posteres(raizPosteres, zona.edificios, TEMAS[tema].tinta, hojaDeLienzo, () => this.pedirDibujo());
   this.contornos = new Contornos(TEMAS[tema].tinta);
 
   // Tras perder el contexto (móvil en segundo plano, GPU reiniciada) Three lo recupera solo, pero hay que volver a dibujar.
@@ -364,6 +371,7 @@ export class Escena {
   if (!enCalle) {
    for (const o of this.grafico.objetos) for (const x of o.mallas ?? []) x.visible = false;
    for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
+   this.posteres.ver(null);
   }
  }
 
@@ -402,6 +410,7 @@ export class Escena {
    if (ver && !t.objeto) this.crearTrazosDe(t);
    if (t.objeto) t.objeto.visible = ver;
   }
+  this.posteres.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
  }
 
@@ -409,6 +418,7 @@ export class Escena {
 
  ponerTema(t: NombreTema) {
   aplicarTema(this.materiales, t, { ambiente: this.ambiente, contornos: this.contornos });
+  this.posteres.ponerTinta(TEMAS[t].tinta);
   this.pedirDibujo();
  }
 
@@ -462,6 +472,7 @@ export class Escena {
   clearTimeout(this.fondo);
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
+  this.posteres.destruir();
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();
   this.contornos.dispose();
