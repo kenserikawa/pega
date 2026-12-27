@@ -1,0 +1,112 @@
+// La cámara de detrás del jugador: dónde va, cuánto se acerca si hay una fachada y dónde ponerse para que quepa.
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { alturaSuelo, cabeCamara, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
+
+/** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. */
+export type Encuadre = { distancia: number; lado: number; altura: number };
+export const DETRAS: Encuadre = { distancia: 3, lado: 0.5, altura: 1.6 };
+export const DETRAS_VERTICAL: Encuadre = { distancia: 4, lado: 0.2, altura: 1.5 };
+export const encuadrePara = (aspecto: number): Encuadre => (aspecto < 1 ? DETRAS_VERTICAL : DETRAS);
+
+const GRADO = Math.PI / 180;
+export const CABECEO = { min: -70 * GRADO, max: 60 * GRADO };
+/** El plano cercano de la cámara de la calle: sus esquinas llegan a unos 0,19 m en una pantalla 21:9. */
+export const CERCA = 0.1;
+const MARGEN = 0.22;                  // de la cámara a una pared
+const PASO = 0.1, SOBRE_SUELO = 0.2;
+const ALEJARSE = 4;                   // m/s al volver a su sitio
+const LADOS = 5;                      // a los lados se prueban 5 sitios
+const POR_CAMBIAR = 0.8;              // cada metro que se aparta de su lado cuenta como 0,8 m menos de distancia
+export const SITIO_DETRAS = 1.5;      // al bajar, al menos esto libre detrás
+const DELANTE = 8, RUMBOS = 72, RADIO = 8;
+
+type Vec = [number, number, number];
+
+/** Hasta dónde se llega desde `de` en la dirección `d` (unitaria), como mucho `max`, sin meterse en una pared ni en el suelo. */
+function recorrido(m: Mundo, de: Vec, d: Vec, max: number): number {
+ let l = max;
+ if (d[1] < 0) {
+  const suelo = alturaSuelo(m, [de[0], de[2]]) + SOBRE_SUELO;
+  l = Math.min(l, Math.max(0, (de[1] - suelo) / -d[1]));
+ }
+ const cabe = (t: number) => cabeCamara(m, [de[0] + d[0] * t, de[2] + d[2] * t], de[1] + d[1] * t, MARGEN);
+ for (let s = PASO; ; s += PASO) {
+  const t = Math.min(s, l);
+  if (cabe(t)) { if (t >= l) return l; continue; }
+  // El límite exacto (a menos de 1 mm), por mitades: a saltos de 10 cm, la cámara temblaría al moverse.
+  let si = s - PASO, no = t;
+  for (let k = 0; k < 7; k++) { const medio = (si + no) / 2; if (cabe(medio)) si = medio; else no = medio; }
+  return si;
+ }
+}
+
+/**
+ * Detrás del jugador y a su derecha, mirando en paralelo a (rumbo, cabeceo). Primero se aparta a un lado lo que pueda y
+ * después retrocede hasta topar. `maximo` recorta la distancia (la que se lleva ya suavizada).
+ */
+export function camaraDetras(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre, maximo = Infinity): { posicion: Vec; distancia: number } {
+ const s = Math.sin(rumbo), c = Math.cos(rumbo), signo = Math.sign(e.lado) || 1;
+ const cabeza: Vec = [pies[0], pies[1] + e.altura, pies[2]], derecha: Vec = [-c * signo, 0, s * signo];
+ const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado));
+ const hombro: Vec = [cabeza[0] + derecha[0] * lado, cabeza[1], cabeza[2] + derecha[2] * lado];
+ const atras: Vec = [-s * Math.cos(cabeceo), -Math.sin(cabeceo), -c * Math.cos(cabeceo)];
+ const distancia = recorrido(m, hombro, atras, Math.min(e.distancia, maximo));
+ return { posicion: [hombro[0] + atras[0] * distancia, hombro[1] + atras[1] * distancia, hombro[2] + atras[2] * distancia], distancia };
+}
+
+/** El lado que deja la cámara más lejos: el del encuadre si cabe; junto a una pared, se corre hacia el otro. */
+export function ladoLibre(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre): number {
+ let mejor = e.lado, nota = -Infinity;
+ for (let k = 0; k < LADOS; k++) {
+  const lado = e.lado * (1 - (2 * k) / (LADOS - 1));
+  const { distancia } = camaraDetras(m, pies, rumbo, cabeceo, { ...e, lado });
+  if (k === 0 && distancia >= e.distancia) return lado;
+  const n = distancia - POR_CAMBIAR * Math.abs(lado - e.lado);
+  if (n > nota + 1e-9) { mejor = lado; nota = n; }
+ }
+ return mejor;
+}
+
+/** Lo que hay libre, al instante si es menos (nunca se ve por dentro una pared) y poco a poco si es más. */
+export const acercar = (actual: number, posible: number, dt: number): number => (posible <= actual ? posible : Math.min(posible, actual + ALEJARSE * dt));
+
+/** Cuánto se ve el muñeco con la cámara a `distancia`: entero desde 1 m, nada a medio metro. */
+export const opacidad = (distancia: number): number => Math.max(0, Math.min(1, (distancia - 0.5) / 0.5));
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const mezclarEncuadre = (a: Encuadre, b: Encuadre, t: number): Encuadre =>
+ ({ distancia: lerp(a.distancia, b.distancia, t), lado: lerp(a.lado, b.lado, t), altura: lerp(a.altura, b.altura, t) });
+
+const giro = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/**
+ * Desde dónde se mira al bajar a p mirando a `rumbo`. null si detrás no cabe la cámara o si un poste (a menos de 1 m del
+ * punto que queda un metro por delante de ella) taparía media vista.
+ */
+export function ojoDetras(m: Mundo, p: Punto, rumbo: number, e: Encuadre): Punto | null {
+ const pies: Vec = [p[0], alturaSuelo(m, p), p[1]];
+ const { posicion: [x, , z], distancia } = camaraDetras(m, pies, rumbo, 0, { ...e, lado: ladoLibre(m, pies, rumbo, 0, e) });
+ return distancia < SITIO_DETRAS || pegadoAPoste(m, [x + Math.sin(rumbo), z + Math.cos(rumbo)], 1) ? null : [x, z];
+}
+
+function* primero(p: Punto, resto: Iterable<Punto>): Generator<Punto> { yield p; yield* resto; }
+
+/** ¿Cabe la cámara detrás de quien esté en p mirando a `rumbo`? */
+export function haySitioDetras(m: Mundo, p: Punto, rumbo: number, e: Encuadre = DETRAS): boolean {
+ const pies: Vec = [p[0], alturaSuelo(m, p), p[1]];
+ return camaraDetras(m, pies, rumbo, 0, { ...e, lado: ladoLibre(m, pies, rumbo, 0, e) }).distancia >= SITIO_DETRAS;
+}
+
+/**
+ * La pose dada si detrás cabe la cámara. Si no, girado en el mismo sitio lo menos posible (con 8 m de vista delante) y,
+ * si tampoco, en la acera más cercana donde quepa, a 8 m como mucho. Sin nada mejor, la pose dada.
+ */
+export function conSitioDetras(m: Mundo, pose: { p: Punto; rumbo: number }, e: Encuadre = DETRAS): { p: Punto; rumbo: number } {
+ if (haySitioDetras(m, pose.p, pose.rumbo, e)) return pose;
+ for (const p of primero(pose.p, puntosDeAcera(m, pose.p, RADIO))) {
+  const rumbos = Array.from({ length: RUMBOS }, (_, k) => (k / RUMBOS) * 2 * Math.PI).sort((a, b) => giro(a, pose.rumbo) - giro(b, pose.rumbo));
+  for (const r of rumbos)
+   if (vistaLibre(m, p, [p[0] + Math.sin(r), p[1] + Math.cos(r)], DELANTE) >= DELANTE && haySitioDetras(m, p, r, e)) return { p: [p[0], p[1]], rumbo: r };
+ }
+ return pose;
+}

@@ -1,0 +1,221 @@
+// Las posturas del muñeco: ángulos de cada articulación según lo que hace. Sin animaciones grabadas: los pies siguen un
+// recorrido calculado y las piernas se doblan para alcanzarlo, así que el paso va siempre al ritmo de la velocidad.
+import { CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
+import { ANDAR, CORRER, DESPEGUE, type Jugador } from './fisica.ts';
+
+const LADOS = ['I', 'D'] as const;
+type Lado = (typeof LADOS)[number];
+type DeLado = 'muslo' | 'rodilla' | 'pie' | 'brazo' | 'codo' | 'abre';
+/**
+ * `cadera`: su altura (m). Lo demás, en radianes: `pelvis` y `torso` giran a los lados, `ladeo` inclina la pelvis a un lado,
+ * `tronco` inclina hacia delante, `cabeza` gira. De cada lado: `muslo` y `brazo` hacia delante, `rodilla` (negativo) y `codo`
+ * doblan, `pie` es su inclinación respecto al suelo (negativo, de puntillas) y `abre` separa el brazo del cuerpo.
+ */
+export type Articulacion = 'cadera' | 'pelvis' | 'ladeo' | 'tronco' | 'torso' | 'cabeza' | `${DeLado}${Lado}`;
+export type Pose = Record<Articulacion, number>;
+
+const G = Math.PI / 180, VUELTA = 2 * Math.PI;
+const mezcla = (a: number, b: number, t: number) => a + (b - a) * t;
+const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+
+const base = (): Pose => ({
+ cadera: CADERA, pelvis: 0, ladeo: 0, tronco: 0, torso: 0, cabeza: 0,
+ musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0,
+});
+function mezclar(a: Pose, b: Pose, t: number): Pose {
+ if (t <= 0) return a;
+ if (t >= 1) return b;
+ const r = { ...a };
+ for (const k in r) r[k as Articulacion] = mezcla(a[k as Articulacion], b[k as Articulacion], t);
+ return r;
+}
+
+/** Curva suave por unas claves [t, valor], en orden; las pendientes de los extremos se pueden fijar. */
+type Claves = readonly (readonly [number, number])[];
+function curva(c: Claves, t: number, pendiente0 = 0, pendiente1 = 0): number {
+ let i = 0;
+ while (i < c.length - 2 && t > c[i + 1][0]) i++;
+ const p = (j: number) => (j === 0 ? pendiente0 : j === c.length - 1 ? pendiente1 : (c[j + 1][1] - c[j - 1][1]) / (c[j + 1][0] - c[j - 1][0]));
+ const [t0, a] = c[i], [t1, b] = c[i + 1], h = t1 - t0, u = entre((t - t0) / h), u2 = u * u, u3 = u2 * u;
+ return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * h * p(i) + (3 * u2 - 2 * u3) * b + (u3 - u2) * h * p(i + 1);
+}
+
+/** Muslo y rodilla para poner el tobillo a x metros por delante de la cadera y a la altura y. */
+function pierna(x: number, y: number, cadera: number): { muslo: number; rodilla: number } {
+ const dy = cadera - y, d = entre(Math.hypot(x, dy), 0.2, (MUSLO + PIERNA) * 0.998);
+ return {
+  muslo: Math.atan2(x, dy) + Math.acos(entre((MUSLO ** 2 + d * d - PIERNA ** 2) / (2 * MUSLO * d), -1, 1)),
+  rodilla: Math.acos(entre((MUSLO ** 2 + PIERNA ** 2 - d * d) / (2 * MUSLO * PIERNA), -1, 1)) - Math.PI,
+ };
+}
+const alturaTobillo = (p: Pose, l: Lado) => p.cadera - MUSLO * Math.cos(p[`muslo${l}`]) - PIERNA * Math.cos(p[`muslo${l}`] + p[`rodilla${l}`]);
+
+// ---------- andar y correr ----------
+
+/**
+ * Un ciclo (dos pasos) dura `ciclo` s. Cada pie apoya la parte `apoyo` del ciclo, de x0 a x1 respecto a la cadera, a la velocidad
+ * del suelo; después vuela por las claves de x. `y`: altura del tobillo; `pie`: su inclinación en grados. t = 0 es el contacto.
+ */
+type Marcha = { ciclo: number; apoyo: number; x0: number; x1: number; x: Claves; y: Claves; pie: Claves; cadera: number; vaiven: number; centro: number };
+
+const MARCHA_ANDAR: Marcha = {
+ ciclo: 0.8, apoyo: 0.58, x0: 0.38, x1: 0.38 - ANDAR * 0.8 * 0.58,
+ x: [[0.58, 0.38 - ANDAR * 0.8 * 0.58], [0.68, -0.5], [0.8, 0], [0.91, 0.36], [1, 0.38]],
+ y: [[0, 0.115], [0.09, 0.07], [0.36, 0.085], [0.58, 0.235], [0.68, 0.27], [0.8, 0.17], [0.91, 0.13], [1, 0.115]],
+ pie: [[0, 20], [0.09, 0], [0.36, -6], [0.58, -52], [0.68, -55], [0.8, -14], [0.91, 14], [1, 20]],
+ cadera: 0.858, vaiven: -0.014, centro: 0.29,
+};
+function marchaCorrer(v: number): Marcha {
+ const k = entre((v - 3) / 3), ciclo = mezcla(0.72, 0.6, k), b = mezcla(0.34, 0.23, k), l = v * ciclo * b, x0 = 0.37 * l, x1 = x0 - l, e = mezcla(0.6, 1, k);
+ return {
+  ciclo, apoyo: b, x0, x1,
+  x: [[b, x1], [b + 0.13, x1 - 0.06 * e], [0.56, -0.24 * e], [0.7, 0.17 * e], [0.84, 0.43 * e], [0.93, x0 + 0.06 * e], [1, x0]],
+  y: [[0, 0.095], [b * 0.4, 0.07], [b * 0.72, 0.105], [b, 0.25], [b + 0.13, mezcla(0.38, 0.55, k)], [0.56, mezcla(0.38, 0.53, k)], [0.7, mezcla(0.26, 0.38, k)], [0.84, mezcla(0.17, 0.25, k)], [0.93, 0.15], [1, 0.095]],
+  pie: [[0, 4], [b * 0.4, 0], [b * 0.72, -16], [b, -48], [b + 0.13, -88], [0.56, -62], [0.7, -28], [0.84, -2], [0.93, 8], [1, 4]],
+  cadera: mezcla(0.84, 0.835, k), vaiven: mezcla(0.016, 0.02, k), centro: b / 2,
+ };
+}
+const marchaDe = (v: number) => (v <= ANDAR ? MARCHA_ANDAR : marchaCorrer(v));
+/** Segundos de un ciclo a v m/s, y qué parte apoya cada pie. */
+export const cicloDe = (v: number): number => marchaDe(v).ciclo;
+export const apoyo = (v: number): number => marchaDe(v).apoyo;
+
+const resto = (f: number) => ((f % 1) + 1) % 1;
+function piernas(m: Marcha, fase: number, v: number): Pose {
+ const p = base();
+ // La cadera sube y baja una vez por paso.
+ p.cadera = m.cadera - m.vaiven * Math.cos(2 * VUELTA * (fase - m.centro));
+ for (const l of LADOS) {
+  const f = resto(fase + (l === 'D' ? 0.5 : 0)), suelo = -v * m.ciclo;
+  const x = f < m.apoyo ? m.x0 + suelo * f : curva(m.x, f, suelo, suelo);
+  const a = pierna(x, curva(m.y, f), p.cadera);
+  p[`muslo${l}`] = a.muslo; p[`rodilla${l}`] = a.rodilla; p[`pie${l}`] = curva(m.pie, f) * G;
+ }
+ return p;
+}
+/** Los brazos, cada uno al revés que su pierna. En grados. */
+function brazos(p: Pose, fase: number, b: { amplitud: number; centro: number; codo: number; extra: number; abre: number }) {
+ for (const l of LADOS) {
+  const w = (l === 'D' ? 1 : -1) * Math.cos(VUELTA * fase - 0.15);
+  p[`brazo${l}`] = (b.centro + b.amplitud * w) * G; p[`codo${l}`] = (b.codo + b.extra * w) * G; p[`abre${l}`] = b.abre * G;
+ }
+}
+export function poseAndar(fase: number): Pose {
+ const p = piernas(MARCHA_ANDAR, fase, ANDAR), c = Math.cos(VUELTA * fase);
+ p.pelvis = -7 * G * c; p.torso = 8 * G * c; p.ladeo = 3 * G * Math.sin(VUELTA * fase); p.tronco = 4 * G;
+ brazos(p, fase, { amplitud: 25, centro: 0, codo: 20, extra: 10, abre: 7 });
+ return p;
+}
+export function poseCorrer(fase: number, v: number): Pose {
+ v = entre(v, 3, CORRER);
+ const k = (v - 3) / (CORRER - 3), p = piernas(marchaCorrer(v), fase, v), c = Math.cos(VUELTA * fase);
+ p.pelvis = -9 * G * c; p.torso = 14 * G * c; p.ladeo = 4 * G * Math.sin(VUELTA * fase); p.tronco = mezcla(8, 14, k) * G;
+ brazos(p, fase, { amplitud: mezcla(34, 48, k), centro: -6, codo: 88, extra: 16, abre: 10 });
+ return p;
+}
+
+// ---------- parado y en el aire ----------
+
+const PARADO_S = 3;            // al cabo de estos segundos deja de respirar y no hace falta dibujar más
+/** Parado hace t segundos: respira cada vez menos, hasta quedar quieto a los 3 s. */
+export function poseReposo(t: number): Pose {
+ const p = base(), calma = entre((PARADO_S - t) / 0.8), r = Math.sin(t * 1.9) * calma;
+ p.cadera = 0.888 + 0.003 * r;
+ for (const [l, x] of [['I', 0.015], ['D', -0.02]] as const) {
+  const a = pierna(x, TOBILLO, p.cadera);
+  p[`muslo${l}`] = a.muslo; p[`rodilla${l}`] = a.rodilla;
+  p[`brazo${l}`] = (2 + r) * G; p[`codo${l}`] = 14 * G; p[`abre${l}`] = (6 + 0.7 * r) * G;
+ }
+ p.tronco = (1 + 0.8 * r) * G;
+ return p;
+}
+/** Agachado con los pies en el suelo: `cadera` m de alto y los brazos en grados (atrás al coger impulso, delante al caer). */
+function poseAgachado(cadera: number, brazo: number, tronco: number): Pose {
+ const p = base();
+ p.cadera = cadera; p.tronco = tronco * G;
+ for (const [l, x] of [['I', 0.03], ['D', -0.01]] as const) {
+  const a = pierna(x, TOBILLO, cadera);
+  p[`muslo${l}`] = a.muslo; p[`rodilla${l}`] = a.rodilla; p[`brazo${l}`] = brazo * G; p[`codo${l}`] = 30 * G; p[`abre${l}`] = 10 * G;
+ }
+ return p;
+}
+/** En el aire. `u` va de 0 al despegar a 1 al caer (0,5 arriba del todo). En carrera, `delante` es la pierna que abre la zancada. */
+export function poseSalto(u: number, enCarrera: boolean, delante: Lado = 'I'): Pose {
+ const p = base(), arriba = Math.sin(Math.PI * u);
+ for (const l of LADOS) {
+  const d = l === delante;
+  if (enCarrera) {
+   p[`muslo${l}`] = (d ? mezcla(48, 34, u) + 18 * arriba : mezcla(-26, -8, u) - 8 * arriba) * G;
+   p[`rodilla${l}`] = -(d ? mezcla(70, 14, u) : mezcla(28, 62, u) + 22 * arriba) * G;
+   p[`pie${l}`] = (d ? mezcla(-20, 4, u) : -62) * G;
+   p[`brazo${l}`] = (d ? -40 + 10 * arriba : 46 + 14 * arriba) * G;
+   p[`codo${l}`] = (d ? 72 : 88) * G; p[`abre${l}`] = (12 + 20 * arriba) * G;
+  } else {
+   const a = pierna((d ? 0.02 : -0.02) + (d ? 0.15 : -0.08) * arriba, curva([[0, 0.17], [0.5, 0.33], [1, 0.1]], u) + (d ? 0.04 : -0.03) * arriba, 0.87);
+   p[`muslo${l}`] = a.muslo; p[`rodilla${l}`] = a.rodilla; p[`pie${l}`] = curva([[0, -50], [0.5, d ? -16 : -34], [1, -10]], u) * G;
+   p[`brazo${l}`] = (curva([[0, 15], [0.35, 80], [1, 32]], u) - (d ? 18 * arriba : 0)) * G; p[`codo${l}`] = mezcla(52, 38, u) * G; p[`abre${l}`] = (8 + 22 * arriba) * G;
+  }
+ }
+ p.cadera = 0.87; p.tronco = (enCarrera ? 12 : 9) * G;
+ return p;
+}
+
+// ---------- pasar de una a otra ----------
+
+const FLEXION = 0.25;          // s que dura el flexionar las piernas al aterrizar
+/** Hacia `meta`, sin tirones: a los `s` segundos ha hecho casi dos tercios. */
+const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
+
+/** Lo que necesita saber del cuerpo: su rapidez (m/s) y cómo va el salto. */
+export type Movimiento = { velocidad: number } & Pick<Jugador, 'vy' | 'estado' | 't'>;
+
+export class Animador {
+ private fase = 0;
+ private parado = 0;            // s sin moverse
+ private aire = 0;              // de 0 (en el suelo) a 1 (postura de salto)
+ private impulso = 0;
+ private moverse = 0;           // de 0 (parado) a 1 (andando)
+ private correr = 0;            // de 0 (andando) a 1 (corriendo)
+ private caida = Infinity;      // s desde que aterrizó
+ private fuerza = 0;            // cuánto se nota la caída
+ private enCarrera = false;
+ private delante: Lado = 'I';
+ private anterior: Jugador['estado'] = 'suelo';
+
+ /** Más de 3 s parado y ya asentado: la postura no cambia y no hace falta dibujar. */
+ get quieto(): boolean { return this.parado >= PARADO_S && this.aire === 0 && this.impulso === 0 && this.moverse === 0 && this.caida > FLEXION; }
+
+ avanzar(m: Movimiento, dt: number): Pose {
+  const v = m.velocidad, enAire = m.estado === 'aire';
+  if (enAire && this.anterior !== 'aire') {
+   this.enCarrera = v > 2.5;
+   // Se salta con la pierna que apoya y se abre la otra.
+   this.delante = resto(this.fase) < 0.5 ? 'D' : 'I';
+  }
+  if (!enAire && this.anterior === 'aire') {
+   this.caida = 0; this.fuerza = v > 1 ? 0.35 : 0.9;
+   if (this.enCarrera) this.fase = this.delante === 'I' ? 0 : 0.5; // sigue corriendo con el pie que cae
+  }
+  this.anterior = m.estado;
+  this.caida += dt;
+  this.parado = v > 0.05 || m.estado !== 'suelo' ? 0 : this.parado + dt;
+  this.aire = hacia(this.aire, enAire ? 1 : 0, enAire ? 0.08 : 0.05, dt);
+  this.impulso = hacia(this.impulso, m.estado === 'impulso' ? 1 : 0, m.estado === 'impulso' ? 0.06 : 0.07, dt);
+
+  // Se acelera en décimas de segundo: el cuerpo tarda un poco más en cambiar de paso, para que no dé un tirón.
+  const moverse = this.moverse = hacia(this.moverse, entre(v / 1.2), 0.06, dt), correr = this.correr = hacia(this.correr, entre((v - 2.2) / 0.8), 0.12, dt);
+  if (!enAire) this.fase += (dt / mezcla(MARCHA_ANDAR.ciclo, cicloDe(entre(v, 3, CORRER)), correr)) * entre(v / ANDAR, moverse > 0 ? 0.4 : 0, 1);
+  let p = mezclar(poseReposo(this.parado), mezclar(poseAndar(this.fase), poseCorrer(this.fase, v), correr), moverse);
+  p = mezclar(p, poseAgachado(0.68, -35, 28), this.impulso);
+  if (this.caida < FLEXION) p = mezclar(p, poseAgachado(0.68, 14, 24), this.fuerza * Math.sin((Math.PI * this.caida) / FLEXION));
+  p = mezclar(p, poseSalto(enAire ? entre((1 - m.vy / DESPEGUE) / 2) : 1, this.enCarrera, this.delante), this.aire);
+  return this.pisar(p, enAire ? 0 : 1 - moverse);
+ }
+
+ /** Al mezclar posturas los pies pueden quedar por debajo del suelo: se sube la cadera. Parado (`firme` = 1), también se baja hasta apoyar. */
+ private pisar(p: Pose, firme: number): Pose {
+  const hueco = Math.min(alturaTobillo(p, 'I'), alturaTobillo(p, 'D')) - TOBILLO;
+  return { ...p, cadera: p.cadera - (hueco < 0 ? hueco : hueco * firme * (1 - this.aire)) };
+ }
+}
+
