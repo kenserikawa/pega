@@ -4,7 +4,7 @@ import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, ladoLibre, mezclarEncuadre, ojoDetras, opacidad } from './camara.ts';
+import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Jugador, crearJugador, type Orden, parado, pasoJugador } from './fisica.ts';
@@ -99,6 +99,8 @@ export class Escena {
  // La cámara de detrás: a qué distancia y a qué lado va ahora.
  private distancia = Infinity;
  private lado = 0;
+ /** La cámara se está girando sola hacia algo (mirarA); en cuanto se mira a mano, se deja. */
+ private giro: { de: { rumbo: number; cabeceo: number }; a: { rumbo: number; cabeceo: number }; t: number; s: number } | null = null;
  private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
 
  constructor(private lienzo: HTMLCanvasElement, private zona: Zona, tema: NombreTema) {
@@ -352,6 +354,7 @@ export class Escena {
   this.muneco?.colocar([pose.p[0], this.jugador.y, pose.p[1]], pose.rumbo);
   this.muneco?.opacidad(1);
   this.transicion = null;
+  this.giro = null;
   this.distancia = Infinity;
   this.lado = ladoLibre(this.mundo(), this.pies(), pose.rumbo, cabeceo, this.encuadre());
  }
@@ -363,6 +366,13 @@ export class Escena {
  avanzarCalle(o: Orden, dt: number): boolean {
   const m = this.mundo(), j = this.jugador = pasoJugador(m, this.jugador, o, dt), c = this.calleActual;
   c.p = [j.p[0], j.p[1]];
+  const g = this.giro;
+  if (g) {
+   g.t = g.s > 0 ? Math.min(1, g.t + dt / g.s) : 1;
+   c.rumbo = g.de.rumbo + g.a.rumbo * suave(g.t);
+   c.cabeceo = g.de.cabeceo + g.a.cabeceo * suave(g.t);
+   if (g.t >= 1) this.giro = null;
+  }
   this.muneco?.poner(this.animador.avanzar({ velocidad: Math.hypot(j.v[0], j.v[1]), vy: j.vy, estado: j.estado, t: j.t }, dt));
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
@@ -372,7 +382,7 @@ export class Escena {
   const posible = camaraDetras(m, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado }).distancia;
   this.distancia = acercar(Math.min(this.distancia, e.distancia), posible, dt);
   this.colocarCamaraCalle();
-  return !parado(j) || !this.animador.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
+  return !!this.giro || !parado(j) || !this.animador.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
  }
 
  /** Cambia el encuadre de la cámara de detrás en `ms`; null vuelve al normal de esta pantalla. */
@@ -380,6 +390,17 @@ export class Escena {
   this.transicion = { de: this.encuadre(), a: e, t: 0, s: sinMovimiento() ? 0 : ms / 1000 };
   this.despertar();
  }
+
+ /** Gira la cámara, por el lado corto, hasta dejar `meta` en el centro de la pantalla con ese encuadre. */
+ mirarA(meta: [number, number, number], e: Encuadre | null, ms = 500) {
+  this.encuadrar(e, ms);
+  const c = this.calleActual, a = mirarDesdeDetras(this.mundo(), this.pies(), meta, e ?? encuadrePara(this.camara.aspect));
+  // En `a` va lo que falta por girar, no el destino.
+  const falta = Math.atan2(Math.sin(a.rumbo - c.rumbo), Math.cos(a.rumbo - c.rumbo));
+  this.giro = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: falta, cabeceo: a.cabeceo - c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : ms / 1000 };
+ }
+
+ dejarDeMirar() { this.giro = null; }
 
  private encuadre(): Encuadre {
   const normal = encuadrePara(this.camara.aspect), tr = this.transicion;

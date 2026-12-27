@@ -110,3 +110,16 @@ export function conSitioDetras(m: Mundo, pose: { p: Punto; rumbo: number }, e: E
  }
  return pose;
 }
+
+/** Hacia dónde girar la cámara de detrás para que `meta` quede en el centro de la pantalla. */
+export function mirarDesdeDetras(m: Mundo, pies: Vec, meta: Vec, e: Encuadre): { rumbo: number; cabeceo: number } {
+ let rumbo = Math.atan2(meta[0] - pies[0], meta[2] - pies[2]), cabeceo = 0;
+ // La cámara va corrida a un lado y se mueve al girar: se afina en unas pocas vueltas.
+ for (let k = 0; k < 12; k++) {
+  const { posicion: c } = camaraDetras(m, pies, rumbo, cabeceo, e);
+  const dx = meta[0] - c[0], dz = meta[2] - c[2];
+  rumbo = Math.atan2(dx, dz);
+  cabeceo = Math.max(CABECEO.min, Math.min(CABECEO.max, Math.atan2(meta[1] - c[1], Math.hypot(dx, dz))));
+ }
+ return { rumbo, cabeceo };
+}

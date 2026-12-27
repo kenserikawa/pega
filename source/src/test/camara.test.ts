@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { acercar, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, ojoDetras, opacidad, SITIO_DETRAS } from '../calle/camara.ts';
+import { mirarDesdeDetras, acercar, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, ojoDetras, opacidad, SITIO_DETRAS } from '../calle/camara.ts';
 import { alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { zonaReal } from './zonaReal.ts';
 import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
@@ -134,4 +134,14 @@ test('poseCruce mira desde la cámara: se ven tantos semáforos o más que con l
   assert.ok(camara(mm, pose.p, pose.rumbo).distancia >= SITIO_DETRAS, String(c.id));
  }
  assert.ok(ahora >= antes, `${ahora} frente a ${antes}`);
+});
+test('mirarDesdeDetras: lo que se quiere ver queda en el centro de la cámara', () => {
+ const pies: [number, number, number] = [20, 0, 20];
+ for (const meta of [[23, 1.5, 21], [18, 1.5, 18], [20, 1.2, 24]] as [number, number, number][]) {
+  const e = { distancia: 2.6, lado: 0.8, altura: 1.6 }, r = mirarDesdeDetras(m, pies, meta, e);
+  const { posicion: c } = camaraDetras(m, pies, r.rumbo, r.cabeceo, e);
+  const l = Math.hypot(meta[0] - c[0], meta[1] - c[1], meta[2] - c[2]);
+  const ve = [c[0] + Math.sin(r.rumbo) * Math.cos(r.cabeceo) * l, c[1] + Math.sin(r.cabeceo) * l, c[2] + Math.cos(r.rumbo) * Math.cos(r.cabeceo) * l];
+  assert.ok(Math.hypot(ve[0] - meta[0], ve[1] - meta[1], ve[2] - meta[2]) < 0.05, `${ve} ${meta}`);
+ }
 });

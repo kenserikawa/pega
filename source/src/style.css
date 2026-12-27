@@ -29,6 +29,8 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-saltar:active{background:var(--tinta);color:#fff}
 @media (orientation:portrait){.calle-con-mandos .calle-pista{bottom:calc(190px + env(safe-area-inset-bottom))}}
 @media (orientation:landscape){.calle-con-mandos .calle-pista{left:160px;right:120px}}
+.calle-principal{background:var(--tinta);color:#fff}
+.calle-flecha{display:inline-block;font-size:22px;line-height:1;vertical-align:-3px}
 .calle-boton:disabled{opacity:.45;cursor:default}
 
 /* Paint de la firma: en el móvil, toda la pantalla; desde 600 px, un panel centrado */

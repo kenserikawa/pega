@@ -7,7 +7,7 @@ import { CABECEO } from './camara.ts';
 import { Entrada, queHaceElClic } from './entrada.ts';
 import { QUIETO } from './fisica.ts';
 import { bajadaHacia } from './mundo.ts';
-import { type Sitio, sitioTocado } from './pared.ts';
+import { ALCANCE, type Sitio, sitioTocado } from './pared.ts';
 
 const GRADO = Math.PI / 180;
 const MIRAR = 0.25 * GRADO;          // por píxel arrastrado
@@ -24,11 +24,11 @@ export class Controles {
  alInteractuar: (() => void) | null = null;
  /** Avisos breves para el visitante (por ejemplo, al tocar un sitio sin calle). */
  alAvisar: ((texto: string) => void) | null = null;
- /** Modo pegar: un toque en una pared cercana pega el póster (arrastrar, mirar). */
+ /** Modo pegar: un toque en una pared cercana lleva allí la vista previa del póster (arrastrar, mirar). */
  modoPegar = false;
  /** Con el Paint abierto: ni las teclas ni los punteros hacen nada. */
  pausado = false;
- alPegar: ((s: Sitio) => void) | null = null;
+ alElegirPared: ((s: Sitio) => void) | null = null;
  /** Un toque fuera del modo pegar: el id del póster tocado, o null si no se tocó ninguno. */
  alTocarPoster: ((id: string | null) => void) | null = null;
  /** El ratón se ha capturado (true) o soltado (false). */
@@ -114,6 +114,7 @@ export class Controles {
   if (this.escena.modo !== 'calle') return;
   this.interaccion();
   const c = this.escena.calleActual;
+  this.escena.dejarDeMirar();
   c.rumbo += rumbo;
   c.cabeceo = Math.max(CABECEO.min, Math.min(CABECEO.max, c.cabeceo + cabeceo));
   this.escena.despertar();
@@ -225,9 +226,10 @@ export class Controles {
    const n = i.face?.normal;
    if (!n || Math.abs(n.y) >= 0.1 || i.point.y < -1e-4) return;
    const r = sitioTocado(this.escena.mundo(), this.escena.calleActual.p, [i.point.x, i.point.y, i.point.z], [n.x, n.z]);
-   if (r === 'lejos') this.alAvisar?.('Acércate más a la pared.');
+   if (r === 'lejos') this.alAvisar?.(`Estás a ${Math.ceil(Math.hypot(i.point.x - this.escena.calleActual.p[0], i.point.z - this.escena.calleActual.p[1]))} m: acércate a ${ALCANCE} m o menos.`);
+   else if (r === 'tapada') this.alAvisar?.('Esa pared la tapa otro edificio.');
    else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe el póster.');
-   else if (r) this.alPegar?.(r);
+   else if (r) this.alElegirPared?.(r);
    return;
   }
   // El rayo ya está lanzado: un póster delante de la pared tocada (o casi en ella) se elige.

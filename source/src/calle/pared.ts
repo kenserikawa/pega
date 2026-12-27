@@ -63,8 +63,8 @@ export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number): [number,
  return [izq, der];
 }
 
-/** Qué pared se ha tocado y dónde queda el póster; 'lejos' a más de ALCANCE; 'no-cabe' si no cabe entero a la vista; null si no es una pared. */
-export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, number], normal: Punto): Sitio | 'lejos' | 'no-cabe' | null {
+/** Qué pared se ha tocado y dónde queda el póster; 'lejos' a más de ALCANCE; 'no-cabe' si la pared es estrecha; 'tapada' si otro edificio no deja sitio; null si no es una pared. */
+export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, number], normal: Punto): Sitio | 'lejos' | 'no-cabe' | 'tapada' | null {
  const p: Punto = [punto[0], punto[2]];
  let mejor: Tramo | null = null, dMejor = TOQUE;
  for (const e of edificiosCerca(m, p))
@@ -77,9 +77,10 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
  if (Math.hypot(desde[0] - p[0], desde[1] - p[1]) > ALCANCE) return 'lejos';
  const ux = (mejor.b[0] - mejor.a[0]) / mejor.largo, uz = (mejor.b[1] - mejor.a[1]) / mejor.largo;
  const s = Math.min(mejor.largo, Math.max(0, (p[0] - mejor.a[0]) * ux + (p[1] - mejor.a[1]) * uz));
+ if (mejor.largo < LADO + 2 * MARGEN) return 'no-cabe';
  // Se corre hasta quedar entero en lo que se ve de la pared (con el mismo margen que en las esquinas del tramo).
  const vista = aLaVista(m, mejor, s, LADO + 2 * MARGEN), hueco = LADO / 2 + MARGEN;
- if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) return 'no-cabe';
+ if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) return 'tapada';
  const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1]);
  return c ? { tramo: mejor, ...c } : 'no-cabe';
 }

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import type { Pieza } from '../calle/graffiti.ts';
-import { crearMundo, libre, puntoDeAcera } from '../calle/mundo.ts';
+import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
+import { crearMundo, libre, poseCruce, puntoDeAcera } from '../calle/mundo.ts';
 import { ALCANCE, enMundo, sitioTocado, type Sitio } from '../calle/pared.ts';
 import { type Ruta, rutaPatrulla } from '../calle/patrulla.ts';
-import { paredParaPoster, zonaParaPintar } from '../calle/zonas.ts';
+import { conParedAMano, paredParaPoster, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const ZONA: Zona = {
@@ -89,4 +90,14 @@ test('pintar: si pisaría una pieza, se retoma esa; si no, zona nueva', () => {
 test('pintar: en la esquina real hay sitio', () => {
  const r = zonaParaPintar(MR, rutaPatrulla(REAL), CRUCE, [81.7, 225.3], []);
  assert.ok(typeof r === 'object', String(r));
+});
+test('llegada a San Bernardo con Luna: hay una pared a mano, en escritorio y en móvil', () => {
+ const focos = REAL.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === AJUSTES.esquina.cruce ? [x.p] : []));
+ for (const aspecto of [1280 / 800, 390 / 844]) {
+  const e = encuadrePara(aspecto), semi = Math.atan(Math.tan((65 * Math.PI) / 360) * aspecto) * 0.9;
+  const pose = conParedAMano(MR, poseCruce(MR, CRUCE, focos, semi, (p, r) => ojoDetras(MR, p, r, e)), e);
+  assert.deepEqual(conSitioDetras(MR, pose, e), pose, 'la escena no la cambia al bajar');
+  assert.equal(paredParaPoster(MR, pose.p)!.camino, null, String(aspecto));
+  assert.ok(libre(MR, pose.p) && lejos(pose.p, CRUCE) < 25);
+ }
 });

@@ -9,7 +9,10 @@ import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, GIRO_MAX, lee
 import { Mandos } from './Mandos.tsx';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
 import { Paint } from './Paint.tsx';
-import type { Sitio } from './pared.ts';
+import { ALCANCE, enMundo, type Sitio } from './pared.ts';
+import { conParedAMano, paredParaPoster } from './zonas.ts';
+import { AJUSTES } from './ajustes.ts';
+import { encuadrePara, type Encuadre } from './camara.ts';
 import { esFalloDeWebgl } from './webgl.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
@@ -75,10 +78,20 @@ const PISTA = {
  aire: 'Arrastra para girar · toca una calle para bajar',
 };
 
+/** El encuadre para ver una pared con el muñeco a un lado, sin que la tape. */
+const encuadrePared = (aspecto: number): Encuadre => ({ distancia: aspecto < 1 ? 3 : 2.6, lado: 0.85, altura: 1.6 });
+/** Cada cuánto se mira si, al andar, ha cambiado la pared que toca. */
+const MIRAR_PARED_MS = 120;
+/** La pared propuesta para el póster: a mano, o `metros` andando hacia `flecha` (rad en pantalla, 0 hacia delante). */
+type Pared = { sitio: Sitio; metros: number; flecha: number | null };
+const lejosDe = (s: Sitio, p: readonly [number, number]) => { const c = enMundo(s.tramo, s.s, s.y, 0).centro; return Math.hypot(c[0] - p[0], c[2] - p[1]); };
+
 /** La pose para ver un cruce con sus semáforos dentro del encuadre de esta pantalla (con un 10 % de margen). */
 function poseDeCruce(e: Escena, mundo: Mundo, zona: Zona, c: Cruce) {
  const focos = zona.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === c.id ? [x.p] : []));
- return poseCruce(mundo, c.p, focos, e.semiAnchoVista() * 0.9, (p, rumbo) => e.ojoEn(p, rumbo));
+ const pose = poseCruce(mundo, c.p, focos, e.semiAnchoVista() * 0.9, (p, rumbo) => e.ojoEn(p, rumbo));
+ // En la esquina de la prueba se llega con una pared a mano, para que el primer póster no dependa de saber andar.
+ return c.id === AJUSTES.esquina.cruce ? conParedAMano(mundo, pose, encuadrePara(e.camara.aspect)) : pose;
 }
 
 /** El cruce de la zona más cercano al centro (para «Bajar a la calle» sin cruce elegido). */
@@ -110,6 +123,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [fase, setFase] = useState<Fase>('nada');
  const [elegido, setElegido] = useState<string | null>(null);
  const [confirmar, setConfirmar] = useState(false);
+ const [pared, setPared] = useState<Pared | null>(null);
+ const elegida = useRef<Sitio | null>(null);
  const [capturado, setCapturado] = useState(false);
 
  useEffect(() => {
@@ -145,7 +160,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
     c.alAvisar = setNota;
     c.alCapturar = setCapturado;
-    c.alPegar = s => manejadores.current.alPegar(s);
+    c.alElegirPared = s => { elegida.current = s; };
     c.alTocarPoster = id => manejadores.current.alTocarPoster(id);
     controles.current = c;
     escena.current = e;
@@ -182,6 +197,48 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  // En el aire no se pega: al subir se deja de apuntar y se olvida el póster elegido.
  useEffect(() => { if (modo === 'aire') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); setConfirmar(false); } }, [modo]);
 
+ // Al apuntar, la pared se propone sola: la que se tocó mientras siga a mano; si no, la más cercana, con una flecha si hay que andar.
+ useEffect(() => {
+  const e = escena.current;
+  if (fase !== 'apuntar' || modo !== 'calle' || !e) { setPared(null); return; }
+  let desde: readonly [number, number] | null = null, puesta: Sitio | null = null, camino: [number, number][] | null = null, metros = 0;
+  elegida.current = null;
+  const mirar = () => {
+   const c = e.calleActual, tocada = elegida.current;
+   let sitio = puesta;
+   if (tocada && tocada !== puesta && lejosDe(tocada, c.p) <= ALCANCE) { sitio = tocada; camino = null; }
+   else if (!puesta || !desde || Math.hypot(c.p[0] - desde[0], c.p[1] - desde[1]) > 0.5) {
+    desde = [c.p[0], c.p[1]];
+    if (!puesta || camino || lejosDe(puesta, c.p) > ALCANCE) {
+     const r = paredParaPoster(e.mundo(), c.p);
+     sitio = r && r.sitio; camino = r && r.camino; metros = r ? r.metros : 0;
+    }
+   }
+   if (sitio !== puesta) {
+    const { datos: d } = actual.current, quieto = Math.hypot(...e.jugador.v) < 0.1;
+    e.posteres.previa(sitio && { sitio, firma: d.actual, imagen: d.firmas[d.actual] });
+    if (sitio && !camino && sitio !== tocada && quieto) e.mirarA(enMundo(sitio.tramo, sitio.s, sitio.y, 0).centro, encuadrePared(e.camara.aspect));
+    puesta = sitio;
+   }
+   const hacia = camino?.find(q => Math.hypot(q[0] - c.p[0], q[1] - c.p[1]) > 1.5) ?? camino?.at(-1);
+   const flecha = hacia ? Math.round((c.rumbo - Math.atan2(hacia[0] - c.p[0], hacia[1] - c.p[1])) * 20) / 20 : null;
+   const nueva = sitio && { sitio, metros: Math.ceil(metros), flecha };
+   setPared(v => (v?.sitio === nueva?.sitio && v?.metros === nueva?.metros && v?.flecha === nueva?.flecha ? v : nueva));
+  };
+  mirar();
+  const t = setInterval(mirar, MIRAR_PARED_MS);
+  return () => { clearInterval(t); e.posteres.previa(null); };
+ }, [fase, modo, actual]);
+ // Al dejar de apuntar, la cámara vuelve a su sitio (tras pegar, cuando ya se ha visto cómo queda).
+ const apuntaba = useRef(false);
+ useEffect(() => {
+  if (fase === 'apuntar') { apuntaba.current = true; return; }
+  if (fase !== 'nada' || !apuntaba.current) return;
+  apuntaba.current = false;
+  const t = setTimeout(() => { if (escena.current?.modo === 'calle') escena.current.encuadrar(null); }, escena.current?.pegando ? 2400 : 0);
+  return () => clearTimeout(t);
+ }, [fase]);
+
  const empezarAPegar = () => { setElegido(null); setConfirmar(false); setFase(actual.current.datos.actual ? 'apuntar' : 'paint'); };
  const usarFirma = (img: string) => {
   if (guardar(conFirma(actual.current.datos, nuevoId('f'), img)) === 'lleno') { setNota('No queda espacio para guardar la firma.'); return; }
@@ -208,8 +265,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  };
  const alTocarPoster = (id: string | null) => { if (id) controles.current?.soltarRaton(); setElegido(id); setConfirmar(false); };
  // Controles se crea una vez: llama a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ alPegar, alTocarPoster });
- manejadores.current = { alPegar, alTocarPoster };
+ const manejadores = useRef({ alTocarPoster });
+ manejadores.current = { alTocarPoster };
 
  const elegirTema = (t: NombreTema) => { setTema(t); guardarTinta(t); escena.current?.ponerTema(t); };
  const bajar = () => {
@@ -242,6 +299,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     ? <button className="calle-boton" type="button" onClick={bajar}>Bajar a la calle</button>
     : fase === 'apuntar'
      ? <>
+      <button className="calle-boton calle-principal" type="button" disabled={!pared || pared.flecha !== null} onClick={() => { if (pared) alPegar(pared.sitio); }}>Pegar aquí</button>
       <button className="calle-boton" type="button" onClick={() => setFase('nada')}>Cancelar</button>
       <button className="calle-boton" type="button" onClick={() => setFase('cambiar')}>Cambiar firma</button>
      </>
@@ -267,7 +325,9 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {/* La nota (pasajera, y a veces de que algo no se pudo guardar) pasa por delante del aviso fijo, que vuelve al irse. */}
   {(nota || aviso) && <p className="calle-aviso" role="status">{nota ?? aviso}</p>}
   {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
-   ? <p className="calle-pista">Toca una pared cercana para pegar tu póster</p>
+   ? <p className="calle-pista" role="status">{!pared ? 'Por aquí no hay ninguna pared donde pegar: acércate a un edificio.'
+    : pared.flecha === null ? 'Tu póster quedará así · toca otra pared para cambiarlo de sitio'
+     : <><span className="calle-flecha" aria-hidden="true" style={{ transform: `rotate(${pared.flecha}rad)` }}>↑</span> Acércate a la pared marcada: {pared.metros} m</>}</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
   {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alSaltar={() => controles.current?.saltar()} />}
   {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}

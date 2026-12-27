@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from '../calle/guardado.ts';
-import { CAPA, SEPARACION } from '../calle/pared.ts';
+import { CAPA, SEPARACION, tramos } from '../calle/pared.ts';
 import { capas, type FabricaHoja, Posteres } from '../calle/posteres.ts';
 
 const ZONA: Zona = {
@@ -135,4 +135,24 @@ test('ponerTinta llega también a la hoja del póster que se está pegando', () 
  const { p, tintas } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
  p.pegar(A, PNG, true); p.animar(0);
  p.ponerTinta('#161616'); assert.deepEqual(tintas, ['#161616']);
+});
+test('previa: se ve en su sitio sin ser un póster, y null la quita', () => {
+ const { raiz, p } = nuevo(); p.poner([A], { f1: PNG }); p.ver([55, 48]);
+ const antes = raiz.children.length, tramo = tramos(ZONA.edificios[0])[0];
+ p.previa({ sitio: { tramo, s: 8, y: 1.5 }, firma: 'f2', imagen: PNG });
+ assert.equal(raiz.children.length, antes + 1);
+ const v = raiz.getObjectByName('previa')!;
+ assert.ok(Math.abs(v.position.x - 58) < 1e-6 && v.position.z < 50 - SEPARACION);
+ const rayo = new THREE.Raycaster(new THREE.Vector3(58, 1.5, 48), new THREE.Vector3(0, 0, 1));
+ assert.equal(p.tocado(rayo), null);
+ p.poner([A, { ...A, id: 'pz', s: 2 }], { f1: PNG });
+ assert.ok(raiz.getObjectByName('previa'), 'sigue al cambiar la lista');
+ p.previa(null);
+ assert.equal(raiz.getObjectByName('previa'), undefined);
+});
+test('previa: al subir al aire se quita', () => {
+ const { raiz, p } = nuevo(); p.ver([55, 48]);
+ p.previa({ sitio: { tramo: tramos(ZONA.edificios[0])[0], s: 5, y: 1.5 }, firma: 'f1', imagen: PNG });
+ p.ver(null);
+ assert.equal(raiz.getObjectByName('previa'), undefined);
 });

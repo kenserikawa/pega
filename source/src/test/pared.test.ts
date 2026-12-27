@@ -83,8 +83,8 @@ test('sitioTocado: junto a un edificio que tapa la pared, el póster se corre ha
  // El vecino empieza en x = 57 (s = 7): el borde derecho del póster queda antes, con margen.
  assert.ok(r.s + LADO / 2 <= 7 - 0.02 && r.s >= 6.5, `${r.s}`);
 });
-test('sitioTocado: en un hueco de 50 cm entre dos edificios que tapan la pared, no cabe', () => {
- assert.equal(sitioTocado(M2, [55, 62], [55, 1.5, 60], [0, 1]), 'no-cabe');
+test('sitioTocado: en un hueco de 50 cm entre dos edificios que tapan la pared, tapada', () => {
+ assert.equal(sitioTocado(M2, [55, 62], [55, 1.5, 60], [0, 1]), 'tapada');
 });
 test('sitioTocado: lejos de los vecinos no se corre', () => {
  const r = sitioTocado(M2, [53, 48], [53, 1.5, 50], [0, -1]);
@@ -101,4 +101,9 @@ test('sitioTocado: una lámina de otro edificio a 2 cm por delante de la pared t
  const r = sitioTocado(crearMundo(z), [56.5, 48], [56.9, 1.5, 50], [0, -1]);
  assert.ok(r && typeof r === 'object');
  assert.ok(r.s + LADO / 2 <= 7 - 0.02, `${r.s}`);
+});
+test('sitioTocado: distingue la pared tapada por otro edificio de la que es estrecha', () => {
+ const z: Zona = { ...ZONA, edificios: [ZONA.edificios[0], { id: 'lamina', planta: [[52, 49.88], [58, 49.88], [58, 49.98], [52, 49.98], [52, 49.88]], plantas: 3, altura: 9.6 }] };
+ assert.equal(sitioTocado(crearMundo(z), [55, 48], [55, 1.5, 50], [0, -1]), 'tapada');
+ assert.equal(sitioTocado(M, [100.25, 99], [100.25, 1.5, 100], [0, -1]), 'no-cabe');
 });

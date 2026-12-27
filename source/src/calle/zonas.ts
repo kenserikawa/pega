@@ -2,7 +2,8 @@
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Pieza } from './graffiti.ts';
-import { type Mundo, vistaLibre } from './mundo.ts';
+import { conSitioDetras, type Encuadre } from './camara.ts';
+import { type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import { buscarAndando, primerAvistamiento, type Ruta } from './patrulla.ts';
 
@@ -72,6 +73,18 @@ export function paredParaPoster(m: Mundo, desde: Punto): { sitio: Sitio; metros:
  let paso = g.next();
  while (!paso.done) paso = g.next();
  return paso.value && hallada ? { sitio: (hallada as { sitio: Sitio }).sitio, metros: paso.value.metros, camino: paso.value.camino } : null;
+}
+
+/** La pose de llegada, corrida lo justo para tener una pared a mano y sitio para la cámara; si no hay dónde, la misma. */
+export function conParedAMano(m: Mundo, pose: { p: Punto; rumbo: number }, e: Encuadre): { p: Punto; rumbo: number } {
+ const fin = paredParaPoster(m, pose.p)?.camino?.at(-1);
+ const sitios = function* () { yield pose.p; if (fin) yield fin; yield* puntosDeAcera(m, pose.p, 12); };
+ for (const p of sitios()) {
+  if (!posterAMano(m, p)) continue;
+  const q = conSitioDetras(m, { p, rumbo: pose.rumbo }, e);
+  if (posterAMano(m, q.p)) return q;
+ }
+ return pose;
 }
 
 /** Qué zonas ve la patrulla en cada ruta: no cambia, y mirarlo cuesta lo suyo. */
