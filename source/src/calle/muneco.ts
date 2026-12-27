@@ -1,12 +1,18 @@
 // El muñeco en la escena: la malla con su esqueleto, puesta en una postura y en un sitio.
 import * as THREE from 'three';
-import { ABIERTOS, HUESOS, pasosCuerpo } from './cuerpo.ts';
+import { doblar, type Vec3 } from './brazo.ts';
+import { ABIERTOS, HUESOS, pasosCuerpo, PUNTA } from './cuerpo.ts';
 import type { Pose } from './poses.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const LADOS = [['I', -1], ['D', 1]] as const;
 const paso = new THREE.Quaternion();
+// El brazo derecho tal como se modela: hacia dónde va y el eje en que se dobla el codo.
+const ABAJO = new THREE.Vector3(0, -Math.cos(ABIERTOS), Math.sin(ABIERTOS)), BISAGRA = new THREE.Vector3(0, Math.sin(ABIERTOS), Math.cos(ABIERTOS));
+const DESHACER = new THREE.Matrix4().makeBasis(ABAJO, BISAGRA, ABAJO.clone().cross(BISAGRA)).transpose();
+/** El giro (en el mundo) que lleva el hueso modelado a la dirección u, con la bisagra en `eje`. */
+const orientar = (u: THREE.Vector3, eje: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, eje, u.clone().cross(eje)).multiply(DESHACER));
 
 /** Encadena giros alrededor de unos ejes: girar(q, X, a, Y, b) = X(a) · Y(b). */
 function girar(q: THREE.Quaternion, ...giros: (THREE.Vector3 | number)[]) {
@@ -67,6 +73,29 @@ export class Muneco {
    girar(q('ante' + l), X, -abre, Z, p[`codo${l}`], X, abre);
    girar(q('mano' + l), X, -abre, Z, 0.12, X, abre);
   }
+ }
+
+ /** La punta de la mano derecha, en el mundo. */
+ punta(v: THREE.Vector3): THREE.Vector3 {
+  const mano = this.hueso('manoD');
+  mano.updateWorldMatrix(true, false);
+  return v.set(...PUNTA).applyMatrix4(mano.matrixWorld);
+ }
+
+ /** Lleva la mano derecha a un punto del mundo; `peso`, de 0 (el brazo de la postura) a 1. Después de poner y colocar. */
+ alcanzar(punto: Vec3, peso: number, rumbo: number): void {
+  if (peso <= 0) return;
+  const brazo = this.hueso('brazoD'), ante = this.hueso('anteD'), mano = this.hueso('manoD');
+  brazo.updateWorldMatrix(true, false);
+  const h = brazo.getWorldPosition(new THREE.Vector3()), s = Math.sin(rumbo), c = Math.cos(rumbo);
+  // El codo cae hacia abajo, algo a la derecha (−c, s) y atrás.
+  const r = doblar([h.x, h.y, h.z], punto, [-c * 0.55 - s * 0.25, -1, s * 0.55 - c * 0.25]);
+  const codo = new THREE.Vector3(...r.codo), eje = new THREE.Vector3(...r.eje);
+  const alto = orientar(codo.clone().sub(h).normalize(), eje), bajo = orientar(new THREE.Vector3(...r.punta).sub(codo).normalize(), eje);
+  const tronco = brazo.parent!.getWorldQuaternion(new THREE.Quaternion());
+  brazo.quaternion.slerp(tronco.invert().multiply(alto), peso);
+  ante.quaternion.slerp(alto.invert().multiply(bajo), peso);
+  mano.quaternion.slerp(paso.identity(), peso);
  }
 
  /** Con los pies en `pies`, mirando a `rumbo` (el cuerpo se modela mirando a +x). */
