@@ -6,6 +6,7 @@ import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './air
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
 import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, GIRO_MAX, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Poster, sinPoster } from './guardado.ts';
+import { Mandos } from './Mandos.tsx';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
 import { Paint } from './Paint.tsx';
 import type { Sitio } from './pared.ts';
@@ -68,8 +69,9 @@ function hayWebgl2(): boolean {
 const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
 
 const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
+const TACTIL = matchMedia('(pointer: coarse)').matches;
 const PISTA = {
- calle: matchMedia('(pointer: coarse)').matches ? 'Arrastra para mirar · toca el suelo para andar' : 'Arrastra para mirar · WASD o flechas para andar',
+ calle: TACTIL ? 'Arrastra para mirar · joystick para andar, al borde para correr' : 'Haz clic para mirar con el ratón · WASD para andar · Mayúsculas para correr · Espacio para saltar',
  aire: 'Arrastra para girar · toca una calle para bajar',
 };
 
@@ -108,6 +110,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [fase, setFase] = useState<Fase>('nada');
  const [elegido, setElegido] = useState<string | null>(null);
  const [confirmar, setConfirmar] = useState(false);
+ const [capturado, setCapturado] = useState(false);
 
  useEffect(() => {
   if (!hayWebgl2()) { setEstado({ tipo: 'sinWebgl' }); return; }
@@ -141,6 +144,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     c = new Controles(e, lienzo.current!);
     c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
     c.alAvisar = setNota;
+    c.alCapturar = setCapturado;
     c.alPegar = s => manejadores.current.alPegar(s);
     c.alTocarPoster = id => manejadores.current.alTocarPoster(id);
     controles.current = c;
@@ -173,9 +177,10 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (!c) return;
   c.modoPegar = fase === 'apuntar';
   c.pausado = fase === 'paint' || fase === 'cambiar';
+  if (c.pausado) c.soltarRaton();
  }, [fase, estado.tipo]);
  // En el aire no se pega: al subir se deja de apuntar y se olvida el póster elegido.
- useEffect(() => { if (modo === 'aire') { setFase('nada'); setElegido(null); setConfirmar(false); } }, [modo]);
+ useEffect(() => { if (modo === 'aire') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); setConfirmar(false); } }, [modo]);
 
  const empezarAPegar = () => { setElegido(null); setConfirmar(false); setFase(actual.current.datos.actual ? 'apuntar' : 'paint'); };
  const usarFirma = (img: string) => {
@@ -201,7 +206,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: el póster se perderá al recargar.');
   else if (!d.posters.length) setNota('Pegado. De momento solo se ve en este navegador: los demás todavía no lo ven.');
  };
- const alTocarPoster = (id: string | null) => { setElegido(id); setConfirmar(false); };
+ const alTocarPoster = (id: string | null) => { if (id) controles.current?.soltarRaton(); setElegido(id); setConfirmar(false); };
  // Controles se crea una vez: llama a los manejadores de este render a través de la referencia.
  const manejadores = useRef({ alPegar, alTocarPoster });
  manejadores.current = { alPegar, alTocarPoster };
@@ -227,9 +232,12 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  };
 
  const tinta = TEMAS[tema].tinta;
- return <div className="calle" style={{ '--tinta': tinta } as React.CSSProperties}>
+ const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && fase !== 'paint' && fase !== 'cambiar';
+ return <div className={mandos ? 'calle calle-con-mandos' : 'calle'} style={{ '--tinta': tinta } as React.CSSProperties}>
   <canvas ref={lienzo} className="calle-lienzo" aria-label="Malasaña en 3D" />
-  <header className="calle-barra">
+  {capturado && <span className="calle-punto" aria-hidden="true" />}
+  {/* Tras pulsar un botón con el ratón o el dedo se le quita el foco: si no, Espacio lo pulsaría otra vez en vez de saltar. */}
+  <header className="calle-barra" onClick={e => { if (e.detail) (e.target as Element).closest('button')?.blur(); }}>
    {estado.tipo === 'lista' && (modo === 'aire'
     ? <button className="calle-boton" type="button" onClick={bajar}>Bajar a la calle</button>
     : fase === 'apuntar'
@@ -261,6 +269,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
    ? <p className="calle-pista">Toca una pared cercana para pegar tu póster</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
+  {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alSaltar={() => controles.current?.saltar()} />}
   {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}
  </div>;

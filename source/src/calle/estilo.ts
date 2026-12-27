@@ -67,7 +67,7 @@ export function crearMateriales(tema: NombreTema, atlas: Atlas): Materiales {
   // El desplazamiento solo se activa desde el aire (Escena.ponerModo), para que no tape media arista.
   edificio: Object.assign(toon(BLANCO), { polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
   blanco: toon(BLANCO),
-  muneco: toon(BLANCO),
+  muneco: toon('#e2e2e2'), // un punto más oscuro que las fachadas, para que no se pierda delante de una
   calzada: toon(t.calzada), // sin adelantarla: de lejos se vería a través de la acera
   peatonal: toon(t.peatonal, -1),
   suelo: toon(SUELO),

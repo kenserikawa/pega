@@ -81,7 +81,7 @@ export class Controles {
  private abajo = (e: PointerEvent) => {
   if (this.escena.volando || this.pausado) return;
   try { this.lienzo.setPointerCapture(e.pointerId); } catch { /* puntero sintético, ya suelto o ratón capturado: funciona igual */ }
-  this.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
+  this.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp });
   this.pellizco = this.distanciaPellizco();
  };
 
@@ -124,7 +124,7 @@ export class Controles {
   this.punteros.delete(e.pointerId);
   this.pellizco = this.distanciaPellizco();
   if (!p || this.punteros.size > 0 || this.escena.volando || this.pausado) return;
-  if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) >= TOQUE.px || performance.now() - p.t0 >= TOQUE.ms) return;
+  if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) >= TOQUE.px || e.timeStamp - p.t0 >= TOQUE.ms) return;
   if (this.capturado) {
    const r = this.lienzo.getBoundingClientRect();
    this.toque(r.left + r.width / 2, r.top + r.height / 2);
