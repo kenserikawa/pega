@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dentro } from '../../datos/lib/plano.ts';
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { acercar, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, opacidad, SITIO_DETRAS } from '../calle/camara.ts';
+import { alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
+import { zonaReal } from './zonaReal.ts';
+import { ZONA_PRUEBA } from './zonaPrueba.ts';
+
+const m = crearMundo(ZONA_PRUEBA);
+const cerca = (a: number[], b: number[], e = 1e-6) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < e, `${a} ≠ ${b}`));
+/** La cámara tal como quedará, con el lado que elija. */
+const camara = (mm: typeof m, p: Punto, rumbo: number, cabeceo = 0) => {
+ const pies: [number, number, number] = [p[0], alturaSuelo(mm, p), p[1]];
+ return camaraDetras(mm, pies, rumbo, cabeceo, { ...DETRAS, lado: ladoLibre(mm, pies, rumbo, cabeceo, DETRAS) });
+};
+
+test('sin nada detrás, a 3 m, a la altura de la cabeza y a la derecha: el muñeco queda a la izquierda', () => {
+ // Mirando a +z, la derecha es −x.
+ cerca(camaraDetras(m, [20, 0, 20], 0, 0, DETRAS).posicion, [19.5, 1.6, 17]);
+ cerca(camaraDetras(m, [20, 0, 20], Math.PI / 2, 0, DETRAS).posicion, [17, 1.6, 20.5]);
+});
+test('al mirar hacia abajo, sube', () => {
+ const { posicion } = camaraDetras(m, [20, 0, 20], 0, -Math.PI / 6, DETRAS);
+ cerca(posicion, [19.5, 1.6 + 1.5, 20 - 3 * Math.cos(Math.PI / 6)]);
+});
+test('con una pared detrás se queda por delante', () => {
+ const { posicion: [x, , z], distancia } = camara(m, [55, 62], 0);
+ assert.ok(z > 60.2 && z < 62, `${z}`);
+ assert.ok(distancia > 1 && distancia < 2);
+ assert.ok(!dentro([x, z], ZONA_PRUEBA.edificios[0].planta));
+});
+test('pegado a una pared a la derecha y mirando a lo largo de ella, la cámara no se le echa encima', () => {
+ // La pared x = 60 queda a su derecha mirando a +z desde x = 60,4.
+ assert.ok(camara(m, [60.4, 58], 0).distancia > 2.5);
+ // Y girada 15°, de modo que la cámara se iría contra la pared, cambia de lado.
+ assert.ok(camara(m, [60.4, 58], 15 * Math.PI / 180).distancia > 1.5);
+});
+test('pasa por encima de un edificio más bajo que ella', () => {
+ const bajo = crearMundo({ ...ZONA_PRUEBA, edificios: [{ ...ZONA_PRUEBA.edificios[0], altura: 1 }] });
+ assert.equal(camaraDetras(bajo, [55, 0, 62], 0, 0, DETRAS).distancia, 3);
+});
+test('nunca baja del suelo', () => {
+ for (const p of [[20, 20], [100, 0]] as Punto[])
+  for (let c = CABECEO.min; c <= CABECEO.max + 1e-9; c += (CABECEO.max - CABECEO.min) / 20)
+   assert.ok(camara(m, p, 1, c).posicion[1] >= alturaSuelo(m, p) + 0.2 - 1e-6);
+});
+test('en la zona real nunca entra en un edificio', () => {
+ const zona = zonaReal(), mm = crearMundo(zona);
+ let n = 0;
+ for (let k = 0; n < 200; k++) {
+  const c = zona.cruces[k % zona.cruces.length].p, a = k * 2.4, p = puntoDeAcera(mm, [c[0] + Math.cos(a) * (k % 60), c[1] + Math.sin(a) * (k % 60)]);
+  if (!p) continue;
+  n++;
+  for (let g = 0; g < 24; g++) for (const cab of [-1.05, 0, 0.87]) {
+   const { posicion: [x, y, z] } = camara(mm, p, (g / 24) * 2 * Math.PI, cab);
+   // Con las esquinas del plano cercano: a 0,2 m a la redonda.
+   for (const [dx, dz] of [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]])
+    assert.ok(!mm.celdas.get(`${Math.floor((x + dx) / 20)},${Math.floor((z + dz) / 20)}`)?.edificios.some(e => e.altura > y && dentro([x + dx, z + dz], e.planta)), `${p} ${g} ${cab}`);
+  }
+ }
+});
+test('se acerca al instante y se aleja poco a poco', () => {
+ assert.equal(acercar(3, 1, 1 / 60), 1);
+ let d = 1, t = 0;
+ while (d < 3) { d = acercar(d, 3, 1 / 60); t += 1 / 60; }
+ assert.equal(d, 3);
+ assert.ok(t > 0.4 && t < 0.8, `${t}`);
+});
+test('el muñeco se desvanece cuando la cámara se le acerca a menos de 1 m', () => {
+ assert.equal(opacidad(1), 1); assert.equal(opacidad(3), 1); assert.equal(opacidad(0.5), 0); assert.equal(opacidad(0), 0);
+ assert.ok(opacidad(0.7) > 0 && opacidad(0.7) < opacidad(0.8) && opacidad(0.8) < 1);
+});
+test('en vertical, más lejos y más centrado; y se puede pasar de un encuadre a otro', () => {
+ assert.equal(encuadrePara(390 / 844), DETRAS_VERTICAL);
+ assert.equal(encuadrePara(1.7), DETRAS);
+ assert.ok(DETRAS_VERTICAL.distancia > DETRAS.distancia && DETRAS_VERTICAL.lado < DETRAS.lado);
+ assert.deepEqual(mezclarEncuadre({ distancia: 3, lado: 0.5, altura: 1.6 }, { distancia: 1, lado: 1.5, altura: 1.6 }, 0.5), { distancia: 2, lado: 1, altura: 1.6 });
+});
+
+// ---------- dónde ponerse al bajar ----------
+const sitio = (mm: typeof m, p: Punto, rumbo: number) => camara(mm, p, rumbo).distancia;
+test('conSitioDetras: con sitio de sobra devuelve la misma pose', () => {
+ const pose = { p: [20, 20] as Punto, rumbo: 1 };
+ assert.deepEqual(conSitioDetras(m, pose), pose);
+});
+test('conSitioDetras: de espaldas a una pared se gira o se corre hasta que cabe la cámara', () => {
+ const r = conSitioDetras(m, { p: [55, 60.5], rumbo: 0 });
+ assert.ok(sitio(m, r.p, r.rumbo) >= SITIO_DETRAS && libre(m, r.p));
+ assert.ok(Math.hypot(r.p[0] - 55, r.p[1] - 60.5) <= 8);
+});
+test('conSitioDetras: en toda la zona real, tocando cualquier calle, hay sitio y es buena acera', () => {
+ const zona = zonaReal(), mm = crearMundo(zona);
+ let malas = 0, n = 0;
+ for (const c of zona.calles) {
+  const q = c.eje[Math.floor(c.eje.length / 2)], b = bajadaHacia(mm, q, 0);
+  if (!b) continue;
+  const r = conSitioDetras(mm, b);
+  n++;
+  assert.ok(libre(mm, r.p) && !sobreCalzada(mm, r.p), c.id);
+  if (sitio(mm, r.p, r.rumbo) < SITIO_DETRAS) malas++;
+ }
+ assert.ok(n > 300 && malas <= n * 0.01, `${malas} de ${n}`);
+});
+test('poseCruce mira desde la cámara: se ven tantos semáforos o más que con la pose de los ojos', () => {
+ const zona = zonaReal(), mm = crearMundo(zona), semi = 0.28;
+ const ojo = (p: Punto, rumbo: number): Punto | null => { const c = camara(mm, p, rumbo); return c.distancia < SITIO_DETRAS ? null : [c.posicion[0], c.posicion[2]]; };
+ // Semáforos dentro del encuadre de la cámara (sin contar tapados: basta para comparar).
+ const vistos = (pose: { p: Punto; rumbo: number }, focos: Punto[]) => {
+  const c = camara(mm, pose.p, pose.rumbo).posicion;
+  return focos.filter(f => { const a = Math.atan2(f[0] - c[0], f[1] - c[2]) - pose.rumbo; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= semi; }).length;
+ };
+ let antes = 0, ahora = 0;
+ for (const c of zona.cruces.filter((_, i) => i % 3 === 0)) {
+  const focos = zona.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === c.id ? [x.p] : []));
+  const pose = poseCruce(mm, c.p, focos, semi, ojo);
+  antes += vistos(poseCruce(mm, c.p, focos, semi), focos); ahora += vistos(pose, focos);
+  assert.ok(camara(mm, pose.p, pose.rumbo).distancia >= SITIO_DETRAS, String(c.id));
+ }
+ assert.ok(ahora >= antes, `${ahora} frente a ${antes}`);
+});
