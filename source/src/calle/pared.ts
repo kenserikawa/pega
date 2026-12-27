@@ -14,7 +14,9 @@ export const SEPARACION = 0.06;   // por fuera de los trazos de la fachada: a 3 
 export const CAPA = 0.002;        // cada póster solapado, un poco más fuera
 const TOQUE = 0.05;               // el toque cae a 5 cm o menos de la recta de la pared
 const MISMA_CARA = 0.99;          // y la cara tocada mira hacia donde mira el tramo
-const DELANTE = 0.01;             // un edificio que sale 1 cm o más por delante de la pared la tapa
+// Delante de la pared se mira a 1 cm (la pared tapada) y donde va el papel, con sus capas de solape (el catastro tiene
+// partes finas separadas de la pared por una rendija: a 1 cm no hay nada y a 6 cm sí).
+const FONDOS = [0.01, SEPARACION, SEPARACION + 0.02];
 const PASO_VISTA = 0.02;          // se mira cada 2 cm a lo largo del tramo (el margen de 5 cm cubre el error)
 
 export type Tramo = { edificio: string; indice: number; a: Punto; b: Punto; normal: Punto; largo: number; altura: number };
@@ -50,10 +52,10 @@ export function colocar(t: Tramo, s: number, y: number): { s: number; y: number 
  */
 function aLaVista(m: Mundo, t: Tramo, s: number): [number, number] | null {
  const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo;
- const tapado = (d: number) => {
-  const p: Punto = [t.a[0] + ux * d + t.normal[0] * DELANTE, t.a[1] + uz * d + t.normal[1] * DELANTE];
+ const tapado = (d: number) => FONDOS.some(f => {
+  const p: Punto = [t.a[0] + ux * d + t.normal[0] * f, t.a[1] + uz * d + t.normal[1] * f];
   return edificiosCerca(m, p).some(e => dentro(p, e.planta));
- };
+ });
  if (tapado(s)) return null;
  const hasta = LADO + 2 * MARGEN;
  let izq = s, der = s;

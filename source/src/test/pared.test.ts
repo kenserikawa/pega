@@ -95,3 +95,10 @@ test('el póster queda por fuera de los trazos de la fachada aunque se mire de l
  // Los trazos miran a la cámara y tienen ANCHO_TRAZO en unidades del mundo: de lado, su borde sale hasta FUERA + ANCHO_TRAZO/2.
  assert.ok(SEPARACION >= FUERA + ANCHO_TRAZO / 2 + 0.005, `${SEPARACION}`);
 });
+test('sitioTocado: una lámina de otro edificio a 2 cm por delante de la pared también la tapa (el papel va más fuera)', () => {
+ // En el catastro hay partes finas separadas de la pared por una rendija: a 1 cm no hay nada, a 6 cm sí.
+ const z: Zona = { ...ZONA, edificios: [ZONA.edificios[0], { id: 'lamina', planta: [[57, 49.88], [62, 49.88], [62, 49.98], [57, 49.98], [57, 49.88]], plantas: 3, altura: 9.6 }] };
+ const r = sitioTocado(crearMundo(z), [56.5, 48], [56.9, 1.5, 50], [0, -1]);
+ assert.ok(r && typeof r === 'object');
+ assert.ok(r.s + LADO / 2 <= 7 - 0.02, `${r.s}`);
+});
