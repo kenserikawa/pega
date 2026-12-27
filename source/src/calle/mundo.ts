@@ -53,6 +53,15 @@ export function crearMundo(zona: Zona): Mundo {
 
 const celdaDe = (m: Mundo, p: Punto) => m.celdas.get(clave(Math.floor(p[0] / CELDA), Math.floor(p[1] / CELDA)));
 
+/** Los edificios de las celdas que tocan la caja de p ± 0,1 m, sin repetir (un punto en el borde de una celda mira las dos). */
+export function edificiosCerca(m: Mundo, p: Punto): Edificio[] {
+ const vistos = new Set<Edificio>();
+ for (let i = Math.floor((p[0] - 0.1) / CELDA); i <= Math.floor((p[0] + 0.1) / CELDA); i++)
+  for (let j = Math.floor((p[1] - 0.1) / CELDA); j <= Math.floor((p[1] + 0.1) / CELDA); j++)
+   for (const e of m.celdas.get(clave(i, j))?.edificios ?? []) vistos.add(e);
+ return [...vistos];
+}
+
 function cercaDelLimite(m: Mundo, p: Punto): boolean {
  if (dentro(p, m.limite)) return true;
  for (let i = 0; i + 1 < m.limite.length; i++) if (distanciaASegmento(p, m.limite[i], m.limite[i + 1]) <= FUERA_LIMITE) return true;
