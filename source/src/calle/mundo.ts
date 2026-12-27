@@ -4,6 +4,8 @@ import { BORDILLO, angulo, caja, dentro, distanciaASegmento } from '../../datos/
 
 const CELDA = 20;
 const RADIO = 0.4;           // distancia mínima a una pared (más que las esquinas del plano cercano de la cámara)
+export const RADIO_POSTE = 0.35; // medio cuerpo y el grosor del poste
+const PASO_CUERPO = 0.25;    // menos que RADIO: nunca se cruza una pared de un paso
 const FUERA_LIMITE = 25;     // se puede salir hasta 25 m del límite
 const PASO = 0.5;            // los movimientos largos se parten en pasos de 0,5 m
 const ACERA = { anillo: 0.5, maximo: 40, angulos: 24 };
@@ -135,6 +137,42 @@ function proyectar(p: Punto, a: Punto, b: Punto): Punto {
  const vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz;
  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / l2)) : 0;
  return [a[0] + vx * t, a[1] + vz * t];
+}
+
+/** Saca p de los postes y de las paredes que pisa, hasta quedar justo a su radio. */
+function empujar(m: Mundo, p: Punto): Punto {
+ let q = p;
+ for (let vez = 0; vez < 4; vez++) {
+  const c = celdaDe(m, q);
+  let tocado = false;
+  const fuera = (de: Punto, radio: number) => {
+   const dx = q[0] - de[0], dz = q[1] - de[1], d = Math.hypot(dx, dz);
+   if (d >= radio) return;
+   tocado = true;
+   const r = radio + 1e-6; // un pelo más, para que el redondeo no lo deje dentro
+   q = d > 1e-9 ? [de[0] + (dx / d) * r, de[1] + (dz / d) * r] : [de[0] + r, de[1]];
+  };
+  for (const s of c?.paredes ?? []) fuera(proyectar(q, s.a, s.b), RADIO);
+  for (const x of c?.postes ?? []) fuera(x, RADIO_POSTE);
+  if (!tocado) break;
+ }
+ return q;
+}
+
+/**
+ * Mueve el cuerpo del jugador: como mover, pero también choca con los postes y se desliza a lo largo de cualquier pared
+ * o alrededor del poste (mover solo prueba en x y en z, y en una fachada torcida avanza a tirones).
+ */
+export function moverCuerpo(m: Mundo, desde: Punto, delta: Punto): Punto {
+ const n = Math.max(1, Math.ceil(Math.hypot(delta[0], delta[1]) / PASO_CUERPO));
+ const vale = (q: Punto) => libre(m, q) && !pegadoAPoste(m, q, RADIO_POSTE);
+ let p: Punto = [desde[0], desde[1]];
+ for (let i = 0; i < n; i++) {
+  const q = empujar(m, [p[0] + delta[0] / n, p[1] + delta[1] / n]);
+  if (!vale(q)) break;
+  p = q;
+ }
+ return p;
 }
 
 /** Junto a una calle: a 6 m o menos de su borde y con paso libre en línea recta hasta su eje (no un patio ni detrás de un muro). */
