@@ -4,7 +4,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type { Atlas } from './caras.ts';
 import type { EstadoLuces } from './luces.ts';
 import { BLANCO, type NombreTema, SUELO, TEMAS } from './temas.ts';
-import { CAPA_TRAZOS } from './trazos.ts';
+import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 
 export type Materiales = {
  edificio: THREE.MeshToonMaterial;
@@ -70,7 +70,7 @@ export function crearMateriales(tema: NombreTema, atlas: Atlas): Materiales {
   tinta: new THREE.MeshBasicMaterial({ color: t.tinta }),
   caras: new THREE.MeshBasicMaterial({ map: atlas.textura }),
   luces: materialLuces(atlas.mascaraLuces),
-  trazos: new LineMaterial({ color: t.tinta, linewidth: 0.045, worldUnits: true, fog: true }),
+  trazos: new LineMaterial({ color: t.tinta, linewidth: ANCHO_TRAZO, worldUnits: true, fog: true }),
  };
 }
 

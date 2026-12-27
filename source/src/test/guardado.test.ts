@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claveLocal, conFirma, conPoster, escribir, esPegado, leer, limpiar, nuevoId, sinPoster, VACIO, type Pegado, type Poster } from '../calle/guardado.ts';
+import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, esPegado, leer, limpiar, nuevoId, sinPoster, VACIO, type Pegado, type Poster } from '../calle/guardado.ts';
 
 function falso(inicial: Record<string, string> = {}): Storage {
  const m = new Map(Object.entries(inicial));
@@ -65,3 +65,11 @@ test('escribir: guarda limpio; lleno; otro error', () => {
  assert.equal(escribir(lanza(new Error('x')), 'k', D), 'error');
 });
 test('nuevoId: válido para esPegado', () => { assert.match(nuevoId('p'), /^p[\w-]{1,40}$/); assert.notEqual(nuevoId('f'), nuevoId('f')); });
+test('deOtraPestana: lo que otra pestaña guardó en esta clave, si se lee bien', () => {
+ assert.deepEqual(deOtraPestana('k', falso({ k: JSON.stringify(D) }), 'k'), D);
+ assert.equal(deOtraPestana('otra', falso({ k: JSON.stringify(D) }), 'k'), null);
+ assert.equal(deOtraPestana('k', falso({ k: '{' }), 'k'), null);
+ assert.equal(deOtraPestana('k', null, 'k'), null);
+ // key null: la otra pestaña lo borró todo.
+ assert.deepEqual(deOtraPestana(null, falso(), 'k'), VACIO);
+});
