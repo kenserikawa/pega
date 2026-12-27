@@ -6,8 +6,8 @@ import { MAX_IMAGEN } from './guardado.ts';
 export const LADO_LIENZO = 512;
 /** El grosor se elige como en el lienzo de 220 px del 2D y se escala al de 512. */
 const ESCALA = LADO_LIENZO / 220;
-const COLORES = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3'];
-const NOMBRES = ['Negro', 'Crema', 'Lima', 'Coral', 'Violeta', 'Menta', 'Azul'];
+export const COLORES = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3'];
+export const NOMBRES = ['Negro', 'Crema', 'Lima', 'Coral', 'Violeta', 'Menta', 'Azul'];
 const PASOS = 24;
 
 /**
@@ -38,6 +38,14 @@ export function Paint({ cambiar, alUsar, alCancelar }: { cambiar: boolean; alUsa
  const ctx = () => lienzo.current!.getContext('2d', { willReadFrequently: true })!;
 
  useEffect(() => { panel.current?.focus(); }, []);
+ // Un trazo soltado de golpe lo toma Chrome por un lanzamiento del panel, y el toque siguiente solo lo frena: «Usar mi firma»
+ // no respondía a la primera. React escucha los toques en modo pasivo, así que se corta aquí a mano.
+ useEffect(() => {
+  const l = lienzo.current!, cortar = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+  l.addEventListener('touchstart', cortar, { passive: false });
+  l.addEventListener('touchmove', cortar, { passive: false });
+  return () => { l.removeEventListener('touchstart', cortar); l.removeEventListener('touchmove', cortar); };
+ }, []);
 
  const revisar = () => {
   const a = ctx().getImageData(0, 0, LADO_LIENZO, LADO_LIENZO).data;

@@ -22,7 +22,7 @@ Es la primera de cuatro piezas. Las otras tendrán su propio diseño, en este or
 
 ## Fuera de alcance
 
-- Que el muñeco pegue o pinte, los tamaños de póster y el graffiti. Pegar sigue funcionando como hoy, con la brocha suelta.
+- Que el muñeco pegue o pinte, los tamaños de póster y el graffiti. Pegar sigue funcionando como hoy, con la brocha suelta (en la rama `poc-patrulla` ya lo pega el muñeco con la mano).
 - Deslizarse, trepar, agacharse a voluntad y dobles saltos.
 - Subirse a cosas, personalizar el muñeco, ver a otros jugadores, mandos de consola y sonido.
 

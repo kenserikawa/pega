@@ -47,7 +47,7 @@ Qué es el éxito: bajas a una calle de Malasaña, tocas «Pegar póster», dibu
 - A pie de calle, un toque en el suelo (normal hacia arriba y a menos de 1 m de altura) hace andar hasta ahí. Un toque en una fachada hoy no hace nada.
 - Los edificios son prismas: su planta (`Edificio.planta`, metros locales) extruida hasta su altura. Las fachadas son planas y verticales.
 - Las fachadas que dan a una calle llevan trazos de puertas, escaparates, ventanas y balcones (`trazos.ts`), dibujados 3 cm por fuera de la pared (`FUERA = 0.03`).
-- Los contornos de cómic se dibujan en un postproceso a partir de profundidad y normales (`Contornos` en `estilo.ts`). La tinta es un tema (azul o negro) que cambia al momento (`temas.ts`).
+- Los contornos de cómic se dibujan en un postproceso a partir de profundidad y normales (`Contornos` en `estilo.ts`). Los colores están en `paleta.ts`.
 - La escena dibuja solo cuando hace falta (`pedirDibujo`), y tiene una sola animación de cámara a la vez (`animacion`). Con «reducir movimiento» la cámara llega sin animación.
 - La tinta elegida se guarda en `localStorage` con la clave `estrato.v2:<ruta>:tinta`.
 - El Paint de la firma está en el historial de git, en `source/src/App.tsx` antes de `8fe165f` (función `Paint`, y `useBrowserState` en `source/src/local.ts`). Lienzo de 220 × 220 px, siete colores más color libre, pincel, goma, deshacer (24 pasos), borrar todo y grosor de 4 a 30 px. Guardaba la firma como WebP de 36 a 112 px y menos de 4,6 KB.
@@ -81,6 +81,7 @@ El usuario dejó el cómo a mi criterio y elegí el 1.
    3. La brocha da una pasada de arriba abajo por encima, alisándolo.
    4. El póster queda con un brillo de mojado que se va apagando en unos segundos (este último paso no bloquea nada: ya se puede andar).
    Con «reducir movimiento» en el sistema, el póster aparece ya pegado y seco, sin animación, como la cámara.
+   En la rama `poc-patrulla`, antes el muñeco va andando hasta la pared, y hace los pasos 1 a 3 con la mano derecha.
    Mientras dura (pasos 1 a 3) no se anda ni se pega otro; mirar sí.
 5. **Tocar un póster** (fuera del modo pegar): aparece «Despegar» junto a él, o en la barra. Despegar lo quita (sin animación; con una confirmación ligera, porque no se puede deshacer). Todos los pósters de esta parte son tuyos, porque solo están en tu navegador.
 6. **Cambiar firma**: abre el Paint en modo «Cambia de firma». Los pósters ya pegados conservan su dibujo, como en el 2D.
@@ -89,7 +90,7 @@ El usuario dejó el cómo a mi criterio y elegí el 1.
 ### 5.2 El póster
 
 - **Tamaño: 60 × 60 cm**, cuadrado como la firma. *(Decisión mía.)*
-- **Papel**: un tono papel ligeramente crema, para que se lea sobre la fachada blanca, con el dibujo encima (el fondo transparente de la firma deja ver el papel). Filo de tinta del tema activo alrededor, que cambia al cambiar de tinta: no se graba en la imagen. *(Decisión mía, coherente con «lo único con color son las pegatinas» del diseño de la calle 3D.)*
+- **Papel**: un tono papel ligeramente crema, para que se lea sobre la fachada blanca, con el dibujo encima (el fondo transparente de la firma deja ver el papel). Filo de tinta alrededor, que cambia al cambiar de tinta: no se graba en la imagen. *(Decisión mía, coherente con «lo único con color son las pegatinas» del diseño de la calle 3D.)*
 - **Inclinación**: casi recto, con un giro al azar de hasta ±3° en el plano de la pared, para que no parezca de imprenta. *(Decisión mía.)*
 - **Altura**: el centro donde se toca, pero el póster entero queda entre 0,5 y 2,5 m del suelo. *(Decisión mía: de la rodilla a donde llega la brocha.)*
 - **Esquinas**: el póster tiene que caber entero en un mismo tramo plano de fachada. Si se toca cerca del borde, se corre a lo largo de la pared hasta que quepa. Si el tramo mide menos de 60 cm (más un pequeño margen), no se puede pegar ahí.
@@ -100,7 +101,7 @@ El usuario dejó el cómo a mi criterio y elegí el 1.
 
 ### 5.3 El Paint
 
-- Se recupera la función `Paint` del historial con su comportamiento (colores, color libre, pincel, goma, deshacer, borrar todo, grosor) y se rehace su aspecto con el de la calle: blanco, tinta del tema, botones como `calle-boton`. En el móvil ocupa la pantalla; en el ordenador, un panel.
+- Se recupera la función `Paint` del historial con su comportamiento (colores, color libre, pincel, goma, deshacer, borrar todo, grosor) y se rehace su aspecto con el de la calle: blanco, tinta azul, botones como `calle-boton`. En el móvil ocupa la pantalla; en el ordenador, un panel.
 - **Resolución mayor**: a 60 cm, la firma de 112 px del 2D se vería borrosa. El lienzo interno pasa a **512 × 512 px** (se muestra al tamaño que quepa) y el grosor del trazo escala con él. La firma se guarda a 512 px, en WebP si el navegador lo genera y si no en PNG (Safari no genera WebP desde un lienzo). *(Decisión mía.)*
 - **Sin límite de peso de publicación por ahora.** El diseño de la calle 3D (§6.4) limitaba las firmas en Supabase a unos 6 KB, pensado para pegatinas de 10 cm; a 512 px no cabe (y el PNG de Safari, menos). Cuando llegue compartir, su diseño fijará el nuevo límite y, si hace falta, se volverán a codificar al subir. Lo guardado en el navegador no tiene que respetar ese límite. *(Decisión mía, tras la revisión.)*
 - La firma del mapa 2D guardada en el navegador (`estrato.v1:<ruta>`) **no se reutiliza**: a 112 px como mucho se vería pixelada en grande. *(Decisión mía; el diseño de la calle 3D decía reutilizarla, pero entonces la pegatina era de 10 cm.)*

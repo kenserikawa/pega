@@ -1,0 +1,128 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Punto, Zona } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from '../calle/ajustes.ts';
+import type { Pieza } from '../calle/graffiti.ts';
+import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
+import { crearMundo, libre, poseCruce, puntoDeAcera } from '../calle/mundo.ts';
+import { ALCANCE, enMundo, sitioTocado, type Sitio, tramos } from '../calle/pared.ts';
+import { type Ruta, rutaPatrulla } from '../calle/patrulla.ts';
+import { conParedAMano, paredParaPoster, puestoParaPegar, zonaParaPintar } from '../calle/zonas.ts';
+import { zonaReal } from './zonaReal.ts';
+
+const ZONA: Zona = {
+ version: 1, id: 'prueba', nombre: 'Prueba', origen: [0, 0],
+ limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]],
+ edificios: [
+  { id: 'e', planta: [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]], plantas: 3, altura: 9.6 },
+  { id: 'poste', planta: [[100, 100], [101.5, 100], [101.5, 101.5], [100, 101.5], [100, 100]], plantas: 3, altura: 9.6 },
+ ],
+ calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [],
+};
+const M = crearMundo(ZONA);
+const NORTE: Ruta = { puntos: [[0, 45], [200, 45]], largo: 200, cruce: 55 }; // pasa por delante de la fachada z = 50
+const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const pie = (s: Sitio): Punto => { const c = enMundo(s.tramo, s.s, s.y, 0).centro; return [c[0], c[2]]; };
+const pieza = (s: number): Pieza => ({ id: 'g1', edificio: 'e', tramo: 0, s, y: 1.25, fecha: '2026-12-27T10:00:00.000Z', trazos: [] });
+const REAL = zonaReal(), MR = crearMundo(REAL), CRUCE = REAL.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
+
+test('póster: la pared más cercana a mano, sin camino', () => {
+ const r = paredParaPoster(M, [55, 48])!;
+ assert.equal(r.camino, null);
+ assert.ok(Math.abs(r.metros - 2) < 0.05, String(r.metros));
+ assert.deepEqual([r.sitio.tramo.edificio, r.sitio.tramo.indice, r.sitio.y], ['e', 0, 1.5]);
+ assert.ok(Math.abs(r.sitio.s - 5) <= 0.25);
+});
+test('póster: lejos, con un camino libre que acaba a 4 m o menos', () => {
+ const r = paredParaPoster(M, [55, 38])!;
+ assert.ok(r.camino && r.camino.length > 1);
+ assert.deepEqual(r.camino[0], [55, 38]);
+ assert.ok(r.camino.every(p => libre(M, p)));
+ assert.ok(lejos(r.camino.at(-1)!, pie(r.sitio)) <= ALCANCE);
+ assert.ok(r.metros >= 8 && r.metros < 10, String(r.metros));
+});
+test('póster: sin paredes en 40 m, null', () => assert.equal(paredParaPoster(M, [150, 180]), null));
+test('póster: no propone una pared al otro lado de un edificio', () => {
+ const z: Zona = { ...ZONA, edificios: [{ id: 'fino', planta: [[50, 50], [60, 50], [60, 50.3], [50, 50.3], [50, 50]], plantas: 1, altura: 3 }] };
+ assert.equal(paredParaPoster(crearMundo(z), [55, 48])!.sitio.tramo.normal[1], -1);
+});
+test('póster: en la esquina real, lo propuesto a mano se puede pegar tal cual', () => {
+ let mirados = 0;
+ for (let k = 0; k < 60; k++) {
+  const a = (k / 60) * 2 * Math.PI, r = 5 + (k % 5) * 5;
+  const p = puntoDeAcera(MR, [CRUCE[0] + Math.cos(a) * r, CRUCE[1] + Math.sin(a) * r]);
+  const x = p && paredParaPoster(MR, p);
+  assert.ok(p && x, String(p));
+  if (x.camino) continue;
+  mirados++;
+  const t = sitioTocado(MR, p, enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, 0).centro, x.sitio.tramo.normal);
+  assert.ok(t && typeof t === 'object', `${p} ${t}`);
+  assert.ok(Math.abs(t.s - x.sitio.s) < 0.03 && Math.abs(t.y - x.sitio.y) < 1e-6 && t.tramo.indice === x.sitio.tramo.indice, `${t.s} ${x.sitio.s}`);
+ }
+ assert.ok(mirados > 30, String(mirados));
+});
+test('pintar: los cuatro motivos para no poder', () => {
+ const c: Punto = [55, 45];
+ assert.equal(zonaParaPintar(M, NORTE, c, [55, 5], []), 'fuera');
+ assert.equal(zonaParaPintar(M, NORTE, c, [55, 40], []), 'lejos');
+ assert.equal(zonaParaPintar(M, NORTE, [100, 100], [100.75, 98.5], []), 'no-cabe');
+ assert.equal(zonaParaPintar(M, { puntos: [[54, 45], [56, 45]], largo: 2, cruce: 1 }, c, [55, 61], []), 'sin-patrulla');
+});
+test('pintar: la zona cabe entera en la pared, aunque se esté en la esquina', () => {
+ const r = zonaParaPintar(M, NORTE, [55, 45], [50.2, 48], []);
+ assert.ok(typeof r === 'object');
+ assert.equal(r.pieza, null);
+ assert.ok(r.sitio.s >= 1.05 - 1e-9 && r.sitio.s < 1.35, String(r.sitio.s));
+ assert.equal(r.sitio.y, 1.25);
+});
+test('pintar: si pisaría una pieza, se retoma esa; si no, zona nueva', () => {
+ const g = pieza(6), r = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [g]);
+ assert.ok(typeof r === 'object');
+ assert.equal(r.pieza, g);
+ assert.equal(r.sitio.s, 6);
+ const n = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [pieza(8)]);
+ assert.ok(typeof n === 'object');
+ assert.equal(n.pieza, null);
+ assert.ok(Math.abs(n.sitio.s - 8) >= 2);
+ const otra = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [{ ...g, tramo: 2 }]);
+ assert.ok(typeof otra === 'object' && otra.pieza === null);
+});
+test('pintar: en la esquina real hay sitio', () => {
+ const r = zonaParaPintar(MR, rutaPatrulla(REAL), CRUCE, [81.7, 225.3], []);
+ assert.ok(typeof r === 'object', String(r));
+});
+test('llegada a San Bernardo con Luna: hay una pared a mano, en escritorio y en móvil', () => {
+ const focos = REAL.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === AJUSTES.esquina.cruce ? [x.p] : []));
+ for (const aspecto of [1280 / 800, 390 / 844]) {
+  const e = encuadrePara(aspecto), semi = Math.atan(Math.tan((65 * Math.PI) / 360) * aspecto) * 0.9;
+  const pose = conParedAMano(MR, poseCruce(MR, CRUCE, focos, semi, (p, r) => ojoDetras(MR, p, r, e)), e);
+  assert.deepEqual(conSitioDetras(MR, pose, e), pose, 'la escena no la cambia al bajar');
+  assert.equal(paredParaPoster(MR, pose.p)!.camino, null, String(aspecto));
+  assert.ok(libre(MR, pose.p) && lejos(pose.p, CRUCE) < 25);
+ }
+});
+test('pintar: entre dos piezas que pisaría, se retoma la más cercana, no la más antigua', () => {
+ const lejana = { ...pieza(3.4), id: 'gl' }, cercana = { ...pieza(5.6), id: 'gc' };
+ const r = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [lejana, cercana]);
+ assert.ok(typeof r === 'object');
+ assert.equal(r.pieza?.id, 'gc');
+});
+
+test('pegar: el muñeco se pone a un paso, a la izquierda del póster; si no cabe, a la derecha', () => {
+ const t = tramos(ZONA.edificios[0])[0], x = (s: number) => puestoParaPegar(M, { tramo: t, s, y: 1.5 }, [55, 47]);
+ const lado = (s: number) => { const c = enMundo(t, s, 1.5, 0).centro, p = x(s); return (p[0] - c[0]) * t.normal[1] - (p[1] - c[2]) * t.normal[0]; };
+ assert.ok(lado(5) < -0.3 && libre(M, x(5)));
+ assert.ok(Math.abs(x(5)[1] - 49.5) < 0.05);
+});
+test('pegar: en la esquina real, desde donde se propone una pared hay sitio para pegar', () => {
+ let n = 0, cerca = 0;
+ for (let k = 0; k < 60; k++) {
+  const a = (k / 60) * 2 * Math.PI, r = 5 + (k % 5) * 5, p = puntoDeAcera(MR, [CRUCE[0] + Math.cos(a) * r, CRUCE[1] + Math.sin(a) * r])!, q = paredParaPoster(MR, p);
+  if (!q || q.camino) continue;
+  n++;
+  const s = puestoParaPegar(MR, q.sitio, p);
+  assert.ok(libre(MR, s), `${p}`);
+  if (lejos(s, pie(q.sitio)) < 0.9) cerca++;
+ }
+ assert.ok(n > 30 && cerca / n > 0.9, `${cerca} de ${n}`);
+});

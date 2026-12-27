@@ -1,16 +1,16 @@
 // Los pósters pegados en las fachadas: una hoja de 60 × 60 cm delante de la pared, con la firma sobre papel crema
-// y un filo de la tinta del tema. Se dibuja una InstancedMesh por firma, y solo a pie de calle a 150 m o menos.
+// y un filo de tinta. Se dibuja una InstancedMesh por firma, y solo a pie de calle a 150 m o menos.
 // Mientras se pega, el póster va aparte, con la cola, el rollo, la brocha y el brillo de mojado (pegado.ts).
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { GIRO_MAX, type Poster } from './guardado.ts';
 import { dosTonos } from './estilo.ts';
-import { CAPA, colocar, enMundo, LADO, pieDe, SEPARACION, type Tramo, tramoDe } from './pared.ts';
+import { CAPA, colocar, enMundo, LADO, pieDe, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
 import { type Fase, fase } from './pegado.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
-export type Hoja = { textura: THREE.Texture; ponerTinta(tinta: string): void; dispose(): void };
+export type Hoja = { textura: THREE.Texture; dispose(): void };
 export type FabricaHoja = (firma: string, tinta: string, listo: () => void) => Hoja;
 
 const VISTA = 150;           // como los objetos y los trazos de la calle
@@ -24,9 +24,13 @@ export const PAPEL_POSTER = '#f4eedf';
 const TONO_PAPEL = new THREE.Color('#dcdcdc');
 const MOJADO = new THREE.Color('#cfc8b8').multiply(TONO_PAPEL), SECO = TONO_PAPEL;
 const COLA = '#c9d0dc';
+/** La vista previa: algo transparente y con un marco de tinta más ancho que el filo del póster. */
+const PREVIA = { opacidad: 0.82, marco: 0.05 };
 const ANCHO_COLA = LADO + 0.04, ALTO_BANDA = ANCHO_COLA / 3;
 const RADIO_ROLLO = 0.02;
-const BROCHA = { fuera: 0.06, cabeza: [0.14, 0.04, 0.03], mango: 0.22, radioMango: 0.01, inclinacion: -0.6 };
+const BROCHA = { fuera: 0.06, cabeza: [0.14, 0.04, 0.03], mango: 0.22, radioMango: 0.01, inclinacion: -0.6, agarre: 0.14 };
+/** La mano va detrás del punto que se le pide: se le pide el de dentro de un momento, y así coincide con la brocha. */
+const ADELANTO_MS = 65;
 
 /** La hoja en el navegador: papel, la firma inscrita entre 32 y 480 px y el filo de tinta (que no se graba en lo guardado). */
 export const hojaDeLienzo: FabricaHoja = (firma, tinta, listo) => {
@@ -56,7 +60,6 @@ export const hojaDeLienzo: FabricaHoja = (firma, tinta, listo) => {
  dibujar();
  return {
   textura,
-  ponerTinta(t) { tinta = t; dibujar(); },
   dispose() { img.onload = null; textura.dispose(); },
  };
 };
@@ -82,7 +85,7 @@ export function capas(lista: Poster[], alto: (p: Poster) => number = p => p.y): 
 
 type Grupo = { malla: THREE.InstancedMesh; ids: string[]; centros: Punto[] };
 type Animacion = {
- p: Poster; imagen: string; inicio: number; fase: Fase;
+ p: Poster; imagen: string; inicio: number; ms: number; espera: boolean; fase: Fase;
  grupo: THREE.Group; papel: THREE.Mesh; geometria: THREE.PlaneGeometry; uv: THREE.BufferAttribute; material: THREE.MeshToonMaterial;
  rollo: THREE.Mesh; brillo: THREE.Mesh; cola: THREE.Mesh[]; brocha: THREE.Group;
 };
@@ -106,6 +109,7 @@ export class Posteres {
  private alCambiar: () => void;
  private animado: Animacion | null = null;
  private piezas: Piezas | null = null;
+ private vista: { grupo: THREE.Group; firma: string; materiales: THREE.Material[]; marco: THREE.PlaneGeometry } | null = null;
  private terreno: Terreno;
 
  constructor(raiz: THREE.Group, edificios: Edificio[], tinta: string, fabrica: FabricaHoja, alCambiar: () => void, terreno: Terreno = LLANO) {
@@ -129,23 +133,76 @@ export class Posteres {
   this.alCambiar();
  }
 
- /** Pega un póster nuevo; con `animar`, se ve cómo se pega. El anterior, si aún se estaba secando, queda pegado y seco. */
- pegar(p: Poster, imagen: string, animar: boolean): void {
+ /** Pega un póster nuevo; con `animar`, se ve cómo se pega (con `espera`, al llamar a `empezar`). El anterior, si aún se estaba secando, queda pegado y seco. */
+ pegar(p: Poster, imagen: string, animar: boolean, espera = false): void {
   if (this.animado) this.terminar();
   this.firmas = { ...this.firmas, [p.firma]: imagen };
   if (!this.lista.some(q => q.id === p.id)) this.lista = [...this.lista, p];
   const t = this.tramo(p);
-  if (animar && this.montado && this.desde && t) this.animado = this.crearAnimacion(p, imagen, t);
+  if (animar && this.montado && this.desde && t) {
+   this.animado = this.crearAnimacion(p, imagen, t);
+   this.animado.espera = espera;
+   this.animado.grupo.visible = !espera;
+  }
   if (this.montado) this.reconstruir();
   this.alCambiar();
+ }
+
+ /** Dónde quedaría el póster, antes de pegarlo (no se puede tocar ni se guarda); null lo quita. */
+ previa(v: { sitio: Sitio; firma: string; imagen: string } | null): void {
+  this.quitarPrevia();
+  if (v) {
+   const grupo = new THREE.Group(), marco = new THREE.PlaneGeometry(LADO + 2 * PREVIA.marco, LADO + 2 * PREVIA.marco);
+   const { centro, normal } = enMundo(v.sitio.tramo, v.sitio.s, v.sitio.y, SEPARACION + CAPA * (CAPAS_MAX + 1));
+   grupo.name = 'previa';
+   grupo.position.set(...centro);
+   grupo.rotation.y = Math.atan2(normal[0], normal[1]);
+   const tinta = new THREE.MeshBasicMaterial({ color: this.tinta });
+   const papel = new THREE.MeshToonMaterial({ map: this.hoja(v.firma, v.imagen).hoja.textura, gradientMap: dosTonos(), color: TONO_PAPEL, transparent: true, opacity: PREVIA.opacidad });
+   const hoja = new THREE.Mesh(this.geometria, papel);
+   hoja.position.z = 0.004;
+   grupo.add(new THREE.Mesh(marco, tinta), hoja);
+   this.vista = { grupo, firma: v.firma, materiales: [tinta, papel], marco };
+   this.raiz.add(grupo);
+  }
+  this.alCambiar();
+ }
+
+ private quitarPrevia() {
+  const v = this.vista;
+  if (!v) return;
+  this.raiz.remove(v.grupo);
+  v.marco.dispose();
+  for (const m of v.materiales) m.dispose();
+  this.vista = null;
+ }
+
+ /** Quien lo pega ya está en su sitio: empieza la animación que esperaba. */
+ empezar(): void {
+  if (!this.animado?.espera) return;
+  this.animado.espera = false;
+  this.animado.grupo.visible = true;
+  this.alCambiar();
+ }
+
+ /** Dónde va la mano derecha: en el mango de la brocha o en el rollo del papel; null si no se está pegando. */
+ get mano(): [number, number, number] | null {
+  const a = this.animado;
+  if (!a || a.espera || !a.fase.bloquea) return null;
+  // Al cambiar la brocha por el papel (o al revés) no se adelanta: soltaría antes de tiempo.
+  const luego = fase(a.ms + ADELANTO_MS), f = !luego.brocha === !a.fase.brocha ? luego : a.fase, { agarre, inclinacion, fuera } = BROCHA;
+  const p = f.brocha ? new THREE.Vector3(f.brocha[0] * LADO, f.brocha[1] * LADO - agarre * Math.cos(inclinacion), fuera - agarre * Math.sin(inclinacion))
+   : new THREE.Vector3(LADO / 5, LADO / 2 - LADO * f.papel, SEPARACION + 2 * RADIO_ROLLO);
+  return a.grupo.localToWorld(p).toArray();
  }
 
  /** Avanza la animación (el inicio es el primer `ahora`). Devuelve true mientras quede animación. */
  animar(ahora: number): boolean {
   const a = this.animado;
-  if (!a) return false;
+  if (!a || a.espera) return false;
   if (a.inicio < 0) a.inicio = ahora;
-  a.fase = fase(ahora - a.inicio);
+  a.ms = ahora - a.inicio;
+  a.fase = fase(a.ms);
   if (a.fase.fin) { this.terminar(); return false; }
   this.aplicarFase(a);
   return true;
@@ -157,16 +214,10 @@ export class Posteres {
  /** null: desde el aire, todo oculto. Un punto: se ve cada malla con algún póster a 150 m o menos. */
  ver(desde: Punto | null): void {
   this.desde = desde ? [desde[0], desde[1]] : null;
+  if (!desde) this.quitarPrevia();
   if (!desde && this.animado) this.terminar(); // al subir, el póster queda pegado y seco
   if (desde && !this.montado) { this.montado = true; this.reconstruir(); }
   this.aplicarVista();
- }
-
- ponerTinta(tinta: string): void {
-  this.tinta = tinta;
-  for (const { hoja } of this.hojas.values()) hoja.ponerTinta(tinta);
-  this.piezas?.tinta.color.set(tinta);
-  this.alCambiar();
  }
 
  /** El póster visible más cercano que corta el rayo. */
@@ -187,6 +238,7 @@ export class Posteres {
 
  destruir(): void {
   this.quitarAnimacion();
+  this.quitarPrevia();
   this.quitarGrupos();
   for (const { hoja, material } of this.hojas.values()) { hoja.dispose(); material.dispose(); }
   this.hojas.clear();
@@ -270,7 +322,7 @@ export class Posteres {
   brocha.add(cabeza, inclinado);
   grupo.add(brocha);
   this.raiz.add(grupo);
-  const a: Animacion = { p, imagen, inicio: -1, fase: fase(0), grupo, papel, geometria, uv: geometria.getAttribute('uv') as THREE.BufferAttribute, material, rollo, brillo, cola, brocha };
+  const a: Animacion = { p, imagen, inicio: -1, ms: 0, espera: false, fase: fase(0), grupo, papel, geometria, uv: geometria.getAttribute('uv') as THREE.BufferAttribute, material, rollo, brillo, cola, brocha };
   this.aplicarFase(a);
   return a;
  }
@@ -348,7 +400,7 @@ export class Posteres {
   }
   // Las hojas que ya no usa ningún póster se liberan.
   for (const [firma, h] of this.hojas)
-   if (!porFirma.has(firma) && firma !== this.animado?.p.firma) { h.hoja.dispose(); h.material.dispose(); this.hojas.delete(firma); }
+   if (!porFirma.has(firma) && firma !== this.animado?.p.firma && firma !== this.vista?.firma) { h.hoja.dispose(); h.material.dispose(); this.hojas.delete(firma); }
   this.aplicarVista();
  }
 

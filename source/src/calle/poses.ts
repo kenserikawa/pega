@@ -160,6 +160,37 @@ export function poseSalto(u: number, enCarrera: boolean, delante: Lado = 'I'): P
  return p;
 }
 
+// ---------- la detención ----------
+
+/** Hecho un ovillo: las rodillas al pecho y las manos cubriendo la cabeza. `k`, de 0 (p tal cual) a 1; `golpe`, de 0 a 1, lo encoge más. */
+export function poseEncogido(p: Pose, k: number, golpe: number): Pose {
+ const o = base();
+ o.cadera = 0.3; o.tronco = (62 + 8 * golpe) * G;
+ for (const l of LADOS) {
+  const d = l === 'D' ? 0 : 7;
+  o[`muslo${l}`] = (112 + d + 6 * golpe) * G; o[`rodilla${l}`] = -(128 + d) * G; o[`pie${l}`] = -(46 - 6 * golpe) * G;
+  o[`brazo${l}`] = (92 + d) * G; o[`codo${l}`] = 128 * G; o[`abre${l}`] = 4 * G;
+ }
+ return mezclar(p, o, k);
+}
+/** Al teléfono: la mano derecha en la oreja. `k`, de 0 a 1. */
+export function poseTelefono(p: Pose, k: number): Pose {
+ return mezclar(p, { ...p, brazoD: 32 * G, codoD: 142 * G, abreD: 34 * G }, k);
+}
+/** Con la porra en alto (`alto`) y dando el golpe hacia el suelo (`golpe`), los dos de 0 a 1. */
+export function posePorra(p: Pose, alto: number, golpe: number): Pose {
+ if (alto <= 0) return p;
+ const o: Pose = { ...p, brazoD: mezcla(2.5, 0.75, golpe), codoD: mezcla(0.9, 0.1, golpe), abreD: 0.2, torso: p.torso + mezcla(-0.25, 0.25, golpe) };
+ if (golpe > 0) {
+  o.tronco = p.tronco + 0.8 * golpe; o.cadera = p.cadera - 0.12 * golpe;
+  for (const l of LADOS) {
+   const a = pierna(l === 'D' ? -0.14 : 0.16, TOBILLO, o.cadera);
+   o[`muslo${l}`] = mezcla(p[`muslo${l}`], a.muslo, golpe); o[`rodilla${l}`] = mezcla(p[`rodilla${l}`], a.rodilla, golpe);
+  }
+ }
+ return mezclar(p, o, alto);
+}
+
 // ---------- alcanzar un punto ----------
 
 /**

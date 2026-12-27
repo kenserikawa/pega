@@ -1,0 +1,167 @@
+// Los dos policías a pie: corren con el mismo cuerpo y los mismos choques que el jugador. Cuentas puras, sin escena.
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from './ajustes.ts';
+import { ANDAR, crearJugador, type Jugador, pasoJugador, QUIETO } from './fisica.ts';
+import { libre, type Mundo, vistaLibre } from './mundo.ts';
+
+/** `porra`: de 0 (abajo) a 1 (en alto, a punto de alcanzarte). `golpe`: de 0 (en alto) a 1 (abajo del todo). */
+export type Agente = Jugador & { porra: number; golpe: number };
+const GOLPE_S = 0.75;      // un porrazo de cada uno; van alternos
+const AL_LADO = 0.8;       // m de quien está en el suelo
+
+const MIGA = 0.5;          // m entre dos puntos apuntados del camino
+const MIRAR_S = 0.1;       // cada cuánto mira cada uno si te ve
+const LLEGAR = 0.6;        // m a los que se da por pisado un punto
+const ATASCO_S = 0.35;     // sin avanzar: se rodea lo que haya
+const RODEO_S = 0.5;
+
+const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? */
+export const seVe = (m: Mundo, a: Punto, b: Punto, max: number) => { const d = lejos(a, b); return d <= max && (d < 0.5 || vistaLibre(m, a, b, d) >= d - 0.5); };
+
+type Interno = { a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Punto; atasco: number; rodeo: number; lado: number };
+
+export class Persecucion {
+ private m: Mundo;
+ private dos: Interno[] = [];
+ /** Por dónde ha ido el jugador, y hasta qué punto lo saben ellos: cuando dejan de verlo, un poco más allá. */
+ private rastro: Punto[];
+ private saben = 0;
+ private t = 0;
+ private oculto = 0;
+ /** Dónde se pondrá cada uno desde que te cogen. */
+ puestos: Punto[] | null = null;
+ private detenido = 0;
+
+ constructor(m: Mundo, pintaba: Punto) { this.m = m; this.rastro = [[pintaba[0], pintaba[1]]]; }
+
+ get agentes(): Agente[] { return this.dos.map(x => x.a); }
+ /** Segundos seguidos sin que te vea ninguno. */
+ get sinVerte(): number { return this.oculto; }
+ cerca(p: Punto): number { return Math.min(...this.dos.map(x => lejos(x.a.p, p))); }
+
+ /** Apunta por dónde va el jugador; `visto`, si alguien lo está viendo. */
+ mirar(p: Punto, dt: number, visto: boolean): void {
+  if (lejos(this.rastro[this.rastro.length - 1], p) >= MIGA) this.rastro.push([p[0], p[1]]);
+  this.oculto = visto ? 0 : this.oculto + dt;
+  if (this.oculto <= AJUSTES.policia.intuye) this.saben = this.rastro.length - 1;
+ }
+
+ /** Se bajan los dos por el lado del coche que da a donde pintabas. */
+ bajar(coche: { p: Punto; rumbo: number }): void {
+  const s = Math.sin(coche.rumbo), c = Math.cos(coche.rumbo), p0 = this.rastro[0];
+  const lado = Math.sign(c * (p0[0] - coche.p[0]) - s * (p0[1] - coche.p[1])) || 1;
+  this.dos = [0.8, -0.8].map((largo, k) => {
+   const q = [1.4, -1.4].map(x => [coche.p[0] + c * lado * x + s * largo, coche.p[1] - s * lado * x + c * largo] as Punto).find(x => libre(this.m, x)) ?? coche.p;
+   const a = { ...crearJugador(this.m, q, Math.atan2(p0[0] - q[0], p0[1] - q[1])), porra: 0, golpe: 0 };
+   return { a, camino: [a.p], ve: false, mira: (k * MIRAR_S) / 2, meta: p0, atasco: 0, rodeo: 0, lado: k ? 1 : -1 };
+  });
+  this.t = this.oculto = 0;
+ }
+
+ /** Uno solo, a pie desde donde está: tarda un instante en arrancar. */
+ desde(j: Jugador): void {
+  this.dos = [{ a: { ...j, porra: 0, golpe: 0 }, camino: [j.p], ve: true, mira: 0, meta: this.rastro[0], atasco: 0, rodeo: 0, lado: 1 }];
+  this.t = -AJUSTES.policia.reaccion;
+  this.oculto = 0;
+ }
+
+ /** `v`: la velocidad del jugador, para cortarle el paso. */
+ avanzar(dt: number, p: Punto, v: Punto): 'atrapado' | 'perdido' | null {
+  const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = AJUSTES.policia;
+  this.t += dt;
+  for (const x of this.dos) if ((x.mira -= dt) <= 0) {
+   x.mira = MIRAR_S;
+   x.ve = seVe(this.m, x.a.p, p, vista);
+   if (!x.ve) x.meta = this.porElRastro(x);
+  }
+  this.mirar(p, dt, this.dos.some(x => x.ve));
+  if (this.t < 0) {
+   for (const x of this.dos) { this.correr(x, -1, null, 0, dt); x.a.porra = Math.min(1, x.a.porra + 3 * dt); x.a.rumbo = Math.atan2(p[0] - x.a.p[0], p[1] - x.a.p[1]); }
+   return null;
+  }
+  // Aguantan un rato a tope y luego aflojan poco a poco.
+  const k = Math.min(1, Math.max(0, (this.t - aguante) / 3)), rapidez = velocidad + (cansado - velocidad) * k;
+  this.dos.forEach((x, i) => {
+   const d = lejos(x.a.p, p);
+   if (x.ve) x.meta = this.atajo(x, i, p, v, d);
+   this.correr(x, i, x.ve || lejos(x.a.p, x.meta) > LLEGAR ? x.meta : null, i ? rapidez * AJUSTES.policia.segundo : rapidez, dt);
+   const sube = x.ve && d < 3.5 ? 1 : 0;
+   x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
+  });
+  if (this.dos.some(x => lejos(x.a.p, p) < alcance)) { this.puestos = this.repartir(p); return 'atrapado'; }
+  return this.oculto >= sinVerte || this.t >= maximo ? 'perdido' : null;
+ }
+
+ /** Te tienen en el suelo, en `p`: se pone uno a cada lado y te dan con la porra por turnos. */
+ reducir(dt: number, p: Punto): void {
+  this.puestos ??= this.repartir(p);
+  this.detenido += dt;
+  this.dos.forEach((x, i) => {
+   const meta = this.puestos![i], llega = lejos(x.a.p, meta) < 0.15 || this.detenido > 0.9;
+   this.correr(x, -1, llega ? null : meta, ANDAR, dt);
+   const giro = Math.atan2(p[0] - x.a.p[0], p[1] - x.a.p[1]) - x.a.rumbo, corto = Math.atan2(Math.sin(giro), Math.cos(giro));
+   if (llega) x.a.rumbo += Math.max(-12 * dt, Math.min(12 * dt, corto));
+   x.a.porra = Math.min(1, x.a.porra + 5 * dt);
+   const u = (this.detenido - 0.6) / GOLPE_S + i * 0.5, v = u % 1;
+   x.a.golpe = u < i * 0.5 || !llega ? 0 : v < 0.15 ? v / 0.15 : v < 0.3 ? 1 : Math.max(0, 1 - (v - 0.3) / 0.45);
+  });
+ }
+
+ /** Un sitio libre para cada uno alrededor de `p`, lo más cerca posible de por donde llegan y sin ponerse juntos. */
+ private repartir(p: Punto): Punto[] {
+  const r: Punto[] = [];
+  for (const { a } of this.dos) {
+   const suyo = Math.atan2(a.p[0] - p[0], a.p[1] - p[1]);
+   const sitios = Array.from({ length: 24 }, (_, k) => suyo + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12)).map(g => [p[0] + Math.sin(g) * AL_LADO, p[1] + Math.cos(g) * AL_LADO] as Punto);
+   const libres = sitios.filter(q => libre(this.m, q));
+   r.push(libres.find(q => r.every(o => lejos(o, q) >= 1.2)) ?? libres[0] ?? a.p);
+  }
+  return r;
+ }
+
+ /** De vuelta al coche por donde vinieron. Devuelve true cuando ya no queda nadie en la calle. */
+ volver(dt: number): boolean {
+  for (const x of this.dos) {
+   while (x.camino.length && lejos(x.a.p, x.camino[x.camino.length - 1]) < LLEGAR) x.camino.pop();
+   x.a.porra = Math.max(0, x.a.porra - 4 * dt);
+   x.a.golpe = Math.max(0, x.a.golpe - 4 * dt);
+   const meta = x.camino[x.camino.length - 1];
+   if (!meta) continue;
+   if (x.atasco > 2) { x.camino.pop(); x.atasco = 0; }
+   this.correr(x, -1, meta, ANDAR * 1.8, dt);
+  }
+  this.dos = this.dos.filter(x => x.camino.length);
+  return !this.dos.length;
+ }
+
+ /** El primero va derecho a ti; el segundo, a donde vas a estar. De cerca, los dos a por ti. */
+ private atajo(x: Interno, i: number, p: Punto, v: Punto, d: number): Punto {
+  if (!i || d < 4) return p;
+  const s = Math.min(1.5, d / 8), q: Punto = [p[0] + v[0] * s, p[1] + v[1] * s];
+  return libre(this.m, q) && seVe(this.m, x.a.p, q, 60) ? q : p;
+ }
+
+ /** El punto más avanzado del rastro que conocen y que tienen a la vista; si ninguno, siguen hacia donde iban. */
+ private porElRastro(x: Interno): Punto {
+  for (let k = this.saben; k >= Math.max(0, this.saben - 80); k--) if (seVe(this.m, x.a.p, this.rastro[k], 30)) return this.rastro[k];
+  return x.meta;
+ }
+
+ private correr(x: Interno, i: number, meta: Punto | null, velocidad: number, dt: number) {
+  const a = x.a, antes = a.p;
+  if (!meta) { x.a = { ...a, ...pasoJugador(this.m, a, QUIETO, dt) }; return; }
+  let dx = meta[0] - a.p[0], dz = meta[1] - a.p[1];
+  const l = Math.hypot(dx, dz) || 1;
+  dx /= l; dz /= l;
+  // El segundo se aparta para no ir metido dentro del primero.
+  const otro = i === 1 ? this.dos[0].a.p : null, hueco = otro ? lejos(otro, a.p) : 9;
+  if (otro && hueco < 1 && hueco > 0) { dx += ((a.p[0] - otro[0]) / hueco) * (1 - hueco); dz += ((a.p[1] - otro[1]) / hueco) * (1 - hueco); }
+  if (x.rodeo > 0) { x.rodeo -= dt; [dx, dz] = [dx * 0.3 + dz * x.lado, dz * 0.3 - dx * x.lado]; }
+  const n = Math.hypot(dx, dz) || 1;
+  x.a = { ...a, ...pasoJugador(this.m, a, { dir: [dx / n, dz / n], corre: true, saltar: false, velocidad }, dt) };
+  x.atasco = lejos(x.a.p, antes) < velocidad * dt * 0.25 ? x.atasco + dt : Math.max(0, x.atasco - dt);
+  if (x.rodeo <= 0 && x.atasco > ATASCO_S && i >= 0) { x.rodeo = RODEO_S; x.lado = -x.lado; x.atasco = 0; }
+  if (i >= 0 && lejos(x.camino[x.camino.length - 1], x.a.p) >= MIGA) x.camino.push([x.a.p[0], x.a.p[1]]);
+ }
+}
