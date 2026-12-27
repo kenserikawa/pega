@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Pegable, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
+import { crearAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { Materiales } from './estilo.ts';
 import { agrupar, geometriaCalles, geometriaCebras, geometriaEdificios, geometriaSuelo } from './geometria.ts';
@@ -17,6 +18,8 @@ export type Grafico = {
  raiz: THREE.Group;
  /** Suelo, edificios, calles y cebras: lo que se ve desde el aire. */
  ciudad: THREE.Mesh[];
+ /** Las aristas de los edificios, por trozo: los contornos de la vista aérea (a pie de calle van por postproceso). */
+ aristas: THREE.Mesh[];
  /** Señales, farolas y semáforos por trozo: se montan al hacer falta (montarObjetos). */
  objetos: TrozoObjetos[];
  /** Fachadas para los trazos por trozo: se calculan al hacer falta (prepararTrazos). */
@@ -57,7 +60,7 @@ function malla(g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], so
 export function crearGrafico(zona: Zona): Grafico {
  const objetos = [...agrupar(zona.pegables, p => p.p, LADO_TROZO)]
   .map(([k, pegables]): TrozoObjetos => ({ caja: cajaDeClave(k), pegables, mallas: null, tramosCuerpo: [], tramosCaras: [] }));
- return { raiz: new THREE.Group(), ciudad: [], objetos, trazos: null };
+ return { raiz: new THREE.Group(), ciudad: [], aristas: [], objetos, trazos: null };
 }
 
 /** Monta suelo, edificios, calles y cebras; cede después de cada trozo para poder repartir el trabajo en tareas cortas. */
@@ -67,6 +70,10 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales): Generator<v
  yield;
  for (const grupo of agrupar(zona.edificios, e => e.planta[0], LADO_TROZO).values()) {
   poner(malla(geometriaEdificios(grupo), m.edificio, { proyecta: true, recibe: true }));
+  yield;
+  const aristas = crearAristas(grupo, m.aristas);
+  g.aristas.push(aristas);
+  g.raiz.add(aristas);
   yield;
  }
  for (const [peatonal, material] of [[false, m.calzada], [true, m.peatonal]] as const)

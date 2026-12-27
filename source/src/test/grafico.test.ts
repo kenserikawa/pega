@@ -34,7 +34,7 @@ test('construirGrafico sobre Malasaña cumple el presupuesto (con todos los obje
  const g = construirGrafico(zona, m);
  for (const t of g.objetos) montarObjetos(g, t, m, ATLAS);
  const trazos = prepararTrazos(g, zona);
- const total = g.ciudad.reduce((a, x) => a + dibujos(x), 0) + g.objetos.reduce((a, o) => a + o.mallas!.reduce((b, x) => b + dibujos(x), 0), 0);
+ const total = g.aristas.length + g.ciudad.reduce((a, x) => a + dibujos(x), 0) + g.objetos.reduce((a, o) => a + o.mallas!.reduce((b, x) => b + dibujos(x), 0), 0);
  assert.ok(total <= 300, `${total} dibujos`);
  const edificios = g.ciudad.filter(x => x.material === m.edificio).reduce((a, x) => a + triangulos(x.geometry), 0);
  assert.ok(edificios > 100000 && edificios <= 300000, `${edificios} triángulos de edificios`);
@@ -82,7 +82,9 @@ test('pasosCiudad cede tras cada trozo y monta lo mismo que construirGrafico', (
  const entero = construirGrafico(zona, m);
  assert.ok(pasos >= g.ciudad.length - 1, `${pasos} pasos para ${g.ciudad.length} mallas`);
  assert.deepEqual(g.ciudad.map(x => [x.material, x.geometry.getAttribute('position').count]), entero.ciudad.map(x => [x.material, x.geometry.getAttribute('position').count]));
- assert.deepEqual(g.raiz.children, g.ciudad);
+ assert.deepEqual(g.raiz.children.filter(x => x.layers.isEnabled(0)), g.ciudad);
+ assert.equal(g.aristas.length, g.ciudad.filter(x => x.material === m.edificio).length);
+ assert.equal(g.raiz.children.length, g.ciudad.length + g.aristas.length);
 });
 
 test('masCercanoPendiente: el trozo pendiente más cercano dentro del radio', () => {

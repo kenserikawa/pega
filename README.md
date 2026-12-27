@@ -56,6 +56,8 @@ La calle va en su propio trozo (`assets/estrato-VistaCalle.js`), que la portada 
 
 ### Carga
 
+Los contornos se hacen de dos maneras. A pie de calle, por postproceso (`Contornos` en `source/src/calle/estilo.ts`): tinta donde salta la profundidad o la normal. Desde el aire esos saltos no se distinguen, así que las aristas de los edificios (base, esquinas y tejado) se dibujan como líneas (`source/src/calle/aristas.ts`), más finas y claras cuanto más lejos.
+
 La ciudad se monta por partes, en tareas cortas, para que la pantalla no se congele: primero el suelo, los edificios y las calles (lo que se ve desde el aire); las señales, farolas y semáforos de cada trozo del barrio, cuando la cámara se acerca o en segundo plano; y el resto (el mapa de choques, los trazos de las fachadas, la preparación de los sombreadores) después del primer fotograma. Al bajar a un cruce, el vuelo espera a que lo de alrededor esté listo. La geometría se escribe directamente en arrays tipados y sale igual, bit a bit, que antes (tests contra una copia de la versión anterior en `source/src/test/referencia/`). La zona empieza a bajar a la vez que el código 3D.
 
 Medido el 26 de diciembre de 2026 con Chrome sin ventana a 390 × 844 (2x). «Móvil medio» es la CPU frenada 4 veces; «4G regular», además, 150 ms de latencia y 1,6 Mbit/s. Antes es la versión del 26 de diciembre anterior a estos cambios (commit `8203efd`), servida igual.

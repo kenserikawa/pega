@@ -375,6 +375,8 @@ export class Escena {
  private ponerModo(m: Modo) {
   if (this.modo !== m) { this.modo = m; this.alCambiarModo?.(m); }
   const enCalle = m === 'calle';
+  for (const x of this.grafico.aristas) x.visible = !enCalle;
+  this.materiales.edificio.polygonOffset = !enCalle; // las paredes, un píxel por detrás de sus aristas
   this.sol.castShadow = enCalle;
   this.niebla.near = enCalle ? CALLE.nieblaCerca : AIRE.niebla;
   this.niebla.far = enCalle ? CALLE.nieblaLejos : AIRE.niebla * 2;

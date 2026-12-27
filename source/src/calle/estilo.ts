@@ -1,6 +1,7 @@
 // Estilo de viñeta: materiales toon de dos tonos, tinta del tema, luces de semáforo y contornos por postproceso.
 import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { materialAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { EstadoLuces } from './luces.ts';
 import { BLANCO, type NombreTema, SUELO, TEMAS } from './temas.ts';
@@ -17,6 +18,7 @@ export type Materiales = {
  caras: THREE.MeshBasicMaterial;
  luces: THREE.ShaderMaterial;
  trazos: LineMaterial;
+ aristas: LineMaterial;
 };
 
 let gradiente: THREE.DataTexture | null = null;
@@ -61,7 +63,8 @@ function materialLuces(mascara: THREE.Texture | null): THREE.ShaderMaterial {
 export function crearMateriales(tema: NombreTema, atlas: Atlas): Materiales {
  const t = TEMAS[tema];
  return {
-  edificio: toon(BLANCO),
+  // El desplazamiento solo se activa desde el aire (Escena.ponerModo), para que no tape media arista.
+  edificio: Object.assign(toon(BLANCO), { polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
   blanco: toon(BLANCO),
   calzada: toon(t.calzada, -1),
   peatonal: toon(t.peatonal, -1),
@@ -71,6 +74,7 @@ export function crearMateriales(tema: NombreTema, atlas: Atlas): Materiales {
   caras: new THREE.MeshBasicMaterial({ map: atlas.textura }),
   luces: materialLuces(atlas.mascaraLuces),
   trazos: new LineMaterial({ color: t.tinta, linewidth: 0.045, worldUnits: true, fog: true }),
+  aristas: materialAristas(t.tinta),
  };
 }
 
@@ -79,6 +83,7 @@ export function aplicarTema(m: Materiales, tema: NombreTema, extra: { ambiente: 
  const t = TEMAS[tema];
  m.tinta.color.set(t.tinta);
  m.trazos.color.set(t.tinta);
+ m.aristas.color.set(t.tinta);
  extra.contornos?.tinta.set(t.tinta);
  extra.ambiente.color.set(t.sombra);
  m.calzada.color.set(t.calzada);
@@ -93,7 +98,8 @@ export function encenderLuces(m: Materiales, estado: EstadoLuces): void {
 
 /**
  * Contornos de viñeta (maqueta v2): una pasada de color, otra de normales con profundidad,
- * y una composición que pinta tinta donde salta la profundidad o la normal.
+ * y una composición que pinta tinta donde salta la profundidad o la normal. Solo a pie de calle: desde el aire los
+ * contornos son las aristas de los edificios (aristas.ts), que ya van en la pasada de color.
  */
 export class Contornos {
  tinta: THREE.Color;
@@ -114,15 +120,20 @@ export class Contornos {
    uniforms: {
     tColor: { value: null }, tNormal: { value: null }, tDepth: { value: null },
     texel: { value: new THREE.Vector2() }, near: { value: 0.2 }, far: { value: 600 },
-    ink: { value: this.tinta }, thick: { value: 1.6 }, fadeNear: { value: 40 }, fadeFar: { value: 200 },
+    ink: { value: this.tinta }, thick: { value: 1.6 }, fadeNear: { value: 40 }, fadeFar: { value: 200 }, detectar: { value: true },
    },
    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
    fragmentShader: `
-    uniform sampler2D tColor, tNormal, tDepth; uniform vec2 texel; uniform float near, far, thick, fadeNear, fadeFar; uniform vec3 ink; varying vec2 vUv;
+    uniform sampler2D tColor, tNormal, tDepth; uniform vec2 texel; uniform float near, far, thick, fadeNear, fadeFar; uniform vec3 ink; uniform bool detectar; varying vec2 vUv;
     float lin(vec2 uv){ float d = texture2D(tDepth, uv).x; float z = d * 2. - 1.; return 2. * near * far / (far + near - z * (far - near)); }
     vec3 nrm(vec2 uv){ return normalize(texture2D(tNormal, uv).xyz * 2. - 1.); }
     void main(){
      vec4 col = texture2D(tColor, vUv);
+     if (!detectar) {
+      gl_FragColor = vec4(col.rgb, 1.);
+      #include <colorspace_fragment>
+      return;
+     }
      float z0 = lin(vUv); float w0 = 1. / z0; vec3 n0 = nrm(vUv);
      float e = 0.;
      vec2 o[4]; o[0] = vec2(1., 0.); o[1] = vec2(0., 1.); o[2] = vec2(.7071, .7071); o[3] = vec2(.7071, -.7071);
@@ -207,22 +218,23 @@ export class Contornos {
   camara.layers.enable(CAPA_TRAZOS);
   renderer.setRenderTarget(this.rtColor);
   renderer.render(escena, camara);
-  camara.layers.disable(CAPA_TRAZOS);
-  const fondo = escena.overrideMaterial;
-  escena.overrideMaterial = this.normales;
-  renderer.setRenderTarget(this.rtNormal);
-  renderer.render(escena, camara);
-  escena.overrideMaterial = fondo;
-  camara.layers.enable(CAPA_TRAZOS);
+  if (!enAire) {
+   camara.layers.disable(CAPA_TRAZOS);
+   const fondo = escena.overrideMaterial;
+   escena.overrideMaterial = this.normales;
+   renderer.setRenderTarget(this.rtNormal);
+   renderer.render(escena, camara);
+   escena.overrideMaterial = fondo;
+   camara.layers.enable(CAPA_TRAZOS);
+  }
   const u = this.composicion.uniforms;
   u.tColor.value = this.rtColor!.texture;
   u.tNormal.value = this.rtNormal!.texture;
   u.tDepth.value = this.rtNormal!.depthTexture;
   u.texel.value.set(1 / this.tam.x, 1 / this.tam.y);
   u.near.value = camara.near; u.far.value = camara.far;
-  u.thick.value = (enAire ? 0.4 : 0.8) * renderer.getPixelRatio();
-  u.fadeNear.value = enAire ? 1e8 : 40;
-  u.fadeFar.value = enAire ? 2e8 : 200;
+  u.thick.value = 0.8 * renderer.getPixelRatio();
+  u.detectar.value = !enAire;
   renderer.setRenderTarget(null);
   renderer.render(this.plano, this.ortho);
  }
