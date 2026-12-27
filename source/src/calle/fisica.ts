@@ -4,7 +4,7 @@ import { alturaSuelo, type Mundo, moverCuerpo } from './mundo.ts';
 
 export const ANDAR = 2, CORRER = 6;   // m/s
 export const GRAVEDAD = 9.8, ALTURA_SALTO = 0.5;
-const DESPEGUE = Math.sqrt(2 * GRAVEDAD * ALTURA_SALTO); // m/s hacia arriba: 0,64 s en el aire
+export const DESPEGUE = Math.sqrt(2 * GRAVEDAD * ALTURA_SALTO); // m/s hacia arriba: 0,64 s en el aire
 const ACELERAR = 12, FRENAR = 20, EN_EL_AIRE = 3;        // m/s²
 const IMPULSO = 0.1;                  // s agachado antes de saltar en parado
 const BUFER = 0.1;                    // s que se recuerda haber pulsado saltar antes de aterrizar
