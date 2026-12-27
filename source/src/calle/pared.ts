@@ -4,6 +4,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { abierto, areaConSigno } from './geometria.ts';
 import { edificiosCerca, type Mundo } from './mundo.ts';
+import { LLANO, type Terreno } from './terreno.ts';
 
 export const LADO = 0.6;          // póster de 60 × 60 cm
 export const MARGEN = 0.05;       // hasta la esquina del tramo
@@ -19,11 +20,14 @@ const MISMA_CARA = 0.99;          // y la cara tocada mira hacia donde mira el t
 const FONDOS = [0.01, SEPARACION, SEPARACION + 0.02];
 const PASO_VISTA = 0.02;          // se mira cada 2 cm a lo largo del tramo (el margen de 5 cm cubre el error)
 
-export type Tramo = { edificio: string; indice: number; a: Punto; b: Punto; normal: Punto; largo: number; altura: number };
+export type Tramo = { edificio: string; indice: number; a: Punto; b: Punto; normal: Punto; largo: number; altura: number;
+ /** Con relieve: la acera al pie de la pared no está a 0. */
+ terreno?: Terreno };
+/** `s`, a lo largo del tramo; `y`, sobre la acera en ese punto. */
 export type Sitio = { tramo: Tramo; s: number; y: number };
 
 /** Un tramo por lado de la planta; la normal hacia fuera, como en geometriaEdificios. Los lados de largo 0 se saltan sin descontar el índice. */
-export function tramos(e: Edificio): Tramo[] {
+export function tramos(e: Edificio, terreno: Terreno = LLANO): Tramo[] {
  const anillo = abierto(e.planta);
  if (anillo.length < 3) return [];
  const sg = areaConSigno(anillo) >= 0 ? 1 : -1;
@@ -33,7 +37,7 @@ export function tramos(e: Edificio): Tramo[] {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
   if (!l) continue;
   // + 0 convierte el -0 en 0.
-  r.push({ edificio: e.id, indice: i, a, b, normal: [(sg * dz) / l + 0, (-sg * dx) / l + 0], largo: l, altura: e.altura });
+  r.push({ edificio: e.id, indice: i, a, b, normal: [(sg * dz) / l + 0, (-sg * dx) / l + 0], largo: l, altura: e.altura, ...(!terreno.llano && { terreno }) });
  }
  return r;
 }
@@ -68,7 +72,7 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
  const p: Punto = [punto[0], punto[2]];
  let mejor: Tramo | null = null, dMejor = TOQUE;
  for (const e of edificiosCerca(m, p))
-  for (const t of tramos(e)) {
+  for (const t of tramos(e, m.terreno)) {
    if (t.normal[0] * normal[0] + t.normal[1] * normal[1] <= MISMA_CARA) continue;
    const d = distanciaASegmento(p, t.a, t.b);
    if (d <= dMejor) { dMejor = d; mejor = t; }
@@ -81,20 +85,24 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
  // Se corre hasta quedar entero en lo que se ve de la pared (con el mismo margen que en las esquinas del tramo).
  const vista = aLaVista(m, mejor, s, LADO + 2 * MARGEN), hueco = LADO / 2 + MARGEN;
  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) return 'tapada';
- const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1]);
+ const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1] - m.terreno.cota(p[0], p[1]));
  return c ? { tramo: mejor, ...c } : 'no-cabe';
 }
 
-export function tramoDe(edificios: Map<string, Edificio>, edificio: string, indice: number): Tramo | null {
+export function tramoDe(edificios: Map<string, Edificio>, edificio: string, indice: number, terreno: Terreno = LLANO): Tramo | null {
  const e = edificios.get(edificio);
- return (e && tramos(e).find(t => t.indice === indice)) || null;
+ return (e && tramos(e, terreno).find(t => t.indice === indice)) || null;
 }
+
+/** La altura de la acera al pie de la pared, a `s` m del principio del tramo. */
+export const pieDe = (t: Tramo, s: number): number =>
+ t.terreno ? t.terreno.cota(t.a[0] + ((t.b[0] - t.a[0]) / t.largo) * s, t.a[1] + ((t.b[1] - t.a[1]) / t.largo) * s) : 0;
 
 /** El centro del póster en la escena, a `fuera` metros de la pared. */
 export function enMundo(t: Tramo, s: number, y: number, fuera: number): { centro: [number, number, number]; normal: Punto } {
  const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo;
  return {
-  centro: [t.a[0] + ux * s + t.normal[0] * fuera, y, t.a[1] + uz * s + t.normal[1] * fuera],
+  centro: [t.a[0] + ux * s + t.normal[0] * fuera, pieDe(t, s) + y, t.a[1] + uz * s + t.normal[1] * fuera],
   normal: t.normal,
  };
 }

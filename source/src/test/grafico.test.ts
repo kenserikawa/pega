@@ -102,7 +102,7 @@ test('la calzada y sus cebras van 14 cm por debajo de la acera; las calles peato
  const alturas = (mat: THREE.Material) => g.ciudad.filter(x => x.material === mat).map(alturaDe);
  assert.deepEqual(alturas(m.calzada), [-0.14]);
  const cebra = g.ciudad.find(x => x.material === m.cebra)!.geometry.getAttribute('position');
- const ys = Array.from({ length: cebra.count }, (_, i) => Math.round(cebra.getY(i) * 100) / 100);
+ const ys = Array.from({ length: cebra.count }, (_, i) => Math.round((cebra.getY(i) - g.terreno.cota(cebra.getX(i), cebra.getZ(i))) * 100) / 100 || 0);
  assert.deepEqual([...new Set(ys)].sort(), [-0.14, 0]); // también hay pasos en calles peatonales
  assert.deepEqual(alturas(m.peatonal), [0]);
  assert.deepEqual(alturas(m.suelo), [0, 0]); // la acera y los bordillos

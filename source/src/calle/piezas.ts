@@ -6,6 +6,7 @@ import { AJUSTES } from './ajustes.ts';
 import { dosTonos } from './estilo.ts';
 import type { Pieza, Trazo } from './graffiti.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
+import { LLANO, type Terreno } from './terreno.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 const VISTA = 150;
@@ -62,8 +63,10 @@ export class Piezas {
  private geometria = new THREE.PlaneGeometry(AJUSTES.zona.ancho, AJUSTES.zona.alto);
  private desde: Punto | null = null;
  private montado = false;
+ private terreno: Terreno;
 
- constructor(raiz: THREE.Group, edificios: Edificio[], alCambiar: () => void, lienzo: () => HTMLCanvasElement = lienzoNuevo) {
+ constructor(raiz: THREE.Group, edificios: Edificio[], alCambiar: () => void, lienzo: () => HTMLCanvasElement = lienzoNuevo, terreno: Terreno = LLANO) {
+  this.terreno = terreno;
   this.raiz = raiz; this.alCambiar = alCambiar; this.crearLienzo = lienzo;
   this.porId = new Map(edificios.map(e => [e.id, e]));
  }
@@ -170,7 +173,7 @@ export class Piezas {
    const k = lugar(p.edificio, p.tramo, p.s);
    let h = this.hojas.get(k);
    if (!h) {
-    const t = tramoDe(this.porId, p.edificio, p.tramo);
+    const t = tramoDe(this.porId, p.edificio, p.tramo, this.terreno);
     if (!t || p.s < X_MAX || p.s > t.largo - X_MAX) continue;
     h = this.crear(p.id, { tramo: t, s: p.s, y: p.y });
     this.hojas.set(k, h);

@@ -55,9 +55,9 @@ test('póster: en la esquina real, lo propuesto a mano se puede pegar tal cual',
   assert.ok(p && x, String(p));
   if (x.camino) continue;
   mirados++;
-  const q = pie(x.sitio), t = sitioTocado(MR, p, [q[0], x.sitio.y, q[1]], x.sitio.tramo.normal);
+  const t = sitioTocado(MR, p, enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, 0).centro, x.sitio.tramo.normal);
   assert.ok(t && typeof t === 'object', `${p} ${t}`);
-  assert.ok(Math.abs(t.s - x.sitio.s) < 0.03 && t.y === x.sitio.y && t.tramo.indice === x.sitio.tramo.indice, `${t.s} ${x.sitio.s}`);
+  assert.ok(Math.abs(t.s - x.sitio.s) < 0.03 && Math.abs(t.y - x.sitio.y) < 1e-6 && t.tramo.indice === x.sitio.tramo.indice, `${t.s} ${x.sitio.s}`);
  }
  assert.ok(mirados > 30, String(mirados));
 });

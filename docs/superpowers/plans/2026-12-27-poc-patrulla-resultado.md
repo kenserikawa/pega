@@ -8,6 +8,7 @@ Rama local `poc-patrulla`. Sin push ni despliegue. La web publicada no cambia.
 - **Graffiti**: «Pintar» lleva a la pared, y ahí arrastrar pinta: ni la cámara ni el muñeco se mueven. Cada trazo se guarda al levantar el dedo. «Seguir pintando» retoma la pieza; tocarla andando permite borrarla.
 - **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Aviso rojo, flecha y cuenta atrás. Mientras te ve se llena una barra, y al esconderte baja el doble de rápido; si se llena (1,5 s), te pilla: apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s.
 - **Tinta**: solo azul. Se ha quitado la negra, con su selector y `?tinta=`.
+- **Cuestas** (el relieve de `main`): el coche se inclina con la calzada; los graffitis, el póster propuesto y la cámara de pintar van a su altura sobre la acera. La patrulla ve igual que en llano: en esta esquina el terreno no tapa a nadie, y un test avisa si deja de ser así. Correr cuesta arriba no cansa ni frena.
 - Todo se guarda solo en este navegador, y se dice al guardar lo primero.
 
 ## Cómo probarlo
@@ -34,7 +35,9 @@ En Chrome sin ventana, con la gráfica del equipo, a 1280 × 800 con ratón y te
 | Girar el móvil a mitad de pieza y borrar la pieza | — | sí |
 | Memoria llena: avisa y no pierde lo anterior | sí | — |
 
-- Fluidez andando en escritorio, frente a `main`: 33 ms por fotograma en las dos.
+Tras unir el relieve se han repetido todas menos las dos últimas, y se ha visto el coche en la cuesta.
+
+- Fluidez andando en escritorio, frente a `main`: 33 ms por fotograma en las dos (medido antes de unir el relieve).
 - La huida la jugó un guion que sigue el camino calculado; en dos intentos se quedó a la vista y lo pillaron.
 - De paso se ha arreglado un fallo que ya estaba en `main`: en táctil, tras un trazo soltado de golpe en el editor de firma, el toque siguiente se perdía y «Usar mi firma» no respondía a la primera (5 de 5 veces en Chrome; ahora, ninguna).
 - Pósters guardados con `main`: el código que los lee y escribe es el mismo; no se ha abierto uno creado allí.

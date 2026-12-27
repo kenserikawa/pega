@@ -75,7 +75,7 @@ Antes hace falta que el primer póster se pueda pegar sin atascarse. En la web p
 
 ### Pintar
 
-- «Pintar» aparece a pie de calle, en esta esquina (30 m alrededor del cruce) y con una pared válida a 4 m o menos. Válida: caben 2 × 1,5 m, entre 0,5 y 2 m del suelo, **y se ve desde la ruta de la patrulla**. Si no lo es, el botón dice el motivo.
+- «Pintar» aparece a pie de calle, en esta esquina (30 m alrededor del cruce) y con una pared válida a 4 m o menos. Válida: caben 2 × 1,5 m, entre 0,5 y 2 m sobre la acera (con las cuestas, la que hay al pie del centro de la zona), **y se ve desde la ruta de la patrulla**. Si no lo es, el botón dice el motivo.
 - La cámara se coloca de frente a la pared con la zona entera dentro. En escritorio queda calle a la vista a un lado. En un móvil de 390 px de ancho apenas cabe, así que allí el aviso depende de la pantalla y no de la calle.
 - El muñeco mueve el brazo hacia donde se pinta. No puede tapar lo que se pinta: se aparta o se transparenta, y el toque lo atraviesa.
 - Los colores del editor de firmas y tres grosores de spray. Lo que se sale de la zona no se pinta.

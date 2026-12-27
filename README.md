@@ -48,6 +48,7 @@ El mapa 2D de toda la ciudad (buscador de cruces, Paint de la firma y pegatinas 
 - **Ayuntamiento de Madrid**: [Señalización vertical](https://datos.madrid.es/dataset/300273-0-senales-verticales), [Unidades luminosas (farolas)](https://datos.madrid.es/dataset/300573-0-unidades-luminosas-farolas) y [Cruces semaforizados](https://datos.madrid.es/dataset/300275-0-cruces-semaforizados). Licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **© colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright)**: calles, sentidos de circulación, semáforos y límite del barrio. El fichero de zona es una base de datos derivada de OpenStreetMap y se publica bajo la licencia [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - **Dirección General del Catastro**: huella y número de plantas de cada parte de edificio, del servicio INSPIRE. Licencia CC BY 4.0. La altura es plantas × 3,2 m.
+- **Instituto Geográfico Nacional**: modelo digital del terreno de 5 m. Licencia CC BY 4.0. La fuente redondea a metros enteros, así que se suaviza y se guarda un punto cada 20 m: las cuestas son las de verdad, pero sin escaleras, muros ni detalles, y la altura de un punto puede variar en torno a medio metro.
 
 Las señales y las farolas están donde dice el Ayuntamiento. Los semáforos están en una posición aproximada, calculada a partir de los nodos de OpenStreetMap y del ancho de la calle. No hay objetos inventados.
 

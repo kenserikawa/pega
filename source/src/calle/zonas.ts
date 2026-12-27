@@ -5,10 +5,11 @@ import type { Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, libre, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
+import type { Terreno } from './terreno.ts';
 import { buscarAndando, primerAvistamiento, type Ruta } from './patrulla.ts';
 
 const CADA = 0.25;          // cada cuánto se prueba a lo largo de una pared
-const ALTURA_POSTER = 1.5;  // a la altura de los ojos, más o menos
+const ALTURA_POSTER = 1.5;  // sobre la acera: a la altura de los ojos, más o menos
 const ANDANDO_MAX = 40;
 /** A qué distancia de la pared se está al pintar. */
 export const FRENTE = 1.2;
@@ -18,10 +19,12 @@ const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 type Toque = { t: Tramo; s: number; p: Punto; metros: number };
 
-const tramosDe = new WeakMap<Edificio, Tramo[]>();
-function susTramos(e: Edificio): Tramo[] {
- let r = tramosDe.get(e);
- if (!r) tramosDe.set(e, r = tramos(e));
+const tramosDe = new WeakMap<Terreno, WeakMap<Edificio, Tramo[]>>();
+function susTramos(e: Edificio, terreno: Terreno): Tramo[] {
+ let suyos = tramosDe.get(terreno);
+ if (!suyos) tramosDe.set(terreno, suyos = new WeakMap());
+ let r = suyos.get(e);
+ if (!r) suyos.set(e, r = tramos(e, terreno));
  return r;
 }
 
@@ -32,7 +35,7 @@ function* aMano(m: Mundo, desde: Punto): Generator<Toque> {
   for (let j = c(desde[1] - ALCANCE); j <= c(desde[1] + ALCANCE); j++)
    for (const e of m.celdas.get(`${i},${j}`)?.edificios ?? []) edificios.add(e);
  const toques: Toque[] = [];
- for (const e of edificios) for (const t of susTramos(e)) {
+ for (const e of edificios) for (const t of susTramos(e, m.terreno)) {
   const vx = desde[0] - t.a[0], vz = desde[1] - t.a[1];
   const fuera = vx * t.normal[0] + vz * t.normal[1];
   if (fuera <= 0 || fuera > ALCANCE) continue;
@@ -51,7 +54,7 @@ function* aMano(m: Mundo, desde: Punto): Generator<Toque> {
 
 function posterAMano(m: Mundo, desde: Punto): { sitio: Sitio; metros: number } | null {
  for (const x of aMano(m, desde)) {
-  const sitio = sitioTocado(m, desde, [x.p[0], ALTURA_POSTER, x.p[1]], x.t.normal);
+  const sitio = sitioTocado(m, desde, [x.p[0], m.terreno.cota(...x.p) + ALTURA_POSTER, x.p[1]], x.t.normal);
   if (!sitio || typeof sitio === 'string') continue;
   // Al no caber donde se tocó, se corre a lo largo de la pared: que siga estando a mano.
   const { a, b, largo } = sitio.tramo, k = sitio.s / largo;
@@ -166,13 +169,13 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, e: Encuad
   const sitios = [en(-1.3 * sentido, 0.65), en(-1.3 * sentido, 1), en(-1 * sentido, 0.65), en(1.3 * sentido, 0.65), en(0, 0.8)];
   const pies = sitios.find(p => libre(m, p));
   let x = Math.min(60, vistaLibre(m, c, [c[0] + der[0] * sentido, c[1] + der[1] * sentido], 60));
-  if (!cabeCamara(m, c, sitio.y, 0.3)) x -= 1000;
+  if (!cabeCamara(m, c, centro[1], 0.3)) x -= 1000;
   if (!pies) x -= 200;
   for (const h of [-0.8, 0, 0.8]) for (let t = 0.1; t < 0.9; t += 0.1) {
    const q = en(h, 0.05);
    if (pegadoAPoste(m, [c[0] + (q[0] - c[0]) * t, c[1] + (q[1] - c[1]) * t], 0.2)) x -= 10;
   }
-  if (x > nota) { nota = x; mejor = { sentido, camara: [c[0], sitio.y, c[1]], rumbo: Math.atan2(mira[0], mira[1]), pies: pies ?? [desde[0], desde[1]] }; }
+  if (x > nota) { nota = x; mejor = { sentido, camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(mira[0], mira[1]), pies: pies ?? [desde[0], desde[1]] }; }
  }
  return mejor!;
 }

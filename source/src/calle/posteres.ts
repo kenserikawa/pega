@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { GIRO_MAX, type Poster } from './guardado.ts';
 import { dosTonos } from './estilo.ts';
-import { CAPA, colocar, enMundo, LADO, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
+import { CAPA, colocar, enMundo, LADO, pieDe, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
 import { type Fase, fase } from './pegado.ts';
+import { LLANO, type Terreno } from './terreno.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 export type Hoja = { textura: THREE.Texture; dispose(): void };
@@ -63,15 +64,16 @@ export const hojaDeLienzo: FabricaHoja = (firma, tinta, listo) => {
 
 /**
  * Para cada póster, su capa: 0 si no tapa a ninguno anterior del mismo tramo; si no, una más que el más alto de los que tapa.
+ * `alto`: la altura real de su centro (en cuesta, dos pósters con la misma `y` no están a la misma altura).
  * Así el más reciente queda siempre por encima, sin parpadeo. Como mucho CAPAS_MAX.
  */
-export function capas(lista: Poster[]): Map<string, number> {
- const r = new Map<string, number>();
+export function capas(lista: Poster[], alto: (p: Poster) => number = p => p.y): Map<string, number> {
+ const r = new Map<string, number>(), altos = lista.map(alto);
  lista.forEach((p, i) => {
   let capa = 0;
   for (let j = 0; j < i; j++) {
    const q = lista[j];
-   if (q.edificio === p.edificio && q.tramo === p.tramo && Math.abs(q.s - p.s) < ALCANCE_SOLAPE && Math.abs(q.y - p.y) < ALCANCE_SOLAPE)
+   if (q.edificio === p.edificio && q.tramo === p.tramo && Math.abs(q.s - p.s) < ALCANCE_SOLAPE && Math.abs(altos[j] - altos[i]) < ALCANCE_SOLAPE)
     capa = Math.max(capa, (r.get(q.id) ?? 0) + 1);
   }
   r.set(p.id, Math.min(CAPAS_MAX, capa));
@@ -106,11 +108,16 @@ export class Posteres {
  private animado: Animacion | null = null;
  private piezas: Piezas | null = null;
  private vista: { grupo: THREE.Group; firma: string; materiales: THREE.Material[]; marco: THREE.PlaneGeometry } | null = null;
+ private terreno: Terreno;
 
- constructor(raiz: THREE.Group, edificios: Edificio[], tinta: string, fabrica: FabricaHoja, alCambiar: () => void) {
+ constructor(raiz: THREE.Group, edificios: Edificio[], tinta: string, fabrica: FabricaHoja, alCambiar: () => void, terreno: Terreno = LLANO) {
+  this.terreno = terreno;
   this.raiz = raiz; this.tinta = tinta; this.fabrica = fabrica; this.alCambiar = alCambiar;
   this.porId = new Map(edificios.map(e => [e.id, e]));
  }
+
+ private tramo(p: Poster): Tramo | null { return tramoDe(this.porId, p.edificio, p.tramo, this.terreno); }
+ private alto = (p: Poster): number => { const t = this.tramo(p); return t ? pieDe(t, p.s) + p.y : p.y; };
 
  /** Los pósters que tiene que haber (por id); los que no caben en su pared no se muestran. */
  poner(lista: Poster[], firmas: Record<string, string>): void {
@@ -129,7 +136,7 @@ export class Posteres {
   if (this.animado) this.terminar();
   this.firmas = { ...this.firmas, [p.firma]: imagen };
   if (!this.lista.some(q => q.id === p.id)) this.lista = [...this.lista, p];
-  const t = tramoDe(this.porId, p.edificio, p.tramo);
+  const t = this.tramo(p);
   if (animar && this.montado && this.desde && t) this.animado = this.crearAnimacion(p, imagen, t);
   if (this.montado) this.reconstruir();
   this.alCambiar();
@@ -247,7 +254,7 @@ export class Posteres {
  /** Lo que se dibuja mientras se pega, en el sitio exacto donde quedará el póster (x a lo largo de la pared, z hacia fuera). */
  private crearAnimacion(p: Poster, imagen: string, t: Tramo): Animacion {
   const pz = this.piezasAnimacion();
-  const capa = capas(this.lista).get(p.id) ?? 0;
+  const capa = capas(this.lista, this.alto).get(p.id) ?? 0;
   const { centro, normal } = enMundo(t, p.s, p.y, 0);
   const grupo = new THREE.Group();
   grupo.name = 'pegando';
@@ -336,13 +343,13 @@ export class Posteres {
  /** Rehace las mallas a partir de la lista (cambia poco: al pegar, despegar o cargar). */
  private reconstruir() {
   this.quitarGrupos();
-  const capa = capas(this.lista);
+  const capa = capas(this.lista, this.alto);
   const porFirma = new Map<string, { matrices: THREE.Matrix4[]; ids: string[]; centros: Punto[] }>();
   const giro = new THREE.Quaternion(), girarZ = new THREE.Quaternion(), eje = new THREE.Vector3(0, 0, 1), arriba = new THREE.Vector3(0, 1, 0);
   for (const p of this.lista) {
    if (p.id === this.animado?.p.id) continue; // va aparte hasta que se seque
    const imagen = this.firmas[p.firma];
-   const t = tramoDe(this.porId, p.edificio, p.tramo);
+   const t = this.tramo(p);
    const c = t && colocar(t, p.s, p.y);
    if (!imagen || !t || !c || Math.abs(c.s - p.s) > TOLERANCIA || Math.abs(c.y - p.y) > TOLERANCIA) continue;
    const { centro, normal } = enMundo(t, p.s, p.y, SEPARACION + CAPA * (capa.get(p.id) ?? 0));

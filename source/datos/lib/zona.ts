@@ -8,6 +8,7 @@ import { edificiosCatastro } from './catastro.ts';
 import { aLocal, caja, dentro, distanciaASegmento, lonLatAUtm, r1, simplificar } from './geo.ts';
 import { dentroDePoligono, recortarPolilinea } from './plano.ts';
 import { calcularAceras } from './aceras.ts';
+import { type Rejilla, calcularRelieve } from './relieve.ts';
 import { colocarSemaforos, farolasEnColumna, senalesEnPostes } from './pegables.ts';
 
 const RELACION = 8815803;
@@ -17,7 +18,7 @@ const TOL_CALLE = 0.5;
 const RECORTE_CALLES = 90;  // las calles se cortan a la caja del límite + 90 m (lo que cubre el suelo)
 const TIPOS: Pegable['tipo'][] = ['senal', 'farola', 'semaforo'];
 
-export type Entrada = { osm: Osm; catastro: string[]; senales: SenalCruda[]; farolas: FarolaCruda[]; cruces: Crossing[]; descargado: string };
+export type Entrada = { osm: Osm; catastro: string[]; senales: SenalCruda[]; farolas: FarolaCruda[]; cruces: Crossing[]; descargado: string; terreno?: Rejilla };
 
 const porId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const enCaja = (p: Punto, [min, max]: [Punto, Punto]) => p[0] >= min[0] && p[0] <= max[0] && p[1] >= min[1] && p[1] <= max[1];
@@ -68,8 +69,10 @@ export function montarZona(e: Entrada): Zona {
   { nombre: 'Ayuntamiento de Madrid: Señalización vertical, Unidades luminosas (farolas) y Cruces semaforizados', url: 'https://datos.madrid.es', licencia: 'CC BY 4.0', descargado: e.descargado },
   { nombre: '© colaboradores de OpenStreetMap (base de datos derivada, publicada bajo ODbL)', url: 'https://www.openstreetmap.org/copyright', licencia: 'ODbL 1.0', descargado: e.descargado },
   { nombre: 'Dirección General del Catastro', url: 'https://www.sedecatastro.gob.es', licencia: 'CC BY 4.0', descargado: e.descargado },
+  ...(e.terreno ? [{ nombre: 'Instituto Geográfico Nacional (relieve)', url: 'https://www.ign.es', licencia: 'CC BY 4.0', descargado: e.descargado }] : []),
  ];
- return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, cruces: crucesZona, fuentes, aceras, peatonales };
+ return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, cruces: crucesZona, fuentes, aceras, peatonales,
+  ...(e.terreno && { relieve: calcularRelieve(e.terreno, origen, limite) }) };
 }
 
 function numerosRaros(v: unknown, ruta: string, salida: string[]) {
