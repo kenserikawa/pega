@@ -3,7 +3,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
-import { cabeCamara, libre, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { libre, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import type { Terreno } from './terreno.ts';
 import { buscarAndando, primerAvistamiento, type Ruta } from './patrulla.ts';
@@ -128,54 +128,28 @@ export function zonaParaPintar(m: Mundo, r: Ruta, cruce: Punto, desde: Punto, pi
 
 // ---------- la cámara de pintar ----------
 
-/** La cámara al pintar: a `distancia` de la pared, corrida `lado` metros y girada `giro` rad hacia donde queda la calle a la vista. */
-export type EncuadreZona = { distancia: number; lado: number; giro: number };
-/** En qué parte de la pantalla (de −1 a 1) cae la zona en horizontal: a un lado, el muñeco; al otro, la calle por la que vienen. */
-const APAISADA = { giro: 0.5, izquierda: -0.7, derecha: 0.32, arriba: 0.66 };
-const VERTICAL = { izquierda: -0.9, derecha: 0.9, arriba: 0.66 };
+/** Dónde se planta el muñeco, desde el centro de la zona: a un lado, para no taparla, y a un paso de la pared. */
+const A_UN_LADO = 1.15, A_UN_PASO = 0.65, MEDIO_CUERPO = 0.25;
+/** Hasta dónde llega la zona en la pantalla (de 0, el centro, a 1, el borde): arriba van los avisos y abajo los colores. */
+const OCUPA = { ancho: 0.9, alto: 0.66 };
 
-/** Dónde cae en la pantalla (de −1 a 1) un punto de la pared, en metros desde el centro de la zona. */
-export function enPantalla(e: EncuadreZona, aspecto: number, fov: number, x: number, y: number): [number, number] {
- const s = Math.sin(e.giro), c = Math.cos(e.giro), dx = x - e.lado, k = Math.tan((fov * Math.PI) / 360);
- const fondo = dx * s + e.distancia * c;
- return [(dx * c - e.distancia * s) / (fondo * k * aspecto), y / (fondo * k)];
+/** A cuántos metros de la pared, y de frente a ella, cabe la zona entera; en una pantalla ancha, también el muñeco. */
+export function distanciaPintar(aspecto: number, fov: number): number {
+ const alto = Math.tan((fov * Math.PI) / 360), ancho = alto * aspecto, { zona } = AJUSTES;
+ const d = Math.max(zona.ancho / 2 / (ancho * OCUPA.ancho), zona.alto / 2 / (alto * OCUPA.alto));
+ return aspecto > 1.2 ? Math.max(d, A_UN_PASO + (A_UN_LADO + MEDIO_CUERPO) / ancho) : d;
 }
 
-/** Lo más cerca que cabe la zona entera. En una pantalla estrecha, de frente; en una ancha, de lado, para ver la calle. */
-export function encuadreZona(aspecto: number, fov: number): EncuadreZona {
- const q = aspecto > 1.2 ? APAISADA : { giro: 0, ...VERTICAL }, { ancho, alto } = AJUSTES.zona;
- let e: EncuadreZona = { distancia: 0, lado: 0, giro: q.giro };
- for (let d = 1.5; d <= 4.4; d += 0.05) for (let lado = q.giro ? -4 : 0; lado <= 0; lado += 0.05) {
-  e = { distancia: d, lado, giro: q.giro };
-  const izq = enPantalla(e, aspecto, fov, -ancho / 2, alto / 2), der = enPantalla(e, aspecto, fov, ancho / 2, alto / 2);
-  const delante = (-ancho / 2 - lado) * Math.sin(q.giro) + d * Math.cos(q.giro) > 0.5;
-  if (delante && izq[0] >= q.izquierda && der[0] <= q.derecha && Math.max(izq[1], der[1]) <= q.arriba) return e;
- }
- return e;
-}
+/** La cámara y dónde se planta el muñeco. */
+export type Puesto = { camara: [number, number, number]; rumbo: number; pies: Punto };
 
-type Vec = [number, number, number];
-/** Hacia dónde mira la calle (1, a la derecha de la pared; −1, a la izquierda), la cámara y dónde se planta el muñeco. */
-export type Puesto = { sentido: 1 | -1; camara: Vec; rumbo: number; pies: Punto };
-
-/** Desde dónde se pinta: por el lado con más calle a la vista, sin postes delante y con sitio para el muñeco al otro lado. */
-export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, e: EncuadreZona): Puesto {
- const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0), der: Punto = [n[1], -n[0]];
- const en = (x: number, z: number): Punto => [centro[0] + der[0] * x + n[0] * z, centro[2] + der[1] * x + n[1] * z];
- let mejor: Puesto | null = null, nota = -Infinity;
- for (const sentido of [1, -1] as const) {
-  const c = en(e.lado * sentido, e.distancia), s = Math.sin(e.giro) * sentido, k = Math.cos(e.giro);
-  const mira: Punto = [der[0] * s - n[0] * k, der[1] * s - n[1] * k];
-  const sitios = [en(-1.3 * sentido, 0.65), en(-1.3 * sentido, 1), en(-1 * sentido, 0.65), en(1.3 * sentido, 0.65), en(0, 0.8)];
-  const pies = sitios.find(p => libre(m, p));
-  let x = Math.min(60, vistaLibre(m, c, [c[0] + der[0] * sentido, c[1] + der[1] * sentido], 60));
-  if (!cabeCamara(m, c, centro[1], 0.3)) x -= 1000;
-  if (!pies) x -= 200;
-  for (const h of [-0.8, 0, 0.8]) for (let t = 0.1; t < 0.9; t += 0.1) {
-   const q = en(h, 0.05);
-   if (pegadoAPoste(m, [c[0] + (q[0] - c[0]) * t, c[1] + (q[1] - c[1]) * t], 0.2)) x -= 10;
-  }
-  if (x > nota) { nota = x; mejor = { sentido, camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(mira[0], mira[1]), pies: pies ?? [desde[0], desde[1]] }; }
- }
- return mejor!;
+/** Desde dónde se pinta: la cámara, de frente al centro de la zona; el muñeco, a la izquierda si cabe (pinta con la derecha) y la patrulla lo puede ver ahí. */
+export function puestoParaPintar(m: Mundo, r: Ruta, sitio: Sitio, desde: Punto, distancia: number): Puesto {
+ const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
+ const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
+ const l = A_UN_LADO, z = A_UN_PASO;
+ const sitios = [en(-l, z), en(-l, 1), en(-1, z), en(l, z), en(l, 1), en(1, z), en(0, 0.8)].filter(p => libre(m, p));
+ const pies = sitios.find(p => primerAvistamiento(m, r, p, 1) !== null) ?? sitios[0] ?? [desde[0], desde[1]];
+ const c = en(0, distancia);
+ return { camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(-n[0], -n[1]), pies };
 }

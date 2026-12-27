@@ -12,7 +12,7 @@ import { Coche } from './coche.ts';
 import { type EstadoPatrulla, pasosEscondite, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
 import { enMundo, SEPARACION, type Sitio } from './pared.ts';
 import { Piezas } from './piezas.ts';
-import { encuadreZona, type Puesto, puestoParaPintar } from './zonas.ts';
+import { distanciaPintar, type Puesto, puestoParaPintar } from './zonas.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
@@ -28,6 +28,7 @@ export type Pose = { p: Punto; rumbo: number };
 export type Modo = 'aire' | 'calle';
 
 const FOV = 65;
+const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
 const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
@@ -457,7 +458,7 @@ export class Escena {
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
-  const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, sitio, de, encuadreZona(this.camara.aspect, FOV));
+  const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, ruta, sitio, de, distanciaPintar(this.camara.aspect, FOV));
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
@@ -508,6 +509,11 @@ export class Escena {
   const p: Punto = [c.de[0] + dx * k, c.de[1] + dz * k], n = c.sitio.tramo.normal;
   const llega = c.t >= 1 || metros < 0.3;
   this.jugador = { ...this.jugador, p, y: alturaSuelo(this.mundo(), p), v: [0, 0], rumbo: llega ? Math.atan2(-n[0], -n[1]) : Math.atan2(dx, dz) };
+  // Ya en su sitio, el brazo se levanta hacia el borde de la zona que le queda a mano, listo para pintar.
+  if (c.t >= 1) {
+   const { centro } = enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, SEPARACION), lado = Math.sign((p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0]);
+   this.apuntarMano([centro[0] + n[1] * lado * LISTO, centro[1], centro[2] - n[0] * lado * LISTO]);
+  }
   return llega ? 0 : metros / c.s;
  }
 
@@ -751,7 +757,7 @@ export class Escena {
   else if (this.modo === 'calle') {
    // Al girar el móvil mientras se pinta, la zona tiene que seguir cabiendo entera; el muñeco no se mueve.
    const c = this.creacion;
-   if (c) c.puesto = { ...puestoParaPintar(this.mundo(), c.sitio, c.de, encuadreZona(this.camara.aspect, FOV)), pies: c.puesto.pies };
+   if (c) c.puesto = { ...puestoParaPintar(this.mundo(), this.ruta()!, c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV)), pies: c.puesto.pies };
    this.colocarCamaraCalle();
    this.despertar();
   }

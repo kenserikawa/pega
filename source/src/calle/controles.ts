@@ -98,17 +98,27 @@ export class Controles {
  }
 
  private seguirTrazo(e: PointerEvent) {
-  if (e.pointerId !== this.trazo?.puntero) return;
+  if (!this.trazo) {
+   // Sin pintar, la mano acompaña al ratón.
+   const p = e.pointerType === 'mouse' && this.enLaZona(this.modoCrear!.sitio, e.clientX, e.clientY);
+   if (p) this.escena.apuntarMano([p.x, p.y, p.z]);
+   return;
+  }
+  if (e.pointerId !== this.trazo.puntero) return;
   const juntos = e.getCoalescedEvents?.() ?? [];
   for (const x of juntos.length ? juntos : [e]) this.pintarHasta(x.clientX, x.clientY);
  }
 
- private pintarHasta(x: number, y: number) {
-  const t = this.trazo!;
+ /** El punto de la zona bajo (x, y); null si queda fuera. */
+ private enLaZona(sitio: Sitio, x: number, y: number): THREE.Vector3 | null {
   this.lanzarRayo(x, y);
-  const { centro, normal } = enMundo(t.sitio.tramo, t.sitio.s, t.sitio.y, SEPARACION), n = new THREE.Vector3(normal[0], 0, normal[1]);
+  const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION), n = new THREE.Vector3(normal[0], 0, normal[1]);
   const p = this.rayo.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, new THREE.Vector3(...centro)), new THREE.Vector3());
-  const q = p && aZona(t.sitio, p);
+  return p && aZona(sitio, p) ? p : null;
+ }
+
+ private pintarHasta(x: number, y: number) {
+  const t = this.trazo!, p = this.enLaZona(t.sitio, x, y), q = p && aZona(t.sitio, p);
   // Al salirse de la zona el trazo se acaba; si el dedo vuelve, empieza otro.
   if (!q) { this.terminarTrazo(); return; }
   (t.puntos ??= []).push(...q);

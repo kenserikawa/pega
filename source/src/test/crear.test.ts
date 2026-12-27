@@ -4,25 +4,22 @@ import * as THREE from 'three';
 import type { Edificio } from '../../datos/lib/tipos.ts';
 import type { Escena } from '../calle/escena.ts';
 import type { Trazo } from '../calle/graffiti.ts';
-import { type Sitio, tramos } from '../calle/pared.ts';
+import { enMundo, type Sitio, tramos } from '../calle/pared.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { cabeCamara, crearMundo, libre } from '../calle/mundo.ts';
 import { ve, enRuta, rutaPatrulla } from '../calle/patrulla.ts';
-import { encuadreZona, enPantalla, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { distanciaPintar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
-test('encuadreZona: la zona entera cabe; en horizontal queda calle a un lado y en vertical va de frente', () => {
+test('distanciaPintar: la zona cabe entera y centrada, sin alejarse más de la cuenta; en horizontal cabe también el muñeco', () => {
  for (const aspecto of [390 / 844, 768 / 1024, 1, 1280 / 800, 16 / 9, 844 / 390]) {
-  const e = encuadreZona(aspecto, 65), n = `${aspecto.toFixed(2)} ${JSON.stringify(e)}`;
-  for (const x of [-1, 1]) for (const y of [-0.75, 0.75]) {
-   const [px, py] = enPantalla(e, aspecto, 65, x, y);
-   assert.ok(Math.abs(px) <= 0.96 && Math.abs(py) <= 0.7, `${n}: ${px} ${py}`);
-  }
-  assert.ok(e.distancia < 4.5, n);
-  if (aspecto > 1.2) { assert.ok(enPantalla(e, aspecto, 65, 1, 0)[0] <= 0.35, n); assert.ok(e.giro > 0.3, n); }
-  if (aspecto < 1) assert.equal(e.giro, 0);
+  const d = distanciaPintar(aspecto, 65), k = Math.tan((65 * Math.PI) / 360), n = `${aspecto.toFixed(2)} ${d}`;
+  assert.ok(1 / (d * k * aspecto) <= 0.91 && 0.75 / (d * k) <= 0.67, n);
+  assert.ok(d >= 1.5 && d < 4.5, n);
+  if (aspecto > 1.2) assert.ok(1.4 / ((d - 0.65) * k * aspecto) <= 1.01 && d < 2.3, n);
  }
 });
+
 
 test('puestoParaPintar: en toda la esquina la cámara cabe, el muñeco pisa libre y la patrulla lo ve', () => {
  const z = zonaReal(), m = crearMundo(z), r = rutaPatrulla(z), c = z.cruces.find(k => k.id === AJUSTES.esquina.cruce)!.p;
@@ -35,9 +32,16 @@ test('puestoParaPintar: en toda la esquina la cámara cabe, el muñeco pisa libr
   if (typeof q === 'string' || vistas.has(`${q.sitio.tramo.edificio}${q.sitio.tramo.indice}`)) continue;
   vistas.add(`${q.sitio.tramo.edificio}${q.sitio.tramo.indice}`);
   for (const aspecto of [390 / 844, 1280 / 800]) {
-   const s = puestoParaPintar(m, q.sitio, p, encuadreZona(aspecto, 65)), t = `${p} ${aspecto.toFixed(2)}`;
+   const s = puestoParaPintar(m, r, q.sitio, p, distanciaPintar(aspecto, 65)), t = `${p} ${aspecto.toFixed(2)}`;
    assert.ok(cabeCamara(m, [s.camara[0], s.camara[2]], s.camara[1], 0.2), `cámara ${t}`);
    assert.ok(libre(m, s.pies), `pies ${t}`);
+   // De frente: la cámara está en la perpendicular del centro de la zona y mira hacia él.
+   const { centro, normal: w } = enMundo(q.sitio.tramo, q.sitio.s, q.sitio.y, 0), cx = centro[0] - s.camara[0], cz = centro[2] - s.camara[2];
+   assert.ok(Math.abs(cx * w[1] - cz * w[0]) < 1e-6 && Math.abs(s.camara[1] - centro[1]) < 1e-9, `centrada ${t}`);
+   assert.ok(Math.abs(Math.sin(s.rumbo) + w[0]) < 1e-6 && Math.abs(Math.cos(s.rumbo) + w[1]) < 1e-6, `de frente ${t}`);
+   // Con sitio y a la vista, a la izquierda: la mano derecha queda del lado de la pintura.
+   const izquierda: [number, number] = [centro[0] - w[1] * 1.15 + w[0] * 0.65, centro[2] + w[0] * 1.15 + w[1] * 0.65];
+   if (libre(m, izquierda) && Array.from({ length: Math.floor(r.largo) }, (_, d) => d).some(d => ve(m, enRuta(r, d).p, izquierda))) assert.ok((s.pies[0] - centro[0]) * w[1] - (s.pies[1] - centro[2]) * w[0] < -1, `izquierda ${t}`);
    assert.ok(Array.from({ length: Math.floor(r.largo) }, (_, d) => d).some(d => ve(m, enRuta(r, d).p, s.pies)), `no se ve ${t}`);
    n++;
   }
@@ -60,10 +64,10 @@ function montar() {
  const camara = new THREE.PerspectiveCamera(65, 1, 0.1, 100);
  camara.position.set(55, 1.25, 47);
  camara.rotation.set(0, Math.PI, 0, 'YXZ'); // mira hacia +z, a la pared z = 50
- const enCurso: (Trazo | null)[] = [], ordenes: unknown[] = [];
+ const mano: (number[] | null)[] = [], enCurso: (Trazo | null)[] = [], ordenes: unknown[] = [];
  const escena = {
   modo: 'calle', volando: false, pegando: false, camara, alPaso: null as ((dt: number) => boolean) | null,
-  calleActual: { p: [55, 48], rumbo: 1, cabeceo: 0 }, dejarDeMirar() {}, apuntarMano() {}, despertar() {},
+  calleActual: { p: [55, 48], rumbo: 1, cabeceo: 0 }, dejarDeMirar() {}, apuntarMano: (p: number[] | null) => { mano.push(p); }, despertar() {},
   avanzarCalle: (o: unknown) => { ordenes.push(o); return false; },
   piezas: { enCurso: (_: Sitio, t: Trazo | null) => enCurso.push(t) },
  };
@@ -71,8 +75,8 @@ function montar() {
  const c = new Controles(escena as unknown as Escena, lienzo as unknown as HTMLCanvasElement), trazos: Trazo[] = [];
  c.modoCrear = { sitio: SITIO, color: '#f96358', grosor: 50 };
  c.alTrazo = t => trazos.push(t);
- const evento = (tipo: string, x: number, y: number, id = 1) => lienzo.dispatchEvent(Object.assign(new Event(tipo), { clientX: x, clientY: y, pointerId: id, pointerType: 'touch', button: 0 }));
- return { c, escena, trazos, enCurso, ordenes, evento };
+ const evento = (tipo: string, x: number, y: number, id = 1, pointerType = 'touch') => lienzo.dispatchEvent(Object.assign(new Event(tipo), { clientX: x, clientY: y, pointerId: id, pointerType, button: 0 }));
+ return { c, escena, mano, trazos, enCurso, ordenes, evento };
 }
 
 test('trazo: se ve mientras se pinta y se guarda uno al levantar el dedo', () => {
@@ -109,6 +113,13 @@ test('trazo: al salirse de la zona se termina, y al volver empieza otro', () => 
  const { trazos, evento } = montar();
  evento('pointerdown', 200, 200); evento('pointermove', 260, 200); evento('pointermove', 399, 200); evento('pointermove', 260, 220); evento('pointermove', 200, 220); evento('pointerup', 200, 220);
  assert.deepEqual(trazos.map(t => t.puntos.length), [4, 4]);
+});
+test('mano: con el ratón sigue al puntero sin pintar, solo dentro de la zona', () => {
+ const { trazos, enCurso, mano, evento } = montar();
+ evento('pointermove', 200, 200, 1, 'mouse'); evento('pointermove', 230, 200, 1, 'mouse'); evento('pointermove', 399, 200, 1, 'mouse');
+ assert.equal(mano.length, 2);
+ assert.ok(Math.abs(mano[0]![0] - 55) < 0.01 && Math.abs(mano[0]![1] - 1.25) < 0.01);
+ assert.deepEqual([trazos.length, enCurso.length], [0, 0]);
 });
 test('trazo: soltarTrazo lo descarta', () => {
  const { c, trazos, enCurso, evento } = montar();

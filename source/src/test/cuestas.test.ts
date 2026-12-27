@@ -10,7 +10,7 @@ import { enMundo, pieDe, tramos } from '../calle/pared.ts';
 import { enRuta, type Ruta, rutaPatrulla, ve } from '../calle/patrulla.ts';
 import { Piezas } from '../calle/piezas.ts';
 import { crearTerreno, terrenoDe } from '../calle/terreno.ts';
-import { encuadreZona, paredParaPoster, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { distanciaPintar, paredParaPoster, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -64,9 +64,9 @@ test('zona de pintar: el marco sube con la acera, y la cámara queda a su altura
  assert.ok(typeof z === 'object' && typeof l === 'object');
  const { centro } = enMundo(z.sitio.tramo, z.sitio.s, z.sitio.y, 0);
  cerca(centro[1], cuesta(centro[0], centro[2]) + 1.25, 0.01);
- const e = encuadreZona(16 / 10, 55), a = puestoParaPintar(M, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, l.sitio, [55, 48], e);
+ const e = distanciaPintar(16 / 10, 65), a = puestoParaPintar(M, RUTA, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, RUTA, l.sitio, [55, 48], e);
  cerca(a.camara[1], centro[1]);
- assert.deepEqual([a.sentido, a.pies, a.rumbo, a.camara[0], a.camara[2]], [b.sentido, b.pies, b.rumbo, b.camara[0], b.camara[2]]);
+ assert.deepEqual([a.pies, a.rumbo, a.camara[0], a.camara[2]], [b.pies, b.rumbo, b.camara[0], b.camara[2]]);
 });
 
 test('los tramos guardados en memoria no se mezclan entre un mundo en cuesta y otro llano', () => {

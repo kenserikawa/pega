@@ -5,7 +5,7 @@ Rama local `poc-patrulla`. Sin push ni despliegue. La web publicada no cambia.
 ## Qué cambia
 
 - **Póster**: al pulsar «Pegar póster» se propone sola la pared más cercana, con tu firma puesta encima. «Pegar aquí» lo pega; tocar otra pared lo cambia de sitio. Si hay que andar, una flecha y los metros que faltan. En San Bernardo con Luna se llega con una pared a mano.
-- **Graffiti**: «Pintar» lleva a la pared, y ahí arrastrar pinta: ni la cámara ni el muñeco se mueven. Cada trazo se guarda al levantar el dedo. «Seguir pintando» retoma la pieza; tocarla andando permite borrarla.
+- **Graffiti**: «Pintar» lleva a la pared, y ahí arrastrar pinta: la cámara mira de frente y no se mueve, y el muñeco sigue el trazo con la mano derecha. Cada trazo se guarda al levantar el dedo. «Seguir pintando» retoma la pieza; tocarla andando permite borrarla.
 - **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Aviso rojo, flecha y cuenta atrás. Mientras te ve se llena una barra, y al esconderte baja el doble de rápido; si se llena (1,5 s), te pilla: apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s. Te libras cuando el coche ha pasado el cruce, se ha alejado 20 m y lleva 2 s sin verte.
 - **Tinta**: solo azul. Se ha quitado la negra, con su selector y `?tinta=`.
 - **Cuestas** (el relieve de `main`): el coche se inclina con la calzada; los graffitis, el póster propuesto y la cámara de pintar van a su altura sobre la acera. La patrulla ve igual que en llano: en esta esquina el terreno no tapa a nadie, y un test avisa si deja de ser así. Correr cuesta arriba no cansa ni frena.
