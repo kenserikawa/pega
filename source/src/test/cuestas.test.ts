@@ -61,18 +61,18 @@ test('póster propuesto: el mismo sitio que en llano, a su altura sobre la acera
 });
 
 test('zona de pintar: el marco sube con la acera, y la cámara queda a su altura con el mismo puesto que en llano', () => {
- const [z, l] = [M, PLANO].map(m => zonaParaPintar(m, { ...RUTA }, [55, 45], [55, 48], []));
+ const [z, l] = [M, PLANO].map(m => zonaParaPintar(m, [55, 48], []));
  assert.ok(typeof z === 'object' && typeof l === 'object');
  const { centro } = enMundo(z.sitio.tramo, z.sitio.s, z.sitio.y, 0);
  cerca(centro[1], cuesta(centro[0], centro[2]) + 1.25, 0.01);
- const e = distanciaPintar(16 / 10, 65), a = puestoParaPintar(M, RUTA, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, RUTA, l.sitio, [55, 48], e);
+ const e = distanciaPintar(16 / 10, 65), a = puestoParaPintar(M, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, l.sitio, [55, 48], e);
  cerca(a.camara[1], centro[1]);
  assert.deepEqual([a.pies, a.rumbo, a.camara[0], a.camara[2]], [b.pies, b.rumbo, b.camara[0], b.camara[2]]);
 });
 
 test('los tramos guardados en memoria no se mezclan entre un mundo en cuesta y otro llano', () => {
  paredParaPoster(M, [55, 48]);
- assert.equal(zonaParaPintar(PLANO, { ...RUTA }, [55, 45], [55, 48], []) instanceof Object && 'terreno' in (zonaParaPintar(PLANO, { ...RUTA }, [55, 45], [55, 48], []) as { sitio: { tramo: object } }).sitio.tramo, false);
+ assert.equal(zonaParaPintar(PLANO, [55, 48], []) instanceof Object && 'terreno' in (zonaParaPintar(PLANO, [55, 48], []) as { sitio: { tramo: object } }).sitio.tramo, false);
 });
 
 // Por esto `ve` mira solo los edificios. Si cambian los datos o la esquina y esto falla, habrá que mirar también el suelo.

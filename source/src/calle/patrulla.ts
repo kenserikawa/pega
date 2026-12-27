@@ -37,12 +37,6 @@ function pose(r: Ruta, d: number): { p: Punto; rumbo: number } {
 /** ¿Ve el coche a quien está en p? Hasta AJUSTES.vista, en cualquier dirección, si no lo tapa un edificio. */
 export const ve = (m: Mundo, coche: Punto, p: Punto): boolean => seVe(m, coche, p, AJUSTES.vista);
 
-/** El primer metro de la ruta (mirando cada `cada` metros) desde el que se ve p; null si no se ve desde ninguno. */
-export function primerAvistamiento(m: Mundo, r: Ruta, p: Punto, cada = 1): number | null {
- for (let d = 0; d <= r.largo; d += cada) if (ve(m, enRuta(r, d).p, p)) return d;
- return null;
-}
-
 /**
  * Busca andando desde `desde`, de cerca a lejos y solo por sitio libre, el primer punto que `vale`, a `max` metros de
  * camino como mucho. Cede el turno cada tanto: se puede repartir en tareas cortas.

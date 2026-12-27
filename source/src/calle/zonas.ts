@@ -3,10 +3,10 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
-import { libre, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { cabeCamara, libre, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import type { Terreno } from './terreno.ts';
-import { buscarAndando, primerAvistamiento, type Ruta } from './patrulla.ts';
+import { buscarAndando } from './patrulla.ts';
 
 const CADA = 0.25;          // cada cuánto se prueba a lo largo de una pared
 const ALTURA_POSTER = 1.5;  // sobre la acera: a la altura de los ojos, más o menos
@@ -90,20 +90,14 @@ export function conParedAMano(m: Mundo, pose: { p: Punto; rumbo: number }, e: En
  return pose;
 }
 
-/** Qué zonas ve la patrulla en cada ruta: no cambia, y mirarlo cuesta lo suyo. */
-const visibles = new WeakMap<Ruta, Map<string, boolean>>();
-
-export type NoPintar = 'fuera' | 'lejos' | 'no-cabe' | 'sin-patrulla';
+export type NoPintar = 'lejos' | 'no-cabe' | 'sin-hueco';
 
 /**
- * La zona de 2 × 1,5 m donde se pintaría desde aquí, o por qué no se puede: fuera de la esquina, sin pared a mano, sin
- * sitio, o en una pared que la patrulla no ve (no habría nada que decidir). Si pisaría una pieza, se retoma esa.
+ * La zona de 2 × 1,5 m donde se pintaría desde aquí, o por qué no se puede: sin pared a mano,
+ * sin sitio en ella o sin hueco delante para la cámara, que se planta a `distancia`. Si pisaría una pieza, se retoma esa.
  */
-export function zonaParaPintar(m: Mundo, r: Ruta, cruce: Punto, desde: Punto, piezas: Pieza[]): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
- if (lejos(desde, cruce) > AJUSTES.esquina.radio) return 'fuera';
+export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], distancia = FRENTE): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
  const { ancho, alto, abajo } = AJUSTES.zona, hueco = ancho / 2 + MARGEN, y = abajo + alto / 2;
- let seVe = visibles.get(r);
- if (!seVe) visibles.set(r, seVe = new Map());
  let motivo: NoPintar = 'lejos';
  for (const x of aMano(m, desde)) {
   if (motivo === 'lejos') motivo = 'no-cabe';
@@ -111,11 +105,8 @@ export function zonaParaPintar(m: Mundo, r: Ruta, cruce: Punto, desde: Punto, pi
   const vista = aLaVista(m, x.t, x.s, 2 * hueco);
   if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
   const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
-  // Se mira donde se pinta, no donde se está ahora: la misma zona vale o no vale siempre. De metro en metro, que basta.
-  const k = `${x.t.edificio}:${x.t.indice}:${Math.round(s)}`, c = enMundo(x.t, Math.min(x.t.largo - hueco, Math.max(hueco, Math.round(s))), y, FRENTE).centro;
-  let visible = seVe.get(k);
-  if (visible === undefined) seVe.set(k, visible = primerAvistamiento(m, r, [c[0], c[2]], 3) !== null);
-  if (!visible) { motivo = 'sin-patrulla'; continue; }
+  const { centro, normal: n } = enMundo(x.t, s, y, 0);
+  if (!cabeCamara(m, [centro[0] + n[0] * distancia, centro[2] + n[1] * distancia], centro[1], 0.2)) { motivo = 'sin-hueco'; continue; }
   let pieza: Pieza | null = null;
   for (const p of piezas) {
    if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice || Math.abs(p.s - s) >= ancho) continue;
@@ -143,13 +134,12 @@ export function distanciaPintar(aspecto: number, fov: number): number {
 /** La cámara y dónde se planta el muñeco. */
 export type Puesto = { camara: [number, number, number]; rumbo: number; pies: Punto };
 
-/** Desde dónde se pinta: la cámara, de frente al centro de la zona; el muñeco, a la izquierda si cabe (pinta con la derecha) y la patrulla lo puede ver ahí. */
-export function puestoParaPintar(m: Mundo, r: Ruta, sitio: Sitio, desde: Punto, distancia: number): Puesto {
+/** Desde dónde se pinta: la cámara, de frente al centro de la zona; el muñeco, a la izquierda si cabe (pinta con la derecha). */
+export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia: number): Puesto {
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
  const l = A_UN_LADO, z = A_UN_PASO;
- const sitios = [en(-l, z), en(-l, 1), en(-1, z), en(l, z), en(l, 1), en(1, z), en(0, 0.8)].filter(p => libre(m, p));
- const pies = sitios.find(p => primerAvistamiento(m, r, p, 1) !== null) ?? sitios[0] ?? [desde[0], desde[1]];
+ const pies = [en(-l, z), en(-l, 1), en(-1, z), en(l, z), en(l, 1), en(1, z), en(0, 0.8)].find(p => libre(m, p)) ?? [desde[0], desde[1]];
  const c = en(0, distancia);
  return { camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(-n[0], -n[1]), pies };
 }

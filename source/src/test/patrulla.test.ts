@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearMundo, libre, sobreCalzada } from '../calle/mundo.ts';
-import { alReves, buscarAndando, enRuta, pasosReaparicion, primerAvistamiento, ve } from '../calle/patrulla.ts';
+import { alReves, buscarAndando, enRuta, pasosReaparicion, ve } from '../calle/patrulla.ts';
 import { crearRed, rutaHasta } from '../calle/red.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -37,11 +37,6 @@ test('ve: un edificio en medio tapa; al lado se ve; a más de 45 m, no', () => {
  assert.equal(ve(M, [40, 45], [70, 45]), true);
  assert.equal(ve(M, [40, 45], [84, 45]), true);
  assert.equal(ve(M, [40, 45], [86, 45]), false);
-});
-test('primerAvistamiento: desde dónde de la ruta se empieza a ver', () => {
- const r = { puntos: [[0, 45], [200, 45]] as Punto[], largo: 200, cruce: 100 };
- assert.equal(primerAvistamiento(M, r, [100, 45]), 55);
- assert.equal(primerAvistamiento(M, r, [100, 100]), null);
 });
 test('buscarAndando: rodea el edificio por sitio libre', () => {
  const r = acabar(buscarAndando(M, [48, 55], 80, p => p[0] > 62 && Math.abs(p[1] - 55) < 1))!;

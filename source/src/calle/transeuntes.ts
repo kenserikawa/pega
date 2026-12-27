@@ -1,4 +1,4 @@
-// La gente que pasa por las aceras de la esquina: pasea, te ve delinquir y decide qué hace. Cuentas puras, sin escena.
+// La gente que pasa por las aceras, alrededor del jugador: pasea, te ve delinquir y decide qué hace. Cuentas puras, sin escena.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { crearJugador, type Jugador } from './fisica.ts';
@@ -19,6 +19,7 @@ const GRADO = Math.PI / 180;
 const PASOS = [0.6, 1.2, 1.8];   // m por delante que tienen que ser acera
 const PENSAR_S = 0.2;            // cada cuánto elige por dónde seguir
 const GIRAR = 4;                 // rad/s
+const SALTO = 30;                // m de golpe: no ha andado, ha bajado en otra parte
 const APARTE = 0.8;              // m que se deja con los demás
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -38,7 +39,6 @@ type Interno = { a: Transeunte; paso: number; rumbo: number; piensa: number; t: 
 
 export class Transeuntes {
  private m: Mundo;
- private centro: Punto;
  private azar: () => number;
  /** null: según el ancho de la calle. */
  private fijos: number | null;
@@ -47,15 +47,15 @@ export class Transeuntes {
  private todos: Interno[] = [];
  /** Los que ahora persiguen: su sitio queda guardado. */
  private fuera = new Set<number>();
+ /** Dónde estaba el jugador, y segundos desde que se llegó aquí: al bajar en otra parte ya hay gente a la vista. */
+ private aqui: Punto | null = null;
  private t = 0;
  /** Para las pruebas: lo que sale en vez del azar al decidir. */
  suerte: number | null = null;
 
- constructor(m: Mundo, centro: Punto, azar: () => number = Math.random, fijos: number | null = null) { this.m = m; this.centro = centro; this.azar = azar; this.fijos = fijos; }
+ constructor(m: Mundo, azar: () => number = Math.random, fijos: number | null = null) { this.m = m; this.azar = azar; this.fijos = fijos; }
 
  get gente(): Transeunte[] { return this.todos.map(x => x.a); }
- /** ¿Se está lo bastante cerca de la esquina como para que haya gente? */
- activos(p: Punto): boolean { return lejos(p, this.centro) < G.radio; }
 
  meter(j: Jugador, id = this.hueco(), animo: Animo = 'pasea'): void {
   this.todos.push({ a: { ...j, id, animo, nota: 0, telefono: 0 }, paso: G.andar[0] + (G.andar[1] - G.andar[0]) * this.azar(), rumbo: j.rumbo, piensa: 0, t: 0, ve: false, mira: 0 });
@@ -73,6 +73,8 @@ export class Transeuntes {
  avanzar(dt: number, j: Jugando): SucesoGente[] {
   const sucesos: SucesoGente[] = [];
   dt = Math.min(dt, 0.1);
+  if (this.aqui && lejos(this.aqui, j.p) > SALTO) this.t = this.contar = 0;
+  this.aqui = [j.p[0], j.p[1]];
   this.t += dt;
   if ((this.contar -= dt) <= 0) { this.contar = 1; this.cuantos = this.fijos ?? cuantosEn(this.m, j.p); }
   this.poblar(j.p);
@@ -145,7 +147,7 @@ export class Transeuntes {
   for (let k = 0; k < (alEmpezar ? 12 : 2) && this.todos.length + this.fuera.size < this.cuantos; k++) {
    const g = this.azar() * 2 * Math.PI, d = (alEmpezar ? 10 : 22) + this.azar() * (G.lejos - 24);
    const [q] = [...puntosDeAcera(this.m, [p[0] + Math.sin(g) * d, p[1] + Math.cos(g) * d], 0)];
-   if (!q || lejos(q, this.centro) > G.radio + G.lejos || !this.acera(q) || this.todos.some(x => lejos(x.a.p, q) < 3) || (!alEmpezar && seVe(this.m, p, q, 60))) continue;
+   if (!q || !this.acera(q) || this.todos.some(x => lejos(x.a.p, q) < 3) || (!alEmpezar && seVe(this.m, p, q, 60))) continue;
    if (this.azar() > anchoCalle(this.m, q) * G.porMetro / G.max) continue; // en las calles anchas, más
    this.meter(crearJugador(this.m, q, hacia(q, p) + (this.azar() - 0.5)));
   }
