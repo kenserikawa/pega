@@ -1,6 +1,7 @@
 // La escena 3D en el navegador: renderer, luces, cámara aérea o a pie de calle y dibujo bajo demanda.
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
+import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
@@ -329,6 +330,15 @@ export class Escena {
   this.volar(destino.position, destino.quaternion, ms, () => this.aerea());
  }
 
+ /** Pega un póster con la animación de la cola (sin ella con «reducir movimiento»: aparece ya pegado y seco). */
+ pegarPoster(p: Poster, firma: string) {
+  this.posteres.pegar(p, firma, !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  this.pedirDibujo();
+ }
+
+ /** Se está pegando un póster: no se anda ni se pega otro (mirar sí). */
+ get pegando(): boolean { return this.posteres.bloquea; }
+
  /** Hay un vuelo en marcha (bajando o subiendo): los controles esperan. */
  get volando(): boolean { return this.animacion !== null || this.bajada !== null; }
 
@@ -456,6 +466,7 @@ export class Escena {
  private fotograma = (ahora: number) => {
   this.raf = 0;
   if (this.animacion && this.animacion(ahora)) this.pedirDibujo();
+  if (this.posteres.animar(ahora)) this.pedirDibujo();
   const t0 = performance.now();
   this.renderer.info.reset();
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';

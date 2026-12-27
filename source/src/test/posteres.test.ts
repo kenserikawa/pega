@@ -89,3 +89,45 @@ test('ponerTinta llega a cada hoja', () => {
  const { p, tintas } = nuevo(); p.poner([A, { ...A, id: 'pz', firma: 'f2', s: 8 }], { f1: PNG, f2: PNG }); p.ver([55, 48]);
  p.ponerTinta('#161616'); assert.deepEqual(tintas, ['#161616', '#161616']);
 });
+test('pegar animado: bloquea 2 s y a los 6 s queda en su malla', () => {
+ const { raiz, p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, true);
+ assert.equal(p.animar(1000), true); assert.equal(p.bloquea, true);
+ p.animar(3100); assert.equal(p.bloquea, false);
+ assert.equal(p.animar(7000), false);
+ assert.equal(instancias(raiz)[0].count, 1);
+ p.poner([A], { f1: PNG }); assert.equal(instancias(raiz)[0].count, 1);
+});
+test('subir al aire en mitad de la animación deja el póster pegado y seco', () => {
+ const { raiz, p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, true); p.animar(1000); p.ver(null);
+ assert.equal(p.bloquea, false); assert.equal(p.animar(1100), false);
+ p.ver([55, 48]); assert.equal(instancias(raiz)[0].count, 1);
+});
+test('pegar sin animar va directo a su malla', () => {
+ const { raiz, p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, false); assert.equal(p.bloquea, false); assert.equal(instancias(raiz)[0].count, 1);
+});
+test('mientras se anima, poner() con su id no lo duplica, y sin él lo quita', () => {
+ const { raiz, p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, true); p.animar(0);
+ p.poner([A], { f1: PNG }); assert.equal(instancias(raiz).length, 0);
+ p.poner([], { f1: PNG }); assert.equal(p.animar(100), false); assert.equal(instancias(raiz).length, 0);
+});
+test('pegar otro mientras el anterior se seca deja los dos', () => {
+ const { raiz, p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, true); p.animar(0); p.animar(2500);
+ p.pegar({ ...A, id: 'pc', s: 8 }, PNG, true); p.animar(2600); p.animar(8600);
+ assert.equal(instancias(raiz)[0].count, 2);
+});
+test('el póster que se seca también se puede tocar', () => {
+ const { p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, true); p.animar(0); p.animar(3000);
+ const r = new THREE.Raycaster(new THREE.Vector3(55, 1.5, 47), new THREE.Vector3(0, 0, 1));
+ assert.equal(p.tocado(r)?.id, 'pa');
+});
+test('ponerTinta llega también a la hoja del póster que se está pegando', () => {
+ const { p, tintas } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
+ p.pegar(A, PNG, true); p.animar(0);
+ p.ponerTinta('#161616'); assert.deepEqual(tintas, ['#161616']);
+});
