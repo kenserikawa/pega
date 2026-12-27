@@ -6,7 +6,7 @@ import type { Pieza } from '../calle/graffiti.ts';
 import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
 import { crearMundo, libre, poseCruce, puntoDeAcera } from '../calle/mundo.ts';
 import { ALCANCE, enMundo, sitioTocado, type Sitio, tramos } from '../calle/pared.ts';
-import { conParedAMano, paredParaPoster, puestoParaPegar, zonaParaPintar } from '../calle/zonas.ts';
+import { conParedAMano, paredParaPoster, puestoParaPegar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const ZONA: Zona = {
@@ -63,10 +63,23 @@ test('pintar: los dos motivos para no poder', () => {
  assert.equal(zonaParaPintar(M, [55, 40], []), 'lejos');
  assert.equal(zonaParaPintar(M, [100.75, 98.5], []), 'no-cabe');
 });
-test('pintar: en un rincón donde la cámara no cabe enfrente, se dice', () => {
- const m = crearMundo({ ...ZONA, edificios: [ZONA.edificios[0], { ...ZONA.edificios[0], id: 'enfrente', planta: [[50, 37], [60, 37], [60, 47], [50, 47], [50, 37]] }] });
- assert.equal(zonaParaPintar(m, [55, 48.5], [], 3.77), 'sin-hueco');
- assert.equal(typeof zonaParaPintar(m, [55, 48.5], [], 2.02), 'object');
+const callejon = (ancho: number) => crearMundo({ ...ZONA, edificios: [ZONA.edificios[0], { ...ZONA.edificios[0], id: 'enfrente', planta: [[50, 40 - ancho], [60, 40 - ancho], [60, 50 - ancho], [50, 50 - ancho], [50, 40 - ancho]] }] });
+test('pintar: si la cámara no cabe a su distancia, se acerca; solo se niega si no cabe ni a 1,2 m', () => {
+ const m = callejon(3), r = zonaParaPintar(m, [55, 48.5], [], 3.77);
+ assert.ok(typeof r === 'object', String(r));
+ const c = puestoParaPintar(m, r.sitio, [55, 48.5], 3.77).camara, d = Math.abs(c[2] - pie(r.sitio)[1]);
+ assert.ok(d > 2.5 && d <= 2.8, String(d));
+ assert.equal(zonaParaPintar(callejon(1.3), [55, 49.35], [], 3.77), 'sin-hueco');
+});
+test('pintar: manda la pared a la que se mira, aunque otra esté más cerca', () => {
+ const m = callejon(5); // «e» al sur, en z = 50; «enfrente», en z = 45
+ for (const [rumbo, id] of [[0, 'e'], [0.6, 'e'], [Math.PI, 'enfrente'], [Math.PI - 0.6, 'enfrente']] as const) for (const z of [46.5, 48.5]) {
+  const r = zonaParaPintar(m, [55, z], [], 2, rumbo);
+  assert.ok(typeof r === 'object' && r.sitio.tramo.edificio === id, `${rumbo} ${z}`);
+ }
+ // De lado, sin pared enfrente: la más cercana.
+ const r = zonaParaPintar(M, [55, 48], [], 2, Math.PI);
+ assert.ok(typeof r === 'object' && r.sitio.tramo.edificio === 'e');
 });
 test('pintar: se puede lejos de San Bernardo, en calles de todo el barrio y en peatonales', () => {
  for (const peatonal of [false, true]) {

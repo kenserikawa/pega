@@ -4,7 +4,7 @@ Rama local `patrulla-mapa`. Sin push ni despliegue: la web publicada no cambia.
 
 ## Qué cambia
 
-- **Pintar** en cualquier pared con sitio. En algún recoveco donde la cámara no cabe enfrente, el botón lo dice (en 177 aceras de prueba no pasa en ninguna).
+- **Pintar** en la pared a la que miras, a 4 m o menos. Si la cámara no cabe a su distancia, se acerca. En 3.470 puntos de pared se niega en el 0,2 %; en el 12 % la pared es estrecha (menos de 2,1 m) o está tapada, y se pinta en la de al lado.
 - **Coche**: llega por las calles reales, también las peatonales (5 m/s), dobla las esquinas, para a 4 m o más de ti y sale marcha atrás de los callejones.
 - **Gente** en todo el barrio, de 2 a 9 según el ancho de la calle.
 - **Si te cogen**: 45 s sin pintar a 60 m a la redonda. Más allá se puede, y allí la patrulla y los testigos actúan como siempre.

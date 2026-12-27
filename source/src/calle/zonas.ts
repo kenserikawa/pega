@@ -28,24 +28,35 @@ function susTramos(e: Edificio, terreno: Terreno): Tramo[] {
  return r;
 }
 
-/** Los puntos de pared a 4 m o menos que se tienen delante, sin nada en medio, del más cercano al más lejano. */
-function* aMano(m: Mundo, desde: Punto): Generator<Toque> {
+/**
+ * Los puntos de pared a 4 m o menos que se tienen delante, sin nada en medio, del más cercano al más lejano. Con `rumbo`,
+ * primero los de la pared a la que se mira, desde donde se mira.
+ */
+function* aMano(m: Mundo, desde: Punto, rumbo?: number): Generator<Toque> {
  const edificios = new Set<Edificio>(), c = (v: number) => Math.floor(v / CELDA_MUNDO);
  for (let i = c(desde[0] - ALCANCE); i <= c(desde[0] + ALCANCE); i++)
   for (let j = c(desde[1] - ALCANCE); j <= c(desde[1] + ALCANCE); j++)
    for (const e of m.celdas.get(`${i},${j}`)?.edificios ?? []) edificios.add(e);
  const toques: Toque[] = [];
+ const ve: Punto | null = rumbo === undefined ? null : [Math.sin(rumbo), Math.cos(rumbo)];
+ let mirada: { t: Tramo; p: Punto; d: number } | null = null;
  for (const e of edificios) for (const t of susTramos(e, m.terreno)) {
   const vx = desde[0] - t.a[0], vz = desde[1] - t.a[1];
   const fuera = vx * t.normal[0] + vz * t.normal[1];
   if (fuera <= 0 || fuera > ALCANCE) continue;
   const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo, s0 = vx * ux + vz * uz;
+  const de = ve ? -(ve[0] * t.normal[0] + ve[1] * t.normal[1]) : 0;
+  if (ve && de > 1e-6) {
+   const d = fuera / de, s = s0 + (ve[0] * ux + ve[1] * uz) * d;
+   if (s >= 0 && s <= t.largo && (!mirada || d < mirada.d)) mirada = { t, p: [t.a[0] + ux * s, t.a[1] + uz * s], d };
+  }
   const medio = Math.sqrt(ALCANCE * ALCANCE - fuera * fuera);
   const probar = (s: number) => { const p: Punto = [t.a[0] + ux * s, t.a[1] + uz * s]; toques.push({ t, s, p, metros: lejos(desde, p) }); };
   if (s0 > 0 && s0 < t.largo) probar(s0);
   for (let k = Math.max(0, Math.ceil((s0 - medio) / CADA)); k * CADA <= Math.min(t.largo, s0 + medio); k++) probar(k * CADA);
  }
- toques.sort((a, b) => a.metros - b.metros);
+ const orden = (x: Toque) => (mirada && x.t === mirada.t ? lejos(x.p, mirada.p) - 1000 : x.metros);
+ toques.sort((a, b) => orden(a) - orden(b));
  for (const x of toques) {
   const delante: Punto = [x.p[0] + x.t.normal[0] * 0.1, x.p[1] + x.t.normal[1] * 0.1], d = lejos(desde, delante);
   if (vistaLibre(m, desde, delante, d) === d) yield x;
@@ -90,23 +101,31 @@ export function conParedAMano(m: Mundo, pose: { p: Punto; rumbo: number }, e: En
  return pose;
 }
 
+/** A cuántos metros de la pared se planta la cámara: a `distancia` o, si ahí hay otro edificio, lo más lejos que quepa; null si no cabe ni a FRENTE. */
+function sitioCamara(m: Mundo, sitio: Sitio, distancia: number): number | null {
+ const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
+ for (let d = distancia; d > FRENTE; d -= 0.1) if (cabeCamara(m, [centro[0] + n[0] * d, centro[2] + n[1] * d], centro[1], 0.2)) return d;
+ const d = Math.min(FRENTE, distancia);
+ return cabeCamara(m, [centro[0] + n[0] * d, centro[2] + n[1] * d], centro[1], 0.2) ? d : null;
+}
+
 export type NoPintar = 'lejos' | 'no-cabe' | 'sin-hueco';
 
 /**
  * La zona de 2 × 1,5 m donde se pintaría desde aquí, o por qué no se puede: sin pared a mano,
- * sin sitio en ella o sin hueco delante para la cámara, que se planta a `distancia`. Si pisaría una pieza, se retoma esa.
+ * sin sitio en ella o sin hueco delante para la cámara, que se planta a `distancia` o más cerca. Con `rumbo`, manda la
+ * pared a la que se mira. Si pisaría una pieza, se retoma esa.
  */
-export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], distancia = FRENTE): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
+export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], distancia = FRENTE, rumbo?: number): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
  const { ancho, alto, abajo } = AJUSTES.zona, hueco = ancho / 2 + MARGEN, y = abajo + alto / 2;
  let motivo: NoPintar = 'lejos';
- for (const x of aMano(m, desde)) {
+ for (const x of aMano(m, desde, rumbo)) {
   if (motivo === 'lejos') motivo = 'no-cabe';
   if (x.t.largo < 2 * hueco || x.t.altura < abajo + alto) continue;
   const vista = aLaVista(m, x.t, x.s, 2 * hueco);
   if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
   const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
-  const { centro, normal: n } = enMundo(x.t, s, y, 0);
-  if (!cabeCamara(m, [centro[0] + n[0] * distancia, centro[2] + n[1] * distancia], centro[1], 0.2)) { motivo = 'sin-hueco'; continue; }
+  if (sitioCamara(m, { tramo: x.t, s, y }, distancia) === null) { motivo = 'sin-hueco'; continue; }
   let pieza: Pieza | null = null;
   for (const p of piezas) {
    if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice || Math.abs(p.s - s) >= ancho) continue;
@@ -140,7 +159,7 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
  const l = A_UN_LADO, z = A_UN_PASO;
  const pies = [en(-l, z), en(-l, 1), en(-1, z), en(l, z), en(l, 1), en(1, z), en(0, 0.8)].find(p => libre(m, p)) ?? [desde[0], desde[1]];
- const c = en(0, distancia);
+ const c = en(0, sitioCamara(m, sitio, distancia) ?? distancia);
  return { camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(-n[0], -n[1]), pies };
 }
 

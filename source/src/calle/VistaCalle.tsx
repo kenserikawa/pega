@@ -255,11 +255,11 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  // Andando se mira cada poco si aquí se puede pintar, para decirlo en el botón.
  useEffect(() => {
   if (fase !== 'nada' || modo !== 'calle' || !escena.current) return;
-  let antes: readonly [number, number] | null = null;
+  let antes: readonly [number, number, number] | null = null;
   const mirar = () => {
-   const p = escena.current?.calleActual.p;
-   if (!p || (antes && Math.hypot(p[0] - antes[0], p[1] - antes[1]) < 0.3)) return;
-   antes = [p[0], p[1]];
+   const c = escena.current?.calleActual;
+   if (!c || (antes && Math.hypot(c.p[0] - antes[0], c.p[1] - antes[1]) < 0.3 && Math.abs(c.rumbo - antes[2]) < 0.1)) return;
+   antes = [c.p[0], c.p[1], c.rumbo];
    const q = dondePintar();
    setParaPintar(typeof q === 'string' ? q : q.pieza ? 'seguir' : 'nueva');
   };
@@ -342,7 +342,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  // ---------- pintar ----------
  const dondePintar = () => {
   const e = escena.current!;
-  return zonaParaPintar(e.mundo(), e.calleActual.p, graffitiActual.current.piezas, distanciaPintar(e.camara.aspect, e.camara.fov));
+  return zonaParaPintar(e.mundo(), e.calleActual.p, graffitiActual.current.piezas, distanciaPintar(e.camara.aspect, e.camara.fov), e.calleActual.rumbo);
  };
  const empezarACrear = () => {
   if (alerta) { setNota(EN_ALERTA); return; }
