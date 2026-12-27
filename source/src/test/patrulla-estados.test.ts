@@ -47,8 +47,8 @@ test('patrulla: el azar elige entre 15 y 25 s, y por qué extremo viene', () => 
  assert.ok(Math.abs(r.t - 25) < 0.2, String(r.t));
  assert.notDeepEqual(x.estado.origen, avisada().estado.origen);
 });
-test('patrulla: el aviso dura lo que se tarda en esconderse más 1,5 s, entre 3 y 9', () => {
- for (const [escondite, dura] of [[0.3, 3], [4, 5.5], [Infinity, 9]])
+test('patrulla: el aviso dura lo que se tarda en esconderse más 0,5 s, entre 2,5 y 9', () => {
+ for (const [escondite, dura] of [[0.3, 2.5], [4, 4.5], [Infinity, 9]])
   assert.ok(Math.abs(avisada(escondite).estado.cuenta - dura) < 0.06, `${escondite}`);
 });
 test('patrulla: durante el aviso no te ve si sigues donde estabas, y luego sí', () => {
@@ -57,9 +57,9 @@ test('patrulla: durante el aviso no te ve si sigues donde estabas, y luego sí',
   let visto = 0;
   const r = correr(x, 20, () => { visto = Math.max(visto, x.estado.viendo); return en(PARED); }, () => x.estado.fase === 'pasada');
   assert.deepEqual(r.nombres, ['llega']);
-  assert.ok(Math.abs(r.t - 5.5) < 0.1, String(r.t));
+  assert.ok(Math.abs(r.t - 4.5) < 0.1, String(r.t));
   assert.equal(visto, 0);
-  correr(x, 1.5, () => en(PARED));
+  correr(x, 1, () => en(PARED));
   assert.ok(x.estado.viendo > 0.5, String(x.estado.viendo));
  }
 });
@@ -67,7 +67,7 @@ test('patrulla: quedarse acaba en pillado, una vez, y la esquina queda vigilada 
  const x = avisada();
  const r = correr(x, 30, () => en(PARED), () => x.estado.fase === 'vigilada');
  assert.deepEqual(r.nombres, ['llega', 'pillado']);
- assert.ok(r.sucesos[1].t - r.sucesos[0].t >= AJUSTES.pillar - 0.05, 'al menos 2 s viéndote');
+ assert.ok(r.sucesos[1].t - r.sucesos[0].t >= AJUSTES.pillar - 0.05, 'el tiempo entero viéndote');
  assert.equal(x.alerta, false);
  assert.ok(Math.abs(x.estado.cuenta - 45) < 0.1);
  const v = correr(x, 60, () => en(PARED), () => x.estado.fase === 'calma');
@@ -106,7 +106,7 @@ test('patrulla: un fotograma de 10 s no te pilla de golpe', () => {
  correr(x, 30, () => en(PARED), () => x.estado.viendo > 0);
  const antes = x.estado.viendo;
  assert.deepEqual(x.avanzar(10, en(PARED)), []);
- assert.ok(x.estado.viendo - antes <= 0.05 + 1e-9);
+ assert.ok(x.estado.viendo - antes <= 0.1 / AJUSTES.pillar + 1e-9);
 });
 test('patrulla: el coche va por la ruta sin saltos', () => {
  const x = avisada();

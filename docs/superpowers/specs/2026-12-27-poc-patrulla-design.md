@@ -100,21 +100,22 @@ Un coche inventado, sin escudos ni nombres reales, con el estilo de tinta de la 
 |---|---|
 | Primera patrulla | tras 15–25 s en modo Crear |
 | Siguientes | tras otros 25–40 s en modo Crear |
-| Aviso | lo que se tarda en esconderse corriendo desde esa pared + 1,5 s, entre 3 y 9 s, antes de que el coche pueda verla |
+| Aviso | lo que se tarda en esconderse corriendo desde esa pared + 0,5 s, entre 2,5 y 9 s, antes de que el coche pueda verla |
 | Velocidad | 8 m/s; 4 cerca del cruce |
 | Vista | 45 m, en cualquier dirección, si ningún edificio lo tapa |
-| Te pillan | 2 s viéndote; el contador baja al doble de velocidad si te escondes |
+| Te pillan | 1,5 s viéndote; el contador baja al doble de velocidad si te escondes |
 | Esquina vigilada | 45 s |
 
-- **El aviso se ajusta a cada pared** para que escapar sea difícil en todas [usuario: difícil]: si te vas al momento, llegas justo; si haces otro trazo, gastas el margen y dependes de los 2 s que tardan en pillarte. La interfaz muestra la cuenta atrás, no si te da tiempo.
+- **El aviso se ajusta a cada pared** para que escapar sea difícil en todas [usuario: difícil]: si te vas al momento, llegas justo; si haces otro trazo, gastas el margen y dependes de los 1,5 s que tardan en pillarte. La interfaz muestra la cuenta atrás, no si te da tiempo.
 - **Aviso:** luces parpadeando en el lado por el que viene, una flecha hacia ese lado y una cuenta atrás. No depende del color ni del sonido. Con «reducir movimiento», las luces no parpadean. El sonido queda fuera de la primera versión.
-- **Al verte**, un indicador se llena durante los 2 s. Vale tanto pintando como andando.
+- **Al verte**, un indicador se llena durante ese 1,5 s. Vale tanto pintando como andando.
 - El coche frena mientras te ve y sigue su ruta cuando te pierde de vista. La alerta dura desde el aviso hasta que el coche sale por el otro extremo; hasta entonces te pueden pillar.
 - **Escapas:** el coche sale sin haberte pillado. «Te has librado». Puedes volver a pintar enseguida.
 - **Te pillan:** «Te han pillado. Lo pintado sigue ahí». Se pierde el trazo a medias, se cierra Crear y el muñeco aparece en una acera libre a 15–25 m, fuera de la vista del coche. **No se puede pintar en ninguna pared de la esquina durante 45 s**, con la cuenta atrás a la vista: si solo se cerrara esa pared, bastaría con pasar a la de al lado. Se puede pasear y pegar pósters. La vigilancia no sobrevive a una recarga.
 - El tiempo hasta la patrulla solo corre en modo Crear y **se acumula** entre sesiones y paredes: salir un momento no lo reinicia. Pasear o pegar pósters no lo hace avanzar.
 - Durante una alerta te busca a ti: basta con que te vea, aunque ya no estés pintando. Sin alerta no hay coche ni riesgo.
 - Con la pestaña oculta, el tiempo se para. Durante una alerta no se puede subir a la vista aérea ni volver a pintar tras salir; los botones dicen por qué.
+- El margen y el tiempo hasta pillarte se endurecieron el 27-12 con el visto bueno del usuario: en la simulación, con 1,5 s de margen y 2 s viéndote, se escapaba el 78 % de las veces aun reaccionando a los 4 s; ahora, el 46 %.
 - Todos los valores de la tabla están en un solo sitio.
 
 ### Rendimiento

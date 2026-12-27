@@ -8,14 +8,14 @@ export const AJUSTES = {
  primera: [15, 25] as [number, number],
  siguientes: [25, 40] as [number, number],
  /** El aviso dura lo que se tarda en esconderse desde esa pared más `margen`. */
- aviso: { margen: 1.5, min: 3, max: 9 },
+ aviso: { margen: 0.5, min: 2.5, max: 9 },
  /** Velocidad del coche en m/s, y a menos de `radioCruce` del cruce. */
  coche: { velocidad: 8, enCruce: 4, radioCruce: 15, frenada: 4 },
  /** Cuánto recorre a cada lado del cruce. */
  ruta: 120,
  /** Hasta dónde ve la patrulla y cuánto tiene que verte para pillarte. */
  vista: 45,
- pillar: 2,
+ pillar: 1.5,
  /** Tras pillarte: tiempo sin pintar en la esquina, y a qué distancia apareces. */
  vigilada: 45,
  reaparecer: [15, 25] as [number, number],
