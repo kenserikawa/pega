@@ -5,7 +5,7 @@ import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
-import { claveLocal, conFirma, conPoster, escribir, GIRO_MAX, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Poster, sinPoster } from './guardado.ts';
+import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, GIRO_MAX, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Poster, sinPoster } from './guardado.ts';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
 import { Paint } from './Paint.tsx';
 import type { Sitio } from './pared.ts';
@@ -40,6 +40,20 @@ function usePegado() {
   actual.current = nuevo;
   setEstado(nuevo);
   return r === 'guardado' ? 'guardado' : 'sin-guardar';
+ }, [clave]);
+ // Otra pestaña con la misma página pegó o despegó: se toma lo suyo, para que el siguiente guardado de esta no lo pise.
+ useEffect(() => {
+  const alCambiar = (e: StorageEvent) => {
+   const almacen = almacenLocal();
+   if (!almacen || e.storageArea !== almacen || actual.current.modo === 'sin-guardar') return;
+   const d = deOtraPestana(e.key, almacen, clave);
+   if (!d) return;
+   const nuevo: { datos: Pegado; modo: ModoGuardado } = { datos: d, modo: 'disponible' };
+   actual.current = nuevo;
+   setEstado(nuevo);
+  };
+  addEventListener('storage', alCambiar);
+  return () => removeEventListener('storage', alCambiar);
  }, [clave]);
  return { datos: estado.datos, actual, guardar };
 }
@@ -242,8 +256,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {estado.tipo === 'cargando' && <p className="calle-mensaje" role="status">Cargando Malasaña…</p>}
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2).</p>}
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}
-  {aviso && <p className="calle-aviso" role="status">{aviso}</p>}
-  {nota && !aviso && <p className="calle-aviso" role="status">{nota}</p>}
+  {/* La nota (pasajera, y a veces de que algo no se pudo guardar) pasa por delante del aviso fijo, que vuelve al irse. */}
+  {(nota || aviso) && <p className="calle-aviso" role="status">{nota ?? aviso}</p>}
   {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
    ? <p className="calle-pista">Toca una pared cercana para pegar tu póster</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}

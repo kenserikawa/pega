@@ -1,7 +1,7 @@
 // La pared donde se pega un póster: cada lado de la planta de un edificio es un tramo plano de fachada.
 // El póster se guarda relativo a su tramo (edificio, lado, distancia desde el principio y altura).
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
-import { distanciaASegmento } from '../../datos/lib/plano.ts';
+import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { abierto, areaConSigno } from './geometria.ts';
 import { edificiosCerca, type Mundo } from './mundo.ts';
 
@@ -10,10 +10,12 @@ export const MARGEN = 0.05;       // hasta la esquina del tramo
 export const ABAJO = 0.5;         // el póster entero entre 0,5 y 2,5 m del suelo
 export const ARRIBA = 2.5;
 export const ALCANCE = 4;         // en horizontal, desde donde se está
-export const SEPARACION = 0.035;  // por fuera de los trazos de la fachada, que van a 3 cm
+export const SEPARACION = 0.06;   // por fuera de los trazos de la fachada: a 3 cm y de 4,5 cm de grueso, de lado llegan a 5,25 cm
 export const CAPA = 0.002;        // cada póster solapado, un poco más fuera
 const TOQUE = 0.05;               // el toque cae a 5 cm o menos de la recta de la pared
 const MISMA_CARA = 0.99;          // y la cara tocada mira hacia donde mira el tramo
+const DELANTE = 0.01;             // un edificio que sale 1 cm o más por delante de la pared la tapa
+const PASO_VISTA = 0.02;          // se mira cada 2 cm a lo largo del tramo (el margen de 5 cm cubre el error)
 
 export type Tramo = { edificio: string; indice: number; a: Punto; b: Punto; normal: Punto; largo: number; altura: number };
 export type Sitio = { tramo: Tramo; s: number; y: number };
@@ -42,7 +44,25 @@ export function colocar(t: Tramo, s: number, y: number): { s: number; y: number 
  return { s: Math.min(sMax, Math.max(sMin, s)), y: Math.min(yMax, Math.max(yMin, y)) };
 }
 
-/** Qué pared se ha tocado y dónde queda el póster; 'lejos' a más de ALCANCE; 'no-cabe' si el tramo es estrecho; null si no es una pared. */
+/**
+ * Lo que queda a la vista del tramo alrededor de s, hasta LADO + 2·MARGEN a cada lado: en el catastro muchas paredes
+ * quedan tapadas en parte por un edificio vecino que sale por delante. null si en s ya está tapada.
+ */
+function aLaVista(m: Mundo, t: Tramo, s: number): [number, number] | null {
+ const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo;
+ const tapado = (d: number) => {
+  const p: Punto = [t.a[0] + ux * d + t.normal[0] * DELANTE, t.a[1] + uz * d + t.normal[1] * DELANTE];
+  return edificiosCerca(m, p).some(e => dentro(p, e.planta));
+ };
+ if (tapado(s)) return null;
+ const hasta = LADO + 2 * MARGEN;
+ let izq = s, der = s;
+ while (izq > 0 && s - izq < hasta) { const d = Math.max(0, izq - PASO_VISTA); if (tapado(d)) break; izq = d; }
+ while (der < t.largo && der - s < hasta) { const d = Math.min(t.largo, der + PASO_VISTA); if (tapado(d)) break; der = d; }
+ return [izq, der];
+}
+
+/** Qué pared se ha tocado y dónde queda el póster; 'lejos' a más de ALCANCE; 'no-cabe' si no cabe entero a la vista; null si no es una pared. */
 export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, number], normal: Punto): Sitio | 'lejos' | 'no-cabe' | null {
  const p: Punto = [punto[0], punto[2]];
  let mejor: Tramo | null = null, dMejor = TOQUE;
@@ -55,7 +75,11 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
  if (!mejor) return null;
  if (Math.hypot(desde[0] - p[0], desde[1] - p[1]) > ALCANCE) return 'lejos';
  const ux = (mejor.b[0] - mejor.a[0]) / mejor.largo, uz = (mejor.b[1] - mejor.a[1]) / mejor.largo;
- const c = colocar(mejor, (p[0] - mejor.a[0]) * ux + (p[1] - mejor.a[1]) * uz, punto[1]);
+ const s = Math.min(mejor.largo, Math.max(0, (p[0] - mejor.a[0]) * ux + (p[1] - mejor.a[1]) * uz));
+ // Se corre hasta quedar entero en lo que se ve de la pared (con el mismo margen que en las esquinas del tramo).
+ const vista = aLaVista(m, mejor, s), hueco = LADO / 2 + MARGEN;
+ if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) return 'no-cabe';
+ const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1]);
  return c ? { tramo: mejor, ...c } : 'no-cabe';
 }
 
