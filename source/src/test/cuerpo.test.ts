@@ -29,6 +29,18 @@ test('la malla es cerrada, mira hacia fuera y no pesa demasiado', () => {
  for (const [e, n] of aristas) assert.equal(aristas.get(e.split(',').reverse().join(',')), n, e);
  assert.ok(pos.count < 15000, `${pos.count}`);
 });
+test('la nariz asoma un poco, solo delante y en el centro de la cara', () => {
+ // Lo que sobresale la cara (x) a la altura de la nariz, en el centro y a 4 cm a un lado.
+ const cara = (z0: number, y0: number, y1: number) => {
+  let x = -1;
+  for (let v = 0; v < pos.count; v++) if (Math.abs(Math.abs(pos.getZ(v)) - z0) < 0.008 && pos.getY(v) > y0 && pos.getY(v) < y1) x = Math.max(x, pos.getX(v));
+  return x;
+ };
+ const nariz = cara(0, 1.57, 1.61);
+ assert.ok(nariz - cara(0, 1.66, 1.68) > 0.015, `frente ${nariz} ${cara(0, 1.66, 1.68)}`);
+ assert.ok(nariz - cara(0.04, 1.57, 1.61) > 0.02, `lado ${nariz} ${cara(0.04, 1.57, 1.61)}`);
+ assert.ok(nariz < 0.14, `${nariz}`);
+});
 test('los pesos suman 1 y cada hueso mueve algo', () => {
  const w = geo.getAttribute('skinWeight'), si = geo.getAttribute('skinIndex'), usados = new Set<number>();
  for (let v = 0; v < w.count; v++) {

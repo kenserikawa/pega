@@ -44,6 +44,8 @@ const TRONCO: Capsula[] = [
  cap('tronco', 'cabeza', [0, 1.42, 0], [0.005, 1.54, 0], 0.046),
  cap('tronco', 'cabeza', [0.011, 1.578, 0], [0.008, 1.647, 0], 0.089, 0.099),
 ];
+/** Un relieve en la cara, sin más rasgos: del entrecejo a la punta. */
+const NARIZ = cap('tronco', 'cabeza', [0.1, 1.645, 0], [0.118, 1.592, 0], 0.01, 0.019);
 const DERECHA: Capsula[] = [
  cap('brazos', 'brazoD', D.hombro, D.codo, 0.05, 0.039),
  cap('brazos', 'anteD', D.codo, D.muneca, 0.039, 0.03),
@@ -67,6 +69,7 @@ function campo(x: number, y: number, z: number): number {
  z = Math.abs(z);
  let tronco = 9, brazos = 9, piernas = 9;
  for (const c of TRONCO) tronco = unir(tronco, distancia(c, x, y, z), 0.07);
+ tronco = unir(tronco, distancia(NARIZ, x, y, z), 0.018);
  for (const c of DERECHA) {
   const d = distancia(c, x, y, z);
   if (c.parte === 'brazos') brazos = unir(brazos, d, 0.035); else piernas = unir(piernas, d, 0.035);
