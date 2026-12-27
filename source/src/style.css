@@ -20,3 +20,23 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-creditos a{color:inherit}
 .calle a:focus-visible,.calle button:focus-visible{outline:2px solid #9167ff;outline-offset:2px}
 .calle-medida{padding:4px 8px;background:#fff;border:2px solid var(--tinta);font-variant-numeric:tabular-nums}
+.calle-boton:disabled{opacity:.45;cursor:default}
+
+/* Paint de la firma: en el móvil, toda la pantalla; desde 600 px, un panel centrado */
+.calle-paint{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(252,252,250,.7)}
+.calle-paint-panel{box-sizing:border-box;width:100%;height:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));background:#fff;outline:none}
+@media (min-width:600px){.calle-paint-panel{width:min(420px,92vw);height:auto;max-height:94vh;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta)}}
+.calle-paint h2{margin:0;font-size:18px;text-transform:uppercase;letter-spacing:.04em}
+.calle-paint p{margin:0}
+.calle-paint-lienzo{display:block;box-sizing:border-box;width:min(100%,56vh);aspect-ratio:1;margin:0 auto;background:#f4eedf;border:2px solid var(--tinta);touch-action:none;cursor:crosshair}
+.calle-paint-colores{display:flex;flex-wrap:wrap;gap:6px}
+.calle-paint-colores button,.calle-paint-libre{box-sizing:border-box;width:40px;height:40px;padding:0;border:2px solid var(--tinta);cursor:pointer}
+.calle-paint-colores button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #fff;outline:2px solid var(--tinta);outline-offset:2px}
+.calle-paint-libre{position:relative;display:inline-flex;align-items:center;justify-content:center;border-style:dashed;background:#fff;font-size:18px}
+.calle-paint-libre input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.calle-paint-herramientas{display:flex;flex-wrap:wrap;gap:6px}
+.calle-paint-herramientas .calle-boton{min-height:40px;padding:0 10px;box-shadow:none}
+.calle-paint-herramientas .calle-boton[aria-pressed=true],.calle-paint-usar{background:var(--tinta);color:#fff}
+.calle-paint-grosor{display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.06em}
+.calle-paint-grosor input{flex:1;accent-color:var(--tinta)}
+.calle-paint-acciones{display:flex;justify-content:space-between;gap:8px;margin-top:auto}

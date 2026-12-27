@@ -13,7 +13,7 @@ export const GIRO_MAX = 3 * Math.PI / 180;
 const ID_FIRMA = /^f[\w-]{1,40}$/;
 const ID_POSTER = /^p[\w-]{1,40}$/;
 const IMAGEN = /^data:image\/(webp|png);base64,[A-Za-z0-9+/]+={0,2}$/;
-const MAX_IMAGEN = 400_000;
+export const MAX_IMAGEN = 400_000;
 const Y_MIN = ABAJO + LADO / 2, Y_MAX = ARRIBA - LADO / 2;
 
 /** estrato.v2:<ruta>:<nombre>, con la ruta acabada en barra y sin index.html (como la clave de la tinta). */
