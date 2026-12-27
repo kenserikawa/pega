@@ -9,9 +9,9 @@ export const AJUSTES = {
  siguientes: [25, 40] as [number, number],
  /** Segundos desde el aviso hasta que el coche para enfrente y se bajan los dos policías. */
  aviso: 4,
- /** Velocidad del coche en m/s, y a menos de `radioCruce` del cruce. */
- coche: { velocidad: 8, enCruce: 4, radioCruce: 15, frenada: 8 },
- /** Cuánto recorre a cada lado del cruce. */
+ /** Velocidad del coche en m/s, en las calles peatonales, y a menos de `radioCruce` de donde para. */
+ coche: { velocidad: 8, peatonal: 5, enCruce: 4, radioCruce: 15, frenada: 8 },
+ /** Cuánto recorre, como mucho, antes y después de parar. */
  ruta: 120,
  /** Hasta dónde ve quien va en el coche. */
  vista: 45,

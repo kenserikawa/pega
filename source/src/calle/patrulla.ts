@@ -6,8 +6,8 @@ import { libre, type Mundo, sobreCalzada } from './mundo.ts';
 import type { Jugador } from './fisica.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
 
-/** El recorrido del coche. `cruce`: a cuántos metros del principio queda el cruce. */
-export type Ruta = { puntos: Punto[]; largo: number; cruce: number };
+/** El recorrido del coche. `cruce`: a cuántos metros del principio para. `lentos`: qué tramos son de calle peatonal. */
+export type Ruta = { puntos: Punto[]; largo: number; cruce: number; lentos?: boolean[] };
 
 const CALLE = 'Calle de San Bernardo';
 const UNION = 0.1;          // dos ejes seguidos comparten extremo
@@ -66,7 +66,7 @@ export function rutaPatrulla(zona: Zona, idCruce = AJUSTES.esquina.cruce): Ruta 
  return { puntos, largo: medir(puntos), cruce: total.cruce - desde };
 }
 
-export const alReves = (r: Ruta): Ruta => ({ puntos: r.puntos.slice().reverse(), largo: r.largo, cruce: r.largo - r.cruce });
+export const alReves = (r: Ruta): Ruta => ({ puntos: r.puntos.slice().reverse(), largo: r.largo, cruce: r.largo - r.cruce, ...(r.lentos && { lentos: r.lentos.slice().reverse() }) });
 
 /** Dónde está y hacia dónde mira a `d` metros del principio (sin salirse de la ruta). */
 export function enRuta(r: Ruta, d: number): { p: Punto; rumbo: number } {
