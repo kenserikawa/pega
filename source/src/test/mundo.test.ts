@@ -183,3 +183,16 @@ test('bajadaALaCalle: entre las vistas largas, la más parecida al rumbo de la v
  assert.ok(Math.abs(Math.abs(bajadaALaCalle(FACHADA, [50, 15], OESTE)!.rumbo) - Math.abs(OESTE)) < 0.1);
 });
 test('bajadaALaCalle: lejos de cualquier calle, ninguna', () => assert.equal(bajadaALaCalle(FACHADA, [150, 150], 0), null));
+
+// Tocar un tejado o una fachada desde el aire: el punto tocado queda detrás de la pared, y mirar hacia él dejaría ante ella.
+test('bajadaHacia: al tocar un tejado no se queda mirando la fachada', () => {
+ for (const punto of [[50, 15], [50, 6]] as Punto[]) {
+  const b = bajadaHacia(FACHADA, punto, angulo(0, 1))!;
+  assert.ok(b && Math.abs(b.p[0] - 50) < 2, `${b?.p}`);
+  assert.ok(delante(b) >= 30, `toque ${punto}: ve ${delante(b)} m con rumbo ${b.rumbo}`);
+ }
+});
+test('bajadaHacia: en una acera, si el rumbo de la vista aérea da a una pared, mira a lo largo de la calle', () => {
+ const b = bajadaHacia(FACHADA, [50, 5], angulo(0, 1))!;
+ assert.ok(delante(b) >= 30, `ve ${delante(b)} m con rumbo ${b.rumbo}`);
+});

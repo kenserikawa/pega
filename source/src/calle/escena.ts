@@ -21,6 +21,8 @@ const FOV = 65;
 const VISTA_OBJETOS = 150;
 const CALLE = { near: 0.2, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
+/** De dónde viene el sol, respecto al punto que ilumina. */
+const SOL = [-55, 75, -62] as const;
 const SOMBRA = { lado: 60, mapa: 2048, redondeo: 10 };
 /** Trabajo por tarea (ms): al montar la ciudad y en segundo plano, para que la pantalla no se congele. */
 const MONTAJE_MS = 40, FONDO_MS = 12, ESPERA_FONDO_MS = 100;
@@ -102,6 +104,8 @@ export class Escena {
   const sc = this.sol.shadow.camera;
   sc.left = sc.bottom = -SOMBRA.lado; sc.right = sc.top = SOMBRA.lado; sc.near = 1; sc.far = 300;
   this.escena.add(this.ambiente, this.sol, this.sol.target);
+  // Ya desde el aire: sin colocar, el sol cae en vertical, las paredes quedan justo entre los dos tonos y parpadean.
+  this.colocarSol(...this.aireActual.centro);
 
   const disenos = zona.pegables.flatMap(p => (p.tipo === 'senal' ? p.placas.map(q => disenoCara(q.codigo, q.descripcion)) : []));
   this.atlas = crearAtlas(disenos);
@@ -400,11 +404,16 @@ export class Escena {
   this.camara.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ');
   this.ajustarProfundidad();
   const cx = Math.round(p[0] / SOMBRA.redondeo) * SOMBRA.redondeo, cz = Math.round(p[1] / SOMBRA.redondeo) * SOMBRA.redondeo;
-  this.sol.target.position.set(cx, 0, cz);
-  this.sol.position.set(cx - 55, 75, cz - 62);
-  this.sol.target.updateMatrixWorld();
+  this.colocarSol(cx, cz);
   this.actualizarVisibles();
   this.pedirDibujo();
+ }
+
+ /** El sol, siempre con la misma inclinación, apuntando a (x, z). */
+ private colocarSol(x: number, z: number) {
+  this.sol.target.position.set(x, 0, z);
+  this.sol.position.set(x + SOL[0], SOL[1], z + SOL[2]);
+  this.sol.target.updateMatrixWorld();
  }
 
  /** Muestra lo que queda a la vista y oculta lo demás. Lo que se ve y aún no estaba hecho se hace ya. */

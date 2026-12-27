@@ -9,7 +9,7 @@ const PASO = 0.5;            // los movimientos largos se parten en pasos de 0,5
 const ACERA = { anillo: 0.5, maximo: 40, angulos: 24 };
 const JUNTO_A_CALLE = 6;      // para bajar, a 6 m o menos del borde de una calle y con paso libre hasta ella
 const POSTE = 2;              // la pose de un cruce queda a 2 m o más de cualquier poste
-const VISTA = { paso: 0.5, maximo: 60, rMin: 6, rMax: 25 };
+const VISTA = { paso: 0.5, maximo: 60, minimo: 8, rMin: 6, rMax: 25 }; // minimo: al bajar, una pared más cerca tapa la vista
 
 type Segmento = { a: Punto; b: Punto; r: number };
 type Celda = { edificios: Edificio[]; paredes: Segmento[]; calzada: Segmento[]; calles: Segmento[]; postes: Punto[] };
@@ -182,13 +182,16 @@ export function poseCruce(m: Mundo, cruce: Punto, focos: Punto[] = [], semi = Ma
 }
 
 /**
- * Dónde bajar desde el aire hacia `punto` (una calle tocada, o lo que se mira al pulsar «Bajar a la calle»):
- * a la acera más cercana, mirando hacia el punto; si el punto ya es acera, ahí mismo con `rumbo`. null si no hay acera a mano.
+ * Dónde bajar desde el aire al tocar `punto` (una calle, un tejado…): a la acera más cercana, mirando hacia el punto;
+ * si el punto ya es acera, ahí mismo con `rumbo`. Si así se quedaría ante una pared (lo normal al tocar un tejado: el
+ * punto está detrás de la fachada), mira a lo largo de la calle. null si no hay acera a mano.
  */
 export function bajadaHacia(m: Mundo, punto: Punto, rumbo: number): { p: Punto; rumbo: number } | null {
  const p = puntoDeAcera(m, punto);
  if (!p) return null;
- return { p, rumbo: Math.hypot(p[0] - punto[0], p[1] - punto[1]) > 1 ? rumboHacia(p, punto) : rumbo };
+ const r = Math.hypot(p[0] - punto[0], p[1] - punto[1]) > 1 ? rumboHacia(p, punto) : rumbo;
+ const delante = vistaLibre(m, p, [p[0] + Math.sin(r), p[1] + Math.cos(r)], VISTA.minimo);
+ return delante < VISTA.minimo ? bajadaALaCalle(m, p, rumbo) : { p, rumbo: r };
 }
 
 const RUMBOS = 72; // cada 5°: a lo largo de una calle torcida, un rayo de 15° de error ya choca con la fachada
