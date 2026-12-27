@@ -13,6 +13,7 @@ import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { aZona, deZona, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
+import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
@@ -138,6 +139,7 @@ export class Escena {
  /** La gente de alrededor, con su figura por número. */
  private transeuntes: Transeuntes | null = null;
  private peatones = new Map<number, Peaton>();
+ private visor = new Visor();
  private secreta: number | null = null;
  /** Segundos que aún se te nota lo que acabas de hacer, y dónde fue. */
  private delito = 0;
@@ -456,6 +458,7 @@ export class Escena {
   const posible = camaraDetras(m, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado }).distancia;
   this.distancia = acercar(Math.min(this.distancia, e.distancia), posible, dt);
   this.colocarCamaraCalle();
+  this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
   return ronda || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
  }
@@ -534,6 +537,8 @@ export class Escena {
  }
 
  private ponerPeaton(q: Peaton, a: Parameters<Peaton['poner']>[0], dt: number) {
+  // Quien no se ve no se dibuja ni mueve la figura; andar y mirar es cosa de Transeuntes.
+  if (!this.visor.ve(this.mundo(), q.numero, a, dt)) { q.grupo.visible = false; return; }
   q.poner(a, dt, this.camara, !sinMovimiento());
   q.opacidad(this.opacidadEn(a));
  }
@@ -672,8 +677,8 @@ export class Escena {
   }
   this.policias.forEach((q, k) => {
    const a = e.secreta ? undefined : e.agentes[k];
-   q.grupo.visible = !!a;
-   if (!a) return;
+   q.grupo.visible = !!a && this.visor.ve(this.mundo(), -1 - k, a, dt);
+   if (!a || !q.grupo.visible) return;
    q.poner(a, dt);
    q.opacidad(this.opacidadEn(a));
   });
@@ -971,6 +976,7 @@ export class Escena {
    if (this.despierta) this.pedirDibujo();
   }
   if (this.posteres.animar(ahora)) this.pedirDibujo();
+  if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();
   this.renderer.info.reset();
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';

@@ -49,6 +49,7 @@ test('graffiti: guardado, sale a su altura sobre la acera', () => {
  const raiz = new THREE.Group(), p = new Piezas(raiz, [E], () => {}, lienzo, M.terreno), t = tramos(E, M.terreno)[0];
  p.ver([55, 48]);
  p.poner([{ id: 'g1', edificio: 'e', tramo: 0, s: 5, y: 1.25, fecha: '2026-12-27T10:00:00.000Z', trazos: [] }]);
+ p.preparar();
  cerca(raiz.children[0].position.y, pieDe(t, 5) + 1.25);
  cerca(raiz.children[0].position.y, cuesta(55, 50) + 1.25, 0.02);
 });
