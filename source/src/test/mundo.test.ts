@@ -4,6 +4,7 @@ import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { alturaSuelo, bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, moverCuerpo, RADIO_POSTE, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { zonaReal } from './zonaReal.ts';
+import { ZONA_PRUEBA } from './zonaPrueba.ts';
 
 const ZONA: Zona = {
  version: 1, id: 'prueba', nombre: 'Prueba', origen: [0, 0],
@@ -264,4 +265,12 @@ test('moverCuerpo: un paso largo no se salta la pared, y en un rincón se queda'
  let p: Punto = [105, 115];
  for (let k = 0; k < 200; k++) { p = moverCuerpo(L, p, [0.05, -0.05]); assert.ok(libre(L, p), `${p}`); }
  assert.ok(Math.hypot(p[0] - 109.6, p[1] - 110.4) < 0.05, `${p}`);
+});
+
+test('moverCuerpo: en el borde del barrio resbala, como mover', () => {
+ const mm = crearMundo(ZONA_PRUEBA);
+ let p: Punto = [10, 100];
+ while (libre(mm, [p[0] - 0.05, p[1]])) p = [p[0] - 0.05, p[1]];
+ const q = moverCuerpo(mm, p, [-0.1, 0.1]);
+ assert.ok(libre(mm, q) && q[1] - p[1] > 0.09, `${p} → ${q}`);
 });

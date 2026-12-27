@@ -79,7 +79,7 @@ export class Controles {
  // ---------- punteros ----------
 
  private abajo = (e: PointerEvent) => {
-  if (this.escena.volando || this.pausado) return;
+  if (this.escena.volando || this.pausado || (e.pointerType === 'mouse' && e.button !== 0)) return;
   try { this.lienzo.setPointerCapture(e.pointerId); } catch { /* puntero sintético, ya suelto o ratón capturado: funciona igual */ }
   this.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp });
   this.pellizco = this.distanciaPellizco();

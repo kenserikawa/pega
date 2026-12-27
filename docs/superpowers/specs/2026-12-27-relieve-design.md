@@ -10,8 +10,9 @@ adaptando el relieve **solo donde sea seguro poder hacerlo**. Sin push ni deploy
   La altura 0 es la media del barrio. Se ganan las cuestas, no los detalles: el error puede llegar a medio metro.
 - **Una sola verdad.** `terreno.ts` convierte esos puntos en caras triangulares de 10 m. Todo el suelo (calzada, acera, bordillos,
   cebras y peatonales) se corta por esas caras, y los pies usan la misma función: coincide exactamente, sin huecos.
-- **Edificios.** Las partes del Catastro de una misma referencia comparten base: el punto más alto del suelo que pisan.
-  Los tejados siguen planos y los que estaban enrasados lo siguen estando. Las paredes bajan hasta 0,5 m bajo el suelo.
+- **Edificios.** Las partes del Catastro de una misma referencia comparten base: el punto más alto del suelo que pisan. La
+  parte que queda más de una planta por debajo baja plantas enteras. Los tejados siguen planos. Cada pared baja lo justo
+  para que no asome un hueco donde la cuesta se hunde (en Malasaña, hasta 1,6 m en las más largas).
 - **Fachadas.** Puertas y escaparates, a la altura de la acera en su vano; las ventanas, por plantas desde la base. Donde
   la cuesta deja sitio para otra planta entre la puerta y las ventanas, se añade una fila de ventanas.
 - **Señales, farolas y semáforos**, a la altura del suelo en su punto.

@@ -57,7 +57,7 @@ class Malla {
  tri(a: V3, b: V3, c: V3, n: V3) { this.triXYZ(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], n[0], n[1], n[2]); }
  /** Pone triángulos del suelo ya cortados, a `y` m de la acera. La normal es siempre vertical: el tono no cambia con la cuesta. */
  ponerSuelo(t: Terreno, y = 0) {
-  return (p: Punto, q: Punto, r: Punto) => this.triXYZ(p[0], y + t.cota(...p), p[1], q[0], y + t.cota(...q), q[1], r[0], y + t.cota(...r), r[1], 0, 1, 0);
+  return (p: Punto, q: Punto, r: Punto) => this.triXYZ(p[0], y + t.cota(p[0], p[1]), p[1], q[0], y + t.cota(q[0], q[1]), q[1], r[0], y + t.cota(r[0], r[1]), r[1], 0, 1, 0);
  }
  /** Cuadrilátero a-b-c-d (en orden alrededor) como dos triángulos. */
  quad(a: V3, b: V3, c: V3, d: V3, n: V3) { this.tri(a, b, c, n); this.tri(a, c, d, n); }
@@ -98,7 +98,7 @@ export function geometriaEdificios(edificios: Edificio[], t: Terreno = LLANO): T
    if (!l) continue;
    const nx = (s * dz) / l, nz = (-s * dx) / l;
    // Pared a(suelo)-b(suelo)-b(tejado)-a(tejado), como quad(): dos triángulos a-b-c y a-c-d.
-   const baja = t.llano ? 0 : hundido(t, a, b), ya = t.cota(...a) - baja, yb = t.cota(...b) - baja;
+   const baja = t.llano ? 0 : hundido(t, a, b), ya = t.cota(a[0], a[1]) - baja, yb = t.cota(b[0], b[1]) - baja;
    m.triXYZ(a[0], ya, a[1], b[0], yb, b[1], b[0], h, b[1], nx, 0, nz);
    m.triXYZ(a[0], ya, a[1], b[0], h, b[1], a[0], h, a[1], nx, 0, nz);
   }

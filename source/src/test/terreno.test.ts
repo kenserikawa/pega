@@ -3,13 +3,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type * as THREE from 'three';
 import type { Punto, Relieve, Zona } from '../../datos/lib/tipos.ts';
+import { ALTURA_PLANTA as LA_DE_LOS_DATOS } from '../../datos/lib/compacto.ts';
 import { dentro, dentroDePoligono } from '../../datos/lib/plano.ts';
 import { camaraDetras, DETRAS } from '../calle/camara.ts';
 import { crearJugador, pasoJugador } from '../calle/fisica.ts';
 import * as G from '../calle/geometria.ts';
 import { alturaSuelo, crearMundo, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { enMundo, sitioTocado, tramos } from '../calle/pared.ts';
-import { crearTerreno, hundido, LLANO, partir, tender, terrenoDe } from '../calle/terreno.ts';
+import { ALTURA_PLANTA, crearTerreno, hundido, LLANO, partir, tender, terrenoDe } from '../calle/terreno.ts';
 import { fachadasACalle, trazosFachada } from '../calle/trazos.ts';
 import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
@@ -44,6 +45,7 @@ function areaPlana(g: THREE.BufferGeometry): number {
 }
 
 test('sin relieve en el fichero, el terreno es llano', () => {
+ assert.equal(ALTURA_PLANTA, LA_DE_LOS_DATOS);
  assert.equal(terrenoDe(ZONA_PRUEBA), LLANO);
  const trozos: Punto[][] = [];
  tender(LLANO, [0, 0], [100, 0], [0, 100], (...t) => trozos.push(t));
