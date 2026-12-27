@@ -201,6 +201,8 @@ export class Patrulla {
  private espera: number;
  private cuenta = 0;
  private viendo = 0;
+ /** Segundos seguidos sin verte. */
+ private oculto = 0;
  /** El coche: su ruta (ida o vuelta), por qué metro va y lo que aún espera parado en el extremo. */
  private coche: { r: Ruta; d: number; velocidad: number; parado: number } | null = null;
 
@@ -232,7 +234,7 @@ export class Patrulla {
 
  private paso(dt: number, j: { p: Punto; creando: boolean; escondite: number }, sucesos: Suceso[]) {
   if (this.fase === 'calma') {
-   // El coche que te pilló puede seguir en la calle al acabar la vigilancia: que termine de irse.
+   // El coche puede seguir en la calle, porque te has librado o al acabar la vigilancia: que termine de irse.
    const queda = this.coche;
    if (queda) { this.mover(queda, false, dt); if (queda.d >= queda.r.largo) this.coche = null; return; }
    if (!j.creando) return;
@@ -247,8 +249,11 @@ export class Patrulla {
    const visto = this.alerta && c.parado <= 0 && ve(this.m, enRuta(c.r, c.d).p, j.p);
    this.mover(c, visto, dt);
    if (this.alerta) {
+    this.oculto = visto ? 0 : this.oculto + dt;
     this.viendo = entre(this.viendo + (visto ? dt / AJUSTES.pillar : (-2 * dt) / AJUSTES.pillar), 0, 1);
     if (this.viendo >= 1 - 1e-9) { this.fase = 'vigilada'; this.cuenta = AJUSTES.vigilada; this.viendo = 0; sucesos.push('pillado'); return; }
+    const { lejos: metros, sinVerte } = AJUSTES.librarse;
+    if (this.fase === 'pasada' && this.viendo <= 0 && this.oculto >= sinVerte && c.d >= c.r.cruce + metros) { sucesos.push('escapas'); this.calmar(); }
    }
    if (c.d >= c.r.largo) {
     this.coche = null;
@@ -277,6 +282,7 @@ export class Patrulla {
   const { margen, min, max } = AJUSTES.aviso;
   const r = this.azar() < 0.5 ? this.ruta : alReves(this.ruta);
   this.fase = 'aviso';
+  this.oculto = 0;
   this.cuenta = entre(escondite + margen, min, max);
   let d = Math.max(0, (primerAvistamiento(this.m, r, p) ?? r.cruce) - 1), queda = this.cuenta;
   while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d) * PASO); queda -= PASO; }

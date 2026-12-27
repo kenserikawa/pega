@@ -109,8 +109,8 @@ Un coche inventado, sin escudos ni nombres reales, con el estilo de tinta de la 
 - **El aviso se ajusta a cada pared** para que escapar sea difícil en todas [usuario: difícil]: si te vas al momento, llegas justo; si haces otro trazo, gastas el margen y dependes de los 1,5 s que tardan en pillarte. La interfaz muestra la cuenta atrás, no si te da tiempo.
 - **Aviso:** luces parpadeando en el lado por el que viene, una flecha hacia ese lado y una cuenta atrás. No depende del color ni del sonido. Con «reducir movimiento», las luces no parpadean. El sonido queda fuera de la primera versión.
 - **Al verte**, un indicador se llena durante ese 1,5 s. Vale tanto pintando como andando.
-- El coche frena mientras te ve y sigue su ruta cuando te pierde de vista. La alerta dura desde el aviso hasta que el coche sale por el otro extremo; hasta entonces te pueden pillar.
-- **Escapas:** el coche sale sin haberte pillado. «Te has librado». Puedes volver a pintar enseguida.
+- El coche frena mientras te ve y sigue su ruta cuando te pierde de vista. La alerta dura desde el aviso hasta que te libras o te pillan.
+- **Escapas:** el coche ha pasado el cruce, está a 20 m de él y lleva 2 s sin verte (antes había que esperar a que saliera de la calle; acortado el 27-12 [usuario]). El coche sigue hasta salir, ya sin verte. «Te has librado». Puedes volver a pintar enseguida.
 - **Te pillan:** «Te han pillado. Lo pintado sigue ahí». Se pierde el trazo a medias, se cierra Crear y el muñeco aparece en una acera libre a 15–25 m, fuera de la vista del coche. **No se puede pintar en ninguna pared de la esquina durante 45 s**, con la cuenta atrás a la vista: si solo se cerrara esa pared, bastaría con pasar a la de al lado. Se puede pasear y pegar pósters. La vigilancia no sobrevive a una recarga.
 - El tiempo hasta la patrulla solo corre en modo Crear y **se acumula** entre sesiones y paredes: salir un momento no lo reinicia. Pasear o pegar pósters no lo hace avanzar.
 - Durante una alerta te busca a ti: basta con que te vea, aunque ya no estés pintando. Sin alerta no hay coche ni riesgo.

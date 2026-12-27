@@ -8,6 +8,7 @@ import { zonaReal } from './zonaReal.ts';
 
 const Z = zonaReal(), M = crearMundo(Z), RUTA = rutaPatrulla(Z);
 const PARED: Punto = [81.7, 225.3], OCULTO: Punto = [110, 262]; // en la calle de la Luna, tras la esquina
+const CRUCE = Z.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
 const DT = 1 / 60;
 type Jugador = { p: Punto; creando: boolean; escondite: number };
 const en = (p: Punto, creando = true, escondite = 4): Jugador => ({ p, creando, escondite });
@@ -82,11 +83,25 @@ test('patrulla: tras ser vigilada, la siguiente espera es de 25 a 40 s pintando'
  const r = correr(x, 60, () => en(PARED), () => x.alerta);
  assert.ok(Math.abs(r.t - 25) < 0.2, String(r.t));
 });
-test('patrulla: esconderse acaba en escapas cuando el coche sale', () => {
- const x = avisada();
- const r = correr(x, 60, () => en(OCULTO, false), () => x.estado.fase === 'calma');
- assert.deepEqual(r.nombres, ['llega', 'escapas']);
- assert.equal(x.estado.coche, null);
+test('patrulla: escondido, te libras cuando el coche se aleja del cruce, y él sigue hasta irse', () => {
+ for (const azar of [() => 0, () => 0.999]) {
+  const x = avisada(4, azar);
+  const r = correr(x, 60, () => en(OCULTO, false), () => x.estado.fase === 'calma');
+  assert.deepEqual(r.nombres, ['llega', 'escapas']);
+  assert.ok(r.t < 20, `${r.t} s`);
+  assert.ok(x.estado.coche && Math.hypot(x.estado.coche.p[0] - CRUCE[0], x.estado.coche.p[1] - CRUCE[1]) > 18, 'aún en la calle, pero lejos');
+  assert.deepEqual(correr(x, 60, () => en(OCULTO, false), () => !x.estado.coche).nombres, []);
+ }
+});
+test('patrulla: asomarse antes de tiempo hace esperar 2 s más escondido', () => {
+ const x = avisada(), lejos = () => { const c = x.estado.coche!.p; return Math.hypot(c[0] - CRUCE[0], c[1] - CRUCE[1]); };
+ let paso = false;
+ correr(x, 60, () => en(OCULTO, false), () => { paso ||= lejos() < 3; return paso && lejos() > 19; });
+ correr(x, 0.3, () => en(PARED, false));
+ assert.ok(x.alerta && x.estado.viendo > 0);
+ const r = correr(x, 60, () => en(OCULTO, false), () => !x.alerta);
+ assert.deepEqual(r.nombres, ['escapas']);
+ assert.ok(r.t > 1.9 && r.t < 2.6, `${r.t} s`);
 });
 test('patrulla: en alerta te puede pillar aunque ya no pintes', () => {
  const x = avisada();

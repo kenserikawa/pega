@@ -16,6 +16,8 @@ export const AJUSTES = {
  /** Hasta dónde ve la patrulla y cuánto tiene que verte para pillarte. */
  vista: 45,
  pillar: 1.5,
+ /** Te libras cuando el coche ha pasado el cruce, está a `lejos` metros de él y lleva `sinVerte` segundos sin verte. */
+ librarse: { lejos: 20, sinVerte: 2 },
  /** Tras pillarte: tiempo sin pintar en la esquina, y a qué distancia apareces. */
  vigilada: 45,
  reaparecer: [15, 25] as [number, number],
