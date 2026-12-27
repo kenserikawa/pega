@@ -1,6 +1,6 @@
 # POC: dejar huella bajo cierta presión
 
-Estado: pendiente de aprobación del usuario.
+Estado: aprobado por el usuario el 27-12-2026.
 
 Lo que decidió el usuario va marcado con **[usuario]**. Lo demás son propuestas que puede corregir.
 
