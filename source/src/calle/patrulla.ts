@@ -273,7 +273,10 @@ export class Patrulla {
   if (!ruta) return false;
   // Por un lado u otro al azar, si los dos dan para llegar en marcha; si no, por el más largo.
   const antes = ruta.cruce, despues = ruta.largo - ruta.cruce;
-  const r = (Math.min(antes, despues) >= SITIO ? this.azar() < 0.5 : antes >= despues) ? ruta : alReves(ruta), parada = r.cruce;
+  const r = { ...((Math.min(antes, despues) >= SITIO ? this.azar() < 0.5 : antes >= despues) ? ruta : alReves(ruta)) };
+  // Sin echarse encima: para un poco antes, mientras se siga viendo el sitio y se pueda pisar.
+  for (let d = r.cruce - 0.5; lejos(enRuta(r, r.cruce).p, p) < AJUSTES.coche.para && d >= 0 && libre(this.m, enRuta(r, d).p) && ve(this.m, enRuta(r, d).p, p); d -= 0.5) r.cruce = d;
+  const parada = r.cruce;
   this.fase = 'aviso';
   this.cuenta = AJUSTES.aviso;
   this.caza = new Persecucion(this.m, p);

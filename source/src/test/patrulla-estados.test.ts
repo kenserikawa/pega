@@ -188,3 +188,23 @@ test('patrulla: el policía secreta va solo, sin coche, con un instante para rea
  assert.ok(x.soltar(), 'vuelve a ser un transeúnte'); assert.equal(x.soltar(), null);
  assert.equal(x.estado.agentes.length, 0);
 });
+test('patrulla: en una calle estrecha no para encima de ti: quieto, da tiempo a verlos bajar', () => {
+ const p: Punto = [387.6, 132.2]; // Calle de la Madera, peatonal
+ for (const azar of AZARES) {
+  const x = nueva(azar);
+  x.llamar(p);
+  const { sucesos } = correr(x, 30, () => en(p, false), () => x.estado.fase === 'detenido'), c = x.estado.coche!.p;
+  const a = (s: Suceso) => sucesos.find(k => k.s === s)!.t;
+  assert.ok(Math.hypot(c[0] - p[0], c[1] - p[1]) > 3.9, 'a 4 m o más');
+  assert.ok(a('atrapado') - a('bajan') > 0.4, `${a('atrapado') - a('bajan')} s`);
+  assert.ok(Math.abs(a('bajan') - a('aviso') - AJUSTES.aviso) < 0.5);
+ }
+});
+test('patrulla: en el borde del barrio el coche para donde los policías pueden pisar, y te cogen', () => {
+ for (const p of [[674.1, 157.6], [622.6, 472.5], [669.4, 261.2], [622.9, 472.6]] as Punto[]) for (const azar of AZARES) {
+  const x = nueva(azar);
+  x.llamar(p);
+  const { nombres } = correr(x, 30, () => en(p, false), () => x.estado.fase === 'detenido');
+  assert.deepEqual(nombres, ['aviso', 'bajan', 'atrapado'], String(p));
+ }
+});

@@ -1,7 +1,7 @@
 // Las calles por las que puede ir el coche, unidas por sus vértices, y la ruta hasta quien pinta. Cuentas puras, sin escena.
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import { cabeCamara, type Mundo } from './mundo.ts';
+import { cabeCamara, libre, type Mundo } from './mundo.ts';
 import type { Ruta } from './patrulla.ts';
 import { seVe } from './persecucion.ts';
 
@@ -81,7 +81,8 @@ function rutaPor(red: Red, m: Mundo, lado: Lado, parada: Punto): Ruta {
 }
 
 /**
- * Por dónde llega el coche hasta `p`: para en el punto más cercano desde el que se le ve (si no hay, en el más cercano).
+ * Por dónde llega el coche hasta `p`: para en el punto más cercano desde el que se le ve (si no hay, en el más cercano),
+ * siempre donde se pueda pisar: fuera del barrio los policías no podrían andar.
  * null si no hay ninguna calle por la que quepa.
  */
 export function rutaHasta(red: Red, m: Mundo, p: Punto): Ruta | null {
@@ -93,13 +94,13 @@ export function rutaHasta(red: Red, m: Mundo, p: Punto): Ruta | null {
  let mejor: Ruta | null = null, primera = Infinity;
  for (const { lado, parada, d } of cerca) {
   if (d > Math.min(A_LA_VISTA, primera + DE_MAS)) break;
-  if (!cabe(m, lado) || !seVe(m, parada, p, A_LA_VISTA)) continue;
+  if (!cabe(m, lado) || !libre(m, parada) || !seVe(m, parada, p, A_LA_VISTA)) continue;
   primera = Math.min(primera, d);
   const r = rutaPor(red, m, lado, parada);
   if (r.largo >= CORTA) return r;
   if (r.largo > (mejor?.largo ?? 0)) mejor = r;
  }
  if (mejor) return mejor;
- const otro = cerca.find(x => cabe(m, x.lado));
+ const otro = cerca.find(x => cabe(m, x.lado) && libre(m, x.parada));
  return otro ? rutaPor(red, m, otro.lado, otro.parada) : null;
 }
