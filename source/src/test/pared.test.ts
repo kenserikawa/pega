@@ -12,7 +12,7 @@ const ZONA: Zona = {
   { id: 'e', planta: [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]], plantas: 3, altura: 9.6 },
   { id: 'corto', planta: [[100, 100], [100.5, 100], [100.5, 110], [100, 110], [100, 100]], plantas: 3, altura: 9.6 },
  ],
- calles: [], pegables: [], cruces: [], fuentes: [],
+ calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [],
 };
 const E = ZONA.edificios[0];
 const M = crearMundo(ZONA);

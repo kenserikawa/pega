@@ -8,7 +8,7 @@ import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { type Mundo, crearMundo } from './mundo.ts';
+import { type Mundo, alturaSuelo, crearMundo } from './mundo.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { type NombreTema, PAPEL, TEMAS } from './temas.ts';
 import { crearTrazos } from './trazos.ts';
@@ -152,6 +152,11 @@ export class Escena {
   return this.mundoHecho ??= medido('mundo', () => crearMundo(this.zona));
  }
 
+ /** A la altura de los ojos sobre la acera o, 14 cm más abajo, sobre la calzada. */
+ private alturaOjos(p: Punto): number {
+  return OJOS + alturaSuelo(this.mundo(), p);
+ }
+
  private trazos(): TrozoTrazos[] {
   return this.grafico.trazos ?? medido('fachadas', () => prepararTrazos(this.grafico, this.zona));
  }
@@ -256,7 +261,7 @@ export class Escena {
   if (!b || !this.listoEn(b.pose.p)) return;
   this.bajada = null;
   const destino = new THREE.Object3D();
-  destino.position.set(b.pose.p[0], OJOS, b.pose.p[1]);
+  destino.position.set(b.pose.p[0], this.alturaOjos(b.pose.p), b.pose.p[1]);
   destino.rotation.set(0, b.pose.rumbo + Math.PI, 0, 'YXZ');
   this.volar(destino.position, destino.quaternion, b.ms, () => this.calle(b.pose));
  }
@@ -400,7 +405,7 @@ export class Escena {
  /** Coloca la cámara en calleActual y actualiza sombras y trozos visibles. Lo usan también los controles. */
  colocarCamaraCalle() {
   const { p, rumbo, cabeceo } = this.calleActual;
-  this.camara.position.set(p[0], OJOS, p[1]);
+  this.camara.position.set(p[0], this.alturaOjos(p), p[1]);
   this.camara.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ');
   this.ajustarProfundidad();
   const cx = Math.round(p[0] / SOMBRA.redondeo) * SOMBRA.redondeo, cz = Math.round(p[1] / SOMBRA.redondeo) * SOMBRA.redondeo;

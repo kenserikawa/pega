@@ -1,10 +1,10 @@
 // El grafo de Three.js de la zona, en trozos de 200 m. Se construye sin WebGL (sirve en Node).
 import * as THREE from 'three';
 import type { Pegable, Punto, Zona } from '../../datos/lib/tipos.ts';
-import { caja } from '../../datos/lib/plano.ts';
+import { caja, dentroDePoligono } from '../../datos/lib/plano.ts';
 import type { Atlas } from './caras.ts';
 import type { Materiales } from './estilo.ts';
-import { agrupar, geometriaCalles, geometriaCebras, geometriaEdificios, geometriaSuelo } from './geometria.ts';
+import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, geometriaPoligonos, geometriaSuelo } from './geometria.ts';
 import { type Tramo, construirObjetos } from './objetos.ts';
 import { type Fachada, fachadasACalle } from './trazos.ts';
 
@@ -15,7 +15,7 @@ export type TrozoObjetos = { caja: Caja; pegables: Pegable[]; mallas: THREE.Mesh
 export type TrozoTrazos = { caja: Caja; fachadas: Fachada[]; objeto: THREE.Object3D | null };
 export type Grafico = {
  raiz: THREE.Group;
- /** Suelo, edificios, calles y cebras: lo que se ve desde el aire. */
+ /** Calzada, acera, bordillos, edificios, calles peatonales y cebras: lo que se ve desde el aire. */
  ciudad: THREE.Mesh[];
  /** Señales, farolas y semáforos por trozo: se montan al hacer falta (montarObjetos). */
  objetos: TrozoObjetos[];
@@ -44,11 +44,13 @@ const cajaDeClave = (k: string): Caja => {
 
 const vacia = (g: THREE.BufferGeometry) => g.getAttribute('position').count === 0;
 
-function malla(g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], sombras: { proyecta?: boolean; recibe?: boolean } = {}): THREE.Mesh {
+function malla(g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], { y = 0, ...sombras }: { proyecta?: boolean; recibe?: boolean; y?: number } = {}): THREE.Mesh {
  g.computeBoundingSphere(); // ya, al montar: si no, lo hace el primer fotograma en que se ve
  const x = new THREE.Mesh(g, m);
  x.castShadow = !!sombras.proyecta;
  x.receiveShadow = !!sombras.recibe;
+ x.position.y = y;
+ x.updateMatrix();
  x.matrixAutoUpdate = false;
  return x;
 }
@@ -60,21 +62,30 @@ export function crearGrafico(zona: Zona): Grafico {
  return { raiz: new THREE.Group(), ciudad: [], objetos, trazos: null };
 }
 
-/** Monta suelo, edificios, calles y cebras; cede después de cada trozo para poder repartir el trabajo en tareas cortas. */
+/**
+ * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales y las cebras. La calzada es un plano
+ * hundido bajo todo el barrio, que se ve por los huecos de la acera. Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
+ */
 export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales): Generator<void, void, void> {
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
- poner(malla(geometriaSuelo(zona.limite), m.suelo, { recibe: true }));
+ const hay = zona.aceras.length > 0;
+ poner(malla(geometriaSuelo(zona.limite), hay ? m.calzada : m.suelo, { recibe: true, y: hay ? -BORDILLO : 0 }));
  yield;
+ if (hay) {
+  poner(malla(geometriaPoligonos(zona.aceras), m.suelo, { recibe: true }));
+  yield;
+  poner(malla(geometriaBordillos(zona.aceras), m.suelo, { recibe: true }));
+  yield;
+ }
  for (const grupo of agrupar(zona.edificios, e => e.planta[0], LADO_TROZO).values()) {
   poner(malla(geometriaEdificios(grupo), m.edificio, { proyecta: true, recibe: true }));
   yield;
  }
- for (const [peatonal, material] of [[false, m.calzada], [true, m.peatonal]] as const)
-  for (const grupo of agrupar(zona.calles.filter(c => c.peatonal === peatonal), c => c.eje[0], LADO_TROZO).values()) {
-   poner(malla(geometriaCalles(grupo), material, { recibe: true }));
-   yield;
-  }
- const cebras = geometriaCebras(zona.pegables);
+ if (zona.peatonales.length) {
+  poner(malla(geometriaPoligonos(zona.peatonales), m.peatonal, { recibe: true }));
+  yield;
+ }
+ const cebras = geometriaCebras(zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)));
  if (!vacia(cebras)) poner(malla(cebras, m.cebra, { recibe: true }));
 }
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import { bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { alturaSuelo, bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -10,7 +10,8 @@ const ZONA: Zona = {
  limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]],
  edificios: [{ id: 'e', planta: [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]], plantas: 3, altura: 9.6 }],
  calles: [{ id: 'c', nombre: 'Prueba', eje: [[-50, 0], [250, 0]], ancho: 8, sentido: 'doble', peatonal: false }],
- pegables: [], cruces: [], fuentes: [],
+ pegables: [], cruces: [], fuentes: [], peatonales: [],
+ aceras: [[[[-90, 4], [290, 4], [290, 290], [-90, 290]]], [[[-90, -90], [290, -90], [290, -4], [-90, -4]]]],
 };
 const m = crearMundo(ZONA);
 
@@ -195,4 +196,42 @@ test('bajadaHacia: al tocar un tejado no se queda mirando la fachada', () => {
 test('bajadaHacia: en una acera, si el rumbo de la vista aérea da a una pared, mira a lo largo de la calle', () => {
  const b = bajadaHacia(FACHADA, [50, 5], angulo(0, 1))!;
  assert.ok(delante(b) >= 30, `ve ${delante(b)} m con rumbo ${b.rumbo}`);
+});
+
+// ---------- el bordillo ----------
+
+test('alturaSuelo: la acera a 0, la calzada 14 cm más abajo y una rampa corta en el borde', () => {
+ assert.equal(alturaSuelo(m, [0, 6]), 0);
+ assert.ok(Math.abs(alturaSuelo(m, [0, 0]) + 0.14) < 1e-9);
+ const borde = alturaSuelo(m, [0, 4]);
+ assert.ok(borde < -0.03 && borde > -0.11, `${borde}`);
+});
+test('alturaSuelo: cruzar el bordillo, de frente o en diagonal, baja sin saltos', () => {
+ for (const dx of [0, 1, 4]) {
+  let antes = alturaSuelo(m, [0, 6]);
+  for (let k = 1; k <= 600; k++) {
+   const h = alturaSuelo(m, [k * 0.01 * dx, 6 - k * 0.01]);
+   assert.ok(h <= antes + 1e-9 && antes - h <= 0.02, `salto de ${antes - h} m en z = ${6 - k * 0.01}`);
+   antes = h;
+  }
+  assert.ok(Math.abs(antes + 0.14) < 1e-9);
+ }
+});
+test('una isla dentro de un hueco de la acera no es calzada', () => {
+ const cuadro = (a: number, b: number): Punto[] => [[a, a], [b, a], [b, b], [a, b]];
+ const mm = crearMundo({ ...ZONA, aceras: [[cuadro(-90, 290), cuadro(80, 120)], [cuadro(98, 102)]] });
+ assert.deepEqual([[70, 100], [90, 100], [100, 100], [110, 100]].map(p => sobreCalzada(mm, p as Punto)), [false, true, false, true]);
+ assert.equal(sobreCalzada(mm, [-100, 100]), false); // fuera del suelo no hay calzada
+});
+test('sin aceras en el fichero, no hay calzada ni desnivel', () => {
+ const mm = crearMundo({ ...ZONA, aceras: [] });
+ assert.equal(sobreCalzada(mm, [0, 0]), false);
+ assert.equal(alturaSuelo(mm, [0, 0]), 0);
+});
+test('puntoDeAcera: no baja encima del poste de una isla pequeña', () => {
+ const isla: Punto[] = [[99.2, -0.8], [100.8, -0.8], [100.8, 0.8], [99.2, 0.8]];
+ const farola = { id: 'f', tipo: 'farola' as const, p: [100, 0] as Punto, modelo: '', luz: '', posicion: 'real' as const };
+ const mm = crearMundo({ ...ZONA, aceras: [...ZONA.aceras, [isla]], pegables: [farola] });
+ const p = puntoDeAcera(mm, [100, 0])!;
+ assert.ok(Math.hypot(p[0] - 100, p[1]) >= 1 && !sobreCalzada(mm, p), `${p}`);
 });
