@@ -17,7 +17,9 @@ const CAPAS_MAX = 10;
 const TOLERANCIA = 0.01;     // un póster que habría que correr más de 1 cm ya no cabe donde estaba
 const LIENZO = 512, FIRMA_DESDE = 32, FIRMA_HASTA = 480, FILO = 8;
 export const PAPEL_POSTER = '#f4eedf';
-const MOJADO = new THREE.Color('#cfc8b8'), SECO = new THREE.Color('#ffffff');
+/** El papel, algo más oscuro que la pared: al sol la luz de viñeta satura a blanco, y así el crema se sigue leyendo. */
+const TONO_PAPEL = new THREE.Color('#dcdcdc');
+const MOJADO = new THREE.Color('#cfc8b8').multiply(TONO_PAPEL), SECO = TONO_PAPEL;
 const COLA = '#c9d0dc';
 const ANCHO_COLA = LADO + 0.04, ALTO_BANDA = ANCHO_COLA / 3;
 const RADIO_ROLLO = 0.02;
@@ -292,7 +294,7 @@ export class Posteres {
   let h = this.hojas.get(firma);
   if (!h) {
    const hoja = this.fabrica(imagen, this.tinta, this.alCambiar);
-   h = { hoja, material: new THREE.MeshToonMaterial({ map: hoja.textura, gradientMap: dosTonos() }) };
+   h = { hoja, material: new THREE.MeshToonMaterial({ map: hoja.textura, gradientMap: dosTonos(), color: TONO_PAPEL }) };
    this.hojas.set(firma, h);
   }
   return h;

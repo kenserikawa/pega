@@ -1,20 +1,48 @@
-// Malasaña en 3D: carga la zona, monta la escena y pone la barra, el selector de tinta y los créditos.
-import React, { useEffect, useRef, useState } from 'react';
+// Malasaña en 3D: carga la zona, monta la escena y pone la barra, el selector de tinta, los pósters y los créditos.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Cruce, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
-import { claveLocal } from './guardado.ts';
+import { claveLocal, conFirma, conPoster, escribir, GIRO_MAX, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Poster, sinPoster } from './guardado.ts';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
+import { Paint } from './Paint.tsx';
+import type { Sitio } from './pared.ts';
 import { esFalloDeWebgl } from './webgl.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
+/** Pegar un póster: nada, el Paint (primera firma o cambiarla) o apuntando a una pared. */
+type Fase = 'nada' | 'paint' | 'cambiar' | 'apuntar';
+type Guardado = 'guardado' | 'lleno' | 'sin-guardar';
 
 const clave = () => claveLocal(location.pathname, 'tinta');
 function leerTinta(): string | null { try { return localStorage.getItem(clave()); } catch { return null; } }
 function guardarTinta(t: NombreTema) { try { localStorage.setItem(clave(), t); } catch { /* sin almacenamiento: solo esta visita */ } }
+
+function almacenLocal(): Storage | null { try { return localStorage; } catch { return null; } }
+
+/**
+ * Lo pegado en este navegador. `guardar` escribe y, si se pudo (o si no hay almacenamiento), lo da por bueno:
+ * 'sin-guardar' queda solo en memoria hasta recargar; 'lleno' no cambia nada.
+ */
+function usePegado() {
+ const clave = claveLocal(location.pathname, 'pegado');
+ const [estado, setEstado] = useState(() => leer(almacenLocal(), clave));
+ const actual = useRef(estado);
+ actual.current = estado;
+ const guardar = useCallback((d: Pegado): Guardado => {
+  const almacen = almacenLocal();
+  const r = actual.current.modo !== 'sin-guardar' && almacen ? escribir(almacen, clave, d) : 'error';
+  if (r === 'lleno') return 'lleno';
+  const nuevo: { datos: Pegado; modo: ModoGuardado } = { datos: limpiar(d), modo: r === 'guardado' ? 'disponible' : 'sin-guardar' };
+  actual.current = nuevo;
+  setEstado(nuevo);
+  return r === 'guardado' ? 'guardado' : 'sin-guardar';
+ }, [clave]);
+ return { datos: estado.datos, actual, guardar };
+}
 
 /** Sin crear un contexto de prueba (crear uno cuesta lo suyo): si el navegador tiene WebGL 2 pero no lo da, lo avisa la escena. */
 function hayWebgl2(): boolean {
@@ -58,7 +86,14 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
  const [medida, setMedida] = useState<string | null>(null);
  const [nota, setNota] = useState<string | null>(null);
- useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), 3000); return () => clearTimeout(t); }, [nota]);
+ // Los avisos largos duran más, para que dé tiempo a leerlos.
+ useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), Math.max(3000, nota.length * 70)); return () => clearTimeout(t); }, [nota]);
+ const controles = useRef<Controles | null>(null);
+ const { datos, actual, guardar } = usePegado();
+ const recuperado = useRef(actual.current.modo === 'recuperado');
+ const [fase, setFase] = useState<Fase>('nada');
+ const [elegido, setElegido] = useState<string | null>(null);
+ const [confirmar, setConfirmar] = useState(false);
 
  useEffect(() => {
   if (!hayWebgl2()) { setEstado({ tipo: 'sinWebgl' }); return; }
@@ -92,11 +127,14 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     c = new Controles(e, lienzo.current!);
     c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
     c.alAvisar = setNota;
+    c.alPegar = s => manejadores.current.alPegar(s);
+    c.alTocarPoster = id => manejadores.current.alTocarPoster(id);
+    controles.current = c;
     escena.current = e;
     setEstado({ tipo: 'lista' });
    }, fallo);
   }, 30);
-  return () => { vivo = false; clearTimeout(t); c?.destruir(); e?.destruir(); escena.current = null; };
+  return () => { vivo = false; clearTimeout(t); c?.destruir(); e?.destruir(); escena.current = null; controles.current = null; };
   // `intento`: la zona llega ya guardada (la misma), así que «Reintentar» tras un fallo de la escena la vuelve a montar.
  }, [zona, intento]);
 
@@ -108,6 +146,51 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   // Con #/3d/<id> la escena empieza en el aire y baja sola al cruce.
   if (escena.current) escena.current.bajarA(poseDeCruce(escena.current, escena.current.mundo(), zona, c));
  }, [cruce, estado.tipo, zona]);
+
+ // Los pósters de la escena siguen a lo guardado (al cargar, al pegar y al despegar).
+ useEffect(() => { if (estado.tipo === 'lista') escena.current?.posteres.poner(datos.posters, datos.firmas); }, [datos, estado.tipo]);
+ useEffect(() => {
+  if (estado.tipo !== 'lista' || !recuperado.current) return;
+  recuperado.current = false;
+  setNota('No se pudo leer lo que tenías pegado en este navegador.');
+ }, [estado.tipo]);
+ useEffect(() => {
+  const c = controles.current;
+  if (!c) return;
+  c.modoPegar = fase === 'apuntar';
+  c.pausado = fase === 'paint' || fase === 'cambiar';
+ }, [fase, estado.tipo]);
+ // En el aire no se pega: al subir se deja de apuntar y se olvida el póster elegido.
+ useEffect(() => { if (modo === 'aire') { setFase('nada'); setElegido(null); setConfirmar(false); } }, [modo]);
+
+ const empezarAPegar = () => { setElegido(null); setConfirmar(false); setFase(actual.current.datos.actual ? 'apuntar' : 'paint'); };
+ const usarFirma = (img: string) => {
+  if (guardar(conFirma(actual.current.datos, nuevoId('f'), img)) === 'lleno') { setNota('No queda espacio para guardar la firma.'); return; }
+  setFase('apuntar');
+ };
+ const despegar = () => {
+  if (elegido && guardar(sinPoster(actual.current.datos, elegido)) === 'lleno') setNota('No queda espacio para guardar el cambio: el póster sigue ahí.');
+  setElegido(null);
+  setConfirmar(false);
+ };
+ const alPegar = (sitio: Sitio) => {
+  const d = actual.current.datos, e = escena.current;
+  if (!d.actual || !e) return;
+  const p: Poster = {
+   id: nuevoId('p'), firma: d.actual, edificio: sitio.tramo.edificio, tramo: sitio.tramo.indice, s: sitio.s, y: sitio.y,
+   giro: (Math.random() * 2 - 1) * GIRO_MAX, fecha: new Date().toISOString(),
+  };
+  const r = guardar(conPoster(d, p));
+  if (r === 'lleno') { setNota('No queda espacio para guardar el póster. Lo que ya tenías sigue intacto.'); return; }
+  e.pegarPoster(p, d.firmas[d.actual]);
+  setFase('nada');
+  if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: el póster se perderá al recargar.');
+  else if (!d.posters.length) setNota('Pegado. De momento solo se ve en este navegador: los demás todavía no lo ven.');
+ };
+ const alTocarPoster = (id: string | null) => { setElegido(id); setConfirmar(false); };
+ // Controles se crea una vez: llama a los manejadores de este render a través de la referencia.
+ const manejadores = useRef({ alPegar, alTocarPoster });
+ manejadores.current = { alPegar, alTocarPoster };
 
  const elegirTema = (t: NombreTema) => { setTema(t); guardarTinta(t); escena.current?.ponerTema(t); };
  const bajar = () => {
@@ -135,7 +218,21 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   <header className="calle-barra">
    {estado.tipo === 'lista' && (modo === 'aire'
     ? <button className="calle-boton" type="button" onClick={bajar}>Bajar a la calle</button>
-    : <button className="calle-boton" type="button" onClick={() => escena.current?.subir()}>Vista aérea</button>)}
+    : fase === 'apuntar'
+     ? <>
+      <button className="calle-boton" type="button" onClick={() => setFase('nada')}>Cancelar</button>
+      <button className="calle-boton" type="button" onClick={() => setFase('cambiar')}>Cambiar firma</button>
+     </>
+     : <>
+      <button className="calle-boton" type="button" onClick={() => escena.current?.subir()}>Vista aérea</button>
+      <button className="calle-boton" type="button" onClick={empezarAPegar}>Pegar póster</button>
+      {elegido && (confirmar
+       ? <>
+        <button className="calle-boton" type="button" onClick={despegar}>¿Despegar? Sí</button>
+        <button className="calle-boton" type="button" onClick={() => setConfirmar(false)}>No</button>
+       </>
+       : <button className="calle-boton" type="button" onClick={() => setConfirmar(true)}>Despegar</button>)}
+     </>)}
    {medida && <span className="calle-medida">{medida}</span>}
    <div className="calle-tinta" role="group" aria-label="Tinta">
     <span>Tinta:</span>
@@ -147,7 +244,10 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}
   {aviso && <p className="calle-aviso" role="status">{aviso}</p>}
   {nota && !aviso && <p className="calle-aviso" role="status">{nota}</p>}
-  {estado.tipo === 'lista' && pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>}
+  {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
+   ? <p className="calle-pista">Toca una pared cercana para pegar tu póster</p>
+   : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
+  {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}
  </div>;
 }

@@ -1,10 +1,11 @@
-// Ratón, dedo y teclado: mirar y andar a pie de calle; girar, acercar y bajar desde el aire.
+// Ratón, dedo y teclado: mirar y andar a pie de calle (y pegar pósters); girar, acercar y bajar desde el aire.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
 import { acercarHacia } from './aire.ts';
 import { ANDAR, CORRER, pasoIr, velocidadIr } from './andar.ts';
 import { bajadaHacia, mover } from './mundo.ts';
+import { type Sitio, sitioTocado } from './pared.ts';
 
 const GRADO = Math.PI / 180;
 const MIRAR = 0.25 * GRADO;          // por píxel arrastrado
@@ -19,6 +20,13 @@ export class Controles {
  alInteractuar: (() => void) | null = null;
  /** Avisos breves para el visitante (por ejemplo, al tocar un sitio sin calle). */
  alAvisar: ((texto: string) => void) | null = null;
+ /** Modo pegar: un toque en una pared cercana pega el póster (el suelo sigue haciendo andar; arrastrar, mirar). */
+ modoPegar = false;
+ /** Con el Paint abierto: ni las teclas ni los punteros hacen nada. */
+ pausado = false;
+ alPegar: ((s: Sitio) => void) | null = null;
+ /** Un toque fuera del modo pegar: el id del póster tocado, o null si no se tocó ninguno. */
+ alTocarPoster: ((id: string | null) => void) | null = null;
  private punteros = new Map<number, Puntero>();
  private pellizco = 0;
  private teclas = new Set<string>();
@@ -58,7 +66,7 @@ export class Controles {
  // ---------- punteros ----------
 
  private abajo = (e: PointerEvent) => {
-  if (this.escena.volando) return;
+  if (this.escena.volando || this.pausado) return;
   try { this.lienzo.setPointerCapture(e.pointerId); } catch { /* puntero sintético o ya suelto: se arrastra igual dentro del lienzo */ }
   this.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
   this.pellizco = this.distanciaPellizco();
@@ -67,7 +75,7 @@ export class Controles {
 
  private mueve = (e: PointerEvent) => {
   const p = this.punteros.get(e.pointerId);
-  if (!p || this.escena.volando) return;
+  if (!p || this.escena.volando || this.pausado) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
   if (this.punteros.size === 2 && this.escena.modo === 'aire') {
@@ -95,7 +103,7 @@ export class Controles {
   const p = this.punteros.get(e.pointerId);
   this.punteros.delete(e.pointerId);
   this.pellizco = this.distanciaPellizco();
-  if (!p || this.punteros.size > 0 || this.escena.volando) return;
+  if (!p || this.punteros.size > 0 || this.escena.volando || this.pausado) return;
   if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < TOQUE.px && performance.now() - p.t0 < TOQUE.ms) this.toque(e.clientX, e.clientY);
  };
 
@@ -108,7 +116,7 @@ export class Controles {
  }
 
  private rueda = (e: WheelEvent) => {
-  if (this.escena.modo !== 'aire' || this.escena.volando) return;
+  if (this.escena.modo !== 'aire' || this.escena.volando || this.pausado) return;
   e.preventDefault();
   this.acercar(Math.exp(e.deltaY * 0.001), e.clientX, e.clientY);
  };
@@ -152,8 +160,23 @@ export class Controles {
    this.escena.bajarA(pose);
    return;
   }
-  // A pie de calle solo se anda hacia el suelo (normal hacia arriba y a ras de tierra), no hacia una fachada.
+  // Mientras se pega un póster no se anda ni se pega otro (mirar sí).
+  if (this.escena.pegando) return;
   const n = i.face?.normal;
+  if (n && Math.abs(n.y) < 0.1 && this.modoPegar) {
+   const r = sitioTocado(this.escena.mundo(), this.escena.calleActual.p, [i.point.x, i.point.y, i.point.z], [n.x, n.z]);
+   if (r === 'lejos') this.alAvisar?.('Acércate más a la pared.');
+   else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe el póster.');
+   else if (r) this.alPegar?.(r);
+   return;
+  }
+  if (!this.modoPegar) {
+   // El rayo ya está lanzado: un póster delante de la pared tocada (o casi en ella) se elige.
+   const tocado = this.escena.posteres.tocado(this.rayo);
+   if (tocado && tocado.distancia <= i.distance + 0.05) { this.alTocarPoster?.(tocado.id); return; }
+   this.alTocarPoster?.(null);
+  }
+  // A pie de calle solo se anda hacia el suelo (normal hacia arriba y a ras de tierra), no hacia una fachada.
   if (!n || n.y <= 0.9 || i.point.y > 1) return;
   const c = this.escena.calleActual;
   this.velocidad = velocidadIr(Math.hypot(punto[0] - c.p[0], punto[1] - c.p[1]));
@@ -164,7 +187,7 @@ export class Controles {
  // ---------- teclado ----------
 
  private tecla = (e: KeyboardEvent) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || this.escena.modo !== 'calle' || this.escena.volando) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || this.escena.modo !== 'calle' || this.escena.volando || this.escena.pegando || this.pausado) return;
   const t = e.target as HTMLElement | null;
   if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -192,7 +215,7 @@ export class Controles {
   this.raf = 0;
   const dt = Math.min(0.1, Math.max(0, (ahora - this.ultimo) / 1000));
   this.ultimo = ahora;
-  if (this.escena.modo !== 'calle' || this.escena.volando) { this.teclas.clear(); this.destino = null; return; }
+  if (this.escena.modo !== 'calle' || this.escena.volando || this.escena.pegando || this.pausado) { this.teclas.clear(); this.destino = null; return; }
   const c = this.escena.calleActual;
   let delta: Punto | null = null;
   if (this.teclas.size) {

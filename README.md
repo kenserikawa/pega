@@ -21,17 +21,18 @@ No actives GitHub Pages en este repositorio: su URL sería también `kenserikawa
 
 ## Qué hace esta versión
 
-Malasaña a pie de calle, con edificios blancos de contorno de cómic, señales, farolas y semáforos. Todavía no se pueden pegar pegatinas: llegará en el paso 3.
+Malasaña a pie de calle, con edificios blancos de contorno de cómic, señales, farolas y semáforos. Ya se pueden pegar pósters con tu firma en las fachadas; las pegatinas en señales, farolas y semáforos llegarán después.
 
 - La portada abre la vista aérea del barrio (también `#/3d` y cualquier otra dirección, incluidos los enlaces del antiguo mapa 2D). `#/3d/<cruce>` (por ejemplo `#/3d/1071`, San Bernardo con Luna) baja sola a la acera de ese cruce, mirando a sus semáforos. Un cruce que no está en Malasaña muestra «Ese cruce todavía no está en 3D.».
 - **En el aire**: arrastra para girar; rueda o pellizco para acercar hacia donde apuntas, hasta unos 150 m (al alejarte, la vista vuelve sola al centro del barrio); y toca una calle para bajar a la acera más cercana. La vista nunca se sale del barrio. Con la vista acercada, «Bajar a la calle» baja a la acera más cercana a lo que miras, mirando a lo largo de la calle, y «Vista aérea» sube encima de donde estás (si bajas sin tocar nada, vuelves al mismo sitio).
 - **En la calle**: arrastra para mirar; W y S o ↑ y ↓ para andar, A y D de lado, ← y → para girar. Se anda deprisa, a 4 m/s, y con Mayúsculas a 10 m/s. Toca el suelo para ir hasta allí: llegas en unos 2 segundos, esté cerca o lejos. No se atraviesan las paredes.
 - **Tinta**: azul (por defecto) o negra, con el selector de la barra. Se recuerda en el navegador. `?tinta=negro` o `?tinta=azul` en la URL la fija solo para esa visita.
+- **Pósters**: a pie de calle, «Pegar póster». La primera vez se abre el Paint para dibujar tu firma (colores, color libre, pincel, goma, deshacer, borrar todo y grosor, en un lienzo de 512 px); el póster es esa firma en grande, de 60 × 60 cm, sobre papel crema con un filo de la tinta. Después toca una pared a 4 m o menos: el póster se pega ahí, entero entre 0,5 y 2,5 m del suelo y sin salirse del tramo de pared, y se ve cómo se pega en unos 2 segundos (la brocha da cola, baja el papel, se alisa y el brillo de mojado se va secando). Con «reducir movimiento» aparece ya pegado. Más lejos avisa «Acércate más a la pared.»; en un tramo estrecho, «Aquí no cabe el póster.». «Cambiar firma» rehace la firma sin tocar los pósters ya pegados. Toca un póster para que salga «Despegar» (pide confirmación). Los pósters solo se ven a pie de calle, a 150 m o menos, y se guardan solo en este navegador (`localStorage`, clave `estrato.v2:<ruta>:pegado`): todavía no se comparten con nadie.
 - `?medir=1` muestra en la barra los fotogramas por segundo mientras te mueves y cuántos dibujos hace cada fotograma, para probar la fluidez en un móvil real.
 - Con «reducir movimiento» activado en el sistema, la cámara baja y sube sin animación.
 - Los semáforos siguen un ciclo de 40 s: verde 18 s, ámbar 3 s y rojo para los coches; verde 14 s para los peatones.
 
-El mapa 2D de toda la ciudad (buscador de cruces, Paint de la firma y pegatinas guardadas en el navegador) se quitó el 26 de diciembre de 2026; sigue en el historial de git.
+El mapa 2D de toda la ciudad (buscador de cruces, Paint de la firma y pegatinas guardadas en el navegador) se quitó el 26 de diciembre de 2026; sigue en el historial de git. El Paint volvió el 27 de diciembre para los pósters de la calle.
 
 ## Datos y código
 
