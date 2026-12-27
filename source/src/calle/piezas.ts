@@ -1,0 +1,197 @@
+// Los graffitis en las fachadas: una hoja transparente de 2 × 1,5 m por pieza, delante de los trazos de la pared y
+// detrás de los pósters. Solo se ven a pie de calle, a 150 m o menos, como los pósters.
+import * as THREE from 'three';
+import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from './ajustes.ts';
+import { dosTonos } from './estilo.ts';
+import type { Pieza, Trazo } from './graffiti.ts';
+import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
+import { CAPA_TRAZOS } from './trazos.ts';
+
+const VISTA = 150;
+const LIENZO = { ancho: 1024, alto: 768 };
+const DETRAS = 0.005;       // por detrás de los pósters
+const PX = LIENZO.ancho / (AJUSTES.zona.ancho * 1000); // píxeles por milímetro
+const HALO = 0.3, NUCLEO = 0.8; // el borde del spray: una pasada floja del ancho entero y otra llena, más estrecha
+
+const X_MAX = AJUSTES.zona.ancho / 2, Y_MAX = AJUSTES.zona.alto / 2;
+
+/** Dónde cae en la zona un punto de su pared: mm desde el centro (x a la derecha mirando de frente); null si queda fuera. */
+export function aZona(sitio: Sitio, p: THREE.Vector3): [number, number] | null {
+ const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
+ const x = (p.x - centro[0]) * normal[1] - (p.z - centro[2]) * normal[0], y = p.y - centro[1];
+ return Math.abs(x) <= X_MAX && Math.abs(y) <= Y_MAX ? [x * 1000, y * 1000] : null;
+}
+
+/** Pinta un trazo entero de una vez: así el borde flojo no se acumula y se ve igual al pintarlo que al recargar. */
+export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo): void {
+ const px = (x: number) => LIENZO.ancho / 2 + x * PX, py = (y: number) => LIENZO.alto / 2 - y * PX;
+ c.fillStyle = c.strokeStyle = t.color;
+ c.lineCap = c.lineJoin = 'round';
+ for (const [alfa, k] of [[HALO, 1], [1, NUCLEO]]) {
+  const ancho = t.grosor * PX * k;
+  c.globalAlpha = alfa;
+  c.beginPath();
+  if (t.puntos.length === 2) { c.arc(px(t.puntos[0]), py(t.puntos[1]), ancho / 2, 0, Math.PI * 2); c.fill(); continue; }
+  c.lineWidth = ancho;
+  c.moveTo(px(t.puntos[0]), py(t.puntos[1]));
+  for (let i = 2; i < t.puntos.length; i += 2) c.lineTo(px(t.puntos[i]), py(t.puntos[i + 1]));
+  c.stroke();
+ }
+ c.globalAlpha = 1;
+}
+
+type Hoja = {
+ id: string | null; sitio: Sitio; malla: THREE.Mesh; textura: THREE.CanvasTexture;
+ lienzo: HTMLCanvasElement; pintados: string[];
+ /** Con un trazo en curso: lo terminado, para volver a pintarlo debajo en cada movimiento. */
+ base: HTMLCanvasElement | null;
+};
+
+const firma = (t: Trazo) => `${t.color}|${t.grosor}|${t.puntos.join()}`;
+const lugar = (edificio: string, tramo: number, s: number) => `${edificio}:${tramo}:${s}`;
+const lienzoNuevo = () => document.createElement('canvas');
+
+export class Piezas {
+ private raiz: THREE.Group;
+ private porId: Map<string, Edificio>;
+ private alCambiar: () => void;
+ private crearLienzo: () => HTMLCanvasElement;
+ private lista: Pieza[] = [];
+ private hojas = new Map<string, Hoja>();
+ private geometria = new THREE.PlaneGeometry(AJUSTES.zona.ancho, AJUSTES.zona.alto);
+ private desde: Punto | null = null;
+ private montado = false;
+
+ constructor(raiz: THREE.Group, edificios: Edificio[], alCambiar: () => void, lienzo: () => HTMLCanvasElement = lienzoNuevo) {
+  this.raiz = raiz; this.alCambiar = alCambiar; this.crearLienzo = lienzo;
+  this.porId = new Map(edificios.map(e => [e.id, e]));
+ }
+
+ /** Las piezas que tiene que haber. Las de una pared que ya no existe, o donde ya no caben, no se muestran. */
+ poner(lista: Pieza[]): void {
+  this.lista = lista.slice();
+  if (this.montado) this.actualizar();
+  this.alCambiar();
+ }
+
+ /** El trazo que se está pintando (sin guardar); null lo quita. */
+ enCurso(sitio: Sitio, t: Trazo | null): void {
+  const k = lugar(sitio.tramo.edificio, sitio.tramo.indice, sitio.s);
+  let h = this.hojas.get(k);
+  if (!t) {
+   if (h?.base) { this.componer(h, null); h.base = null; }
+   if (h && h.id === null) this.quitar(k, h);
+   this.alCambiar();
+   return;
+  }
+  if (!h) { h = this.crear(null, sitio); this.hojas.set(k, h); }
+  if (!h.base) { h.base = this.nuevoLienzo(); this.ctx(h.base).drawImage(h.lienzo, 0, 0); }
+  this.componer(h, t);
+  this.alCambiar();
+ }
+
+ ver(desde: Punto | null): void {
+  this.desde = desde ? [desde[0], desde[1]] : null;
+  if (desde && !this.montado) { this.montado = true; this.actualizar(); }
+  for (const h of this.hojas.values()) h.malla.visible = this.seVe(h);
+ }
+
+ /** La pieza visible más cercana que corta el rayo, de frente. */
+ tocada(rayo: THREE.Raycaster): { id: string; distancia: number } | null {
+  let mejor: { id: string; distancia: number } | null = null;
+  for (const h of this.hojas.values()) {
+   if (!h.id || !h.malla.visible) continue;
+   const n = h.sitio.tramo.normal, normal = new THREE.Vector3(n[0], 0, n[1]);
+   if (rayo.ray.direction.dot(normal) >= 0) continue;
+   const p = rayo.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, h.malla.position), new THREE.Vector3());
+   if (!p || !aZona(h.sitio, p)) continue;
+   const distancia = p.distanceTo(rayo.ray.origin);
+   if (!mejor || distancia < mejor.distancia) mejor = { id: h.id, distancia };
+  }
+  return mejor;
+ }
+
+ destruir(): void {
+  for (const [k, h] of this.hojas) this.quitar(k, h);
+  this.geometria.dispose();
+ }
+
+ private seVe(h: Hoja): boolean {
+  const d = this.desde, p = h.malla.position;
+  return !!d && Math.hypot(p.x - d[0], p.z - d[1]) <= VISTA;
+ }
+
+ private ctx(l: HTMLCanvasElement) { return l.getContext('2d')!; }
+
+ private nuevoLienzo(): HTMLCanvasElement {
+  const l = this.crearLienzo();
+  l.width = LIENZO.ancho; l.height = LIENZO.alto;
+  return l;
+ }
+
+ private crear(id: string | null, sitio: Sitio): Hoja {
+  const lienzo = this.nuevoLienzo(), textura = new THREE.CanvasTexture(lienzo);
+  textura.colorSpace = THREE.SRGBColorSpace;
+  textura.anisotropy = 8;
+  const material = new THREE.MeshToonMaterial({ map: textura, gradientMap: dosTonos(), transparent: true, depthWrite: false });
+  const malla = new THREE.Mesh(this.geometria, material);
+  const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION - DETRAS);
+  malla.position.set(...centro);
+  malla.rotation.y = Math.atan2(normal[0], normal[1]);
+  malla.receiveShadow = true;
+  malla.layers.set(CAPA_TRAZOS); // sin contorno de cómic alrededor de la hoja
+  malla.name = 'graffiti';
+  const h: Hoja = { id, sitio, malla, textura, lienzo, pintados: [], base: null };
+  malla.visible = this.seVe(h);
+  this.raiz.add(malla);
+  return h;
+ }
+
+ private quitar(k: string, h: Hoja) {
+  this.raiz.remove(h.malla);
+  h.textura.dispose();
+  (h.malla.material as THREE.Material).dispose();
+  this.hojas.delete(k);
+ }
+
+ /** Lo que se ve = lo terminado (`base`) y, encima, el trazo en curso. */
+ private componer(h: Hoja, t: Trazo | null) {
+  const c = this.ctx(h.lienzo);
+  c.clearRect(0, 0, LIENZO.ancho, LIENZO.alto);
+  c.drawImage(h.base!, 0, 0);
+  if (t) pintarTrazo(c, t);
+  h.textura.needsUpdate = true;
+ }
+
+ private actualizar() {
+  const quedan = new Set<string>();
+  for (const p of this.lista) {
+   const k = lugar(p.edificio, p.tramo, p.s);
+   let h = this.hojas.get(k);
+   if (!h) {
+    const t = tramoDe(this.porId, p.edificio, p.tramo);
+    if (!t || p.s < X_MAX || p.s > t.largo - X_MAX) continue;
+    h = this.crear(p.id, { tramo: t, s: p.s, y: p.y });
+    this.hojas.set(k, h);
+   }
+   h.id = p.id;
+   quedan.add(k);
+   this.pintar(h, p.trazos);
+  }
+  // La hoja con un trazo en curso y aún sin pieza se queda hasta que se termine o se descarte.
+  for (const [k, h] of this.hojas) if (!quedan.has(k) && !(h.id === null && h.base)) this.quitar(k, h);
+ }
+
+ /** Pinta solo los trazos nuevos; si alguno de los anteriores ha cambiado, todos. */
+ private pintar(h: Hoja, trazos: Trazo[]) {
+  const firmas = trazos.map(firma), c = this.ctx(h.base ?? h.lienzo);
+  let desde = h.pintados.length;
+  if (desde > firmas.length || h.pintados.some((f, i) => f !== firmas[i])) { c.clearRect(0, 0, LIENZO.ancho, LIENZO.alto); desde = 0; }
+  if (desde === firmas.length && desde === h.pintados.length) return;
+  for (const t of trazos.slice(desde)) pintarTrazo(c, t);
+  h.pintados = firmas;
+  if (h.base) this.componer(h, null);
+  h.textura.needsUpdate = true;
+ }
+}
