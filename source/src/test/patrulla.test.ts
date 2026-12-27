@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearMundo, libre, sobreCalzada } from '../calle/mundo.ts';
-import { alReves, buscarAndando, enRuta, pasosReaparicion, primerAvistamiento, rutaPatrulla, ve } from '../calle/patrulla.ts';
+import { alReves, buscarAndando, enRuta, pasosReaparicion, primerAvistamiento, ve } from '../calle/patrulla.ts';
+import { crearRed, rutaHasta } from '../calle/red.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const ZONA: Zona = {
@@ -13,19 +14,11 @@ const ZONA: Zona = {
  calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [],
 };
 const M = crearMundo(ZONA);
-const REAL = zonaReal(), MR = crearMundo(REAL), RUTA = rutaPatrulla(REAL);
-const CRUCE = REAL.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
+const REAL = zonaReal(), MR = crearMundo(REAL), CRUCE = REAL.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
+const RUTA = rutaHasta(crearRed(REAL), MR, CRUCE)!;
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function acabar<T>(g: Generator<void, T>): T { for (;;) { const r = g.next(); if (r.done) return r.value; } }
 
-test('rutaPatrulla: 120 m de San Bernardo a cada lado del cruce, sin huecos', () => {
- assert.ok(RUTA.largo >= 230 && RUTA.largo <= 241, String(RUTA.largo));
- assert.ok(lejos(enRuta(RUTA, RUTA.cruce).p, CRUCE) < 8);
- for (let d = 1; d <= RUTA.largo; d++) assert.ok(lejos(enRuta(RUTA, d).p, enRuta(RUTA, d - 1).p) < 1.01, String(d));
-});
-test('rutaPatrulla: sin ese cruce en la zona, falla con un mensaje claro', () => {
- assert.throws(() => rutaPatrulla(ZONA), /cruce 1071/);
-});
 test('enRuta: los extremos, el rumbo y no salirse', () => {
  const r = { puntos: [[0, 0], [10, 0], [10, 5]] as Punto[], largo: 15, cruce: 10 };
  assert.deepEqual(enRuta(r, 0), { p: [0, 0], rumbo: Math.PI / 2 });

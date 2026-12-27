@@ -4,11 +4,12 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { CORRER } from '../calle/fisica.ts';
 import { crearMundo, libre } from '../calle/mundo.ts';
-import { rutaPatrulla, enRuta } from '../calle/patrulla.ts';
+import { enRuta } from '../calle/patrulla.ts';
+import { crearRed, rutaHasta } from '../calle/red.ts';
 import { Persecucion } from '../calle/persecucion.ts';
 import { zonaReal } from './zonaReal.ts';
 
-const Z = zonaReal(), M = crearMundo(Z), RUTA = rutaPatrulla(Z);
+const Z = zonaReal(), M = crearMundo(Z), RUTA = rutaHasta(crearRed(Z), M, Z.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p)!;
 const PARED: Punto = [81.7, 225.3], OCULTO: Punto = [110, 262], DT = 1 / 60;
 const COCHE = enRuta(RUTA, RUTA.cruce);
 const dist = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);

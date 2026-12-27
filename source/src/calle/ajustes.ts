@@ -29,8 +29,9 @@ export const AJUSTES = {
  gente: { porMetro: 0.4, min: 2, max: 9, radio: 70, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 2.5, llaman: 0.19, secreta: 0.01 },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
- /** Tras pillarte: tiempo sin pintar en la esquina, y a qué distancia apareces. */
+ /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
+ radioVigilada: 60,
  reaparecer: [15, 25] as [number, number],
  maxTrazos: 300,
  /**

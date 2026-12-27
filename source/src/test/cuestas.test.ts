@@ -7,11 +7,12 @@ import { AJUSTES } from '../calle/ajustes.ts';
 import { Coche } from '../calle/coche.ts';
 import { crearMundo, libre } from '../calle/mundo.ts';
 import { enMundo, pieDe, tramos } from '../calle/pared.ts';
-import { enRuta, type Ruta, rutaPatrulla, ve } from '../calle/patrulla.ts';
+import { enRuta, type Ruta, ve } from '../calle/patrulla.ts';
 import { Piezas } from '../calle/piezas.ts';
 import { crearTerreno, terrenoDe } from '../calle/terreno.ts';
 import { distanciaPintar, paredParaPoster, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
+import { crearRed, rutaHasta } from '../calle/red.ts';
 import { zonaReal } from './zonaReal.ts';
 
 /** 10 % hacia el este y 5 % hacia el norte, a 20 m sobre el cero. */
@@ -76,7 +77,7 @@ test('los tramos guardados en memoria no se mezclan entre un mundo en cuesta y o
 
 // Por esto `ve` mira solo los edificios. Si cambian los datos o la esquina y esto falla, habrá que mirar también el suelo.
 test('Malasaña: en la esquina, la cuesta no tapa a nadie de la patrulla', () => {
- const zona = zonaReal(), m = crearMundo(zona), t = terrenoDe(zona), r = rutaPatrulla(zona), c = zona.cruces.find(x => x.id === AJUSTES.esquina.cruce)!.p;
+ const zona = zonaReal(), m = crearMundo(zona), t = terrenoDe(zona), c = zona.cruces.find(x => x.id === AJUSTES.esquina.cruce)!.p, r = rutaHasta(crearRed(zona), m, c)!;
  let n = 0;
  for (let x = -60; x <= 60; x += 6) for (let z = -60; z <= 60; z += 6) {
   const p: Punto = [c[0] + x, c[1] + z];
