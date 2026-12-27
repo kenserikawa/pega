@@ -68,3 +68,13 @@ test('ruta: marca los tramos peatonales, también al revés', () => {
   x.lentos!.forEach((l, i) => assert.equal(l, (x.puntos[i][0] + x.puntos[i + 1][0]) / 2 > 0));
  }
 });
+test('ruta: una calle que acaba a mitad de otra, sin vértice común, también está unida', () => {
+ const r = ruta(zona([calle('a', [[-200, 0], [200, 0]]), calle('b', [[3, 0.2], [3, 200]])]), [6, 40])!;
+ assert.ok(Math.abs(r.largo - 240) < 1, String(r.largo));
+});
+test('ruta: desde la Travesía de la Cruz Verde y Muñoz Torrero el coche llega y se va de lejos', () => {
+ for (const p of [[92.9, 157.55], [494, 477]] as Punto[]) {
+  const r = rutaHasta(RED, M, puntoDeAcera(M, p)!)!;
+  assert.ok(Math.max(r.cruce, r.largo - r.cruce) >= 45, `${p}: ${r.cruce} y ${r.largo - r.cruce}`);
+ }
+});

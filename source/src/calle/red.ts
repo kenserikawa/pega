@@ -13,6 +13,7 @@ export type Red = { lados: Lado[]; desde: Map<string, Salida[]> };
 type Camino = { puntos: Punto[]; lentos: boolean[]; metros: number; giro: number };
 
 const MEDIO_COCHE = 0.95;
+const JUNTO = 0.5;          // m: el extremo de una calle a esta distancia de otra está en ella
 const A_LA_VISTA = 40;      // m: más lejos no se busca una parada desde la que se te vea
 const CORTA = 60;           // m: con una ruta más corta el coche aparecería de la nada; mejor otra calle a la vista, si hay
 const DE_MAS = 10;          // m que se admite alejar la parada por una ruta más larga
@@ -24,12 +25,22 @@ const enLado = ({ a, b }: Lado, t: number): Punto => [a[0] + (b[0] - a[0]) * t, 
 export function crearRed(zona: Zona): Red {
  const lados: Lado[] = [], desde: Red['desde'] = new Map();
  const unir = (p: Punto, s: Salida) => { const k = clave(p), v = desde.get(k); if (v) v.push(s); else desde.set(k, [s]); };
+ // Muchas calles acaban a unos centímetros de otra, a mitad de un tramo y sin vértice común: ahí se parte ese tramo.
+ const puntas = zona.calles.filter(c => c.eje.length > 1).flatMap(c => [c.eje[0], c.eje[c.eje.length - 1]]);
  for (const c of zona.calles) for (let i = 0; i + 1 < c.eje.length; i++) {
-  const lado: Lado = { a: c.eje[i], b: c.eje[i + 1], largo: lejos(c.eje[i], c.eje[i + 1]), peatonal: c.peatonal };
-  if (!lado.largo) continue;
-  lados.push(lado);
-  unir(lado.a, { hasta: lado.b, lado });
-  unir(lado.b, { hasta: lado.a, lado });
+  const a = c.eje[i], b = c.eje[i + 1], l = lejos(a, b);
+  if (!l) continue;
+  const enMedio = puntas.map(p => ({ p, t: ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (l * l) }))
+   .filter(({ p, t }) => t > 0 && t < 1 && clave(p) !== clave(a) && clave(p) !== clave(b) && lejos(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]) < JUNTO)
+   .sort((x, y) => x.t - y.t).map(x => x.p);
+  const puntos = [a, ...enMedio, b];
+  for (let k = 0; k + 1 < puntos.length; k++) {
+   const lado: Lado = { a: puntos[k], b: puntos[k + 1], largo: lejos(puntos[k], puntos[k + 1]), peatonal: c.peatonal };
+   if (!lado.largo) continue;
+   lados.push(lado);
+   unir(lado.a, { hasta: lado.b, lado });
+   unir(lado.b, { hasta: lado.a, lado });
+  }
  }
  return { lados, desde };
 }
