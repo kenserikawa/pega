@@ -1,0 +1,46 @@
+# POC de la patrulla: resultado
+
+Rama local `poc-patrulla`. Sin push ni despliegue. La web publicada no cambia.
+
+## Qué cambia
+
+- **Póster**: al pulsar «Pegar póster» se propone sola la pared más cercana, con tu firma puesta encima. «Pegar aquí» lo pega; tocar otra pared lo cambia de sitio. Si hay que andar, una flecha y los metros que faltan. En San Bernardo con Luna se llega con una pared a mano.
+- **Graffiti**: «Pintar» lleva a la pared, y ahí arrastrar pinta: ni la cámara ni el muñeco se mueven. Cada trazo se guarda al levantar el dedo. «Seguir pintando» retoma la pieza; tocarla andando permite borrarla.
+- **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Aviso rojo, flecha y cuenta atrás. Te libras si no te ve hasta que se va; si te ve 1,5 s seguidos, te pilla: apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s.
+- Todo se guarda solo en este navegador, y se dice al guardar lo primero.
+
+## Cómo probarlo
+
+    cd source && node herramientas/servir.mjs .. 8791
+
+- `http://127.0.0.1:8791/#/3d/1071`
+- `http://127.0.0.1:8791/?patrulla=ya#/3d/1071`: la patrulla llega a los 3 s de pintar.
+
+La dificultad está entera en `source/src/calle/ajustes.ts`; tras cambiarla, `npm run build`.
+
+## Qué se ha comprobado
+
+En Chrome sin ventana, con la gráfica del equipo, a 1280 × 800 con ratón y teclado y a 390 × 844 con toques simulados. **No se ha probado en un móvil de verdad.** Capturas en `capturas-poc/`.
+
+| Prueba | Escritorio | 390 px |
+|---|---|---|
+| Primer póster sin andar, recargar y verlo en el mismo sitio | sí | sí |
+| Lejos de la pared: flecha, metros y «Pegar aquí» apagado | sí | sí |
+| Tres trazos, salir, recargar y seguir la misma pieza | sí | sí |
+| Quedarse y que te pillen; los trazos siguen | sí | sí |
+| Irse corriendo y librarse | sí | sí |
+| Paseo, vista aérea, bajar y entrada directa (tinta negra) | sí | sí |
+| Girar el móvil a mitad de pieza y borrar la pieza | — | sí |
+| Memoria llena: avisa y no pierde lo anterior | sí | — |
+
+- Fluidez andando en escritorio, frente a `main`: 33 ms por fotograma en las dos.
+- La huida la jugó un guion que sigue el camino calculado; en dos intentos se quedó a la vista y lo pillaron.
+- Pósters guardados con `main`: el código que los lee y escribe es el mismo; no se ha abierto uno creado allí.
+
+## Qué queda fuera
+
+Compartir con otros, sonido, que el muñeco pegue el póster con la mano, y pintar fuera de esta esquina.
+
+## Paso mínimo para que dos navegadores vean la misma marca
+
+Un servidor local en `127.0.0.1`, sin exponer, con dos operaciones: añadir un trazo a una pieza y leer las piezas de la esquina. Cada trazo es independiente, así que basta con enviarlo al terminarlo y consultar cada pocos segundos. Quedarían por resolver autoría, moderación y textos legales.
