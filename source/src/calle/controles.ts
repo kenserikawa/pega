@@ -43,7 +43,7 @@ export class Controles {
  modoCrear: { sitio: Sitio; color: string; grosor: number } | null = null;
  alTrazo: ((t: Trazo) => void) | null = null;
  /** La rueda al pintar: 1, más grueso; −1, más fino. */
- alGrosor: ((pasos: number) => void) | null = null;
+ alBoquilla: ((pasos: number) => void) | null = null;
  private trazo: { puntero: number; sitio: Sitio; color: string; grosor: number; puntos: number[] | null } | null = null;
  /** El ratón se ha capturado (true) o soltado (false). */
  alCapturar: ((si: boolean) => void) | null = null;
@@ -257,7 +257,7 @@ export class Controles {
    e.preventDefault();
    if (Math.sign(e.deltaY) !== Math.sign(this.giroRueda)) this.giroRueda = 0;
    this.giroRueda += e.deltaY;
-   if (Math.abs(this.giroRueda) >= PASO_RUEDA) { this.alGrosor?.(this.giroRueda < 0 ? 1 : -1); this.giroRueda = 0; }
+   if (Math.abs(this.giroRueda) >= PASO_RUEDA) { this.alBoquilla?.(this.giroRueda < 0 ? 1 : -1); this.giroRueda = 0; }
    return;
   }
   if (this.escena.modo !== 'aire' || this.escena.volando || this.pausado) return;

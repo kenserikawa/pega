@@ -8,7 +8,7 @@ import { enMundo, type Sitio, tramos } from '../calle/pared.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { cabeCamara, crearMundo, libre } from '../calle/mundo.ts';
 import { ve, enRuta, rutaPatrulla } from '../calle/patrulla.ts';
-import { distanciaPintar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { distanciaPintar, pasoLateral, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
 test('distanciaPintar: la zona cabe entera y centrada, sin alejarse más de la cuenta; en horizontal cabe también el muñeco', () => {
@@ -135,9 +135,9 @@ test('teclado: Espacio mantenido pinta con el pincel; al soltarlo se guarda un t
  assert.equal(trazos[1].puntos.length, 2, 'un toque es un punto');
  c.destruir();
 });
-test('rueda: al pintar cambia el grosor, a saltos', () => {
+test('rueda: al pintar cambia de boquilla, a saltos', () => {
  const { c, lienzo } = montar(), pasos: number[] = [];
- c.alGrosor = n => pasos.push(n);
+ c.alBoquilla = n => pasos.push(n);
  const rueda = (deltaY: number) => lienzo.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { deltaY, clientX: 0, clientY: 0 }));
  rueda(-100); rueda(10); rueda(10); rueda(100);
  assert.deepEqual(pasos, [1, -1]);
@@ -157,4 +157,13 @@ test('crear: ni arrastrar ni las teclas mueven al muñeco o la cámara', () => {
  assert.deepEqual(escena.calleActual, { p: [55, 48], rumbo: 1, cabeceo: 0 });
  assert.deepEqual((ordenes[0] as { dir: number[] }).dir, [0, 0]);
  c.destruir();
+});
+test('pasoLateral: el muñeco va detrás de la mano, sin moverse por cada trazo corto', () => {
+ const seguir = (x: number, mano: number, s = 2) => { for (let t = 0; t < s; t += 1 / 60) x = pasoLateral(x, mano, 1 / 60); return x; };
+ for (const mano of [-0.95, -0.3, 0.4, 0.95]) {
+  const x = seguir(-1.15, mano), alcance = mano - x;
+  assert.ok(alcance > 0 && alcance < 0.5, `${mano}: la mano a ${alcance} m a su derecha`);
+  assert.equal(pasoLateral(x, mano + 0.02 * (alcance > 0.2 ? -1 : 1), 1 / 60), x, 'quieto si la mano ya le queda cómoda');
+ }
+ assert.ok(pasoLateral(-1, 1, 1 / 60) + 1 < 0.08, 'sin saltos');
 });

@@ -35,11 +35,10 @@ html{background:#fcfcfa;color-scheme:light}
 /* Pintar en la pared y la patrulla */
 .calle-rotulo{padding:0 14px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;border:2px dashed var(--tinta);background:#fff;text-transform:uppercase;letter-spacing:.06em}
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
-.calle-crear .calle-paint-colores button,.calle-crear-grosores button{width:42px;height:42px}
-.calle-crear-grosores{display:flex;gap:6px}
-.calle-crear-grosores button{box-sizing:border-box;padding:0;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
-.calle-crear-grosores button[aria-pressed=true]{background:var(--tinta);color:#fff}
-.calle-crear-grosores span{border-radius:50%;background:currentColor}
+.calle-crear .calle-paint-colores button,.calle-crear-boquillas button{width:42px;height:42px}
+.calle-crear-boquillas{display:flex;gap:6px}
+.calle-crear-boquillas button{box-sizing:border-box;padding:0;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
+.calle-crear-boquillas button[aria-pressed=true]{background:var(--tinta);color:#fff}
 .calle .calle-pista-crear{bottom:calc(140px + env(safe-area-inset-bottom))}
 .calle-borde{position:absolute;inset:0;z-index:9;border:8px solid #ff5a36;pointer-events:none;animation:calle-aviso-borde 1s steps(2,jump-none) infinite}
 .calle-borde-ven{border-width:14px;animation-duration:.4s}

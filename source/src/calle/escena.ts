@@ -5,19 +5,19 @@ import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Coche } from './coche.ts';
 import { enRuta, type EstadoPatrulla, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
-import { Piezas } from './piezas.ts';
-import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar } from './zonas.ts';
+import { aZona, deZona, Piezas } from './piezas.ts';
+import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { alturaSuelo, type Mundo, crearMundo } from './mundo.ts';
+import { alturaSuelo, type Mundo, crearMundo, moverCuerpo } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
 import { Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseReposo } from './poses.ts';
@@ -33,6 +33,7 @@ export type Modo = 'aire' | 'calle';
 
 const FOV = 65;
 const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
+const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
 const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
@@ -122,6 +123,8 @@ export class Escena {
  private creandoMuneco: Generator<void, Muneco> | null = null;
  private animador = new Animador();
  /** Pintando: la cámara y el muñeco van a su puesto (`t` de 0 a 1) y, al salir, la cámara vuelve detrás (`entra` a false). */
+ /** Adónde se ha mandado la mano. */
+ private mano: Vec3 | null = null;
  private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean } | null = null;
  private marco: THREE.Mesh | null = null;
  private pincel: THREE.Mesh | null = null;
@@ -438,7 +441,8 @@ export class Escena {
    if (g.t >= 1) this.giro = null;
   }
   const velocidad = andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t }, dt);
-  const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: velocidad > 0.3 || j.estado !== 'suelo' }, dt);
+  const pintando = !!this.creacion?.entra && this.creacion.t >= 1; // anda de lado sin soltar la mano de la pared
+  const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' }, dt);
   j.rumbo = b.rumbo;
   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : b.pose);
   this.muneco?.colocar(this.pies(), j.rumbo, this.caida);
@@ -547,6 +551,9 @@ export class Escena {
  /** Lo opaco que se ve alguien según lo cerca que esté de la cámara. */
  private opacidadEn(a: { p: Punto; y: number }): number {
   const { x, y, z } = this.camara.position;
+  // Al pintar, quien pasa por delante no tapa la pared.
+  const mira = this.creacion?.entra && this.creacion.sitio;
+  if (mira && entreMedias(this.camara.position, deZona(mira, 0, 0), a.p, 1.6)) return 0;
   return opacidad(Math.hypot(x - a.p[0], z - a.p[1], Math.max(0, y - a.y - 1.6)));
  }
 
@@ -586,7 +593,7 @@ export class Escena {
   const antes = c.t;
   c.t = Math.max(0, Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1) * (c.entra ? 1 : -1)));
   if (!c.entra) { if (c.t <= 0) this.creacion = null; return 0; }
-  if (antes >= 1) return 0;
+  if (antes >= 1) return this.seguirTrazada(c.sitio, dt);
   const velocidad = this.acercarse(c, c.puesto.pies), p = this.jugador.p, n = c.sitio.tramo.normal;
   // Ya en su sitio, el brazo se levanta hacia el borde de la zona que le queda a mano, listo para pintar.
   if (c.t >= 1) {
@@ -594,6 +601,18 @@ export class Escena {
    this.apuntarMano([centro[0] + n[1] * lado * LISTO, centro[1], centro[2] - n[0] * lado * LISTO]);
   }
   return velocidad;
+ }
+
+ /** Con el muñeco ya en la pared: anda de lado detrás de la mano. Devuelve a qué velocidad va. */
+ private seguirTrazada(sitio: Sitio, dt: number): number {
+  const mano = this.mano && aZona(sitio, new THREE.Vector3(...this.mano));
+  if (!mano || dt <= 0) return 0;
+  const { p } = this.jugador, { centro } = enMundo(sitio.tramo, sitio.s, sitio.y, 0), n = sitio.tramo.normal;
+  const x = (p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0], d = pasoLateral(x, mano[0] / 1000, dt) - x;
+  if (!d) return 0;
+  const q = moverCuerpo(this.mundo(), p, [n[1] * d, -n[0] * d]);
+  this.jugador = { ...this.jugador, p: q, y: alturaSuelo(this.mundo(), q) };
+  return Math.hypot(q[0] - p[0], q[1] - p[1]) / dt;
  }
 
  /** Pone al muñeco donde toca de camino a `pies` y, al llegar, de cara a la pared. Devuelve a qué velocidad va. */
@@ -706,6 +725,7 @@ export class Escena {
   * apunta hacia él. Al andar o saltar la suelta, y al parar vuelve. null: la baja.
   */
  apuntarMano(punto: Vec3 | null) {
+  this.mano = punto;
   this.brazo.apuntar(punto);
   this.despertar();
  }
@@ -877,7 +897,8 @@ export class Escena {
    const k = suave(cr.t);
    this.camara.position.lerp(new THREE.Vector3(...cr.puesto.camara), k);
    this.camara.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, cr.puesto.rumbo + Math.PI, 0, 'YXZ')), k);
-   if (k > 0.5) this.muneco?.opacidad(1);
+   // Va por delante de lo que pinta: casi transparente, solo con su silueta.
+   this.muneco?.opacidad(1 - (1 - TRANSLUCIDO) * k, true);
   }
   this.ajustarProfundidad();
   const cx = Math.round(p[0] / SOMBRA.redondeo) * SOMBRA.redondeo, cz = Math.round(p[1] / SOMBRA.redondeo) * SOMBRA.redondeo;

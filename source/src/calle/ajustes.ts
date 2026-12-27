@@ -33,6 +33,13 @@ export const AJUSTES = {
  vigilada: 45,
  reaparecer: [15, 25] as [number, number],
  maxTrazos: 300,
- /** Grosores del spray, en milímetros. */
- grosores: [20, 50, 100],
+ /**
+  * Las boquillas del spray, de la más fina a la más ancha: `grosor` en mm, `difuso` (cuánto del grosor es borde que se pierde), en cuántas `pasadas` se difumina,
+  * `motas` por cada 100 mm y hasta qué distancia salpican (`salpica`, en radios), y `chorreo`, chorretones por metro.
+  */
+ boquillas: [
+  { nombre: 'Fina', grosor: 20, pasadas: 4, difuso: 0.4, motas: 8, salpica: 1.6, chorreo: 0 },
+  { nombre: 'Estándar', grosor: 50, pasadas: 6, difuso: 0.7, motas: 30, salpica: 1.4, chorreo: 0.35 },
+  { nombre: 'Ancha', grosor: 110, pasadas: 9, difuso: 1, motas: 90, salpica: 1.2, chorreo: 1.3 },
+ ],
 };

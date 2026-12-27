@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { mirarDesdeDetras, acercar, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, SITIO_DETRAS } from '../calle/camara.ts';
+import { mirarDesdeDetras, acercar, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
 import { alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { zonaReal } from './zonaReal.ts';
 import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
@@ -156,4 +156,10 @@ test('rumboDespejado: ni los policías ni la pared quedan entre la cámara y qui
   }
  }
  assert.equal(rumboDespejado(m, pies, 0, [], e, e.cabeceo), 0, 'si no estorba nada, no gira');
+});
+test('entreMedias: quien se cruza entre la cámara y lo que se mira', () => {
+ const c = { x: 0, y: 1.6, z: 4 }, a = { x: 0, y: 1.25, z: 0 };
+ assert.equal(entreMedias(c, a, [0.3, 2], 1), true);
+ assert.equal(entreMedias(c, a, [2.5, 2], 1), false, 'a un lado');
+ assert.equal(entreMedias(c, a, [0, 6], 1), false, 'detrás de la cámara');
 });

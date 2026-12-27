@@ -6,6 +6,7 @@ import { AJUSTES } from './ajustes.ts';
 import { dosTonos } from './estilo.ts';
 import type { Pieza, Trazo } from './graffiti.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
+import { rociar } from './spray.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
@@ -13,7 +14,7 @@ const VISTA = 150;
 const LIENZO = { ancho: 1024, alto: 768 };
 const DETRAS = 0.005;       // por detrás de los pósters
 const PX = LIENZO.ancho / (AJUSTES.zona.ancho * 1000); // píxeles por milímetro
-const HALO = 0.3, NUCLEO = 0.8; // el borde del spray: una pasada floja del ancho entero y otra llena, más estrecha
+const MOTA = 0.8;           // lo opaco de las salpicaduras
 
 const X_MAX = AJUSTES.zona.ancho / 2, Y_MAX = AJUSTES.zona.alto / 2;
 
@@ -30,22 +31,37 @@ export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
  return new THREE.Vector3(centro[0] + (normal[1] * x) / 1000, centro[1] + y / 1000, centro[2] - (normal[0] * x) / 1000);
 }
 
-/** Pinta un trazo entero de una vez: así el borde flojo no se acumula y se ve igual al pintarlo que al recargar. */
+/** Pinta un trazo de spray entero de una vez: así el borde flojo no se acumula y se ve igual al pintarlo que al recargar. */
 export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo): void {
  const px = (x: number) => LIENZO.ancho / 2 + x * PX, py = (y: number) => LIENZO.alto / 2 - y * PX;
+ const { linea, pasadas, motas, chorretones } = rociar(t), punto = linea.length === 2;
  c.fillStyle = c.strokeStyle = t.color;
  c.lineCap = c.lineJoin = 'round';
- for (const [alfa, k] of [[HALO, 1], [1, NUCLEO]]) {
-  const ancho = t.grosor * PX * k;
+ c.beginPath();
+ if (!punto) c.moveTo(px(linea[0]), py(linea[1]));
+ for (let i = 2; i < linea.length; i += 2) c.lineTo(px(linea[i]), py(linea[i + 1]));
+ for (const { ancho, alfa } of pasadas) {
   c.globalAlpha = alfa;
-  c.beginPath();
-  if (t.puntos.length === 2) { c.arc(px(t.puntos[0]), py(t.puntos[1]), ancho / 2, 0, Math.PI * 2); c.fill(); continue; }
-  c.lineWidth = ancho;
-  c.moveTo(px(t.puntos[0]), py(t.puntos[1]));
-  for (let i = 2; i < t.puntos.length; i += 2) c.lineTo(px(t.puntos[i]), py(t.puntos[i + 1]));
+  if (punto) { c.beginPath(); c.arc(px(linea[0]), py(linea[1]), (ancho * PX) / 2, 0, Math.PI * 2); c.fill(); continue; }
+  c.lineWidth = ancho * PX;
   c.stroke();
  }
+ c.globalAlpha = MOTA;
+ c.beginPath();
+ for (const [x, y, r] of motas) {
+  const X = px(x), Y = py(y), R = r * PX;
+  if (R < 1.4) { c.rect(X - R * 0.9, Y - R * 0.9, R * 1.8, R * 1.8); continue; } // tan pequeñas no se distinguen y cuestan mucho menos
+  c.moveTo(X + R, Y); c.arc(X, Y, R, 0, Math.PI * 2);
+ }
+ c.fill();
  c.globalAlpha = 1;
+ for (const [x, y, largo, ancho] of chorretones) {
+  const r = (ancho * PX) / 2, X = px(x), Y = py(y), fin = py(y - largo);
+  c.beginPath();
+  c.moveTo(X - r * 0.7, Y); c.lineTo(X + r * 0.7, Y); c.lineTo(X + r * 0.6, fin); c.lineTo(X - r * 0.6, fin);
+  c.moveTo(X + r, fin); c.arc(X, fin, r, 0, Math.PI * 2); // la gota
+  c.fill();
+ }
 }
 
 type Hoja = {

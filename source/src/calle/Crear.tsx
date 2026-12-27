@@ -1,17 +1,29 @@
-// Lo que se ve al pintar en una pared: colores, grosores y salir; y el aviso de que viene la patrulla.
+// Lo que se ve al pintar en una pared: colores, boquillas del spray y salir; y el aviso de que viene la patrulla.
 import React from 'react';
 import { AJUSTES } from './ajustes.ts';
 import { COLORES, NOMBRES } from './Paint.tsx';
 
-const GROSORES = ['Fino', 'Medio', 'Gordo'];
+/** Medio ángulo del chorro y motas de cada boquilla, para el dibujo. */
+const CHORRO = [1.5, 6, 11], MOTAS = [[], [[27, 8], [27, 24]], [[24, 3.5], [29, 1.5], [24, 28.5], [29, 30.5], [20, 7], [20, 25]]];
 
-export function Crear({ color, grosor, alColor, alGrosor }: { color: string; grosor: number; alColor: (c: string) => void; alGrosor: (g: number) => void }) {
+/** El difusor de la lata, de lado, echando un chorro más o menos abierto. */
+function DibujoBoquilla({ cual }: { cual: number }) {
+ const a = CHORRO[cual], alto = 5 + cual * 2.5;
+ return <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" fill="currentColor">
+  <path d={`M2 ${16 - alto}h${7 + cual}v${2 * alto}H2z`} />
+  <rect x={9 + cual} y="14.5" width="2.5" height="3" />
+  <path d={`M${12 + cual} 15.2L30 ${16 - a}V${16 + a}L${12 + cual} 16.8z`} opacity={1 - cual * 0.2} />
+  {MOTAS[cual].map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r="1" />)}
+ </svg>;
+}
+
+export function Crear({ color, grosor, alColor, alBoquilla }: { color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void }) {
  return <section className="calle-crear" aria-label="Pintar">
   <div className="calle-paint-colores" role="group" aria-label="Colores">
    {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => alColor(c)} />)}
   </div>
-  <div className="calle-crear-grosores" role="group" aria-label="Grosor">
-   {AJUSTES.grosores.map((g, i) => <button key={g} type="button" aria-label={GROSORES[i]} aria-pressed={grosor === g} onClick={() => alGrosor(g)}><span style={{ width: 8 + i * 8, height: 8 + i * 8 }} /></button>)}
+  <div className="calle-crear-boquillas" role="group" aria-label="Boquilla">
+   {AJUSTES.boquillas.map((b, i) => <button key={b.nombre} type="button" title={`Boquilla ${b.nombre.toLowerCase()}`} aria-label={`Boquilla ${b.nombre.toLowerCase()}`} aria-pressed={grosor === b.grosor} onClick={() => alBoquilla(b.grosor)}><DibujoBoquilla cual={i} /></button>)}
   </div>
  </section>;
 }

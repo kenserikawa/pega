@@ -76,9 +76,9 @@ Antes hace falta que el primer póster se pueda pegar sin atascarse. En la web p
 ### Pintar
 
 - «Pintar» aparece a pie de calle, en esta esquina (30 m alrededor del cruce) y con una pared válida a 4 m o menos. Válida: caben 2 × 1,5 m, entre 0,5 y 2 m sobre la acera (con las cuestas, la que hay al pie del centro de la zona), **y se ve desde la ruta de la patrulla**. Si no lo es, el botón dice el motivo.
-- La cámara se coloca de frente a la pared con la zona entera dentro. Va siempre de frente, para pintar mejor (en escritorio iba de lado, con calle a la vista; cambiado el 27-12 [usuario]), así que el aviso depende de la pantalla y no de la calle. El muñeco se pone a la izquierda, con la mano derecha junto a la pintura, salvo que ahí no quepa o la patrulla no lo vea. Levanta el brazo al llegar y sigue el trazo; con ratón, también el puntero entre trazos.
+- La cámara se coloca de frente a la pared con la zona entera dentro. Va siempre de frente, para pintar mejor (en escritorio iba de lado, con calle a la vista; cambiado el 27-12 [usuario]), así que el aviso depende de la pantalla y no de la calle. El muñeco llega por la izquierda, con la mano derecha junto a la pintura, salvo que ahí no quepa o la patrulla no lo vea. Levanta el brazo al llegar y sigue el trazo andando de lado; con ratón, también el puntero entre trazos. Mientras se pinta es casi transparente (10 %) y conserva la silueta, para no tapar la pared [usuario, 27-12].
 - El muñeco mueve el brazo hacia donde se pinta. No puede tapar lo que se pinta: se aparta o se transparenta, y el toque lo atraviesa.
-- Los colores del editor de firmas y tres grosores de spray. Lo que se sale de la zona no se pinta.
+- Los colores del editor de firmas y tres boquillas de spray (fina, estándar y ancha) [usuario, 27-12], que difuminan, salpican y chorrean distinto. El trazo guarda el grosor, y de él sale la boquilla. Lo que se sale de la zona no se pinta.
 - Hay **una pieza por zona**. «Pintar» junto a una pieza existente la retoma («Seguir pintando»). Dos zonas no se solapan.
 - Tocar una pieza en modo Caminar permite borrarla, con confirmación, como «Despegar».
 - Si un póster y un graffiti coinciden, el póster queda encima.

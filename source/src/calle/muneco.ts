@@ -110,11 +110,11 @@ export class Muneco {
   this.grupo.rotation.set(vuelco, y, 0, 'YXZ');
  }
 
- /** De 1 (entero) a 0 (no se dibuja). A medias va en la capa de los trazos, que no entra en la pasada de contornos. */
- opacidad(o: number): void {
+ /** De 1 (entero) a 0 (no se dibuja). A medias va en la capa de los trazos, que no entra en la pasada de contornos; con `silueta`, el contorno se queda. */
+ opacidad(o: number, silueta = false): void {
   this.grupo.visible = o > 0;
   (this.malla.material as THREE.MeshToonMaterial).opacity = o;
-  this.malla.layers.set(o < 1 ? CAPA_TRAZOS : 0);
+  this.malla.layers.set(o < 1 && !silueta ? CAPA_TRAZOS : 0);
  }
 
  dispose(): void { this.malla.geometry.dispose(); this.malla.skeleton.dispose(); }

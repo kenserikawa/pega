@@ -86,9 +86,9 @@ test('simplificarTrazo: una recta queda en sus extremos y un punto sigue igual',
 test('simplificarTrazo: una esquina se conserva', () => {
  assert.deepEqual(simplificarTrazo([0, 0, 50, 1, 100, 0, 100, 100]), [0, 0, 100, 0, 100, 100]);
 });
-test('graffiti: afinar los grosores o el máximo de trazos no borra lo ya pintado', () => {
- const { grosores, maxTrazos } = AJUSTES;
- AJUSTES.grosores = [25, 60, 90]; AJUSTES.maxTrazos = 1;
+test('graffiti: afinar las boquillas o el máximo de trazos no borra lo ya pintado', () => {
+ const { boquillas, maxTrazos } = AJUSTES;
+ AJUSTES.boquillas = [{ ...boquillas[0], grosor: 90 }]; AJUSTES.maxTrazos = 1;
  try { assert.deepEqual(leerGraffiti(con([P]), CLAVE), { datos: { version: 1, piezas: [P] }, descartadas: 0, modo: 'disponible' }); }
- finally { AJUSTES.grosores = grosores; AJUSTES.maxTrazos = maxTrazos; }
+ finally { AJUSTES.boquillas = boquillas; AJUSTES.maxTrazos = maxTrazos; }
 });

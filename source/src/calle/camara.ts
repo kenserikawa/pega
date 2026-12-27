@@ -149,3 +149,9 @@ export function rumboDespejado(m: Mundo, pies: Vec, rumbo: number, estorban: rea
  }
  return mejor;
 }
+
+/** ¿Está `p` (en planta) a menos de `margen` metros de la línea que va de la cámara a lo que mira? */
+export function entreMedias(camara: { x: number; z: number }, mira: { x: number; z: number }, p: Punto, margen: number): boolean {
+ const dx = mira.x - camara.x, dz = mira.z - camara.z, t = ((p[0] - camara.x) * dx + (p[1] - camara.z) * dz) / (dx * dx + dz * dz || 1);
+ return t > 0 && t < 1 && Math.hypot(camara.x + dx * t - p[0], camara.z + dz * t - p[1]) < margen;
+}

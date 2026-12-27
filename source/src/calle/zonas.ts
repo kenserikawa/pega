@@ -154,6 +154,16 @@ export function puestoParaPintar(m: Mundo, r: Ruta, sitio: Sitio, desde: Punto, 
  return { camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(-n[0], -n[1]), pies };
 }
 
+/** Al pintar: la mano le queda cómoda entre estos metros a la derecha del cuerpo, y él se mueve a esa velocidad como mucho. */
+const COMODA = [0.05, 0.42], LATERAL = 3.5, LATERAL_S = 0.12;
+
+/** Dónde se pone, a lo largo de la pared, para pintar en `mano` (metros a la derecha del centro, los dos): se mueve solo si no le queda a mano. */
+export function pasoLateral(x: number, mano: number, dt: number): number {
+ const meta = Math.max(mano - COMODA[1], Math.min(mano - COMODA[0], x)), falta = meta - x;
+ if (Math.abs(falta) < 1e-3) return x;
+ return x + Math.max(-LATERAL * dt, Math.min(LATERAL * dt, falta * (1 - Math.exp(-dt / LATERAL_S))));
+}
+
 /** Dónde se planta para pegar un póster: a un paso de la pared y a su izquierda si cabe, para no taparlo; si no cabe en ningún lado, donde está. */
 export function puestoParaPegar(m: Mundo, sitio: Sitio, desde: Punto): Punto {
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);

@@ -160,7 +160,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [pared, setPared] = useState<Pared | null>(null);
  const elegida = useRef<Sitio | null>(null);
  const [capturado, setCapturado] = useState(false);
- const [color, setColor] = useState(COLORES[3]), [grosor, setGrosor] = useState(AJUSTES.grosores[1]);
+ const [color, setColor] = useState(COLORES[3]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
  /** La pieza que se está pintando: su pared y su id, también si aún no tiene ningún trazo. */
  const pintando = useRef<{ sitio: Sitio; id: string } | null>(null);
  /** Por qué no se puede pintar aquí, o si hay una pieza que seguir. */
@@ -208,7 +208,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     c.alTocarPoster = id => manejadores.current.alTocar(id === null ? null : { tipo: 'poster', id });
     c.alTocarPieza = id => manejadores.current.alTocar({ tipo: 'pieza', id });
     c.alTrazo = t => manejadores.current.alTrazo(t);
-    c.alGrosor = n => manejadores.current.alGrosor(n);
+    c.alBoquilla = n => manejadores.current.alBoquilla(n);
     controles.current = c;
     escena.current = e;
     setEstado({ tipo: 'lista' });
@@ -423,7 +423,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const subir = () => { if (alerta) setNota(EN_ALERTA); else escena.current?.subir(); };
  const quererPegar = () => { if (alerta) setNota(EN_ALERTA); else empezarAPegar(); };
  const pegarAqui = () => { if (pared && pared.flecha === null) alPegar(pared.sitio); };
- const alGrosor = (n: number) => setGrosor(g => { const l = AJUSTES.grosores; return l[Math.max(0, Math.min(l.length - 1, l.indexOf(g) + n))]; });
+ const alBoquilla = (n: number) => setGrosor(g => { const l = AJUSTES.boquillas.map(b => b.grosor); return l[Math.max(0, Math.min(l.length - 1, l.indexOf(g) + n))]; });
  const alColor = (n: number) => setColor(c => COLORES[(COLORES.indexOf(c) + n + COLORES.length) % COLORES.length]);
  const alTeclear = (e: KeyboardEvent) => {
   const x = escena.current, t = e.target instanceof Element ? e.target : null;
@@ -438,7 +438,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
-   'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alGrosor(-1), grueso: () => alGrosor(1),
+   'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
   })[a]();
  };
  useEffect(() => {
@@ -447,8 +447,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   return () => removeEventListener('keydown', f);
  }, []);
  // Los oyentes se ponen una vez: llaman a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ alTocar, alTrazo, alTestigo, alPatrulla, alGrosor, alTeclear });
- manejadores.current = { alTocar, alTrazo, alTestigo, alPatrulla, alGrosor, alTeclear };
+ const manejadores = useRef({ alTocar, alTrazo, alTestigo, alPatrulla, alBoquilla, alTeclear });
+ manejadores.current = { alTocar, alTrazo, alTestigo, alPatrulla, alBoquilla, alTeclear };
 
  const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && fase !== 'paint' && fase !== 'cambiar' && fase !== 'crear';
  const sePuede = !alerta && !vigilada && (paraPintar === 'nueva' || paraPintar === 'seguir');
@@ -494,9 +494,9 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     : pared.flecha === null ? 'Tu póster quedará así · toca otra pared para cambiarlo de sitio'
      : <><span className="calle-flecha" aria-hidden="true" style={{ transform: `rotate(${pared.flecha}rad)` }}>↑</span> Acércate a la pared marcada: {pared.metros} m</>}</p>
    : fase === 'crear'
-    ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra para pintar, o WASD y Espacio · 1–7 color · rueda o Z X grosor'}</p>
+    ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra para pintar, o WASD y Espacio · 1–7 color · rueda o Z X boquilla'}</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
-  {enCalle && fase === 'crear' && <Crear color={color} grosor={grosor} alColor={setColor} alGrosor={setGrosor} />}
+  {enCalle && fase === 'crear' && <Crear color={color} grosor={grosor} alColor={setColor} alBoquilla={setGrosor} />}
   {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}
   {enCalle && !alerta && testigo && <AvisoTestigo testigo={testigo} />}
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
