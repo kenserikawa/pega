@@ -241,7 +241,7 @@ Un plano de 2 × 1,5 m por pieza, transparente, con lienzo de 1024 × 768, a `SE
 **Files:** Modify `README.md`; Create `docs/superpowers/plans/2026-12-27-poc-patrulla-resultado.md`
 
 - [ ] **Step 1:** Tests completos en verde y compilado al día.
-- [ ] **Step 2:** Los cinco puntos de «Cómo se comprueba» del diseño, en Chrome real con GPU, a 1280 × 800 y 390 × 844 táctil, en azul y en negro. Una captura por punto y tamaño, en `docs/superpowers/plans/capturas-poc/`.
+- [ ] **Step 2:** Los cinco puntos de «Cómo se comprueba» del diseño, en Chrome real con GPU, a 1280 × 800 y 390 × 844 táctil. Una captura por punto y tamaño, en `docs/superpowers/plans/capturas-poc/`.
 - [ ] **Step 3:** Póster guardado con la versión de `main`: sigue en su sitio al abrir la POC.
 - [ ] **Step 4:** `medir.mjs` antes y después: quien solo pasea no pierde fluidez, y en `calma` fuera de Crear no se piden fotogramas.
 - [ ] **Step 5:** El resultado: qué cambió, cómo probarlo, qué se verificó de verdad, qué quedó fuera y el paso mínimo para dos navegadores (del diseño). README: una sección corta de la POC.

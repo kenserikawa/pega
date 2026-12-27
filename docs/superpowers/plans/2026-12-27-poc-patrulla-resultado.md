@@ -7,6 +7,7 @@ Rama local `poc-patrulla`. Sin push ni despliegue. La web publicada no cambia.
 - **Póster**: al pulsar «Pegar póster» se propone sola la pared más cercana, con tu firma puesta encima. «Pegar aquí» lo pega; tocar otra pared lo cambia de sitio. Si hay que andar, una flecha y los metros que faltan. En San Bernardo con Luna se llega con una pared a mano.
 - **Graffiti**: «Pintar» lleva a la pared, y ahí arrastrar pinta: ni la cámara ni el muñeco se mueven. Cada trazo se guarda al levantar el dedo. «Seguir pintando» retoma la pieza; tocarla andando permite borrarla.
 - **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Aviso rojo, flecha y cuenta atrás. Mientras te ve se llena una barra, y al esconderte baja el doble de rápido; si se llena (1,5 s), te pilla: apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s.
+- **Tinta**: solo azul. Se ha quitado la negra, con su selector y `?tinta=`.
 - Todo se guarda solo en este navegador, y se dice al guardar lo primero.
 
 ## Cómo probarlo
@@ -29,7 +30,7 @@ En Chrome sin ventana, con la gráfica del equipo, a 1280 × 800 con ratón y te
 | Tres trazos, salir, recargar y seguir la misma pieza | sí | sí |
 | Quedarse y que te pillen; los trazos siguen | sí | sí |
 | Irse corriendo y librarse | sí | sí |
-| Paseo, vista aérea, bajar y entrada directa (tinta negra) | sí | sí |
+| Paseo, vista aérea, bajar y entrada directa | sí | sí |
 | Girar el móvil a mitad de pieza y borrar la pieza | — | sí |
 | Memoria llena: avisa y no pierde lo anterior | sí | — |
 

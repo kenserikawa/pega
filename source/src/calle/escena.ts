@@ -13,7 +13,7 @@ import { type EstadoPatrulla, pasosEscondite, pasosReaparicion, Patrulla, type R
 import { enMundo, SEPARACION, type Sitio } from './pared.ts';
 import { Piezas } from './piezas.ts';
 import { encuadreZona, type Puesto, puestoParaPintar } from './zonas.ts';
-import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
+import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
@@ -21,7 +21,7 @@ import { alturaSuelo, type Mundo, crearMundo } from './mundo.ts';
 import { Muneco } from './muneco.ts';
 import { Animador, poseReposo } from './poses.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
-import { type NombreTema, PAPEL, TEMAS } from './temas.ts';
+import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS, crearTrazos } from './trazos.ts';
 
 export type Pose = { p: Punto; rumbo: number };
@@ -124,7 +124,6 @@ export class Escena {
  private escondite = Infinity;
  private buscando: Generator<void, number> | null = null;
  private reaparicion: { g: Generator<void, Punto>; t: number; p: Punto | null } | null = null;
- private tinta: string;
  private brazo = new Brazo();
  private despierta = false;     // hay que llamar a alPaso en el próximo fotograma
  private ultimoPaso = 0;
@@ -135,7 +134,7 @@ export class Escena {
  private giro: { de: { rumbo: number; cabeceo: number }; a: { rumbo: number; cabeceo: number }; t: number; s: number } | null = null;
  private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
 
- constructor(private lienzo: HTMLCanvasElement, private zona: Zona, tema: NombreTema) {
+ constructor(private lienzo: HTMLCanvasElement, private zona: Zona) {
   this.cajaZona = caja(zona.limite, 0);
   this.barrio = { caja: this.cajaZona, limite: zona.limite };
   this.aireActual.centro = centroDeCaja(this.cajaZona);
@@ -150,7 +149,7 @@ export class Escena {
 
   this.escena.background = new THREE.Color(PAPEL);
   this.escena.fog = this.niebla;
-  this.ambiente = new THREE.AmbientLight(TEMAS[tema].sombra, Math.PI);
+  this.ambiente = new THREE.AmbientLight(COLOR_SOMBRA, Math.PI);
   this.sol = new THREE.DirectionalLight('#ffffff', 0.55 * Math.PI);
   this.sol.shadow.mapSize.set(SOMBRA.mapa, SOMBRA.mapa);
   this.sol.shadow.bias = -0.0003;
@@ -163,19 +162,18 @@ export class Escena {
 
   const disenos = zona.pegables.flatMap(p => (p.tipo === 'senal' ? p.placas.map(q => disenoCara(q.codigo, q.descripcion)) : []));
   this.atlas = crearAtlas(disenos);
-  this.materiales = crearMateriales(tema, this.atlas);
+  this.materiales = crearMateriales(this.atlas);
   this.grafico = crearGrafico(zona);
   this.escena.add(this.grafico.raiz);
   const raizPosteres = new THREE.Group();
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
-  this.posteres = new Posteres(raizPosteres, zona.edificios, TEMAS[tema].tinta, hojaDeLienzo, () => this.pedirDibujo());
+  this.posteres = new Posteres(raizPosteres, zona.edificios, TINTA, hojaDeLienzo, () => this.pedirDibujo());
   const raizPiezas = new THREE.Group();
   raizPiezas.name = 'graffitis';
   this.escena.add(raizPiezas);
   this.piezas = new Piezas(raizPiezas, zona.edificios, () => this.pedirDibujo());
-  this.tinta = TEMAS[tema].tinta;
-  this.contornos = new Contornos(TEMAS[tema].tinta);
+  this.contornos = new Contornos(TINTA);
 
   // Tras perder el contexto (móvil en segundo plano, GPU reiniciada) Three lo recupera solo, pero hay que volver a dibujar.
   lienzo.addEventListener('webglcontextrestored', this.alRestaurar);
@@ -464,7 +462,7 @@ export class Escena {
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
   this.patrulla ??= new Patrulla(m, ruta, Math.random, this.primeraPatrulla);
-  if (!this.coche) { this.coche = new Coche(this.tinta); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
+  if (!this.coche) { this.coche = new Coche(TINTA); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
   this.escondite = Infinity;
   this.buscando = pasosEscondite(m, ruta, puesto.pies);
   this.despertar();
@@ -483,7 +481,7 @@ export class Escena {
   // Un marco de 2 cm por fuera de la zona: una línea suelta de un píxel no se ve.
   const f = new THREE.Shape([[-x, -y], [x, -y], [x, y], [-x, y]].map(([a, b]) => new THREE.Vector2(a + Math.sign(a) * 0.02, b + Math.sign(b) * 0.02)));
   f.holes.push(new THREE.Path([[-x, -y], [-x, y], [x, y], [x, -y]].map(([a, b]) => new THREE.Vector2(a, b))));
-  this.marco = new THREE.Mesh(new THREE.ShapeGeometry(f), new THREE.MeshBasicMaterial({ color: this.tinta }));
+  this.marco = new THREE.Mesh(new THREE.ShapeGeometry(f), new THREE.MeshBasicMaterial({ color: TINTA }));
   this.marco.position.set(...centro);
   this.marco.rotation.y = Math.atan2(normal[0], normal[1]);
   this.marco.layers.set(CAPA_TRAZOS);
@@ -737,17 +735,6 @@ export class Escena {
   this.posteres.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.piezas.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
- }
-
- // ---------- aspecto ----------
-
- ponerTema(t: NombreTema) {
-  aplicarTema(this.materiales, t, { ambiente: this.ambiente, contornos: this.contornos });
-  this.posteres.ponerTinta(TEMAS[t].tinta);
-  this.tinta = TEMAS[t].tinta;
-  this.coche?.ponerTinta(this.tinta);
-  (this.marco?.material as THREE.MeshBasicMaterial | undefined)?.color.set(this.tinta);
-  this.pedirDibujo();
  }
 
  private ajustarTamano() {

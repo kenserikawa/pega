@@ -131,7 +131,7 @@ La POC está hecha cuando, **en escritorio y en una vista táctil de unos 390 px
 2. Pintar tres trazos, salir, recargar, volver y continuar la pieza.
 3. Irse a tiempo y que la patrulla pase de largo.
 4. Que te pille: la sesión termina, lo guardado sigue y la esquina queda vigilada.
-5. El paseo, la vista aérea, la entrada directa y los dos temas siguen funcionando.
+5. El paseo, la vista aérea y la entrada directa siguen funcionando.
 
 Además: tests antes y después; funciones puras probadas para la ruta, la vista, los tiempos, el guardado y la elección de pared; y capturas. Que sea divertido lo juzga el usuario jugando, con al menos una ronda de ajuste de valores.
 

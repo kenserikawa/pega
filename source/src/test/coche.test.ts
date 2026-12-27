@@ -26,9 +26,3 @@ test('coche: las luces se alternan, y con parpadea: false están fijas', () => {
  assert.deepEqual(luces(c), f);
  assert.equal(f[0], f[1]);
 });
-test('coche: la franja sigue a la tinta del tema', () => {
- const c = new Coche('#1f3fae');
- c.ponerTinta('#111111');
- assert.equal(((c.grupo.getObjectByName('franja') as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHexString(), '111111');
- c.dispose();
-});

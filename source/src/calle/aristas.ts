@@ -7,7 +7,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { abierto } from './geometria.ts';
-import { PAPEL } from './temas.ts';
+import { PAPEL } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 /** Grosor en píxeles CSS, de cerca; de lejos, en píxeles de la pantalla. Más fina, la línea se rompe al suavizarla. */

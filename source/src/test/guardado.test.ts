@@ -14,9 +14,9 @@ const D: Pegado = { version: 1, actual: 'f1', firmas: { f1: PNG }, posters: [P] 
 test('claveLocal', () => {
  for (const r of ['/pega/', '/pega/index.html', '/pega']) assert.equal(claveLocal(r, 'pegado'), 'estrato.v2:/pega/:pegado');
 });
-test('claveLocal: la de la tinta sale igual que antes', () => {
- assert.equal(claveLocal('/index.html', 'tinta'), 'estrato.v2:/:tinta');
- assert.equal(claveLocal('/', 'tinta'), 'estrato.v2:/:tinta');
+test('claveLocal: en la raíz, con o sin index.html', () => {
+ assert.equal(claveLocal('/index.html', 'pegado'), 'estrato.v2:/:pegado');
+ assert.equal(claveLocal('/', 'pegado'), 'estrato.v2:/:pegado');
 });
 test('esPegado: vale lo vacío y lo bien formado', () => { assert.ok(esPegado(VACIO)); assert.ok(esPegado(D)); });
 test('esPegado: rechaza lo roto o manipulado', () => {

@@ -19,10 +19,9 @@ const PNG = 'data:image/png;base64,AAAA';
 
 function nuevo() {
  const raiz = new THREE.Group();
- const tintas: string[] = [];
- const fabrica: FabricaHoja = () => ({ textura: new THREE.Texture(), ponerTinta: t => tintas.push(t), dispose() {} });
+ const fabrica: FabricaHoja = () => ({ textura: new THREE.Texture(), dispose() {} });
  const p = new Posteres(raiz, ZONA.edificios, '#1f3fae', fabrica, () => {});
- return { raiz, p, tintas };
+ return { raiz, p };
 }
 
 const A: Poster = { id: 'pa', firma: 'f1', edificio: 'e', tramo: 0, s: 5, y: 1.5, giro: 0, fecha: '2026-12-27T10:00:00.000Z' };
@@ -90,10 +89,6 @@ test('tocado: sin póster delante, nada; oculto desde el aire, nada', () => {
  p.ver(null);
  assert.equal(p.tocado(new THREE.Raycaster(new THREE.Vector3(55, 1.5, 47), new THREE.Vector3(0, 0, 1))), null);
 });
-test('ponerTinta llega a cada hoja', () => {
- const { p, tintas } = nuevo(); p.poner([A, { ...A, id: 'pz', firma: 'f2', s: 8 }], { f1: PNG, f2: PNG }); p.ver([55, 48]);
- p.ponerTinta('#161616'); assert.deepEqual(tintas, ['#161616', '#161616']);
-});
 test('pegar animado: bloquea 2 s y a los 6 s queda en su malla', () => {
  const { raiz, p } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
  p.pegar(A, PNG, true);
@@ -130,11 +125,6 @@ test('el póster que se seca también se puede tocar', () => {
  p.pegar(A, PNG, true); p.animar(0); p.animar(3000);
  const r = new THREE.Raycaster(new THREE.Vector3(55, 1.5, 47), new THREE.Vector3(0, 0, 1));
  assert.equal(p.tocado(r)?.id, 'pa');
-});
-test('ponerTinta llega también a la hoja del póster que se está pegando', () => {
- const { p, tintas } = nuevo(); p.poner([], { f1: PNG }); p.ver([55, 48]);
- p.pegar(A, PNG, true); p.animar(0);
- p.ponerTinta('#161616'); assert.deepEqual(tintas, ['#161616']);
 });
 test('previa: se ve en su sitio sin ser un póster, y null la quita', () => {
  const { raiz, p } = nuevo(); p.poner([A], { f1: PNG }); p.ver([55, 48]);

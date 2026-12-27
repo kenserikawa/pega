@@ -1,4 +1,4 @@
-// Malasaña en 3D: carga la zona, monta la escena y pone la barra, el selector de tinta, los pósters y los créditos.
+// Malasaña en 3D: carga la zona, monta la escena y pone la barra, los pósters y los créditos.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Cruce, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
@@ -17,7 +17,6 @@ import { conParedAMano, type NoPintar, paredParaPoster, zonaParaPintar } from '.
 import { AJUSTES } from './ajustes.ts';
 import { encuadrePara, type Encuadre } from './camara.ts';
 import { esFalloDeWebgl } from './webgl.ts';
-import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
 /** Pegar un póster: nada, el Paint (primera firma o cambiarla) o apuntando a una pared. Crear: pintando un graffiti. */
@@ -25,10 +24,6 @@ type Fase = 'nada' | 'paint' | 'cambiar' | 'apuntar' | 'crear';
 /** Lo que se ha tocado en una pared, para quitarlo. */
 type Elegido = { tipo: 'poster' | 'pieza'; id: string };
 type Guardado = 'guardado' | 'lleno' | 'sin-guardar';
-
-const clave = () => claveLocal(location.pathname, 'tinta');
-function leerTinta(): string | null { try { return localStorage.getItem(clave()); } catch { return null; } }
-function guardarTinta(t: NombreTema) { try { localStorage.setItem(clave(), t); } catch { /* sin almacenamiento: solo esta visita */ } }
 
 function almacenLocal(): Storage | null { try { return localStorage; } catch { return null; } }
 
@@ -143,10 +138,6 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
  const [zona, setZona] = useState<Zona | null>(null);
  const [intento, setIntento] = useState(0);
- const [tema, setTema] = useState<NombreTema>(() => temaInicial(location.search, leerTinta()));
- // La tinta elegida ahora: se puede cambiar mientras se monta la ciudad, antes de que exista `escena.current`.
- const temaActual = useRef(tema);
- temaActual.current = tema;
  const [modo, setModo] = useState<Modo>('aire');
  const [aviso, setAviso] = useState<string | null>(null);
  const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
@@ -192,9 +183,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   };
   // Se monta tras pintar «Cargando…», en tareas cortas: la pantalla no se congela mientras se construye la ciudad.
   const t = setTimeout(() => {
-   const temaDeMontaje = temaActual.current;
    try {
-    e = new Escena(lienzo.current!, zona, temaDeMontaje);
+    e = new Escena(lienzo.current!, zona);
    } catch (err) { fallo(err); return; }
    e.alCambiarModo = setModo;
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
@@ -202,7 +192,6 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    if (MEDIR) e.alDibujar = medidor(setMedida);
    e.montar().then(() => {
     if (!vivo || !e) return;
-    if (temaActual.current !== temaDeMontaje) e.ponerTema(temaActual.current);
     c = new Controles(e, lienzo.current!);
     c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
     c.alAvisar = setNota;
@@ -390,7 +379,6 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const manejadores = useRef({ alTocar, alTrazo, alPatrulla });
  manejadores.current = { alTocar, alTrazo, alPatrulla };
 
- const elegirTema = (t: NombreTema) => { setTema(t); guardarTinta(t); escena.current?.ponerTema(t); };
  const bajar = () => {
   const e = escena.current;
   if (!e || !zona) return;
@@ -410,10 +398,9 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (c) e.bajarA(poseDeCruce(e, e.mundo(), zona, c));
  };
 
- const tinta = TEMAS[tema].tinta;
  const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && fase !== 'paint' && fase !== 'cambiar' && fase !== 'crear';
  const sePuede = !alerta && !vigilada && (paraPintar === 'nueva' || paraPintar === 'seguir');
- return <div className={mandos ? 'calle calle-con-mandos' : 'calle'} style={{ '--tinta': tinta } as React.CSSProperties}>
+ return <div className={mandos ? 'calle calle-con-mandos' : 'calle'}>
   <canvas ref={lienzo} className="calle-lienzo" aria-label="Malasaña en 3D" />
   {capturado && <span className="calle-punto" aria-hidden="true" />}
   {/* Tras pulsar un botón con el ratón o el dedo se le quita el foco: si no, Espacio lo pulsaría otra vez en vez de saltar. */}
@@ -444,10 +431,6 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
        : <button className="calle-boton" type="button" onClick={() => setConfirmar(true)}>{elegido.tipo === 'pieza' ? 'Borrar pieza' : 'Despegar'}</button>)}
      </>)}
    {medida && <span className="calle-medida">{medida}</span>}
-   <div className="calle-tinta" role="group" aria-label="Tinta">
-    <span>Tinta:</span>
-    {(['azul', 'negro'] as const).map(t => <button key={t} type="button" aria-pressed={tema === t} onClick={() => elegirTema(t)}>{t}</button>)}
-   </div>
   </header>
   {estado.tipo === 'cargando' && <p className="calle-mensaje" role="status">Cargando Malasaña…</p>}
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2).</p>}

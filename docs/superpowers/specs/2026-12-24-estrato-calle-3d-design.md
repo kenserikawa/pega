@@ -53,11 +53,7 @@ Qué es el éxito: abres la web, llegas a una esquina de Malasaña y ya hay pega
    - **Se oculta con la primera denuncia**, que la manda a revisión.
    - **Llega un correo al dueño con cada denuncia.** Debe ser gratis: Resend en plan gratuito, que permite 100 correos al día y 3.000 al mes.
 5. **Dónde se guardan las pegatinas públicas: Supabase.** Se le explicó que el plan gratuito pausa el proyecto tras una semana sin uso.
-6. **Estética (26-12-2026):** minimalista y uniforme, sin texturas en los edificios. Es una ciudad en una gama de blancos con **contornos gruesos de viñeta de cómic**. La tinta es un **tema** que elige cada persona: **azul (por defecto, la preferida del usuario)** o **negro**. Propuesta mía:
-   - El selector va en el menú («Tinta: azul · negro») y la elección se recuerda en el navegador.
-   - La foto sale con el tema activo.
-   - Cambiar de tema es instantáneo y no vuelve a descargar nada. Para eso, el filo de tinta de las pegatinas se dibuja al renderizar y no se graba en la imagen guardada.
-   - Cada tema define la tinta, el tono de sombra y el tono de calzada, y se puede añadir otro sin tocar código de la escena.
+6. **Estética (26-12-2026):** minimalista y uniforme, sin texturas en los edificios. Es una ciudad en una gama de blancos con **contornos gruesos de viñeta de cómic**. La tinta es **azul**. (La alternativa negra, con su selector, se quitó el 27-12-2026.)
 
    Consecuencia de diseño, propuesta mía: lo único con color son las pegatinas (con borde troquelado blanco y filo de tinta), las caras de las señales y la luz del semáforo. La maqueta v2 (`v2.html` y `v2.js` en el scratchpad de la sesión) usa sombreado de dos tonos (toon), contornos por postproceso a partir de profundidad y normales, y trazos de ventanas y balcones en una sola geometría de líneas, que se adelgazan con la distancia.
 

@@ -1,5 +1,5 @@
 // Los pósters pegados en las fachadas: una hoja de 60 × 60 cm delante de la pared, con la firma sobre papel crema
-// y un filo de la tinta del tema. Se dibuja una InstancedMesh por firma, y solo a pie de calle a 150 m o menos.
+// y un filo de tinta. Se dibuja una InstancedMesh por firma, y solo a pie de calle a 150 m o menos.
 // Mientras se pega, el póster va aparte, con la cola, el rollo, la brocha y el brillo de mojado (pegado.ts).
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
@@ -9,7 +9,7 @@ import { CAPA, colocar, enMundo, LADO, SEPARACION, type Sitio, type Tramo, tramo
 import { type Fase, fase } from './pegado.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
-export type Hoja = { textura: THREE.Texture; ponerTinta(tinta: string): void; dispose(): void };
+export type Hoja = { textura: THREE.Texture; dispose(): void };
 export type FabricaHoja = (firma: string, tinta: string, listo: () => void) => Hoja;
 
 const VISTA = 150;           // como los objetos y los trazos de la calle
@@ -57,7 +57,6 @@ export const hojaDeLienzo: FabricaHoja = (firma, tinta, listo) => {
  dibujar();
  return {
   textura,
-  ponerTinta(t) { tinta = t; dibujar(); },
   dispose() { img.onload = null; textura.dispose(); },
  };
 };
@@ -106,7 +105,7 @@ export class Posteres {
  private alCambiar: () => void;
  private animado: Animacion | null = null;
  private piezas: Piezas | null = null;
- private vista: { grupo: THREE.Group; firma: string; materiales: THREE.Material[]; marco: THREE.PlaneGeometry; tinta: THREE.MeshBasicMaterial } | null = null;
+ private vista: { grupo: THREE.Group; firma: string; materiales: THREE.Material[]; marco: THREE.PlaneGeometry } | null = null;
 
  constructor(raiz: THREE.Group, edificios: Edificio[], tinta: string, fabrica: FabricaHoja, alCambiar: () => void) {
   this.raiz = raiz; this.tinta = tinta; this.fabrica = fabrica; this.alCambiar = alCambiar;
@@ -150,7 +149,7 @@ export class Posteres {
    const hoja = new THREE.Mesh(this.geometria, papel);
    hoja.position.z = 0.004;
    grupo.add(new THREE.Mesh(marco, tinta), hoja);
-   this.vista = { grupo, firma: v.firma, materiales: [tinta, papel], marco, tinta };
+   this.vista = { grupo, firma: v.firma, materiales: [tinta, papel], marco };
    this.raiz.add(grupo);
   }
   this.alCambiar();
@@ -186,14 +185,6 @@ export class Posteres {
   if (!desde && this.animado) this.terminar(); // al subir, el póster queda pegado y seco
   if (desde && !this.montado) { this.montado = true; this.reconstruir(); }
   this.aplicarVista();
- }
-
- ponerTinta(tinta: string): void {
-  this.tinta = tinta;
-  for (const { hoja } of this.hojas.values()) hoja.ponerTinta(tinta);
-  this.piezas?.tinta.color.set(tinta);
-  this.vista?.tinta.color.set(tinta);
-  this.alCambiar();
  }
 
  /** El póster visible más cercano que corta el rayo. */

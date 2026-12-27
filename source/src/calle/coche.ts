@@ -39,8 +39,6 @@ export class Coche {
   this.luces.forEach((m, k) => m.color.set(!parpadea || k === cual ? ENCENDIDA : APAGADA));
  }
 
- ponerTinta(tinta: string): void { this.tinta.color.set(tinta); }
-
  dispose(): void {
   this.grupo.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of [this.blanco, this.tinta, ...this.luces]) m.dispose();

@@ -1,10 +1,10 @@
-// Estilo de viñeta: materiales toon de dos tonos, tinta del tema, luces de semáforo y contornos por postproceso.
+// Estilo de viñeta: materiales toon de dos tonos, tinta azul, luces de semáforo y contornos por postproceso.
 import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { materialAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { EstadoLuces } from './luces.ts';
-import { BLANCO, type NombreTema, SUELO, TEMAS } from './temas.ts';
+import { BLANCO, CALZADA, PEATONAL, SUELO, TINTA } from './paleta.ts';
 import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 
 export type Materiales = {
@@ -61,35 +61,22 @@ function materialLuces(mascara: THREE.Texture | null): THREE.ShaderMaterial {
  });
 }
 
-export function crearMateriales(tema: NombreTema, atlas: Atlas): Materiales {
- const t = TEMAS[tema];
+export function crearMateriales(atlas: Atlas): Materiales {
  return {
   // El desplazamiento solo se activa desde el aire (Escena.ponerModo), para que no tape media arista.
   edificio: Object.assign(toon(BLANCO), { polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
   blanco: toon(BLANCO),
   muneco: toon('#e2e2e2'), // un punto más oscuro que las fachadas, para que no se pierda delante de una
-  calzada: toon(t.calzada), // sin adelantarla: de lejos se vería a través de la acera
-  peatonal: toon(t.peatonal, -1),
+  calzada: toon(CALZADA), // sin adelantarla: de lejos se vería a través de la acera
+  peatonal: toon(PEATONAL, -1),
   suelo: toon(SUELO),
   cebra: toon(BLANCO, -2),
-  tinta: new THREE.MeshBasicMaterial({ color: t.tinta }),
+  tinta: new THREE.MeshBasicMaterial({ color: TINTA }),
   caras: new THREE.MeshBasicMaterial({ map: atlas.textura }),
   luces: materialLuces(atlas.mascaraLuces),
-  trazos: new LineMaterial({ color: t.tinta, linewidth: ANCHO_TRAZO, worldUnits: true, fog: true }),
-  aristas: materialAristas(t.tinta),
+  trazos: new LineMaterial({ color: TINTA, linewidth: ANCHO_TRAZO, worldUnits: true, fog: true }),
+  aristas: materialAristas(TINTA),
  };
-}
-
-/** Cambia de tema tocando solo los colores de los materiales, la luz ambiente y los contornos. */
-export function aplicarTema(m: Materiales, tema: NombreTema, extra: { ambiente: THREE.AmbientLight; contornos?: { tinta: THREE.Color } }): void {
- const t = TEMAS[tema];
- m.tinta.color.set(t.tinta);
- m.trazos.color.set(t.tinta);
- m.aristas.color.set(t.tinta);
- extra.contornos?.tinta.set(t.tinta);
- extra.ambiente.color.set(t.sombra);
- m.calzada.color.set(t.calzada);
- m.peatonal.color.set(t.peatonal);
 }
 
 export function encenderLuces(m: Materiales, estado: EstadoLuces): void {

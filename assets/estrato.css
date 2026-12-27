@@ -6,12 +6,8 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-lienzo{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .calle-barra{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
 .calle-barra>*{pointer-events:auto}
-.calle-boton,.calle-tinta button{min-height:44px;padding:0 14px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:uppercase;letter-spacing:.06em;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
+.calle-boton{min-height:44px;padding:0 14px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:uppercase;letter-spacing:.06em;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
 .calle-boton{box-shadow:3px 3px 0 var(--tinta)}
-.calle-tinta{margin-left:auto;display:flex;align-items:center;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
-.calle-tinta span{padding:0 8px;text-transform:uppercase;letter-spacing:.06em}
-.calle-tinta button{border:0;border-left:2px solid var(--tinta)}
-.calle-tinta button[aria-pressed=true]{background:var(--tinta);color:#fff}
 .calle-mensaje{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,420px);margin:0;padding:16px 18px;background:#fff;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta);text-align:center}
 .calle-mensaje p{margin:0 0 12px}.calle-mensaje a{color:inherit}
 .calle-aviso{position:absolute;pointer-events:none;z-index:11;left:12px;right:12px;top:120px;margin:0 auto;max-width:420px;padding:10px 12px;background:#fff;border:2px solid var(--tinta);text-align:center}
