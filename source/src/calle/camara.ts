@@ -25,12 +25,19 @@ type Vec = [number, number, number];
 /** Hasta dónde se llega desde `de` en la dirección `d` (unitaria), como mucho `max`, sin meterse en una pared ni en el suelo. */
 function recorrido(m: Mundo, de: Vec, d: Vec, max: number): number {
  let l = max;
- if (d[1] < 0) {
+ if (d[1] < 0 && m.terreno.llano) {
   const suelo = alturaSuelo(m, [de[0], de[2]]) + SOBRE_SUELO;
   l = Math.min(l, Math.max(0, (de[1] - suelo) / -d[1]));
  }
+ // En cuesta, el suelo de detrás puede subir: se para donde la cámara quedaría a menos de SOBRE_SUELO de él.
+ const { cota, llano } = m.terreno, pie = llano ? 0 : alturaSuelo(m, [de[0], de[2]]) + SOBRE_SUELO - cota(de[0], de[2]);
+ const aire = (t: number) => de[1] + d[1] * t - pie - cota(de[0] + d[0] * t, de[2] + d[2] * t);
  for (let s = PASO; ; s += PASO) {
-  const t = Math.min(s, l);
+  let t = Math.min(s, l);
+  if (!llano && aire(t) < 0) {
+   const t0 = Math.max(0, s - PASO), antes = aire(t0);
+   l = t = antes <= 0 ? t0 : t0 + ((t - t0) * antes) / (antes - aire(t));
+  }
   if (!cabeCamara(m, [de[0] + d[0] * t, de[2] + d[2] * t], de[1] + d[1] * t, MARGEN)) return Math.max(0, s - PASO);
   if (t >= l) return l;
  }

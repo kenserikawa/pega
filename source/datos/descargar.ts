@@ -7,6 +7,7 @@ import { DATA_URL } from './lib/cruces.ts';
 import type { Osm } from './lib/osm.ts';
 import { limiteBarrio } from './lib/osm.ts';
 import { lonLatAUtm, caja } from './lib/geo.ts';
+import { leerAsc } from './lib/relieve.ts';
 import { teselas } from './lib/catastro.ts';
 
 const CRUDO = fileURLToPath(new URL('./crudo/', import.meta.url));
@@ -23,6 +24,9 @@ out body qt;`;
 const SENALES = 'https://datos.madrid.es/dataset/300273-0-senales-verticales/resource/300273-1-senales-verticales-csv/download/senalizacion-vertical-10-07-2026.csv';
 const FAROLAS = 'https://datos.madrid.es/dataset/300573-0-unidades-luminosas-farolas/resource/300573-0-unidades-luminosas-farolas-csv/download/300573-0-unidades-luminosas-farolas-csv.csv';
 const CATASTRO = (e0: number, n0: number, e1: number, n1: number) => `http://ovc.catastro.meh.es/INSPIRE/wfsBU.aspx?service=wfs&version=2&request=getfeature&TYPENAMES=BU:BUILDINGPART&SRSNAME=EPSG::25830&BBOX=${e0},${n0},${e1},${n1}`;
+
+// El modelo digital del terreno del IGN (5 m), con sitio de sobra para suavizar los bordes.
+const TERRENO = (e0: number, n0: number, e1: number, n1: number) => `https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCoverage&CoverageId=Elevacion25830_5&subset=x(${e0},${e1})&subset=y(${n0},${n1})&format=application/asc`;
 
 const esperar = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -56,6 +60,12 @@ async function main() {
  await writeFile(`${CRUDO}cruces.csv`, await bajar(DATA_URL));
 
  const limite = limiteBarrio(osm, RELACION, lonLatAUtm);
+ console.log('Terreno (IGN)…');
+ const [[te0, tn0], [te1, tn1]] = caja(limite, 200).map(p => p.map(v => Math.round(v / 5) * 5));
+ const terreno = await bajar(TERRENO(te0, tn0, te1, tn1));
+ leerAsc(new TextDecoder().decode(terreno)); // si el servicio devolvió un error, falla aquí
+ await writeFile(`${CRUDO}terreno.asc`, terreno);
+
  const [min, max] = caja(limite, 60);
  const lista = teselas([Math.floor(min[0]), Math.floor(min[1])], [Math.ceil(max[0]), Math.ceil(max[1])], 250);
  console.log(`Catastro: ${lista.length} teselas…`);
@@ -70,7 +80,7 @@ async function main() {
 
  await writeFile(`${CRUDO}descarga.json`, JSON.stringify({ fecha: new Date().toISOString().slice(0, 10) }) + '\n');
 
- for (const f of ['osm.json', 'senales.csv', 'farolas.csv', 'cruces.csv', 'descarga.json']) console.log(`${f}: ${((await stat(CRUDO + f)).size / 1e6).toFixed(2)} MB`);
+ for (const f of ['osm.json', 'senales.csv', 'farolas.csv', 'cruces.csv', 'terreno.asc', 'descarga.json']) console.log(`${f}: ${((await stat(CRUDO + f)).size / 1e6).toFixed(2)} MB`);
  const teselasEnDisco = await readdir(`${CRUDO}catastro`);
  let total = 0;
  for (const f of teselasEnDisco) total += (await stat(`${CRUDO}catastro/${f}`)).size;

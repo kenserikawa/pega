@@ -5,14 +5,18 @@ import type { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import { abierto, areaConSigno } from './geometria.ts';
+import { LLANO, type Terreno } from './terreno.ts';
 
-export type Fachada = { a: Punto; b: Punto; normal: Punto; plantas: number; semilla: number };
+export type Fachada = { a: Punto; b: Punto; normal: Punto; plantas: number; semilla: number;
+ /** Con relieve: el terreno y la altura desde la que se cuentan las plantas. */
+ cuesta?: { terreno: Terreno; base: number } };
 
 /** Los trazos van en su propia capa para poder quitarlos de la pasada de normales de los contornos. */
 export const CAPA_TRAZOS = 1;
 
 const MINIMO = 2.5, MARGEN_CALLE = 10, CELDA = 50, COSENO = 0.5;
 const ALTO_PLANTA = 3.2, VANO = 3.2;
+const ALTO_BAJO = 2.8;         // hasta aquí llegan puertas y escaparates: por encima puede ir otra fila de ventanas
 /** Los trazos van a FUERA de la pared y tienen ANCHO_TRAZO de grosor, en metros (miran siempre a la cámara). */
 export const FUERA = 0.03, ANCHO_TRAZO = 0.045;
 
@@ -61,7 +65,7 @@ function daACalle(m: Punto, n: Punto, cerca: Segmento[]): boolean {
 }
 
 /** Paredes de al menos 2,5 m cuya normal exterior apunta a una calle cercana. */
-export function fachadasACalle(edificios: Edificio[], calles: Calle[]): Fachada[] {
+export function fachadasACalle(edificios: Edificio[], calles: Calle[], t: Terreno = LLANO): Fachada[] {
  const r = rejilla(calles);
  const fachadas: Fachada[] = [];
  for (const e of edificios) {
@@ -75,7 +79,7 @@ export function fachadasACalle(edificios: Edificio[], calles: Calle[]): Fachada[
    const n: Punto = [(s * dz) / l, (-s * dx) / l];
    const m: Punto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
    const cerca = r.get(`${Math.floor(m[0] / CELDA)},${Math.floor(m[1] / CELDA)}`);
-   if (cerca && daACalle(m, n, cerca)) fachadas.push({ a, b, normal: n, plantas: e.plantas, semilla: hash(`${e.id}:${i}`) });
+   if (cerca && daACalle(m, n, cerca)) fachadas.push({ a, b, normal: n, plantas: e.plantas, semilla: hash(`${e.id}:${i}`), ...(!t.llano && { cuesta: { terreno: t, base: t.base(e) } }) });
   }
  }
  return fachadas;
@@ -99,14 +103,19 @@ function escribirTrazos(f: Fachada, segmento: Segmento) {
  const seg = (s0: number, y0: number, s1: number, y1: number) =>
   segmento(a[0] + u0 * s0 + n[0] * FUERA, y0, a[1] + u1 * s0 + n[1] * FUERA, a[0] + u0 * s1 + n[0] * FUERA, y1, a[1] + u1 * s1 + n[1] * FUERA);
  const rect = (s0: number, y0: number, s1: number, y1: number) => { seg(s0, y0, s1, y0); seg(s1, y0, s1, y1); seg(s1, y1, s0, y1); seg(s0, y1, s0, y0); };
+ const suelo = (s: number) => { const d = Math.max(0, Math.min(L, s)); return f.cuesta!.terreno.cota(a[0] + u0 * d, a[1] + u1 * d); };
  const rnd = azar(f.semilla);
  const vanos = Math.max(1, Math.round(L / VANO)), ancho = L / vanos;
  for (let v = 0; v < vanos; v++) {
   const c = ancho * (v + 0.5);
-  if (rnd() < 0.6) rect(c - 0.85, 0, c + 0.85, 2.7);
-  else { rect(c - 1.1, 0.15, c + 1.1, 2.6); seg(c - 1.1, 1.4, c + 1.1, 1.4); }
-  for (let p = 1; p < f.plantas; p++) {
-   const y0 = p * ALTO_PLANTA;
+  // La puerta, a la altura de la acera en el lado más alto de su vano (como con un escalón).
+  const h = f.cuesta ? Math.max(suelo(c - 1.1), suelo(c + 1.1)) : 0, base = f.cuesta?.base ?? 0;
+  if (rnd() < 0.6) rect(c - 0.85, h, c + 0.85, h + 2.7);
+  else { rect(c - 1.1, h + 0.15, c + 1.1, h + 2.6); seg(c - 1.1, h + 1.4, c + 1.1, h + 1.4); }
+  let primera = 1;
+  while (f.cuesta && base + (primera - 1) * ALTO_PLANTA >= h + ALTO_BAJO) primera--;
+  for (let p = primera; p < f.plantas; p++) {
+   const y0 = base + p * ALTO_PLANTA;
    rect(c - 0.5, y0 + 0.45, c + 0.5, y0 + 2.6);
    seg(c - 0.72, y0 + 1.05, c + 0.72, y0 + 1.05);
    seg(c - 0.72, y0 + 0.08, c + 0.72, y0 + 0.08);

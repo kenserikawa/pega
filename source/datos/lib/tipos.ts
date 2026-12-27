@@ -21,6 +21,10 @@ export type Pegable = Senal | Farola | Semaforo;
 export type Cruce = { id: number; nombre: string; p: Punto }; // cruce semaforizado del Ayuntamiento
 
 export type Fuente = { nombre: string; url: string; licencia: string; descargado: string };
+/** Alturas del terreno en una rejilla (por filas, de norte a sur), en centímetros sobre `nivel` (m sobre el mar), que es y = 0. */
+export type Relieve = { x0: number; z0: number; paso: number; columnas: number; nivel: number; cotas: number[] };
 export type Zona = { version: 1; id: string; nombre: string; origen: Utm; limite: Punto[]; edificios: Edificio[]; calles: Calle[]; pegables: Pegable[]; cruces: Cruce[]; fuentes: Fuente[];
  /** El suelo menos la calzada (islas incluidas), y las calles peatonales, que van a ras de acera. */
- aceras: Poligono[]; peatonales: Poligono[] };
+ aceras: Poligono[]; peatonales: Poligono[];
+ /** Sin él (ficheros de antes), todo es llano. */
+ relieve?: Relieve };
