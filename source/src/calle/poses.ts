@@ -160,6 +160,30 @@ export function poseSalto(u: number, enCarrera: boolean, delante: Lado = 'I'): P
  return p;
 }
 
+// ---------- alcanzar un punto ----------
+
+/**
+ * `p` con el cuerpo puesto para que el brazo derecho llegue a un punto: la cadera a su altura, el tronco inclinado y girado
+ * `giro` hacia él, y la cabeza mirándolo. `peso`: de 0 (p tal cual) a 1.
+ */
+export function poseAlcance(p: Pose, cadera: number, tronco: number, giro: number, peso: number): Pose {
+ const r = { ...p }, baja = Math.max(0, p.cadera - cadera), sube = Math.max(0, cadera - 0.888);
+ r.cadera = mezcla(p.cadera, cadera, peso);
+ r.tronco = mezcla(p.tronco, tronco, peso);
+ r.torso = mezcla(p.torso, giro * 0.6, peso);
+ r.cabeza = mezcla(p.cabeza, giro, peso);
+ for (const l of LADOS) {
+  // Agachado, un pie adelante y el otro atrás, con el talón de atrás levantado; estirado, de puntillas.
+  const atras = l === 'D', x = atras ? -0.02 - baja * 0.45 : 0.015 + baja * 0.35, talon = (atras ? baja * 0.12 : 0) + sube;
+  const a = pierna(x, TOBILLO + talon * peso, r.cadera);
+  r[`muslo${l}`] = mezcla(p[`muslo${l}`], a.muslo, peso); r[`rodilla${l}`] = mezcla(p[`rodilla${l}`], a.rodilla, peso);
+  r[`pie${l}`] = mezcla(p[`pie${l}`], -talon * 7, peso);
+ }
+ // El brazo izquierdo acompaña: algo separado y, agachado, hacia la rodilla.
+ r.brazoI = mezcla(p.brazoI, baja * 1.2, peso); r.codoI = mezcla(p.codoI, 0.35 + baja, peso); r.abreI = mezcla(p.abreI, 0.16, peso);
+ return r;
+}
+
 // ---------- pasar de una a otra ----------
 
 const FLEXION = 0.25;          // s que dura el flexionar las piernas al aterrizar
