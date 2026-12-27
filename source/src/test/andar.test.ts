@@ -20,7 +20,7 @@ const ZONA: Zona = {
  version: 1, id: 'prueba', nombre: 'Prueba', origen: [0, 0],
  limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]],
  edificios: [{ id: 'e', planta: [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]], plantas: 3, altura: 9.6 }],
- calles: [], pegables: [], cruces: [], fuentes: [],
+ calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [],
 };
 const m = crearMundo(ZONA);
 const viajar = (desde: Punto, destino: Punto, dt = 0.1) => {
