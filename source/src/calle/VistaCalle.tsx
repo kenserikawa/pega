@@ -5,13 +5,14 @@ import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
+import { claveLocal } from './guardado.ts';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
 import { esFalloDeWebgl } from './webgl.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
 
-const clave = () => `estrato.v2:${location.pathname.replace(/\/index\.html$/, '/').replace(/\/?$/, '/')}:tinta`;
+const clave = () => claveLocal(location.pathname, 'tinta');
 function leerTinta(): string | null { try { return localStorage.getItem(clave()); } catch { return null; } }
 function guardarTinta(t: NombreTema) { try { localStorage.setItem(clave(), t); } catch { /* sin almacenamiento: solo esta visita */ } }
 
