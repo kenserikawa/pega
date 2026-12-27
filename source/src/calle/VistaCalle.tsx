@@ -6,19 +6,24 @@ import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './air
 import { Controles } from './controles.ts';
 import { Escena, type Modo } from './escena.ts';
 import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, GIRO_MAX, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Poster, sinPoster } from './guardado.ts';
+import { type Alerta, AvisoPatrulla, Crear } from './Crear.tsx';
+import { cambiarGraffiti, conTrazo, type Graffiti, leerGraffiti, llena, sinPieza, type Trazo } from './graffiti.ts';
 import { Mandos } from './Mandos.tsx';
+import type { EstadoPatrulla, Suceso } from './patrulla.ts';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
-import { Paint } from './Paint.tsx';
+import { COLORES, Paint } from './Paint.tsx';
 import { ALCANCE, enMundo, type Sitio } from './pared.ts';
-import { conParedAMano, paredParaPoster } from './zonas.ts';
+import { conParedAMano, type NoPintar, paredParaPoster, zonaParaPintar } from './zonas.ts';
 import { AJUSTES } from './ajustes.ts';
 import { encuadrePara, type Encuadre } from './camara.ts';
 import { esFalloDeWebgl } from './webgl.ts';
 import { type NombreTema, TEMAS, temaInicial } from './temas.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
-/** Pegar un póster: nada, el Paint (primera firma o cambiarla) o apuntando a una pared. */
-type Fase = 'nada' | 'paint' | 'cambiar' | 'apuntar';
+/** Pegar un póster: nada, el Paint (primera firma o cambiarla) o apuntando a una pared. Crear: pintando un graffiti. */
+type Fase = 'nada' | 'paint' | 'cambiar' | 'apuntar' | 'crear';
+/** Lo que se ha tocado en una pared, para quitarlo. */
+type Elegido = { tipo: 'poster' | 'pieza'; id: string };
 type Guardado = 'guardado' | 'lleno' | 'sin-guardar';
 
 const clave = () => claveLocal(location.pathname, 'tinta');
@@ -61,6 +66,38 @@ function usePegado() {
  }, [clave]);
  return { datos: estado.datos, actual, guardar };
 }
+
+/** Los graffitis de este navegador. `cambiar` parte siempre de lo último guardado, también por otra pestaña. */
+function useGraffiti() {
+ const clave = claveLocal(location.pathname, 'graffiti');
+ const [estado, setEstado] = useState(() => leerGraffiti(almacenLocal(), clave));
+ const actual = useRef(estado.datos), adelantada = useRef(false);
+ const poner = useCallback((datos: Graffiti) => { actual.current = datos; setEstado(e => ({ ...e, datos })); }, []);
+ const cambiar = useCallback((f: (g: Graffiti) => Graffiti) => {
+  const r = cambiarGraffiti(almacenLocal(), clave, actual.current, f, adelantada.current);
+  adelantada.current = r.resultado !== 'guardado';
+  poner(r.datos);
+  return r.resultado;
+ }, [clave, poner]);
+ useEffect(() => {
+  const alCambiar = (e: StorageEvent) => {
+   if (e.key !== null && e.key !== clave || adelantada.current) return;
+   const r = leerGraffiti(almacenLocal(), clave);
+   if (r.modo === 'disponible') poner(r.datos);
+  };
+  addEventListener('storage', alCambiar);
+  return () => removeEventListener('storage', alCambiar);
+ }, [clave, poner]);
+ return { graffiti: estado.datos, descartadas: estado.descartadas, graffitiActual: actual, cambiar };
+}
+
+const NO_PINTAR: Record<NoPintar, string> = {
+ fuera: 'Solo se pinta en San Bernardo con Luna.', lejos: 'Acércate a una pared.',
+ 'no-cabe': 'Esta pared es demasiado estrecha.', 'sin-patrulla': 'Por aquí no pasa la patrulla.',
+};
+const EN_ALERTA = 'Espera a que pase la patrulla.';
+/** Con ?patrulla=ya, la primera llega a los 3 s de ponerse a pintar (para probarla). */
+const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') === 'ya';
 
 /** Sin crear un contexto de prueba (crear uno cuesta lo suyo): si el navegador tiene WebGL 2 pero no lo da, lo avisa la escena. */
 function hayWebgl2(): boolean {
@@ -121,11 +158,19 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const { datos, actual, guardar } = usePegado();
  const recuperado = useRef(actual.current.modo === 'recuperado');
  const [fase, setFase] = useState<Fase>('nada');
- const [elegido, setElegido] = useState<string | null>(null);
+ const { graffiti, descartadas, graffitiActual, cambiar } = useGraffiti();
+ const [elegido, setElegido] = useState<Elegido | null>(null);
  const [confirmar, setConfirmar] = useState(false);
  const [pared, setPared] = useState<Pared | null>(null);
  const elegida = useRef<Sitio | null>(null);
  const [capturado, setCapturado] = useState(false);
+ const [color, setColor] = useState(COLORES[3]), [grosor, setGrosor] = useState(AJUSTES.grosores[1]);
+ /** La pieza que se está pintando: su pared y su id, también si aún no tiene ningún trazo. */
+ const pintando = useRef<{ sitio: Sitio; id: string } | null>(null);
+ /** Por qué no se puede pintar aquí, o si hay una pieza que seguir. */
+ const [paraPintar, setParaPintar] = useState<NoPintar | 'nueva' | 'seguir'>('lejos');
+ const [alerta, setAlerta] = useState<Alerta | null>(null), [vigilada, setVigilada] = useState(0);
+ const [pillado, setPillado] = useState(0);
 
  useEffect(() => {
   if (!hayWebgl2()) { setEstado({ tipo: 'sinWebgl' }); return; }
@@ -152,6 +197,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     e = new Escena(lienzo.current!, zona, temaDeMontaje);
    } catch (err) { fallo(err); return; }
    e.alCambiarModo = setModo;
+   if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
+   e.alPatrulla = (x, s) => manejadores.current.alPatrulla(x, s);
    if (MEDIR) e.alDibujar = medidor(setMedida);
    e.montar().then(() => {
     if (!vivo || !e) return;
@@ -161,7 +208,9 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     c.alAvisar = setNota;
     c.alCapturar = setCapturado;
     c.alElegirPared = s => { elegida.current = s; };
-    c.alTocarPoster = id => manejadores.current.alTocarPoster(id);
+    c.alTocarPoster = id => manejadores.current.alTocar(id === null ? null : { tipo: 'poster', id });
+    c.alTocarPieza = id => manejadores.current.alTocar({ tipo: 'pieza', id });
+    c.alTrazo = t => manejadores.current.alTrazo(t);
     controles.current = c;
     escena.current = e;
     setEstado({ tipo: 'lista' });
@@ -182,6 +231,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
 
  // Los pósters de la escena siguen a lo guardado (al cargar, al pegar y al despegar).
  useEffect(() => { if (estado.tipo === 'lista') escena.current?.posteres.poner(datos.posters, datos.firmas); }, [datos, estado.tipo]);
+ useEffect(() => { if (estado.tipo === 'lista') escena.current?.piezas.poner(graffiti.piezas); }, [graffiti, estado.tipo]);
+ useEffect(() => { if (estado.tipo === 'lista' && descartadas) setNota('Algún graffiti guardado estaba estropeado y no se ha podido recuperar.'); }, [estado.tipo, descartadas]);
  useEffect(() => {
   if (estado.tipo !== 'lista' || !recuperado.current) return;
   recuperado.current = false;
@@ -194,6 +245,32 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   c.pausado = fase === 'paint' || fase === 'cambiar';
   if (c.pausado) c.soltarRaton();
  }, [fase, estado.tipo]);
+ // Pintar: los controles pintan en vez de mirar, y al salir (como sea) la cámara vuelve detrás del muñeco.
+ useEffect(() => {
+  const c = controles.current;
+  if (c) c.modoCrear = fase === 'crear' && pintando.current ? { sitio: pintando.current.sitio, color, grosor } : null;
+ }, [fase, color, grosor, estado.tipo]);
+ useEffect(() => {
+  if (fase !== 'crear') return;
+  const alPulsar = (e: KeyboardEvent) => { if (e.key === 'Escape') setFase('nada'); };
+  addEventListener('keydown', alPulsar);
+  return () => { removeEventListener('keydown', alPulsar); controles.current?.soltarTrazo(); escena.current?.crear(null); pintando.current = null; };
+ }, [fase]);
+ // Andando se mira cada poco si aquí se puede pintar, para decirlo en el botón.
+ useEffect(() => {
+  if (fase !== 'nada' || modo !== 'calle' || !escena.current) return;
+  let antes: readonly [number, number] | null = null;
+  const mirar = () => {
+   const p = escena.current?.calleActual.p;
+   if (!p || (antes && Math.hypot(p[0] - antes[0], p[1] - antes[1]) < 0.3)) return;
+   antes = [p[0], p[1]];
+   const q = dondePintar();
+   setParaPintar(typeof q === 'string' ? q : q.pieza ? 'seguir' : 'nueva');
+  };
+  mirar();
+  const t = setInterval(mirar, 250);
+  return () => clearInterval(t);
+ }, [fase, modo, graffiti]);
  // En el aire no se pega: al subir se deja de apuntar y se olvida el póster elegido.
  useEffect(() => { if (modo === 'aire') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); setConfirmar(false); } }, [modo]);
 
@@ -245,7 +322,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   setFase('apuntar');
  };
  const despegar = () => {
-  if (elegido && guardar(sinPoster(actual.current.datos, elegido)) === 'lleno') setNota('No queda espacio para guardar el cambio: el póster sigue ahí.');
+  if (elegido?.tipo === 'pieza') cambiar(g => sinPieza(g, elegido.id));
+  else if (elegido && guardar(sinPoster(actual.current.datos, elegido.id)) === 'lleno') setNota('No queda espacio para guardar el cambio: el póster sigue ahí.');
   setElegido(null);
   setConfirmar(false);
  };
@@ -263,10 +341,54 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: el póster se perderá al recargar.');
   else if (!d.posters.length) setNota('Pegado. De momento solo se ve en este navegador: los demás todavía no lo ven.');
  };
- const alTocarPoster = (id: string | null) => { if (id) controles.current?.soltarRaton(); setElegido(id); setConfirmar(false); };
+ const alTocar = (x: Elegido | null) => { if (x) controles.current?.soltarRaton(); setElegido(x); setConfirmar(false); };
+
+ // ---------- pintar ----------
+ const dondePintar = () => {
+  const e = escena.current!, r = e.ruta(), k = zona?.cruces.find(x => x.id === AJUSTES.esquina.cruce);
+  return r && k ? zonaParaPintar(e.mundo(), r, k.p, e.calleActual.p, graffitiActual.current.piezas) : 'fuera' as const;
+ };
+ const empezarACrear = () => {
+  if (alerta) { setNota(EN_ALERTA); return; }
+  if (vigilada) { setNota(`Esquina vigilada: ${vigilada} s`); return; }
+  const q = dondePintar();
+  if (typeof q === 'string') { setNota(NO_PINTAR[q]); return; }
+  if (q.pieza && llena(q.pieza)) { setNota('Esta pieza ya está llena.'); return; }
+  controles.current?.soltarRaton();
+  setElegido(null);
+  pintando.current = { sitio: q.sitio, id: q.pieza?.id ?? nuevoId('g') };
+  escena.current!.crear(q.sitio);
+  setPista(x => ({ ...x, calle: false }));
+  setFase('crear');
+ };
+ // Cada trazo se guarda al levantar el dedo.
+ const alTrazo = (t: Trazo) => {
+  const x = pintando.current;
+  if (!x) return;
+  const antes = graffitiActual.current, suya = antes.piezas.find(p => p.id === x.id);
+  if (suya && llena(suya)) { setNota('Esta pieza ya está llena: este trazo no se guarda.'); return; }
+  const r = cambiar(g => conTrazo(g, { id: x.id, edificio: x.sitio.tramo.edificio, tramo: x.sitio.tramo.indice, s: x.sitio.s, y: x.sitio.y }, t));
+  escena.current?.piezas.poner(graffitiActual.current.piezas); // ya, sin esperar a React: si no, el trazo parpadearía
+  if (r === 'lleno') setNota('No queda espacio: este trazo se perderá al recargar.');
+  else if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: lo pintado se perderá al recargar.');
+  else if (!antes.piezas.length) setNota('Guardado en este navegador. Los demás todavía no lo ven.');
+ };
+ const alPatrulla = (x: EstadoPatrulla, s: Suceso[]) => {
+  const e = escena.current;
+  if (!e) return;
+  if (s.includes('pillado')) { setFase('nada'); setPillado(n => n + 1); setNota('Te han pillado. Lo pintado sigue ahí.'); }
+  if (s.includes('escapas')) setNota('Te has librado.');
+  const viene = x.coche?.p ?? x.origen, p = e.calleActual.p;
+  const nueva: Alerta | null = (x.fase === 'aviso' || x.fase === 'pasada') && viene ? {
+   segundos: x.fase === 'aviso' ? Math.ceil(x.cuenta) : null, viendo: Math.round(x.viendo * 20) / 20,
+   flecha: Math.round((e.rumboCamara() - Math.atan2(viene[0] - p[0], viene[1] - p[1])) * 10) / 10,
+  } : null;
+  setAlerta(a => (a?.segundos === nueva?.segundos && a?.viendo === nueva?.viendo && a?.flecha === nueva?.flecha ? a : nueva));
+  setVigilada(x.fase === 'vigilada' ? Math.ceil(x.cuenta) : 0);
+ };
  // Controles se crea una vez: llama a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ alTocarPoster });
- manejadores.current = { alTocarPoster };
+ const manejadores = useRef({ alTocar, alTrazo, alPatrulla });
+ manejadores.current = { alTocar, alTrazo, alPatrulla };
 
  const elegirTema = (t: NombreTema) => { setTema(t); guardarTinta(t); escena.current?.ponerTema(t); };
  const bajar = () => {
@@ -289,7 +411,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  };
 
  const tinta = TEMAS[tema].tinta;
- const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && fase !== 'paint' && fase !== 'cambiar';
+ const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && fase !== 'paint' && fase !== 'cambiar' && fase !== 'crear';
+ const sePuede = !alerta && !vigilada && (paraPintar === 'nueva' || paraPintar === 'seguir');
  return <div className={mandos ? 'calle calle-con-mandos' : 'calle'} style={{ '--tinta': tinta } as React.CSSProperties}>
   <canvas ref={lienzo} className="calle-lienzo" aria-label="Malasaña en 3D" />
   {capturado && <span className="calle-punto" aria-hidden="true" />}
@@ -303,15 +426,22 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
       <button className="calle-boton" type="button" onClick={() => setFase('nada')}>Cancelar</button>
       <button className="calle-boton" type="button" onClick={() => setFase('cambiar')}>Cambiar firma</button>
      </>
+     : fase === 'crear'
+     ? <>
+      <strong className="calle-rotulo">Creando</strong>
+      <button className="calle-boton calle-principal" type="button" onClick={() => setFase('nada')}>Salir</button>
+     </>
      : <>
-      <button className="calle-boton" type="button" onClick={() => escena.current?.subir()}>Vista aérea</button>
-      <button className="calle-boton" type="button" onClick={empezarAPegar}>Pegar póster</button>
+      {/* Sin `disabled`: así, al tocarlos, dicen por qué ahora no se puede. */}
+      <button className="calle-boton" type="button" aria-disabled={!!alerta} onClick={() => { if (alerta) setNota(EN_ALERTA); else escena.current?.subir(); }}>Vista aérea</button>
+      <button className="calle-boton" type="button" aria-disabled={!!alerta} onClick={() => { if (alerta) setNota(EN_ALERTA); else empezarAPegar(); }}>Pegar póster</button>
+      <button className="calle-boton" type="button" aria-disabled={!sePuede} onClick={empezarACrear}>{vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar'}</button>
       {elegido && (confirmar
        ? <>
-        <button className="calle-boton" type="button" onClick={despegar}>¿Despegar? Sí</button>
+        <button className="calle-boton" type="button" onClick={despegar}>{elegido.tipo === 'pieza' ? '¿Borrar? Sí' : '¿Despegar? Sí'}</button>
         <button className="calle-boton" type="button" onClick={() => setConfirmar(false)}>No</button>
        </>
-       : <button className="calle-boton" type="button" onClick={() => setConfirmar(true)}>Despegar</button>)}
+       : <button className="calle-boton" type="button" onClick={() => setConfirmar(true)}>{elegido.tipo === 'pieza' ? 'Borrar pieza' : 'Despegar'}</button>)}
      </>)}
    {medida && <span className="calle-medida">{medida}</span>}
    <div className="calle-tinta" role="group" aria-label="Tinta">
@@ -328,7 +458,12 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    ? <p className="calle-pista" role="status">{!pared ? 'Por aquí no hay ninguna pared donde pegar: acércate a un edificio.'
     : pared.flecha === null ? 'Tu póster quedará así · toca otra pared para cambiarlo de sitio'
      : <><span className="calle-flecha" aria-hidden="true" style={{ transform: `rotate(${pared.flecha}rad)` }}>↑</span> Acércate a la pared marcada: {pared.metros} m</>}</p>
+   : fase === 'crear'
+    ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">Arrastra por la pared para pintar</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
+  {enCalle && fase === 'crear' && <Crear color={color} grosor={grosor} alColor={setColor} alGrosor={setGrosor} />}
+  {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}
+  {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
   {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alSaltar={() => controles.current?.saltar()} />}
   {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}

@@ -62,7 +62,7 @@ export const conPoster = (d: Pegado, p: Poster): Pegado => limpiar({ ...d, poste
 export const sinPoster = (d: Pegado, id: string): Pegado => limpiar({ ...d, posters: d.posters.filter(p => p.id !== id) });
 
 /** Prefijo, la hora en base 36 y 4 caracteres al azar. */
-export function nuevoId(prefijo: 'p' | 'f'): string {
+export function nuevoId(prefijo: 'p' | 'f' | 'g'): string {
  const azar = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).padStart(4, '0').slice(-4);
  return prefijo + Date.now().toString(36) + azar;
 }

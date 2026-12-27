@@ -6,8 +6,8 @@ import { MAX_IMAGEN } from './guardado.ts';
 export const LADO_LIENZO = 512;
 /** El grosor se elige como en el lienzo de 220 px del 2D y se escala al de 512. */
 const ESCALA = LADO_LIENZO / 220;
-const COLORES = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3'];
-const NOMBRES = ['Negro', 'Crema', 'Lima', 'Coral', 'Violeta', 'Menta', 'Azul'];
+export const COLORES = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3'];
+export const NOMBRES = ['Negro', 'Crema', 'Lima', 'Coral', 'Violeta', 'Menta', 'Azul'];
 const PASOS = 24;
 
 /**
