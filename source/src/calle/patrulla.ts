@@ -84,9 +84,9 @@ export function ve(m: Mundo, coche: Punto, p: Punto): boolean {
  return d <= AJUSTES.vista && (d === 0 || vistaLibre(m, coche, p, d) >= d - 0.5);
 }
 
-/** El primer metro de la ruta desde el que se ve p; null si no se ve desde ninguno. */
-export function primerAvistamiento(m: Mundo, r: Ruta, p: Punto): number | null {
- for (let d = 0; d <= r.largo; d++) if (ve(m, enRuta(r, d).p, p)) return d;
+/** El primer metro de la ruta (mirando cada `cada` metros) desde el que se ve p; null si no se ve desde ninguno. */
+export function primerAvistamiento(m: Mundo, r: Ruta, p: Punto, cada = 1): number | null {
+ for (let d = 0; d <= r.largo; d += cada) if (ve(m, enRuta(r, d).p, p)) return d;
  return null;
 }
 

@@ -47,17 +47,16 @@ export function colocar(t: Tramo, s: number, y: number): { s: number; y: number 
 }
 
 /**
- * Lo que queda a la vista del tramo alrededor de s, hasta LADO + 2·MARGEN a cada lado: en el catastro muchas paredes
+ * Lo que queda a la vista del tramo alrededor de s, como mucho `hasta` metros a cada lado: en el catastro muchas paredes
  * quedan tapadas en parte por un edificio vecino que sale por delante. null si en s ya está tapada.
  */
-function aLaVista(m: Mundo, t: Tramo, s: number): [number, number] | null {
+export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number): [number, number] | null {
  const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo;
  const tapado = (d: number) => FONDOS.some(f => {
   const p: Punto = [t.a[0] + ux * d + t.normal[0] * f, t.a[1] + uz * d + t.normal[1] * f];
   return edificiosCerca(m, p).some(e => dentro(p, e.planta));
  });
  if (tapado(s)) return null;
- const hasta = LADO + 2 * MARGEN;
  let izq = s, der = s;
  while (izq > 0 && s - izq < hasta) { const d = Math.max(0, izq - PASO_VISTA); if (tapado(d)) break; izq = d; }
  while (der < t.largo && der - s < hasta) { const d = Math.min(t.largo, der + PASO_VISTA); if (tapado(d)) break; der = d; }
@@ -79,7 +78,7 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
  const ux = (mejor.b[0] - mejor.a[0]) / mejor.largo, uz = (mejor.b[1] - mejor.a[1]) / mejor.largo;
  const s = Math.min(mejor.largo, Math.max(0, (p[0] - mejor.a[0]) * ux + (p[1] - mejor.a[1]) * uz));
  // Se corre hasta quedar entero en lo que se ve de la pared (con el mismo margen que en las esquinas del tramo).
- const vista = aLaVista(m, mejor, s), hueco = LADO / 2 + MARGEN;
+ const vista = aLaVista(m, mejor, s, LADO + 2 * MARGEN), hueco = LADO / 2 + MARGEN;
  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) return 'no-cabe';
  const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1]);
  return c ? { tramo: mejor, ...c } : 'no-cabe';
