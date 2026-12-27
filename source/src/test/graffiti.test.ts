@@ -26,8 +26,8 @@ test('graffiti: sin nada guardado no hay piezas ni aviso', () => {
 test('graffiti: una pieza rota se descarta y las demás siguen', () => {
  const conT = (t: object) => ({ ...P, id: 'g2', trazos: [{ ...T, ...t }] });
  const malas = [
-  conT({ puntos: [1] }), conT({ puntos: [] }), conT({ puntos: [0.5, 0] }), conT({ puntos: [1001, 0] }), conT({ puntos: [0, 751] }),
-  conT({ color: 'red' }), conT({ grosor: 33 }), { ...P, id: 'g2', trazos: Array(301).fill(T) },
+  conT({ puntos: [1] }), conT({ puntos: [] }), conT({ puntos: [0.5, 0] }), conT({ puntos: [5001, 0] }), conT({ puntos: [0, -5001] }),
+  conT({ color: 'red' }), conT({ grosor: 0 }), conT({ grosor: 5000 }), conT({ grosor: '50' }), { ...P, id: 'g2', trazos: Array(5001).fill(T) },
   { ...P, id: 'g2', s: null }, { ...P, id: 'g2', tramo: 1.5 }, { ...P, id: 'g2', fecha: 'ayer' }, { ...P, id: 'x' }, P /* id repetido */, null,
  ];
  for (const mala of malas) {
@@ -85,4 +85,10 @@ test('simplificarTrazo: una recta queda en sus extremos y un punto sigue igual',
 });
 test('simplificarTrazo: una esquina se conserva', () => {
  assert.deepEqual(simplificarTrazo([0, 0, 50, 1, 100, 0, 100, 100]), [0, 0, 100, 0, 100, 100]);
+});
+test('graffiti: afinar los grosores o el máximo de trazos no borra lo ya pintado', () => {
+ const { grosores, maxTrazos } = AJUSTES;
+ AJUSTES.grosores = [25, 60, 90]; AJUSTES.maxTrazos = 1;
+ try { assert.deepEqual(leerGraffiti(con([P]), CLAVE), { datos: { version: 1, piezas: [P] }, descartadas: 0, modo: 'disponible' }); }
+ finally { AJUSTES.grosores = grosores; AJUSTES.maxTrazos = maxTrazos; }
 });

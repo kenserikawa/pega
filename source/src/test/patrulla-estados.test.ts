@@ -114,3 +114,17 @@ test('patrulla: el coche va por la ruta sin saltos', () => {
  correr(x, 60, () => { const p = x.estado.coche!.p; max = Math.max(max, Math.hypot(p[0] - antes[0], p[1] - antes[1])); antes = p; return en(OCULTO, false); }, () => !x.estado.coche);
  assert.ok(max <= AJUSTES.coche.velocidad * DT + 0.01, String(max));
 });
+test('patrulla: con una vigilancia corta, el coche acaba de irse y luego vuelve a haber patrullas', () => {
+ const antes = AJUSTES.vigilada;
+ AJUSTES.vigilada = 5;
+ try {
+  const x = avisada();
+  assert.ok(correr(x, 60, () => en(PARED), () => x.estado.fase === 'vigilada').nombres.includes('pillado'));
+  correr(x, 6, () => en(OCULTO, false));
+  assert.equal(x.estado.fase, 'calma');
+  assert.ok(x.estado.coche, 'aún está en la calle');
+  correr(x, 60, () => en(OCULTO, false));
+  assert.equal(x.estado.coche, null);
+  assert.ok(correr(x, 60, () => en(PARED)).nombres.includes('aviso'));
+ } finally { AJUSTES.vigilada = antes; }
+});

@@ -232,7 +232,10 @@ export class Patrulla {
 
  private paso(dt: number, j: { p: Punto; creando: boolean; escondite: number }, sucesos: Suceso[]) {
   if (this.fase === 'calma') {
-   if (!j.creando || this.coche) return;
+   // El coche que te pilló puede seguir en la calle al acabar la vigilancia: que termine de irse.
+   const queda = this.coche;
+   if (queda) { this.mover(queda, false, dt); if (queda.d >= queda.r.largo) this.coche = null; return; }
+   if (!j.creando) return;
    this.espera -= dt;
    if (this.espera <= 0) { this.salir(j.p, j.escondite); sucesos.push('aviso'); }
    return;

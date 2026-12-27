@@ -13,7 +13,8 @@ export const SIN_PIEZAS: Graffiti = Object.freeze({ version: 1, piezas: Object.f
 
 const ID = /^g[\w-]{1,40}$/;
 const COLOR = /^#[0-9a-f]{6}$/i;
-const X_MAX = AJUSTES.zona.ancho * 500, Y_MAX = AJUSTES.zona.alto * 500;
+/** Lo que se acepta al leer: límites fijos y amplios, aparte de AJUSTES, para que afinar los valores no borre lo ya pintado. */
+const LIMITE = { punto: 5000, grosor: 1000, trazos: 5000 };
 const TOLERANCIA = 5;
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -22,9 +23,9 @@ const entre = (x: unknown, a: number, b: number): x is number => typeof x === 'n
 function esTrazo(t: unknown): t is Trazo {
  return esObjeto(t)
   && typeof t.color === 'string' && COLOR.test(t.color)
-  && AJUSTES.grosores.includes(t.grosor as number)
+  && entre(t.grosor, 1, LIMITE.grosor)
   && Array.isArray(t.puntos) && t.puntos.length >= 2 && t.puntos.length % 2 === 0
-  && t.puntos.every((v, i) => Number.isInteger(v) && Math.abs(v) <= (i % 2 ? Y_MAX : X_MAX));
+  && t.puntos.every(v => Number.isInteger(v) && Math.abs(v) <= LIMITE.punto);
 }
 
 function esPieza(p: unknown): p is Pieza {
@@ -34,7 +35,7 @@ function esPieza(p: unknown): p is Pieza {
   && Number.isInteger(p.tramo) && entre(p.tramo, 0, 10_000)
   && entre(p.s, 0, 1000) && entre(p.y, 0, 10)
   && typeof p.fecha === 'string' && p.fecha.length <= 40 && !Number.isNaN(Date.parse(p.fecha))
-  && Array.isArray(p.trazos) && p.trazos.length <= AJUSTES.maxTrazos && p.trazos.every(esTrazo);
+  && Array.isArray(p.trazos) && p.trazos.length <= LIMITE.trazos && p.trazos.every(esTrazo);
 }
 
 /** Lo guardado. Las piezas rotas se descartan (y se cuentan, para avisar); las demás siguen. */

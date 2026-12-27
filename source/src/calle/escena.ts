@@ -456,6 +456,9 @@ export class Escena {
   }
   if (!ruta) return;
   this.dejarDeCrear();
+  // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
+  this.transicion = null;
+  this.giro = null;
   const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, sitio, de, encuadreZona(this.camara.aspect, FOV));
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };

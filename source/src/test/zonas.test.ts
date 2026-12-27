@@ -101,3 +101,9 @@ test('llegada a San Bernardo con Luna: hay una pared a mano, en escritorio y en 
   assert.ok(libre(MR, pose.p) && lejos(pose.p, CRUCE) < 25);
  }
 });
+test('pintar: entre dos piezas que pisaría, se retoma la más cercana, no la más antigua', () => {
+ const lejana = { ...pieza(3.4), id: 'gl' }, cercana = { ...pieza(5.6), id: 'gc' };
+ const r = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [lejana, cercana]);
+ assert.ok(typeof r === 'object');
+ assert.equal(r.pieza?.id, 'gc');
+});

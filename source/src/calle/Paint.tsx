@@ -38,6 +38,14 @@ export function Paint({ cambiar, alUsar, alCancelar }: { cambiar: boolean; alUsa
  const ctx = () => lienzo.current!.getContext('2d', { willReadFrequently: true })!;
 
  useEffect(() => { panel.current?.focus(); }, []);
+ // Un trazo soltado de golpe lo toma Chrome por un lanzamiento del panel, y el toque siguiente solo lo frena: «Usar mi firma»
+ // no respondía a la primera. React escucha los toques en modo pasivo, así que se corta aquí a mano.
+ useEffect(() => {
+  const l = lienzo.current!, cortar = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+  l.addEventListener('touchstart', cortar, { passive: false });
+  l.addEventListener('touchmove', cortar, { passive: false });
+  return () => { l.removeEventListener('touchstart', cortar); l.removeEventListener('touchmove', cortar); };
+ }, []);
 
  const revisar = () => {
   const a = ctx().getImageData(0, 0, LADO_LIENZO, LADO_LIENZO).data;

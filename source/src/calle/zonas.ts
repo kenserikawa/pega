@@ -113,7 +113,11 @@ export function zonaParaPintar(m: Mundo, r: Ruta, cruce: Punto, desde: Punto, pi
   let visible = seVe.get(k);
   if (visible === undefined) seVe.set(k, visible = primerAvistamiento(m, r, [c[0], c[2]], 3) !== null);
   if (!visible) { motivo = 'sin-patrulla'; continue; }
-  const pieza = piezas.find(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && Math.abs(p.s - s) < ancho) ?? null;
+  let pieza: Pieza | null = null;
+  for (const p of piezas) {
+   if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice || Math.abs(p.s - s) >= ancho) continue;
+   if (!pieza || Math.abs(p.s - s) < Math.abs(pieza.s - s)) pieza = p;
+  }
   return { sitio: pieza ? { tramo: x.t, s: pieza.s, y: pieza.y } : { tramo: x.t, s, y }, pieza };
  }
  return motivo;

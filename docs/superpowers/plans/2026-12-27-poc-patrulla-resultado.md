@@ -6,7 +6,7 @@ Rama local `poc-patrulla`. Sin push ni despliegue. La web publicada no cambia.
 
 - **Póster**: al pulsar «Pegar póster» se propone sola la pared más cercana, con tu firma puesta encima. «Pegar aquí» lo pega; tocar otra pared lo cambia de sitio. Si hay que andar, una flecha y los metros que faltan. En San Bernardo con Luna se llega con una pared a mano.
 - **Graffiti**: «Pintar» lleva a la pared, y ahí arrastrar pinta: ni la cámara ni el muñeco se mueven. Cada trazo se guarda al levantar el dedo. «Seguir pintando» retoma la pieza; tocarla andando permite borrarla.
-- **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Aviso rojo, flecha y cuenta atrás. Te libras si no te ve hasta que se va; si te ve 1,5 s seguidos, te pilla: apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s.
+- **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Aviso rojo, flecha y cuenta atrás. Mientras te ve se llena una barra, y al esconderte baja el doble de rápido; si se llena (1,5 s), te pilla: apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s.
 - Todo se guarda solo en este navegador, y se dice al guardar lo primero.
 
 ## Cómo probarlo
@@ -35,11 +35,12 @@ En Chrome sin ventana, con la gráfica del equipo, a 1280 × 800 con ratón y te
 
 - Fluidez andando en escritorio, frente a `main`: 33 ms por fotograma en las dos.
 - La huida la jugó un guion que sigue el camino calculado; en dos intentos se quedó a la vista y lo pillaron.
+- De paso se ha arreglado un fallo que ya estaba en `main`: en táctil, tras un trazo soltado de golpe en el editor de firma, el toque siguiente se perdía y «Usar mi firma» no respondía a la primera (5 de 5 veces en Chrome; ahora, ninguna).
 - Pósters guardados con `main`: el código que los lee y escribe es el mismo; no se ha abierto uno creado allí.
 
 ## Qué queda fuera
 
-Compartir con otros, sonido, que el muñeco pegue el póster con la mano, y pintar fuera de esta esquina.
+Compartir con otros, sonido, que el muñeco pegue el póster con la mano (sigue en otra rama), y pintar fuera de esta esquina.
 
 ## Paso mínimo para que dos navegadores vean la misma marca
 
