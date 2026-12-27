@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from '../calle/guardado.ts';
+import { CAPA, SEPARACION } from '../calle/pared.ts';
 import { capas, type FabricaHoja, Posteres } from '../calle/posteres.ts';
 
 const ZONA: Zona = {
@@ -35,6 +36,10 @@ test('capas: en una cadena de solapes cada uno queda por encima del anterior que
  const r = capas([A, { ...A, id: 'pb', s: 5.4 }, { ...A, id: 'pc', s: 5.8 }]);
  assert.deepEqual([...r], [['pa', 0], ['pb', 1], ['pc', 2]]);
 });
+test('capas: con el giro de ±3°, a 62 cm todavía se tocan; a 64 cm ya no', () => {
+ assert.deepEqual([...capas([{ ...A, giro: 0.05 }, { ...A, id: 'pb', s: 5.62, giro: -0.05 }])], [['pa', 0], ['pb', 1]]);
+ assert.deepEqual([...capas([A, { ...A, id: 'pb', s: 5.64 }])], [['pa', 0], ['pb', 0]]);
+});
 test('capas: en otro tramo no se solapan', () => {
  assert.deepEqual([...capas([A, { ...A, id: 'pb', tramo: 1 }])], [['pa', 0], ['pb', 0]]);
 });
@@ -48,8 +53,8 @@ test('una malla por firma, cada póster en su sitio y el solapado más fuera', (
  assert.equal(instancias(raiz).length, 1); assert.equal(m.count, 2);
  const pos = (i: number) => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(m.instanceMatrix.array, i * 16));
  // instanceMatrix es Float32Array: a 50 m del origen la precisión es de unos 4e-6 m.
- assert.ok(pos(0).distanceTo(new THREE.Vector3(55, 1.5, 50 - 0.035)) < 1e-5);
- assert.ok(Math.abs(pos(1).z - (50 - 0.037)) < 1e-5);
+ assert.ok(pos(0).distanceTo(new THREE.Vector3(55, 1.5, 50 - SEPARACION)) < 1e-5);
+ assert.ok(Math.abs(pos(1).z - (50 - SEPARACION - CAPA)) < 1e-5);
 });
 test('el póster mira hacia fuera de la pared', () => {
  const { raiz, p } = nuevo(); p.poner([{ ...A, tramo: 1 }], { f1: PNG }); p.ver([62, 55]);

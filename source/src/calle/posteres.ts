@@ -3,7 +3,7 @@
 // Mientras se pega, el póster va aparte, con la cola, el rollo, la brocha y el brillo de mojado (pegado.ts).
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
-import type { Poster } from './guardado.ts';
+import { GIRO_MAX, type Poster } from './guardado.ts';
 import { dosTonos } from './estilo.ts';
 import { CAPA, colocar, enMundo, LADO, SEPARACION, type Tramo, tramoDe } from './pared.ts';
 import { type Fase, fase } from './pegado.ts';
@@ -14,6 +14,8 @@ export type FabricaHoja = (firma: string, tinta: string, listo: () => void) => H
 
 const VISTA = 150;           // como los objetos y los trazos de la calle
 const CAPAS_MAX = 10;
+// Hasta dónde llega un póster girado ±3° (la caja del cuadrado girado): más cerca que esto, puede solaparse.
+const ALCANCE_SOLAPE = LADO * (Math.cos(GIRO_MAX) + Math.sin(GIRO_MAX));
 const TOLERANCIA = 0.01;     // un póster que habría que correr más de 1 cm ya no cabe donde estaba
 const LIENZO = 512, FIRMA_DESDE = 32, FIRMA_HASTA = 480, FILO = 8;
 export const PAPEL_POSTER = '#f4eedf';
@@ -68,7 +70,7 @@ export function capas(lista: Poster[]): Map<string, number> {
   let capa = 0;
   for (let j = 0; j < i; j++) {
    const q = lista[j];
-   if (q.edificio === p.edificio && q.tramo === p.tramo && Math.abs(q.s - p.s) < LADO && Math.abs(q.y - p.y) < LADO)
+   if (q.edificio === p.edificio && q.tramo === p.tramo && Math.abs(q.s - p.s) < ALCANCE_SOLAPE && Math.abs(q.y - p.y) < ALCANCE_SOLAPE)
     capa = Math.max(capa, (r.get(q.id) ?? 0) + 1);
   }
   r.set(p.id, Math.min(CAPAS_MAX, capa));

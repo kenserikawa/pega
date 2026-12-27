@@ -12,7 +12,9 @@ export type Fachada = { a: Punto; b: Punto; normal: Punto; plantas: number; semi
 export const CAPA_TRAZOS = 1;
 
 const MINIMO = 2.5, MARGEN_CALLE = 10, CELDA = 50, COSENO = 0.5;
-const ALTO_PLANTA = 3.2, VANO = 3.2, FUERA = 0.03;
+const ALTO_PLANTA = 3.2, VANO = 3.2;
+/** Los trazos van a FUERA de la pared y tienen ANCHO_TRAZO de grosor, en metros (miran siempre a la cámara). */
+export const FUERA = 0.03, ANCHO_TRAZO = 0.045;
 
 type Segmento = { a: Punto; b: Punto; alcance: number };
 
