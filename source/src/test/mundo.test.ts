@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import { alturaSuelo, bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { alturaSuelo, bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, moverCuerpo, RADIO_POSTE, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { zonaReal } from './zonaReal.ts';
+import { ZONA_PRUEBA } from './zonaPrueba.ts';
 
 const ZONA: Zona = {
  version: 1, id: 'prueba', nombre: 'Prueba', origen: [0, 0],
@@ -234,4 +235,42 @@ test('puntoDeAcera: no baja encima del poste de una isla pequeña', () => {
  const mm = crearMundo({ ...ZONA, aceras: [...ZONA.aceras, [isla]], pegables: [farola] });
  const p = puntoDeAcera(mm, [100, 0])!;
  assert.ok(Math.hypot(p[0] - 100, p[1]) >= 1 && !sobreCalzada(mm, p), `${p}`);
+});
+
+// ---------- el cuerpo del jugador ----------
+test('moverCuerpo rodea un poste resbalando', () => {
+ const mm = crearMundo({ ...ZONA, pegables: [{ id: 'f', tipo: 'farola', p: [100, 100], modelo: '', luz: '', posicion: 'real' }] });
+ let p: Punto = [98, 100.05];
+ for (let k = 0; k < 120; k++) { p = moverCuerpo(mm, p, [0.05, 0]); assert.ok(Math.hypot(p[0] - 100, p[1] - 100) >= RADIO_POSTE - 1e-6, `${p}`); }
+ assert.ok(p[0] > 101, `${p}`);
+});
+test('moverCuerpo: dentro de un poste, sale', () => {
+ const mm = crearMundo({ ...ZONA, pegables: [{ id: 'f', tipo: 'farola', p: [100, 100], modelo: '', luz: '', posicion: 'real' }] });
+ for (const p of [[100, 100], [100.1, 100]] as Punto[]) {
+  const q = moverCuerpo(mm, p, [0, 0]);
+  assert.ok(Math.hypot(q[0] - 100, q[1] - 100) >= RADIO_POSTE - 1e-6, `${q}`);
+ }
+});
+test('moverCuerpo se desliza a lo largo de una pared torcida sin frenarse de más', () => {
+ // Pared a 30°: yendo en +x, a lo largo de ella se avanza cos²(30°) = 75 % en x.
+ const mm = crearMundo({ ...ZONA, edificios: [{ id: 't', planta: [[100, 100], [186.6, 150], [100, 199], [100, 100]], plantas: 3, altura: 9.6 }] });
+ let p: Punto = [120, 110.9];
+ const x0 = p[0];
+ for (let k = 0; k < 100; k++) { p = moverCuerpo(mm, p, [0, 0.05]); assert.ok(libre(mm, p), `${p}`); }
+ assert.ok(p[0] - x0 > 1.5, `${p}`);
+});
+test('moverCuerpo: un paso largo no se salta la pared, y en un rincón se queda', () => {
+ assert.ok(moverCuerpo(m, [45, 55], [20, 0])[0] <= 49.6 + 1e-6);
+ const L = crearMundo({ ...ZONA, edificios: [{ id: 'l', planta: [[100, 100], [120, 100], [120, 120], [110, 120], [110, 110], [100, 110], [100, 100]], plantas: 3, altura: 9.6 }] });
+ let p: Punto = [105, 115];
+ for (let k = 0; k < 200; k++) { p = moverCuerpo(L, p, [0.05, -0.05]); assert.ok(libre(L, p), `${p}`); }
+ assert.ok(Math.hypot(p[0] - 109.6, p[1] - 110.4) < 0.05, `${p}`);
+});
+
+test('moverCuerpo: en el borde del barrio resbala, como mover', () => {
+ const mm = crearMundo(ZONA_PRUEBA);
+ let p: Punto = [10, 100];
+ while (libre(mm, [p[0] - 0.05, p[1]])) p = [p[0] - 0.05, p[1]];
+ const q = moverCuerpo(mm, p, [-0.1, 0.1]);
+ assert.ok(libre(mm, q) && q[1] - p[1] > 0.09, `${p} → ${q}`);
 });

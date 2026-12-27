@@ -4,11 +4,15 @@ import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
+import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, ladoLibre, mezclarEncuadre, ojoDetras, opacidad } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { Contornos, type Materiales, aplicarTema, crearMateriales, encenderLuces } from './estilo.ts';
+import { type Jugador, crearJugador, type Orden, parado, pasoJugador } from './fisica.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { type Mundo, alturaSuelo, crearMundo } from './mundo.ts';
+import { type Mundo, crearMundo } from './mundo.ts';
+import { Muneco } from './muneco.ts';
+import { Animador, poseReposo } from './poses.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { type NombreTema, PAPEL, TEMAS } from './temas.ts';
 import { crearTrazos } from './trazos.ts';
@@ -16,10 +20,9 @@ import { crearTrazos } from './trazos.ts';
 export type Pose = { p: Punto; rumbo: number };
 export type Modo = 'aire' | 'calle';
 
-export const OJOS = 1.65;
 const FOV = 65;
 const VISTA_OBJETOS = 150;
-const CALLE = { near: 0.2, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
+const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
 /** De dónde viene el sol, respecto al punto que ilumina. */
 const SOL = [-55, 75, -62] as const;
@@ -36,6 +39,10 @@ function medido<T>(nombre: string, f: () => T): T {
 }
 
 const suave = (t: number) => t * t * (3 - 2 * t);
+const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Un valor que se acerca a otro sin tirones: a los `s` segundos ha hecho casi dos tercios. */
+const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
+const LADO_S = 0.15;           // lo que tarda la cámara en cambiar de lado
 
 export class Escena {
  readonly renderer: THREE.WebGLRenderer;
@@ -46,7 +53,7 @@ export class Escena {
  /** Los pósters pegados: solo se ven a pie de calle, a 150 m o menos. */
  readonly posteres: Posteres;
  modo: Modo = 'aire';
- /** Posición a pie de calle: punto, rumbo (hacia dónde mira) y cabeceo (arriba/abajo). */
+ /** A pie de calle: dónde está el jugador, y hacia dónde mira la cámara (rumbo, y cabeceo arriba o abajo). */
  calleActual = { p: [0, 0] as Punto, rumbo: 0, cabeceo: 0 };
  /** Vista aérea: giro alrededor de `centro` (rad), zoom relativo a la vista inicial y punto del suelo que se mira. */
  aireActual: Aire = { giro: 0, zoom: 1, centro: [0, 0] };
@@ -58,6 +65,10 @@ export class Escena {
  ultimaCalle: Pose | null = null;
  alCambiarModo: ((m: Modo) => void) | null = null;
  alDibujar: ((ms: number, dibujos: number) => void) | null = null;
+ /** El jugador: solo cuenta a pie de calle. Lo mueve avanzarCalle. */
+ jugador: Jugador = { p: [0, 0], y: 0, v: [0, 0], vy: 0, rumbo: 0, estado: 'suelo', t: 0, bufer: 0 };
+ /** Lo que hay que hacer cada fotograma mientras algo se mueve en la calle (lo ponen los controles). Devuelve si hace falta otro. */
+ alPaso: ((dt: number) => boolean) | null = null;
 
  private contornos: Contornos;
  private ambiente: THREE.AmbientLight;
@@ -80,6 +91,15 @@ export class Escena {
  private calentado: 'no' | 'compilando' | 'sombra' | 'color' | 'normales' | 'hecho' = 'no';
  /** Bajada pedida que espera a que esté listo lo que se verá al llegar (así el vuelo y el aterrizaje no se atascan). */
  private bajada: { pose: Pose; ms: number } | null = null;
+ private muneco: Muneco | null = null;
+ private creandoMuneco: Generator<void, Muneco> | null = null;
+ private animador = new Animador();
+ private despierta = false;     // hay que llamar a alPaso en el próximo fotograma
+ private ultimoPaso = 0;
+ // La cámara de detrás: a qué distancia y a qué lado va ahora.
+ private distancia = Infinity;
+ private lado = 0;
+ private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
 
  constructor(private lienzo: HTMLCanvasElement, private zona: Zona, tema: NombreTema) {
   this.cajaZona = caja(zona.limite, 0);
@@ -152,9 +172,15 @@ export class Escena {
   return this.mundoHecho ??= medido('mundo', () => crearMundo(this.zona));
  }
 
- /** A la altura de los ojos sobre la acera o, 14 cm más abajo, sobre la calzada. */
- private alturaOjos(p: Punto): number {
-  return OJOS + alturaSuelo(this.mundo(), p);
+ /** Un tramo de la creación del muñeco (unos milisegundos). */
+ private crearMuneco() {
+  this.creandoMuneco ??= Muneco.crear(this.materiales.muneco);
+  const r = medido('muneco', () => this.creandoMuneco!.next());
+  if (!r.done) return;
+  this.creandoMuneco = null;
+  this.muneco = r.value;
+  this.muneco.grupo.visible = false;
+  this.escena.add(this.muneco.grupo);
  }
 
  private trazos(): TrozoTrazos[] {
@@ -200,6 +226,7 @@ export class Escena {
    if (t) { this.crearTrazosDe(t); return true; }
   }
   if (!this.mundoHecho) { this.mundo(); return true; }
+  if (!this.muneco) { this.crearMuneco(); return true; }
   const cerca = foco ?? this.centro();
   if (this.calentado !== 'hecho' && this.pasoDeCalentar(cerca)) return true;
   const o = masCercanoPendiente(g.objetos, cerca, t => !t.mallas);
@@ -233,10 +260,10 @@ export class Escena {
    return true;
   }
   if (this.calentado === 'compilando' || this.calentado === 'hecho') return false;
-  // Tres ensayos en tareas separadas (sombra, color y normales), con los objetos y trazos de cerca a la vista.
+  // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : [])].filter(x => !x.visible);
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : [])].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   const sombra = this.renderer.shadowMap.needsUpdate;
   this.renderer.shadowMap.needsUpdate = pasada === 'sombra';
@@ -249,9 +276,9 @@ export class Escena {
   return true;
  }
 
- /** ¿Está hecho lo que se verá al llegar a p (objetos, trazos y programas de la calle)? */
+ /** ¿Está hecho lo que se verá al llegar a p (muñeco, objetos, trazos y programas de la calle)? */
  private listoEn(p: Punto): boolean {
-  return this.calentado === 'hecho'
+  return !!this.muneco && this.calentado === 'hecho'
    && !masCercanoPendiente(this.grafico.objetos, p, t => !t.mallas, VISTA_OBJETOS)
    && !!this.grafico.trazos && !masCercanoPendiente(this.grafico.trazos, p, t => !t.objeto, VISTA_OBJETOS);
  }
@@ -260,10 +287,12 @@ export class Escena {
   const b = this.bajada;
   if (!b || !this.listoEn(b.pose.p)) return;
   this.bajada = null;
+  this.ponerJugador(b.pose);
   const destino = new THREE.Object3D();
-  destino.position.set(b.pose.p[0], this.alturaOjos(b.pose.p), b.pose.p[1]);
+  destino.position.set(...this.camaraAhora().posicion);
   destino.rotation.set(0, b.pose.rumbo + Math.PI, 0, 'YXZ');
   this.volar(destino.position, destino.quaternion, b.ms, () => this.calle(b.pose));
+  this.muneco!.grupo.visible = true; // ya está de pie esperando
  }
 
  /** Hace f con el sol proyectando sombra, como en la calle. */
@@ -304,20 +333,85 @@ export class Escena {
   this.pedirDibujo();
  }
 
- /** A pie de calle en la pose dada, a la altura de los ojos. */
+ /** A pie de calle en la pose dada, con la cámara detrás del muñeco. */
  calle(pose: Pose, cabeceo = 0) {
   this.animacion = null;
   this.bajada = null;
-  this.calleActual = { p: [...pose.p] as Punto, rumbo: pose.rumbo, cabeceo };
+  this.ponerJugador(pose, cabeceo);
   this.ponerModo('calle');
   this.colocarCamaraCalle();
+  this.despertar();
+ }
+
+ /** El jugador, quieto en la pose dada, y la cámara en su sitio, sin transiciones. */
+ private ponerJugador(pose: Pose, cabeceo = 0) {
+  this.calleActual = { p: [...pose.p] as Punto, rumbo: pose.rumbo, cabeceo };
+  this.jugador = crearJugador(this.mundo(), pose.p, pose.rumbo);
+  this.animador = new Animador();
+  this.muneco?.poner(poseReposo(0));
+  this.muneco?.colocar([pose.p[0], this.jugador.y, pose.p[1]], pose.rumbo);
+  this.muneco?.opacidad(1);
+  this.transicion = null;
+  this.distancia = Infinity;
+  this.lado = ladoLibre(this.mundo(), this.pies(), pose.rumbo, cabeceo, this.encuadre());
+ }
+
+ /**
+  * Un fotograma a pie de calle: mueve al jugador según la orden, anima al muñeco y lleva la cámara detrás.
+  * Devuelve si hace falta otro (con el jugador quieto, deja de hacer falta a los 3 s).
+  */
+ avanzarCalle(o: Orden, dt: number): boolean {
+  const m = this.mundo(), j = this.jugador = pasoJugador(m, this.jugador, o, dt), c = this.calleActual;
+  c.p = [j.p[0], j.p[1]];
+  this.muneco?.poner(this.animador.avanzar({ velocidad: Math.hypot(j.v[0], j.v[1]), vy: j.vy, estado: j.estado, t: j.t }, dt));
+  const tr = this.transicion;
+  if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
+  const e = this.encuadre(), pies = this.pies();
+  const lado = ladoLibre(m, pies, c.rumbo, c.cabeceo, e);
+  this.lado = hacia(this.lado, lado, LADO_S, dt);
+  const posible = camaraDetras(m, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado }).distancia;
+  this.distancia = acercar(Math.min(this.distancia, e.distancia), posible, dt);
+  this.colocarCamaraCalle();
+  return !parado(j) || !this.animador.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
+ }
+
+ /** Cambia el encuadre de la cámara de detrás en `ms`; null vuelve al normal de esta pantalla. */
+ encuadrar(e: Encuadre | null, ms = 400) {
+  this.transicion = { de: this.encuadre(), a: e, t: 0, s: sinMovimiento() ? 0 : ms / 1000 };
+  this.despertar();
+ }
+
+ private encuadre(): Encuadre {
+  const normal = encuadrePara(this.camara.aspect), tr = this.transicion;
+  return tr ? mezclarEncuadre(tr.de, tr.a ?? normal, suave(tr.t)) : normal;
+ }
+
+ private pies(): [number, number, number] {
+  return [this.jugador.p[0], this.jugador.y, this.jugador.p[1]];
+ }
+
+ private camaraAhora() {
+  const { rumbo, cabeceo } = this.calleActual;
+  return camaraDetras(this.mundo(), this.pies(), rumbo, cabeceo, { ...this.encuadre(), lado: this.lado }, this.distancia);
+ }
+
+ /** Desde dónde se miraría estando en p hacia `rumbo`; null si ahí la cámara no cabe o no vería bien. */
+ ojoEn(p: Punto, rumbo: number): Punto | null {
+  return ojoDetras(this.mundo(), p, rumbo, encuadrePara(this.camara.aspect));
+ }
+
+ /** Pide que se llame a alPaso en cada fotograma hasta que diga que ya no hace falta. */
+ despertar() {
+  if (!this.despierta) { this.despierta = true; this.ultimoPaso = performance.now(); }
+  this.pedirDibujo();
  }
 
  /**
   * Baja volando desde donde esté la cámara hasta la pose dada. Si lo que se verá al llegar aún no está hecho,
   * el vuelo espera a que lo esté (se hace en segundo plano): así ni el vuelo ni el aterrizaje se atascan.
   */
- bajarA(pose: Pose, ms = 2500) {
+ bajarA(pedida: Pose, ms = 2500) {
+  const pose = conSitioDetras(this.mundo(), pedida, encuadrePara(this.camara.aspect));
   this.foco = [...pose.p] as Punto;
   this.bajada = { pose: { p: [...pose.p] as Punto, rumbo: pose.rumbo }, ms };
   this.intentarBajar();
@@ -341,7 +435,7 @@ export class Escena {
 
  /** Pega un póster con la animación de la cola (sin ella con «reducir movimiento»: aparece ya pegado y seco). */
  pegarPoster(p: Poster, firma: string) {
-  this.posteres.pegar(p, firma, !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  this.posteres.pegar(p, firma, !sinMovimiento());
   this.pedirDibujo();
  }
 
@@ -367,7 +461,7 @@ export class Escena {
   const p1 = posicion.clone(), q1 = giro.clone();
   let inicio = -1;
   // Con «reducir movimiento» en el sistema se llega sin animación.
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
+  if (sinMovimiento()) ms = 0;
   this.ponerModo('aire');
   this.animacion = ahora => {
    if (inicio < 0) inicio = ahora;
@@ -389,6 +483,7 @@ export class Escena {
   this.sol.castShadow = enCalle;
   this.niebla.near = enCalle ? CALLE.nieblaCerca : AIRE.niebla;
   this.niebla.far = enCalle ? CALLE.nieblaLejos : AIRE.niebla * 2;
+  if (this.muneco) this.muneco.grupo.visible = enCalle;
   if (!enCalle) {
    for (const o of this.grafico.objetos) for (const x of o.mallas ?? []) x.visible = false;
    for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
@@ -404,10 +499,13 @@ export class Escena {
   this.camara.updateProjectionMatrix();
  }
 
- /** Coloca la cámara en calleActual y actualiza sombras y trozos visibles. Lo usan también los controles. */
+ /** Coloca al muñeco y la cámara detrás de él, y actualiza sombras y trozos visibles. No avanza el tiempo. */
  colocarCamaraCalle() {
-  const { p, rumbo, cabeceo } = this.calleActual;
-  this.camara.position.set(p[0], this.alturaOjos(p), p[1]);
+  const { p, rumbo, cabeceo } = this.calleActual, pies = this.pies(), { posicion } = this.camaraAhora();
+  this.muneco?.colocar(pies, this.jugador.rumbo);
+  // De la cámara al eje del cuerpo: muy cerca, el muñeco se desvanece para no tapar la vista.
+  this.muneco?.opacidad(opacidad(Math.hypot(posicion[0] - pies[0], posicion[2] - pies[2], Math.max(0, posicion[1] - pies[1] - 1.6))));
+  this.camara.position.set(...posicion);
   this.camara.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ');
   this.ajustarProfundidad();
   const cx = Math.round(p[0] / SOMBRA.redondeo) * SOMBRA.redondeo, cz = Math.round(p[1] / SOMBRA.redondeo) * SOMBRA.redondeo;
@@ -425,7 +523,7 @@ export class Escena {
 
  /** Muestra lo que queda a la vista y oculta lo demás. Lo que se ve y aún no estaba hecho se hace ya. */
  private actualizarVisibles() {
-  this.foco = [...this.calleActual.p] as Punto;
+  if (!this.bajada) this.foco = [...this.calleActual.p] as Punto; // con una bajada pendiente se prepara su destino
   for (const o of this.grafico.objetos) {
    const ver = this.seVe(o);
    if (ver && !o.mallas) this.montarTrozo(o);
@@ -458,6 +556,7 @@ export class Escena {
   if (this.distanciaPrevia) this.aireActual = reencuadrar(this.aireActual, this.distanciaPrevia, d, this.barrio);
   this.distanciaPrevia = d;
   if (this.modo === 'aire' && !this.animacion) this.aerea();
+  else if (this.modo === 'calle') { this.colocarCamaraCalle(); this.despertar(); }
   else this.pedirDibujo();
  }
 
@@ -482,6 +581,12 @@ export class Escena {
  private fotograma = (ahora: number) => {
   this.raf = 0;
   if (this.animacion && this.animacion(ahora)) this.pedirDibujo();
+  if (this.despierta) {
+   const dt = Math.min(0.1, Math.max(0, (ahora - this.ultimoPaso) / 1000));
+   this.ultimoPaso = ahora;
+   this.despierta = this.alPaso?.(dt) ?? false;
+   if (this.despierta) this.pedirDibujo();
+  }
   if (this.posteres.animar(ahora)) this.pedirDibujo();
   const t0 = performance.now();
   this.renderer.info.reset();
@@ -500,6 +605,7 @@ export class Escena {
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();
+  this.muneco?.dispose();
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();
   this.contornos.dispose();

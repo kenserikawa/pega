@@ -1,0 +1,70 @@
+// El movimiento del jugador a pie de calle: acelerar, frenar, saltar y caer, con el suelo y los choques de mundo.ts.
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { alturaSuelo, type Mundo, moverCuerpo } from './mundo.ts';
+
+export const ANDAR = 2, CORRER = 6;   // m/s
+export const GRAVEDAD = 9.8, ALTURA_SALTO = 0.5;
+export const DESPEGUE = Math.sqrt(2 * GRAVEDAD * ALTURA_SALTO); // m/s hacia arriba: 0,64 s en el aire
+const ACELERAR = 12, FRENAR = 20, EN_EL_AIRE = 3;        // m/s²
+const IMPULSO = 0.1;                  // s agachado antes de saltar en parado
+const BUFER = 0.1;                    // s que se recuerda haber pulsado saltar antes de aterrizar
+const GIRAR = 10;                     // rad/s: lo que tarda el cuerpo en volverse
+const PASO = 1 / 120, DT_MAX = 0.1;   // pasos fijos; un fotograma largo (pestaña congelada) no lleva lejos
+const DESPACIO = 1;                   // m/s: por debajo, se salta como en parado
+
+/** Lo que pide el visitante en un fotograma: hacia dónde (unitario, o [0, 0]), si corre y si acaba de pulsar saltar. */
+export type Orden = { dir: Punto; corre: boolean; saltar: boolean };
+export const QUIETO: Orden = { dir: [0, 0], corre: false, saltar: false };
+
+/** `y`: altura de los pies. `t`: segundos en el estado. `bufer`: segundos que aún vale el salto pulsado. */
+export type Jugador = { p: Punto; y: number; v: Punto; vy: number; rumbo: number; estado: 'suelo' | 'impulso' | 'aire'; t: number; bufer: number };
+
+export const crearJugador = (m: Mundo, p: Punto, rumbo: number): Jugador =>
+ ({ p: [p[0], p[1]], y: alturaSuelo(m, p), v: [0, 0], vy: 0, rumbo, estado: 'suelo', t: 0, bufer: 0 });
+
+export const parado = (j: Jugador): boolean => j.estado === 'suelo' && Math.hypot(j.v[0], j.v[1]) < 0.01;
+
+export function pasoJugador(m: Mundo, j: Jugador, o: Orden, dt: number): Jugador {
+ const r: Jugador = { ...j };
+ if (o.saltar) r.bufer = BUFER;
+ const total = Math.min(DT_MAX, Math.max(0, dt)), n = Math.ceil(total / PASO - 1e-9);
+ for (let i = 0; i < n; i++) avanzar(m, r, o, total / n);
+ return r;
+}
+
+function avanzar(m: Mundo, r: Jugador, o: Orden, dt: number) {
+ r.t += dt;
+ // La velocidad se acerca a la pedida; en el aire, casi nada: se conserva la inercia.
+ const quiere = Math.hypot(o.dir[0], o.dir[1]) > 0, v = o.corre ? CORRER : ANDAR;
+ const dx = o.dir[0] * v - r.v[0], dz = o.dir[1] * v - r.v[1], falta = Math.hypot(dx, dz);
+ const masDeprisa = quiere && Math.hypot(r.v[0], r.v[1]) < v;
+ const a = r.estado === 'aire' ? (quiere ? EN_EL_AIRE : 0) : masDeprisa ? ACELERAR : FRENAR;
+ const k = falta > 0 ? Math.min(1, (a * dt) / falta) : 0;
+ r.v = [r.v[0] + dx * k, r.v[1] + dz * k];
+
+ const p = moverCuerpo(m, r.p, [r.v[0] * dt, r.v[1] * dt]);
+ // Contra una pared o un poste, la velocidad pasa a ser la que de verdad se lleva (nunca más que antes: el empujón no lanza).
+ const real: Punto = [(p[0] - r.p[0]) / dt, (p[1] - r.p[1]) / dt], habia = Math.hypot(r.v[0], r.v[1]), hay = Math.hypot(real[0], real[1]);
+ if (Math.hypot(real[0] - r.v[0], real[1] - r.v[1]) > 1e-3) r.v = hay > habia ? [(real[0] / hay) * habia, (real[1] / hay) * habia] : real;
+ r.p = p;
+
+ if (quiere) {
+  const giro = Math.atan2(o.dir[0], o.dir[1]) - r.rumbo, corto = Math.atan2(Math.sin(giro), Math.cos(giro));
+  r.rumbo += Math.max(-GIRAR * dt, Math.min(GIRAR * dt, corto));
+ }
+
+ const suelo = alturaSuelo(m, r.p);
+ if (r.estado === 'aire') {
+  r.y += r.vy * dt - (GRAVEDAD * dt * dt) / 2;
+  r.vy -= GRAVEDAD * dt;
+  if (r.vy <= 0 && r.y <= suelo) { r.y = suelo; r.vy = 0; r.estado = 'suelo'; r.t = 0; }
+ } else r.y = suelo;
+
+ if (r.estado === 'suelo' && r.bufer > 0) {
+  r.bufer = 0;
+  if (Math.hypot(r.v[0], r.v[1]) < DESPACIO) { r.estado = 'impulso'; r.t = 0; } else despegar(r);
+ } else if (r.estado === 'impulso' && r.t >= IMPULSO) despegar(r);
+ r.bufer = Math.max(0, r.bufer - dt);
+}
+
+function despegar(r: Jugador) { r.estado = 'aire'; r.t = 0; r.vy = DESPEGUE; }
