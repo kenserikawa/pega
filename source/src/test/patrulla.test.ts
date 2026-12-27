@@ -70,3 +70,11 @@ test('reaparicion: sin sitio en ese anillo, donde estaba', () => {
  ] });
  assert.deepEqual(acabar(pasosReaparicion(m, [100, 50], [100, 100])), [100, 100]);
 });
+test('buscarAndando: sabiendo hacia dónde se va, el camino mide lo mismo y se mira mucho menos', () => {
+ const desde: Punto = [10.5, -7.3], meta: Punto = [40.5, 5.2];
+ const buscar = (falta?: (p: Punto) => number) => { let miradas = 0; const r = acabar(buscarAndando(MR, desde, 150, p => { miradas++; return lejos(p, meta) < 0.5; }, falta)); return { r, miradas }; };
+ const a = buscar(), b = buscar(p => Math.max(0, lejos(p, meta) - 0.5));
+ assert.ok(a.r && b.r);
+ assert.ok(Math.abs(a.r.metros - b.r.metros) < 0.51, `${a.r.metros} y ${b.r.metros}`);
+ assert.ok(b.miradas < a.miradas / 2, `${b.miradas} de ${a.miradas}`);
+});

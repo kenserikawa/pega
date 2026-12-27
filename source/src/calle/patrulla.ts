@@ -39,16 +39,17 @@ export const ve = (m: Mundo, coche: Punto, p: Punto): boolean => seVe(m, coche, 
 
 /**
  * Busca andando desde `desde`, de cerca a lejos y solo por sitio libre, el primer punto que `vale`, a `max` metros de
- * camino como mucho. Cede el turno cada tanto: se puede repartir en tareas cortas.
+ * camino como mucho. Cede el turno cada tanto: se puede repartir en tareas cortas. `falta`: los metros que quedan como
+ * poco desde un punto; si se sabe hacia dónde se va, mira muchas menos celdas y el camino es igual de corto.
  */
-export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Punto) => boolean): Generator<void, { camino: Punto[]; metros: number } | null> {
- type Nodo = { i: number; j: number; metros: number; antes: Nodo | null };
+export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Punto) => boolean, falta: (p: Punto) => number = () => 0): Generator<void, { camino: Punto[]; metros: number } | null> {
+ type Nodo = { i: number; j: number; metros: number; total: number; antes: Nodo | null };
  const punto = (n: Nodo): Punto => [desde[0] + n.i * CELDA, desde[1] + n.j * CELDA];
  const clave = (i: number, j: number) => i * 4096 + j;
  const monton: Nodo[] = [];
  const meter = (n: Nodo) => {
   let k = monton.push(n) - 1;
-  while (k > 0) { const p = (k - 1) >> 1; if (monton[p].metros <= n.metros) break; monton[k] = monton[p]; k = p; }
+  while (k > 0) { const p = (k - 1) >> 1; if (monton[p].total <= n.total) break; monton[k] = monton[p]; k = p; }
   monton[k] = n;
  };
  const sacar = (): Nodo => {
@@ -58,15 +59,15 @@ export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Pu
   for (;;) {
    let h = 2 * k + 1;
    if (h >= monton.length) break;
-   if (h + 1 < monton.length && monton[h + 1].metros < monton[h].metros) h++;
-   if (monton[h].metros >= n.metros) break;
+   if (h + 1 < monton.length && monton[h + 1].total < monton[h].total) h++;
+   if (monton[h].total >= n.total) break;
    monton[k] = monton[h]; k = h;
   }
   monton[k] = n;
   return primero;
  };
  const mejor = new Map<number, number>([[clave(0, 0), 0]]), pisable = new Map<number, boolean>();
- meter({ i: 0, j: 0, metros: 0, antes: null });
+ meter({ i: 0, j: 0, metros: 0, total: 0, antes: null });
  for (let miradas = 1; monton.length; miradas++) {
   const n = sacar();
   if (n.metros > mejor.get(clave(n.i, n.j))!) continue;
@@ -77,12 +78,13 @@ export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Pu
   }
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
    if (!a && !b) continue;
-   const v: Nodo = { i: n.i + a, j: n.j + b, metros: n.metros + CELDA * Math.hypot(a, b), antes: n }, k = clave(v.i, v.j);
+   const v: Nodo = { i: n.i + a, j: n.j + b, metros: n.metros + CELDA * Math.hypot(a, b), total: 0, antes: n }, k = clave(v.i, v.j);
    if (v.metros > max || v.metros >= (mejor.get(k) ?? Infinity)) continue;
    let ok = pisable.get(k);
    if (ok === undefined) pisable.set(k, ok = libre(m, punto(v)));
    if (!ok) continue;
    mejor.set(k, v.metros);
+   v.total = v.metros + falta(punto(v));
    meter(v);
   }
   if (miradas % CEDER_CADA === 0) yield;
@@ -127,6 +129,8 @@ export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
 type Quien = { p: Punto; v: Punto; creando: boolean };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
+const ANDANDO_MAX = 150; // m a pie del coche a donde pintabas, como mucho
+const TURNOS = 8;        // de búsqueda por fotograma: en los 4 s del aviso, unas 10.000 celdas a 30 por segundo
 const ANTES = 3;     // m antes de entrar en una peatonal ya va despacio
 const SITIO = 45;    // m que necesita el coche para llegar en marcha durante el aviso, y para irse sin esfumarse a la vista
 const entre = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -154,6 +158,8 @@ export class Patrulla {
  private espera: number;
  private cuenta = 0;
  private caza: Persecucion | null = null;
+ /** Por dónde irán a pie los policías: se busca a ratos durante el aviso, y solo si desde el coche no se ve donde pintabas. */
+ private camino: { g: ReturnType<typeof buscarAndando>; hallado: Punto[] | null } | null = null;
  private jugador: Punto = [0, 0];
  private suelo: Punto = [0, 0];
  /** Donde han dicho que pintabas, si alguien ha llamado. */
@@ -235,10 +241,11 @@ export class Patrulla {
   if (this.fase === 'aviso') {
    this.cuenta = Math.max(0, this.cuenta - dt);
    this.mover(c!, dt);
+   this.buscarCamino(TURNOS);
    this.caza!.mirar(j.p, dt, ve(this.m, enRuta(c!.r, c!.d).p, j.p));
    if (c!.d >= c!.parada!) {
     c!.velocidad = this.cuenta = 0;
-    this.caza!.bajar(pose(c!.r, c!.d));
+    this.caza!.bajar(pose(c!.r, c!.d), this.buscarCamino(Infinity));
     this.fase = 'persecucion';
     sucesos.push('bajan');
    }
@@ -253,6 +260,14 @@ export class Patrulla {
   if (!j.creando) return;
   this.espera -= dt;
   if (this.espera <= 0) { if (this.salir(j.p)) sucesos.push('aviso'); else this.calmar(); }
+ }
+
+ /** Avanza la búsqueda `turnos` turnos y devuelve lo hallado, del coche a donde pintabas (vacío si aún no hay nada, o no hace falta). */
+ private buscarCamino(turnos: number): Punto[] {
+  const x = this.camino;
+  if (!x) return [];
+  for (let k = 0; k < turnos && !x.hallado; k++) { const r = x.g.next(); if (r.done) x.hallado = r.value?.camino.reverse() ?? []; }
+  return x.hallado ?? [];
  }
 
  private calmar() {
@@ -280,6 +295,8 @@ export class Patrulla {
   this.fase = 'aviso';
   this.cuenta = AJUSTES.aviso;
   this.caza = new Persecucion(this.m, p);
+  const para = enRuta(r, parada).p;
+  this.camino = ve(this.m, para, p) ? null : { g: buscarAndando(this.m, p, ANDANDO_MAX, q => lejos(q, para) < CELDA, q => Math.max(0, lejos(q, para) - CELDA)), hallado: null };
   let d = parada, queda = this.cuenta;
   while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d, parada) * PASO); queda -= PASO; }
   this.coche = { r, d, velocidad: crucero(r, d, parada), parada, quieto: Math.max(0, queda), atras: r.largo - parada < Math.min(SITIO, parada) };

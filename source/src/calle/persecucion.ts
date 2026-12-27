@@ -14,6 +14,8 @@ const MIRAR_S = 0.1;       // cada cuánto mira cada uno si te ve
 const LLEGAR = 0.6;        // m a los que se da por pisado un punto
 const ATASCO_S = 0.35;     // sin avanzar: se rodea lo que haya
 const RODEO_S = 0.5;
+const LLEGAN = 2.5;        // m a los que ya han mirado bien donde pintabas
+const RECUERDAN = 200;     // puntos del rastro que miran, del último hacia atrás
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? */
@@ -27,36 +29,49 @@ export class Persecucion {
  /** Por dónde ha ido el jugador, y hasta qué punto lo saben ellos: cuando dejan de verlo, un poco más allá. */
  private rastro: Punto[];
  private saben = 0;
+ private pintaba: Punto;
  private t = 0;
  private oculto = 0;
+ /** Aún van de camino a donde pintabas, que no se veía desde el coche: hasta verlo no empiezan a rendirse. */
+ private yendo = false;
+ /** Lo que llevabas oculto cuando por fin miraron ahí: se cuenta desde entonces. */
+ private descuento = 0;
  /** Dónde se pondrá cada uno desde que te cogen. */
  puestos: Punto[] | null = null;
  private detenido = 0;
 
- constructor(m: Mundo, pintaba: Punto) { this.m = m; this.rastro = [[pintaba[0], pintaba[1]]]; }
+ constructor(m: Mundo, pintaba: Punto) { this.m = m; this.pintaba = [pintaba[0], pintaba[1]]; this.rastro = [this.pintaba]; }
 
  get agentes(): Agente[] { return this.dos.map(x => x.a); }
  /** Segundos seguidos sin que te vea ninguno. */
- get sinVerte(): number { return this.oculto; }
+ get sinVerte(): number { return this.yendo ? 0 : this.oculto - this.descuento; }
  cerca(p: Punto): number { return Math.min(...this.dos.map(x => lejos(x.a.p, p))); }
 
  /** Apunta por dónde va el jugador; `visto`, si alguien lo está viendo. */
  mirar(p: Punto, dt: number, visto: boolean): void {
   if (lejos(this.rastro[this.rastro.length - 1], p) >= MIGA) this.rastro.push([p[0], p[1]]);
   this.oculto = visto ? 0 : this.oculto + dt;
+  if (visto) { this.yendo = false; this.descuento = 0; }
   if (this.oculto <= AJUSTES.policia.intuye) this.saben = this.rastro.length - 1;
  }
 
- /** Se bajan los dos por el lado del coche que da a donde pintabas. */
- bajar(coche: { p: Punto; rumbo: number }): void {
-  const s = Math.sin(coche.rumbo), c = Math.cos(coche.rumbo), p0 = this.rastro[0];
+ /**
+  * Se bajan los dos por el lado del coche que da a donde pintabas. `camino`: por dónde se va andando hasta ahí, si no se ve
+  * desde el coche; lo siguen como si fuera tu rastro.
+  */
+ bajar(coche: { p: Punto; rumbo: number }, camino: Punto[] = []): void {
+  const s = Math.sin(coche.rumbo), c = Math.cos(coche.rumbo), p0 = camino[0] ?? this.rastro[0];
   const lado = Math.sign(c * (p0[0] - coche.p[0]) - s * (p0[1] - coche.p[1])) || 1;
   this.dos = [0.8, -0.8].map((largo, k) => {
    const q = [1.4, -1.4].map(x => [coche.p[0] + c * lado * x + s * largo, coche.p[1] - s * lado * x + c * largo] as Punto).find(x => libre(this.m, x)) ?? coche.p;
    const a = { ...crearJugador(this.m, q, Math.atan2(p0[0] - q[0], p0[1] - q[1])), porra: 0, golpe: 0 };
    return { a, camino: [a.p], ve: false, mira: (k * MIRAR_S) / 2, meta: p0, atasco: 0, rodeo: 0, lado: k ? 1 : -1 };
   });
-  this.t = this.oculto = 0;
+  this.pintaba = this.rastro[0];
+  this.rastro = [...camino, ...this.rastro];
+  this.saben += camino.length;
+  this.yendo = camino.length > 0;
+  this.t = this.oculto = this.descuento = 0;
  }
 
  /** Uno solo, a pie desde donde está: tarda un instante en arrancar. */
@@ -76,6 +91,7 @@ export class Persecucion {
    if (!x.ve) x.meta = this.porElRastro(x);
   }
   this.mirar(p, dt, this.dos.some(x => x.ve));
+  if (this.yendo && this.dos.some(x => seVe(this.m, x.a.p, this.pintaba, LLEGAN))) { this.yendo = false; this.descuento = this.oculto; }
   if (this.t < 0) {
    for (const x of this.dos) { this.correr(x, -1, null, 0, dt); x.a.porra = Math.min(1, x.a.porra + 3 * dt); x.a.rumbo = Math.atan2(p[0] - x.a.p[0], p[1] - x.a.p[1]); }
    return null;
@@ -90,7 +106,7 @@ export class Persecucion {
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });
   if (this.dos.some(x => lejos(x.a.p, p) < alcance)) { this.puestos = this.repartir(p); return 'atrapado'; }
-  return this.oculto >= sinVerte || this.t >= maximo ? 'perdido' : null;
+  return this.sinVerte >= sinVerte || this.t >= maximo ? 'perdido' : null;
  }
 
  /** Te tienen en el suelo, en `p`: se pone uno a cada lado y te dan con la porra por turnos. */
@@ -144,7 +160,7 @@ export class Persecucion {
 
  /** El punto más avanzado del rastro que conocen y que tienen a la vista; si ninguno, siguen hacia donde iban. */
  private porElRastro(x: Interno): Punto {
-  for (let k = this.saben; k >= Math.max(0, this.saben - 80); k--) if (seVe(this.m, x.a.p, this.rastro[k], 30)) return this.rastro[k];
+  for (let k = this.saben; k >= Math.max(0, this.saben - RECUERDAN); k--) if (seVe(this.m, x.a.p, this.rastro[k], 30)) return this.rastro[k];
   return x.meta;
  }
 

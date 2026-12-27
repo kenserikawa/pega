@@ -208,3 +208,23 @@ test('patrulla: en el borde del barrio el coche para donde los policías pueden 
   assert.deepEqual(nombres, ['aviso', 'bajan', 'atrapado'], String(p));
  }
 });
+// Paredes que no se ven desde donde para el coche, a 23, 31, 54 y 80 m andando.
+const TAPADAS: Punto[] = [[-150.8, 135.2], [10.5, -7.3], [-265.1, -420.7], [-251.8, -326.5]];
+/** La patrulla que acude a `p`, donde ya no hay nadie: hasta que se rinde o lo coge. */
+const acuden = (p: Punto, azar: () => number, j: (x: Patrulla) => Jugador) => {
+ const x = nueva(azar);
+ x.llamar(p);
+ return { x, ...correr(x, 60, () => j(x), () => x.estado.fase === 'detenido' || (x.estado.fase === 'calma' && x.estado.agentes.length > 0)) };
+};
+test('patrulla: a una pared que no se ve desde el coche también llegan, y si te quedas te cogen', () => {
+ for (const p of TAPADAS) for (const azar of AZARES) assert.deepEqual(acuden(p, azar, () => en(p, false)).nombres, ['aviso', 'bajan', 'atrapado'], String(p));
+});
+test('patrulla: van hasta donde pintabas antes de rendirse, y sin verte no saben dónde estás', () => {
+ for (const p of TAPADAS) {
+  const lejos: Punto = [p[0] + 300, p[1] + 300];
+  let cerca = Infinity;
+  const { nombres } = acuden(p, () => 0, x => { for (const a of x.estado.agentes) cerca = Math.min(cerca, Math.hypot(a.p[0] - p[0], a.p[1] - p[1])); return en(lejos, false); });
+  assert.deepEqual(nombres, ['aviso', 'bajan', 'escapas'], String(p));
+  assert.ok(cerca < 3, `${p}: a ${cerca} m`);
+ }
+});
