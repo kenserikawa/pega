@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { Edificio, Pegable, Poligono, Punto } from '../../datos/lib/tipos.ts';
 import { BORDILLO, caja } from '../../datos/lib/plano.ts';
+import { LLANO, type Terreno, hundido, partir, tender, tenderPoligono, tenderRectangulo } from './terreno.ts';
 
 export { BORDILLO };
 
@@ -54,6 +55,10 @@ class Malla {
   else { this.vertice(cx, cy, cz, nx, ny, nz); this.vertice(bx, by, bz, nx, ny, nz); }
  }
  tri(a: V3, b: V3, c: V3, n: V3) { this.triXYZ(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], n[0], n[1], n[2]); }
+ /** Pone triángulos del suelo ya cortados, a `y` m de la acera. La normal es siempre vertical: el tono no cambia con la cuesta. */
+ ponerSuelo(t: Terreno, y = 0) {
+  return (p: Punto, q: Punto, r: Punto) => this.triXYZ(p[0], y + t.cota(p[0], p[1]), p[1], q[0], y + t.cota(q[0], q[1]), q[1], r[0], y + t.cota(r[0], r[1]), r[1], 0, 1, 0);
+ }
  /** Cuadrilátero a-b-c-d (en orden alrededor) como dos triángulos. */
  quad(a: V3, b: V3, c: V3, d: V3, n: V3) { this.tri(a, b, c, n); this.tri(a, c, d, n); }
  geometria(): THREE.BufferGeometry {
@@ -63,8 +68,6 @@ class Malla {
   return g;
  }
 }
-
-const ARRIBA: V3 = [0, 1, 0];
 
 /** Quita el vértice que repite el primero (las plantas vienen cerradas). */
 export function abierto(planta: Punto[]): Punto[] {
@@ -81,22 +84,23 @@ export function areaConSigno(anillo: Punto[]): number {
  return a / 2;
 }
 
-/** Paredes con la normal hacia fuera y tejado plano, sea cual sea el sentido de giro de la planta. */
-export function geometriaEdificios(edificios: Edificio[]): THREE.BufferGeometry {
+/** Paredes con la normal hacia fuera (desde un poco por debajo del suelo) y tejado plano, sea cual sea el sentido de giro de la planta. */
+export function geometriaEdificios(edificios: Edificio[], t: Terreno = LLANO): THREE.BufferGeometry {
  const m = new Malla();
  for (const e of edificios) {
   const anillo = abierto(e.planta);
   if (anillo.length < 3) continue;
   const s = areaConSigno(anillo) >= 0 ? 1 : -1;
-  const h = e.altura;
+  const h = t.base(e) + e.altura;
   for (let i = 0; i < anillo.length; i++) {
    const a = anillo[i], b = anillo[(i + 1) % anillo.length];
    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
    if (!l) continue;
    const nx = (s * dz) / l, nz = (-s * dx) / l;
    // Pared a(suelo)-b(suelo)-b(tejado)-a(tejado), como quad(): dos triángulos a-b-c y a-c-d.
-   m.triXYZ(a[0], 0, a[1], b[0], 0, b[1], b[0], h, b[1], nx, 0, nz);
-   m.triXYZ(a[0], 0, a[1], b[0], h, b[1], a[0], h, a[1], nx, 0, nz);
+   const baja = t.llano ? 0 : hundido(t, a, b), ya = t.cota(a[0], a[1]) - baja, yb = t.cota(b[0], b[1]) - baja;
+   m.triXYZ(a[0], ya, a[1], b[0], yb, b[1], b[0], h, b[1], nx, 0, nz);
+   m.triXYZ(a[0], ya, a[1], b[0], h, b[1], a[0], h, a[1], nx, 0, nz);
   }
   const caras = THREE.ShapeUtils.triangulateShape(anillo.map(([x, z]) => new THREE.Vector2(x, z)), []);
   for (const [i, j, k] of caras) m.triXYZ(anillo[i][0], h, anillo[i][1], anillo[j][0], h, anillo[j][1], anillo[k][0], h, anillo[k][1], 0, 1, 0);
@@ -104,19 +108,25 @@ export function geometriaEdificios(edificios: Edificio[]): THREE.BufferGeometry 
  return m.geometria();
 }
 
-/** Polígonos con huecos a ras de acera (y = 0): la propia acera y las calles peatonales. */
-export function geometriaPoligonos(poligonos: Poligono[]): THREE.BufferGeometry {
- const m = new Malla();
+/** Lo que da un generador al acabar, sin repartir el trabajo. */
+function deGolpe<T>(g: Generator<void, T, void>): T {
+ for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+
+/** Polígonos con huecos a ras de acera: la propia acera y las calles peatonales. Cede de vez en cuando. */
+export function* pasosPoligonos(poligonos: Poligono[], t: Terreno = LLANO): Generator<void, THREE.BufferGeometry, void> {
+ const m = new Malla(), poner = m.ponerSuelo(t);
  for (const p of poligonos) {
   const [contorno, ...huecos] = p.map(r => r.map(([x, z]) => new THREE.Vector2(x, z)));
   const caras = THREE.ShapeUtils.triangulateShape(contorno, huecos), v = p.flat();
-  for (const [i, j, k] of caras) m.triXYZ(v[i][0], 0, v[i][1], v[j][0], 0, v[j][1], v[k][0], 0, v[k][1], 0, 1, 0);
+  yield* tenderPoligono(t, p, caras.map(([i, j, k]) => [v[i], v[j], v[k]]), poner);
  }
  return m.geometria();
 }
+export const geometriaPoligonos = (poligonos: Poligono[], t: Terreno = LLANO): THREE.BufferGeometry => deGolpe(pasosPoligonos(poligonos, t));
 
 /** Los bordillos: una pared por arista de la acera, de la calzada a la acera, que mira a la calzada (fuera del polígono). */
-export function geometriaBordillos(aceras: Poligono[]): THREE.BufferGeometry {
+export function geometriaBordillos(aceras: Poligono[], t: Terreno = LLANO): THREE.BufferGeometry {
  const m = new Malla(), y = -BORDILLO;
  for (const p of aceras)
   p.forEach((r, k) => {
@@ -125,7 +135,11 @@ export function geometriaBordillos(aceras: Poligono[]): THREE.BufferGeometry {
     const a = r[i], b = r[(i + 1) % r.length];
     const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
     if (!l) continue;
-    m.quad([a[0], y, a[1]], [b[0], y, b[1]], [b[0], 0, b[1]], [a[0], 0, a[1]], [(s * dz) / l, 0, (-s * dx) / l]);
+    const n: V3 = [(s * dz) / l, 0, (-s * dx) / l], puntos = partir(t, a, b);
+    for (let k = 0; k + 1 < puntos.length; k++) {
+     const [p, q] = [puntos[k], puntos[k + 1]], hp = t.cota(p[0], p[1]), hq = t.cota(q[0], q[1]);
+     m.quad([p[0], hp + y, p[1]], [q[0], hq + y, q[1]], [q[0], hq, q[1]], [p[0], hp, p[1]], n);
+    }
    }
   });
  return m.geometria();
@@ -142,8 +156,8 @@ const sePisan = (a: Paso, b: Paso) =>
  * Cebras entre los dos postes de peatones (p1 y p2) de cada nodo semaforizado. Van sobre la calzada, 14 cm por debajo de la
  * acera (que tapa lo que caiga en una isla), salvo las de una calle peatonal, que no pisan calzada y van a ras.
  */
-export function geometriaCebras(pegables: Pegable[], enCalzada: (p: Punto) => boolean = () => false): THREE.BufferGeometry {
- const m = new Malla(), pasos: Paso[] = [];
+export function geometriaCebras(pegables: Pegable[], enCalzada: (p: Punto) => boolean = () => false, t: Terreno = LLANO): THREE.BufferGeometry {
+ const m = new Malla(), pasos: Paso[] = [], bajo = m.ponerSuelo(t, -BORDILLO), aRas = m.ponerSuelo(t);
  const porId = new Map(pegables.map(p => [p.id, p]));
  for (const p1 of pegables) {
   const nodo = /^semaforo:osm(\d+)-p1$/.exec(p1.id)?.[1];
@@ -157,19 +171,20 @@ export function geometriaCebras(pegables: Pegable[], enCalzada: (p: Punto) => bo
   pasos.push(paso);
   const franjas: Punto[] = [];
   for (let k = MARGEN_CEBRA; k <= L - MARGEN_CEBRA + 1e-9; k += 1) franjas.push([p1.p[0] + u[0] * k, p1.p[1] + u[1] * k]);
-  const y = franjas.some(enCalzada) ? -BORDILLO : 0;
+  const poner = franjas.some(enCalzada) ? bajo : aRas;
   for (const [cx, cz] of franjas) {
-   const a = (su: number, sw: number): V3 => [cx + u[0] * su * FRANJA / 2 + w[0] * sw * LARGO_FRANJA / 2, y, cz + u[1] * su * FRANJA / 2 + w[1] * sw * LARGO_FRANJA / 2];
-   m.quad(a(-1, -1), a(1, -1), a(1, 1), a(-1, 1), ARRIBA);
+   const a = (su: number, sw: number): Punto => [cx + u[0] * su * FRANJA / 2 + w[0] * sw * LARGO_FRANJA / 2, cz + u[1] * su * FRANJA / 2 + w[1] * sw * LARGO_FRANJA / 2];
+   tender(t, a(-1, -1), a(1, -1), a(1, 1), poner);
+   tender(t, a(-1, -1), a(1, 1), a(-1, 1), poner);
   }
  }
  return m.geometria();
 }
 
 /** Rectángulo de suelo que cubre la caja del límite más 90 m. */
-export function geometriaSuelo(limite: Punto[]): THREE.BufferGeometry {
- const [[x0, z0], [x1, z1]] = caja(limite, 90);
+export function* pasosSuelo(limite: Punto[], t: Terreno = LLANO): Generator<void, THREE.BufferGeometry, void> {
  const m = new Malla();
- m.quad([x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1], ARRIBA);
+ yield* tenderRectangulo(t, ...caja(limite, 90), m.ponerSuelo(t));
  return m.geometria();
 }
+export const geometriaSuelo = (limite: Punto[], t: Terreno = LLANO): THREE.BufferGeometry => deGolpe(pasosSuelo(limite, t));

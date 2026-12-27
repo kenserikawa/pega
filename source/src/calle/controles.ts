@@ -188,9 +188,10 @@ export class Controles {
   e.aerea();
  }
 
- /** Dónde corta el suelo (y = 0) el rayo que sale de la cámara por (x, y); null si apunta al cielo. */
+ /** Dónde corta el suelo (a la altura de lo que se mira) el rayo que sale de la cámara por (x, y); null si apunta al cielo. */
  private puntoDelSuelo(x: number, y: number): Punto | null {
   this.lanzarRayo(x, y);
+  this.suelo.constant = -this.escena.grafico.terreno.cota(...this.escena.aireActual.centro);
   const p = this.rayo.ray.intersectPlane(this.suelo, new THREE.Vector3());
   return p ? [p.x, p.z] : null;
  }
@@ -223,7 +224,7 @@ export class Controles {
   if (this.modoPegar) {
    // Una pared: vertical y por encima de la acera (la cara del bordillo también es vertical, pero queda por debajo).
    const n = i.face?.normal;
-   if (!n || Math.abs(n.y) >= 0.1 || i.point.y < -1e-4) return;
+   if (!n || Math.abs(n.y) >= 0.1 || i.point.y < this.escena.grafico.terreno.cota(i.point.x, i.point.z) - 1e-4) return;
    const r = sitioTocado(this.escena.mundo(), this.escena.calleActual.p, [i.point.x, i.point.y, i.point.z], [n.x, n.z]);
    if (r === 'lejos') this.alAvisar?.('Acércate más a la pared.');
    else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe el póster.');

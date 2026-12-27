@@ -137,7 +137,7 @@ export class Escena {
   const raizPosteres = new THREE.Group();
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
-  this.posteres = new Posteres(raizPosteres, zona.edificios, TEMAS[tema].tinta, hojaDeLienzo, () => this.pedirDibujo());
+  this.posteres = new Posteres(raizPosteres, zona.edificios, TEMAS[tema].tinta, hojaDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
   this.contornos = new Contornos(TEMAS[tema].tinta);
 
   // Tras perder el contexto (móvil en segundo plano, GPU reiniciada) Three lo recupera solo, pero hay que volver a dibujar.
@@ -319,7 +319,7 @@ export class Escena {
 
  private poseAereaActual(): { posicion: THREE.Vector3; mira: THREE.Vector3 } {
   const { giro, zoom, centro } = this.aireActual;
-  const m = new THREE.Vector3(centro[0], 0, centro[1]);
+  const m = new THREE.Vector3(centro[0], this.grafico.terreno.cota(...centro), centro[1]);
   const offset = this.desplazamientoAereo().multiplyScalar(zoom).applyAxisAngle(new THREE.Vector3(0, 1, 0), giro);
   return { posicion: m.clone().add(offset), mira: m };
  }
@@ -510,7 +510,7 @@ export class Escena {
 
  /** near y far según la altura: en el aire lejos, en la calle cerca (para la precisión de los contornos). */
  private ajustarProfundidad() {
-  const h = this.camara.position.y;
+  const { x, y, z } = this.camara.position, h = y - this.grafico.terreno.cota(x, z);
   if (this.modo === 'calle') { this.camara.near = CALLE.near; this.camara.far = CALLE.far; }
   else { this.camara.near = Math.min(AIRE.near, Math.max(CALLE.near, h * 0.01)); this.camara.far = Math.min(AIRE.far, Math.max(CALLE.far, CALLE.far + h * 2.5)); }
   this.camara.updateProjectionMatrix();
@@ -533,8 +533,9 @@ export class Escena {
 
  /** El sol, siempre con la misma inclinación, apuntando a (x, z). */
  private colocarSol(x: number, z: number) {
-  this.sol.target.position.set(x, 0, z);
-  this.sol.position.set(x + SOL[0], SOL[1], z + SOL[2]);
+  const y = this.grafico?.terreno.cota(x, z) ?? 0; // la primera vez, aún sin gráfico: solo importa la inclinación
+  this.sol.target.position.set(x, y, z);
+  this.sol.position.set(x + SOL[0], y + SOL[1], z + SOL[2]);
   this.sol.target.updateMatrixWorld();
  }
 

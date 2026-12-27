@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { toCrossings } from './lib/cruces.ts';
 import { leerLatin1, parseFarolas, parseSenales } from './lib/fuentes.ts';
 import { compactarZona, redondearAngulos } from './lib/compacto.ts';
+import { leerAsc } from './lib/relieve.ts';
 import { montarZona, validarZona, vistaPrevia } from './lib/zona.ts';
 
 const CRUDO = fileURLToPath(new URL('./crudo/', import.meta.url));
@@ -23,6 +24,7 @@ async function main() {
   senales: parseSenales(leerLatin1(await readFile(`${CRUDO}senales.csv`))),
   farolas: parseFarolas(await leer('farolas.csv')),
   cruces: toCrossings(await leer('cruces.csv')),
+  terreno: leerAsc(await leer('terreno.asc')),
   descargado: JSON.parse(await leer('descarga.json')).fecha,
  }));
 

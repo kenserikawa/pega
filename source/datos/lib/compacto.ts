@@ -1,10 +1,10 @@
 // Fichero de zona compacto (versión 2): los edificios, que son casi todo el peso, en una lista de números.
 // Sin pérdidas: expandirZona(compactarZona(z)) es exactamente z. La web acepta también la versión 1.
-import type { Edificio, Poligono, Punto, Zona } from './tipos.ts';
+import type { Edificio, Poligono, Punto, Relieve, Zona } from './tipos.ts';
 
 export const ALTURA_PLANTA = 3.2;
 
-export type ZonaCompacta = Omit<Zona, 'version' | 'edificios' | 'aceras' | 'peatonales'> & {
+export type ZonaCompacta = Omit<Zona, 'version' | 'edificios' | 'aceras' | 'peatonales' | 'relieve'> & {
  version: 2;
  /** Cada edificio: [plantas, x0, z0, dx1, dz1, …] en decímetros enteros, sin repetir el primer vértice al final. */
  edificios: number[][];
@@ -13,6 +13,8 @@ export type ZonaCompacta = Omit<Zona, 'version' | 'edificios' | 'aceras' | 'peat
  /** Cada anillo de cada polígono: [x0, z0, dx1, dz1, …] en decímetros enteros. Los ficheros de antes no los traen. */
  aceras?: number[][][];
  peatonales?: number[][][];
+ /** Como en Zona, pero cada cota es la diferencia con la de su izquierda (la primera de la fila, con la de arriba). */
+ relieve?: Relieve;
 };
 
 const dm = (v: number) => Math.round(v * 10);
@@ -38,6 +40,14 @@ function expandirAnillo(fila: number[], desde = 0): Punto[] {
 const compactarPoligonos = (ps: Poligono[], que: string) => ps.map(p => p.map(r => compactarAnillo(r, que)));
 const expandirPoligonos = (ps: number[][][] = []): Poligono[] => ps.map(p => p.map(f => expandirAnillo(f)));
 
+const vecina = (r: Relieve, cotas: number[], k: number) => (k % r.columnas ? cotas[k - 1] : k ? cotas[k - r.columnas] : 0);
+const compactarRelieve = (r: Relieve): Relieve => ({ ...r, cotas: r.cotas.map((c, k) => c - vecina(r, r.cotas, k)) });
+function expandirRelieve(r: Relieve): Relieve {
+ const cotas: number[] = [];
+ r.cotas.forEach((d, k) => { cotas.push(d + vecina(r, cotas, k)); });
+ return { ...r, cotas };
+}
+
 export function compactarZona(z: Zona): ZonaCompacta {
  const comun: number[] = [], resto: string[] = [];
  let anterior = '';
@@ -53,7 +63,8 @@ export function compactarZona(z: Zona): ZonaCompacta {
   anterior = e.id;
   return fila;
  });
- return { ...z, version: 2, edificios, idsEdificios: [comun, resto], aceras: compactarPoligonos(z.aceras, 'Acera'), peatonales: compactarPoligonos(z.peatonales, 'Calle peatonal') };
+ return { ...z, version: 2, edificios, idsEdificios: [comun, resto], aceras: compactarPoligonos(z.aceras, 'Acera'), peatonales: compactarPoligonos(z.peatonales, 'Calle peatonal'),
+  ...(z.relieve && { relieve: compactarRelieve(z.relieve) }) };
 }
 
 /** La zona en memoria tal como la usa la web (versión 1). La versión 1 pasa tal cual. */
@@ -68,7 +79,8 @@ export function expandirZona(x: Zona | ZonaCompacta): Zona {
   planta.push([planta[0][0], planta[0][1]]);
   return { id, planta, plantas: fila[0], altura: r1(fila[0] * ALTURA_PLANTA) };
  });
- return { ...z, version: 1, edificios, aceras: expandirPoligonos(x.aceras), peatonales: expandirPoligonos(x.peatonales) };
+ return { ...z, version: 1, edificios, aceras: expandirPoligonos(x.aceras), peatonales: expandirPoligonos(x.peatonales),
+  ...(x.relieve && { relieve: expandirRelieve(x.relieve) }) };
 }
 
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6 || 0;

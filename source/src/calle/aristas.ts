@@ -7,6 +7,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { abierto } from './geometria.ts';
+import { LLANO, type Terreno } from './terreno.ts';
 import { PAPEL } from './temas.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
@@ -24,7 +25,7 @@ const COSENO_RECTO = Math.cos((15 * Math.PI) / 180);
  * Segmentos (x, y, z, x, y, z…) de los edificios. La medianera de dos edificios pegados sale dos veces: son pocas,
  * no se nota (la línea es opaca) y buscar las repetidas costaba más que dibujarlas.
  */
-export function aristasEdificios(edificios: Edificio[]): Float32Array {
+export function aristasEdificios(edificios: Edificio[], t: Terreno = LLANO): Float32Array {
  let paredes = 0, n = 0;
  for (const e of edificios) paredes += e.planta.length;
  const pos = new Float32Array(paredes * 18); // como mucho tres aristas por pared: base, tejado y esquina
@@ -36,12 +37,14 @@ export function aristasEdificios(edificios: Edificio[]): Float32Array {
   const anillo = abierto(e.planta).filter((p, i, t) => !i || p[0] !== t[i - 1][0] || p[1] !== t[i - 1][1]);
   const l = anillo.length;
   if (l < 3) continue;
+  const alto = t.base(e) + e.altura;
   for (let i = 0; i < l; i++) {
    const o = anillo[(i + l - 1) % l], a = anillo[i], b = anillo[(i + 1) % l];
-   poner(a, 0, b, 0);
-   poner(a, e.altura, b, e.altura);
+   const ya = t.cota(a[0], a[1]);
+   poner(a, ya, b, t.cota(b[0], b[1]));
+   poner(a, alto, b, alto);
    const ux = a[0] - o[0], uz = a[1] - o[1], vx = b[0] - a[0], vz = b[1] - a[1];
-   if (ux * vx + uz * vz < COSENO_RECTO * Math.hypot(ux, uz) * Math.hypot(vx, vz)) poner(a, 0, a, e.altura);
+   if (ux * vx + uz * vz < COSENO_RECTO * Math.hypot(ux, uz) * Math.hypot(vx, vz)) poner(a, ya, a, alto);
   }
  }
  return pos.slice(0, n);
@@ -68,8 +71,8 @@ export function materialAristas(tinta: string, densidad = globalThis.devicePixel
 }
 
 /** Un solo objeto de líneas con las aristas de los edificios dados. */
-export function crearAristas(edificios: Edificio[], material: LineMaterial): LineSegments2 {
- const g = new LineSegmentsGeometry().setPositions(aristasEdificios(edificios));
+export function crearAristas(edificios: Edificio[], material: LineMaterial, t: Terreno = LLANO): LineSegments2 {
+ const g = new LineSegmentsGeometry().setPositions(aristasEdificios(edificios, t));
  g.setIndex([2, 4, 3, 4, 5, 3]); // sin los remates de los extremos: a este grosor no se notan y son dos tercios de los triángulos
  const l = new LineSegments2(g, material);
  l.layers.set(CAPA_TRAZOS);

@@ -1,6 +1,7 @@
 // Por dónde se puede andar: no dentro de los edificios, ni pegado a sus paredes, ni lejos del barrio.
 import type { Edificio, Poligono, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { BORDILLO, angulo, caja, dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
+import { type Terreno, terrenoDe } from './terreno.ts';
 
 const CELDA = 20;
 const RADIO = 0.4;           // distancia mínima a una pared (más que las esquinas del plano cercano de la cámara)
@@ -20,7 +21,7 @@ type Pared = Segmento & { alto: number };
 type Celda = { edificios: Edificio[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[] };
 /** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de CELDA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
-export type Mundo = { celdas: Map<string, Celda>; limite: Punto[]; suelo: Suelo | null };
+export type Mundo = { celdas: Map<string, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno };
 
 const clave = (x: number, z: number) => `${x},${z}`;
 
@@ -52,13 +53,14 @@ function crearSuelo(aceras: Poligono[]): Suelo | null {
 }
 
 export function crearMundo(zona: Zona): Mundo {
- const celdas = new Map<string, Celda>();
+ const celdas = new Map<string, Celda>(), terreno = terrenoDe(zona);
  for (const e of zona.edificios) {
+  const alto = terreno.base(e) + e.altura;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of e.planta) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
   enCeldas(celdas, [x0, z0], [x1, z1], c => c.edificios.push(e));
   for (let i = 0; i + 1 < e.planta.length; i++) {
-   const s = { a: e.planta[i], b: e.planta[i + 1], r: RADIO, alto: e.altura };
+   const s = { a: e.planta[i], b: e.planta[i + 1], r: RADIO, alto };
    enCeldas(celdas, ...cajaSegmento(s.a, s.b, RADIO), c => c.paredes.push(s));
   }
  }
@@ -68,7 +70,7 @@ export function crearMundo(zona: Zona): Mundo {
    enCeldas(celdas, ...cajaSegmento(s.a, s.b, s.r + JUNTO_A_CALLE), x => x.calles.push(s));
   }
  for (const x of zona.pegables) enCeldas(celdas, ...cajaSegmento(x.p, x.p, POSTE), c => c.postes.push(x.p));
- return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras) };
+ return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras), terreno };
 }
 
 const celdaDe = (m: Mundo, p: Punto) => m.celdas.get(clave(Math.floor(p[0] / CELDA), Math.floor(p[1] / CELDA)));
@@ -102,7 +104,7 @@ export function libre(m: Mundo, p: Punto): boolean {
 export function cabeCamara(m: Mundo, p: Punto, y: number, margen: number): boolean {
  const c = celdaDe(m, p);
  if (!c) return true;
- for (const e of c.edificios) if (e.altura > y && dentro(p, e.planta)) return false;
+ for (const e of c.edificios) if (m.terreno.base(e) + e.altura > y && dentro(p, e.planta)) return false;
  for (const s of c.paredes) if (s.alto > y && distanciaASegmento(p, s.a, s.b) < margen) return false;
  return true;
 }
@@ -118,14 +120,15 @@ export function sobreCalzada(m: Mundo, [x, z]: Punto): boolean {
  return !acera;
 }
 
-/** Altura del suelo bajo los pies: 0 en la acera, −0,14 en la calzada y una rampa corta al cruzar el bordillo. */
+/** Altura del suelo bajo los pies: la del terreno en la acera, 0,14 m menos en la calzada y una rampa corta al cruzar el bordillo. */
 export function alturaSuelo(m: Mundo, p: Punto): number {
  let n = 0;
  for (let k = 0; k < PISADA.puntos; k++) {
   const a = ((k + 0.5) / PISADA.puntos) * 2 * Math.PI;
   if (sobreCalzada(m, [p[0] + Math.cos(a) * PISADA.radio, p[1] + Math.sin(a) * PISADA.radio])) n++;
  }
- return n ? (-BORDILLO * n) / PISADA.puntos : 0;
+ const h = m.terreno.cota(p[0], p[1]);
+ return n ? h + (-BORDILLO * n) / PISADA.puntos : h;
 }
 
 /** Avanza en pasos de 0,5 m como mucho; si choca, prueba solo en x y luego solo en z (se desliza por la pared). */
