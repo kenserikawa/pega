@@ -10,6 +10,7 @@
   "exclude": [
     ".git",
     ".gitignore",
+    ".env",
     ".nojekyll",
     ".claude",
     "node_modules",
