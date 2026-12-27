@@ -7,23 +7,25 @@ export const AJUSTES = {
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */
  primera: [15, 25] as [number, number],
  siguientes: [25, 40] as [number, number],
- /** El aviso dura lo que se tarda en esconderse desde esa pared más `margen`. */
- aviso: { margen: 0.5, min: 2.5, max: 9 },
+ /** Segundos desde el aviso hasta que el coche para enfrente y se bajan los dos policías. */
+ aviso: 4,
  /** Velocidad del coche en m/s, y a menos de `radioCruce` del cruce. */
- coche: { velocidad: 8, enCruce: 4, radioCruce: 15, frenada: 4 },
+ coche: { velocidad: 8, enCruce: 4, radioCruce: 15, frenada: 8 },
  /** Cuánto recorre a cada lado del cruce. */
  ruta: 120,
- /** Hasta dónde ve la patrulla y cuánto tiene que verte para pillarte. */
+ /** Hasta dónde ve quien va en el coche. */
  vista: 45,
- pillar: 1.5,
- /** Te libras cuando el coche ha pasado el cruce, está a `lejos` metros de él y lleva `sinVerte` segundos sin verte. */
- librarse: { lejos: 20, sinVerte: 2 },
+ /**
+  * Los policías a pie. Corren a `velocidad` durante `aguante` segundos y luego van aflojando hasta `cansado` (tú, a 6); el
+  * segundo va a `segundo` veces eso y te corta el paso. Te pillan a `alcance` metros. Se rinden tras `sinVerte` segundos
+  * sin verte o a los `maximo`; al perderte de vista aún saben por dónde has ido durante `intuye` segundos.
+  */
+ policia: { velocidad: 7.2, cansado: 5.4, aguante: 10, segundo: 0.96, vista: 35, alcance: 0.9, sinVerte: 4, intuye: 1.2, maximo: 30 },
+ /** Lo que te tienen en el suelo antes de terminar. */
+ detencion: 3.2,
  /** Tras pillarte: tiempo sin pintar en la esquina, y a qué distancia apareces. */
  vigilada: 45,
  reaparecer: [15, 25] as [number, number],
- /** La carrera del muñeco (m/s) y lo que tarda en arrancar, para calcular el escondite. */
- correr: 6,
- arrancar: 0.25,
  maxTrazos: 300,
  /** Grosores del spray, en milímetros. */
  grosores: [20, 50, 100],

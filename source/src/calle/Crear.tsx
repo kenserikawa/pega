@@ -16,18 +16,22 @@ export function Crear({ color, grosor, alColor, alGrosor }: { color: string; gro
  </section>;
 }
 
-/** `segundos`: lo que falta para que llegue (null, ya está aquí). `viendo`: de 0 a 1. `flecha`: por dónde viene, en pantalla. */
-export type Alerta = { segundos: number | null; viendo: number; flecha: number };
+/**
+ * `segundos`: lo que falta para que se bajen (null, ya corren). `cerca`: metros al policía más próximo. `perdido`: de 0 (te
+ * ven) a 1 (se rinden). `flecha`: por dónde vienen, en pantalla. `detenido`: te han cogido.
+ */
+export type Alerta = { segundos: number | null; cerca: number; perdido: number; flecha: number; detenido: boolean };
 
 export function AvisoPatrulla({ alerta: a }: { alerta: Alerta }) {
- const ven = a.viendo > 0;
+ if (a.detenido) return <div className="calle-alerta" role="status">Te han cogido</div>;
+ const corren = a.segundos === null, perdido = a.perdido > 0.1;
  return <>
-  <div className={ven ? 'calle-borde calle-borde-ven' : 'calle-borde'} aria-hidden="true" />
+  <div className={corren && !perdido ? 'calle-borde calle-borde-ven' : 'calle-borde'} aria-hidden="true" />
   <div className="calle-alerta">
    {/* Para el lector de pantalla, sin repetirlo cada segundo. */}
-   <span className="calle-oculto" role="status">{ven ? '¡Te ven!' : a.segundos === null ? 'La patrulla está aquí.' : 'Viene la patrulla.'}</span>
-   <span aria-hidden="true"><span className="calle-flecha" style={{ transform: `rotate(${a.flecha}rad)` }}>↑</span> {ven ? '¡Te ven!' : a.segundos === null ? 'La patrulla está aquí' : `Patrulla en ${a.segundos} s`}</span>
-   <span className="calle-viendo" aria-hidden="true"><span style={{ transform: `scaleX(${a.viendo})` }} /></span>
+   <span className="calle-oculto" role="status">{!corren ? 'Viene la patrulla.' : perdido ? 'Te han perdido de vista.' : '¡Corre! Dos policías te persiguen.'}</span>
+   <span aria-hidden="true"><span className="calle-flecha" style={{ transform: `rotate(${a.flecha}rad)` }}>↑</span> {!corren ? `Patrulla en ${a.segundos} s` : perdido ? 'Te buscan: que no te vean' : `¡Corre! A ${a.cerca} m`}</span>
+   {corren && <span className="calle-viendo" aria-hidden="true"><span style={{ transform: `scaleX(${a.perdido})` }} /></span>}
   </div>
  </>;
 }

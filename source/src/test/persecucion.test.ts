@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from '../calle/ajustes.ts';
+import { CORRER } from '../calle/fisica.ts';
+import { crearMundo, libre } from '../calle/mundo.ts';
+import { rutaPatrulla, enRuta } from '../calle/patrulla.ts';
+import { Persecucion } from '../calle/persecucion.ts';
+import { zonaReal } from './zonaReal.ts';
+
+const Z = zonaReal(), M = crearMundo(Z), RUTA = rutaPatrulla(Z);
+const PARED: Punto = [81.7, 225.3], OCULTO: Punto = [110, 262], DT = 1 / 60;
+const COCHE = enRuta(RUTA, RUTA.cruce);
+const dist = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const nueva = (p = PARED) => { const x = new Persecucion(M, p); x.mirar(p, 0, true); x.bajar(COCHE); return x; };
+function correr(x: Persecucion, s: number, donde: (t: number) => Punto, cada?: () => void) {
+ for (let t = 0; t < s; t += DT) { const r = x.avanzar(DT, donde(t), [0, 0]); cada?.(); if (r) return { r, t }; }
+ return { r: null, t: s };
+}
+
+test('persecución: se bajan dos, junto al coche, en sitio libre y sin pisarse', () => {
+ const [a, b] = nueva().agentes;
+ for (const x of [a, b]) assert.ok(libre(M, x.p) && dist(x.p, COCHE.p) < 3, String(x.p));
+ assert.ok(dist(a.p, b.p) > 1);
+});
+test('persecución: a quien se queda quieto lo alcanzan, sin atravesar nada ni dar saltos', () => {
+ const x = nueva();
+ let antes = x.agentes.map(a => a.p), max = 0;
+ const { r, t } = correr(x, 20, () => PARED, () => { const p = x.agentes.map(a => a.p); p.forEach((q, i) => { max = Math.max(max, dist(q, antes[i])); assert.ok(libre(M, q)); }); antes = p; });
+ assert.equal(r, 'atrapado');
+ assert.ok(t > 1 && t < 8, `${t} s`);
+ assert.ok(max <= AJUSTES.policia.velocidad * DT + 0.02, `${max}`);
+});
+test('persecución: al que ya no está donde pintaba lo buscan ahí y, sin verlo, se rinden', () => {
+ const x = nueva(), { r, t } = correr(x, 30, () => OCULTO);
+ assert.equal(r, 'perdido');
+ assert.ok(Math.abs(t - AJUSTES.policia.sinVerte) < 1.5, `${t} s`);
+});
+test('persecución: siguen el rastro al doblar la esquina', () => {
+ // Corre de la pared a la calle de la Luna por donde se puede, más despacio que ellos: que lo pierdan de vista no lo salva.
+ const x = nueva(COCHE.p), fin: Punto = OCULTO;
+ const { r } = correr(x, 20, t => { const k = Math.min(1, (t * 3) / dist(COCHE.p, fin)); return [COCHE.p[0] + (fin[0] - COCHE.p[0]) * k, COCHE.p[1] + (fin[1] - COCHE.p[1]) * k]; });
+ assert.equal(r, 'atrapado');
+});
+test('persecución: salen más rápidos que tú y, cansados, van más despacio', () => {
+ const { velocidad, cansado } = AJUSTES.policia;
+ assert.ok(velocidad > CORRER && cansado < CORRER);
+});
+test('persecución: `cerca` son los metros al más próximo, y levanta la porra al llegar', () => {
+ const x = nueva();
+ correr(x, 20, () => PARED);
+ assert.ok(x.cerca(PARED) < 1);
+ assert.ok(x.agentes.some(a => a.porra > 0.5));
+});
+test('persecución: acabada, vuelven al coche por donde vinieron', () => {
+ const x = nueva();
+ correr(x, 20, () => PARED);
+ let t = 0;
+ for (; t < 40 && !x.volver(DT); t += DT);
+ assert.ok(t > 0.5 && t < 20, `${t} s`);
+ assert.equal(x.agentes.length, 0);
+});
+test('detención: uno a cada lado, mirándolo, y los dos dan porrazos sin ir a la vez', () => {
+ const x = nueva();
+ correr(x, 20, () => PARED);
+ const sitios = x.puestos!.map(q => [...q] as Punto);
+ const golpes = [0, 0], antes = [0, 0];
+ let juntos = 0;
+ for (let t = 0; t < AJUSTES.detencion; t += DT) {
+  x.reducir(DT, PARED);
+  const g = x.agentes.map(a => a.golpe);
+  g.forEach((v, i) => { if (v > 0.9 && antes[i] <= 0.9) golpes[i]++; antes[i] = v; });
+  if (g[0] > 0.9 && g[1] > 0.9) juntos++;
+ }
+ assert.ok(golpes.every(n => n >= 2), String(golpes));
+ assert.equal(juntos, 0);
+ const [a, b] = x.agentes;
+ sitios.forEach((q, i) => assert.ok(dist(q, x.agentes[i].p) < 0.4, 'acaban donde se dijo al cogerte'));
+ assert.ok(dist(a.p, b.p) > 0.9, `${dist(a.p, b.p)}`);
+ for (const q of [a, b]) {
+  assert.ok(dist(q.p, PARED) > 0.5 && dist(q.p, PARED) < 1.2, `${dist(q.p, PARED)}`);
+  const giro = Math.atan2(PARED[0] - q.p[0], PARED[1] - q.p[1]) - q.rumbo;
+  assert.ok(Math.cos(giro) > 0.95);
+ }
+});

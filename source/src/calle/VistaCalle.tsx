@@ -367,13 +367,15 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   const e = escena.current;
   if (!e) return;
   if (s.includes('pillado')) { setFase('nada'); setPillado(n => n + 1); setNota('Te han pillado. Lo pintado sigue ahí.'); }
-  if (s.includes('escapas')) setNota('Te has librado.');
-  const viene = x.coche?.p ?? x.origen, p = e.calleActual.p;
-  const nueva: Alerta | null = (x.fase === 'aviso' || x.fase === 'pasada') && viene ? {
-   segundos: x.fase === 'aviso' ? Math.ceil(x.cuenta) : null, viendo: Math.round(x.viendo * 20) / 20,
-   flecha: Math.round((e.rumboCamara() - Math.atan2(viene[0] - p[0], viene[1] - p[1])) * 10) / 10,
+  if (s.includes('atrapado')) setFase('nada');
+  if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
+  const p = e.calleActual.p, lejos = (q: readonly [number, number]) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? x.coche?.p ?? x.origen;
+  const nueva: Alerta | null = x.fase !== 'calma' && x.fase !== 'vigilada' && viene ? {
+   segundos: x.fase === 'aviso' ? Math.max(1, Math.ceil(x.cuenta)) : null, cerca: Math.round(x.cerca ?? 0), perdido: Math.round(x.perdido * 20) / 20,
+   flecha: Math.round((e.rumboCamara() - Math.atan2(viene[0] - p[0], viene[1] - p[1])) * 10) / 10, detenido: x.fase === 'detenido',
   } : null;
-  setAlerta(a => (a?.segundos === nueva?.segundos && a?.viendo === nueva?.viendo && a?.flecha === nueva?.flecha ? a : nueva));
+  setAlerta(a => (JSON.stringify(a) === JSON.stringify(nueva) ? a : nueva));
   setVigilada(x.fase === 'vigilada' ? Math.ceil(x.cuenta) : 0);
  };
 

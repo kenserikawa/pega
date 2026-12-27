@@ -12,8 +12,8 @@ const GIRAR = 10;                     // rad/s: lo que tarda el cuerpo en volver
 const PASO = 1 / 120, DT_MAX = 0.1;   // pasos fijos; un fotograma largo (pestaña congelada) no lleva lejos
 const DESPACIO = 1;                   // m/s: por debajo, se salta como en parado
 
-/** Lo que pide el visitante en un fotograma: hacia dónde (unitario, o [0, 0]), si corre y si acaba de pulsar saltar. */
-export type Orden = { dir: Punto; corre: boolean; saltar: boolean };
+/** Lo que pide el visitante en un fotograma: hacia dónde (unitario, o [0, 0]), si corre y si acaba de pulsar saltar. `velocidad`: otra que la de andar o correr (los policías). */
+export type Orden = { dir: Punto; corre: boolean; saltar: boolean; velocidad?: number };
 export const QUIETO: Orden = { dir: [0, 0], corre: false, saltar: false };
 
 /** `y`: altura de los pies. `t`: segundos en el estado. `bufer`: segundos que aún vale el salto pulsado. */
@@ -35,7 +35,7 @@ export function pasoJugador(m: Mundo, j: Jugador, o: Orden, dt: number): Jugador
 function avanzar(m: Mundo, r: Jugador, o: Orden, dt: number) {
  r.t += dt;
  // La velocidad se acerca a la pedida; en el aire, casi nada: se conserva la inercia.
- const quiere = Math.hypot(o.dir[0], o.dir[1]) > 0, v = o.corre ? CORRER : ANDAR;
+ const quiere = Math.hypot(o.dir[0], o.dir[1]) > 0, v = o.velocidad ?? (o.corre ? CORRER : ANDAR);
  const dx = o.dir[0] * v - r.v[0], dz = o.dir[1] * v - r.v[1], falta = Math.hypot(dx, dz);
  const masDeprisa = quiere && Math.hypot(r.v[0], r.v[1]) < v;
  const a = r.estado === 'aire' ? (quiere ? EN_EL_AIRE : 0) : masDeprisa ? ACELERAR : FRENAR;

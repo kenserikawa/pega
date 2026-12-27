@@ -112,3 +112,8 @@ test('pasoJugador no modifica el jugador recibido', () => {
  pasoJugador(m, j, ir([1, 0], true, true), 0.05);
  assert.deepEqual(j, copia);
 });
+test('una orden puede llevar su propia velocidad', () => {
+ let j = crearJugador(m, [30, 45], 0);
+ for (let i = 0; i < 60; i++) j = pasoJugador(m, j, { dir: [1, 0], corre: true, saltar: false, velocidad: 4 }, 1 / 60);
+ assert.ok(Math.abs(Math.hypot(...j.v) - 4) < 0.01, String(j.v));
+});

@@ -133,3 +133,19 @@ export function mirarDesdeDetras(m: Mundo, pies: Vec, meta: Vec, e: Encuadre): {
 
 /** El encuadre para ver una pared con el muñeco a un lado, sin que la tape. */
 export const encuadrePared = (aspecto: number): Encuadre => ({ distancia: aspecto < 1 ? 3 : 2.6, lado: 0.85, altura: 1.6 });
+
+/** El encuadre de la detención: bajo, para ver a quien está en el suelo y a los dos de pie. */
+export const encuadreSuelo = (aspecto: number): Encuadre & { cabeceo: number } => ({ distancia: aspecto < 1 ? 4.6 : 3.4, lado: 0, altura: 0.75, cabeceo: -24 * GRADO });
+
+/** Desde qué rumbo mirar a `pies` para que ni una pared ni `estorban` se pongan por medio, girando lo menos posible. */
+export function rumboDespejado(m: Mundo, pies: Vec, rumbo: number, estorban: readonly (readonly [number, number])[], e: Encuadre, cabeceo: number): number {
+ let mejor = rumbo, nota = -Infinity;
+ for (let k = 0; k < 24; k++) {
+  const giro = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 15 * GRADO, r = rumbo + giro;
+  // La cámara queda hacia r + 180°: cuanto más lejos de esa línea esté cada uno, mejor (a partir de 60° ya no tapa).
+  const hueco = Math.min(1.05, ...estorban.map(q => { const a = Math.atan2(q[0] - pies[0], q[1] - pies[2]) - r - Math.PI; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }));
+  const n = camaraDetras(m, pies, r, cabeceo, e).distancia * 1.5 + hueco * 4 - Math.abs(giro) * 0.3;
+  if (n > nota) { nota = n; mejor = r; }
+ }
+ return mejor;
+}

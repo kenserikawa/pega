@@ -51,7 +51,7 @@ Antes hace falta que el primer póster se pueda pegar sin atascarse. En la web p
 
 ## Enfoques
 
-**Cómo se escapa.** 1) **Esconderse (elegido):** el coche hace su ruta y hay que salir de su vista. Prueba justo cuándo parar. 2) Persecución: más intensa, pero prueba la huida y choca con «sin persecuciones». 3) Solo volver andando: no hay nada que decidir. El usuario aprobó la partida descrita abajo, que es la 1.
+**Cómo se escapa.** 1) **Esconderse (elegido):** el coche hace su ruta y hay que salir de su vista. Prueba justo cuándo parar. 2) Persecución: más intensa, pero prueba la huida y choca con «sin persecuciones». 3) Solo volver andando: no hay nada que decidir. El usuario aprobó la 1; tras jugarla, el 27-12 pidió la 2, que es la actual.
 
 **Cómo se guarda el graffiti.** 1) **Trazos (elegido):** pesan poco, se retoman y se pueden enviar a otro navegador. 2) Imagen por pieza: más simple de dibujar, pero pesa más, no se puede ampliar y dos personas no podrían sumar trazos.
 
@@ -100,22 +100,22 @@ Un coche inventado, sin escudos ni nombres reales, con el estilo de tinta de la 
 |---|---|
 | Primera patrulla | tras 15–25 s en modo Crear |
 | Siguientes | tras otros 25–40 s en modo Crear |
-| Aviso | lo que se tarda en esconderse corriendo desde esa pared + 0,5 s, entre 2,5 y 9 s, antes de que el coche pueda verla |
-| Velocidad | 8 m/s; 4 cerca del cruce |
-| Vista | 45 m, en cualquier dirección, si ningún edificio lo tapa |
-| Te pillan | 1,5 s viéndote; el contador baja al doble de velocidad si te escondes |
+| Aviso | 4 s hasta que el coche para enfrente y se bajan dos policías |
+| Coche | 8 m/s; 4 cerca del cruce. Ve a 45 m si ningún edificio lo tapa |
+| Policías | 7,2 m/s durante 10 s; luego aflojan hasta 5,4 (tú corres a 6). Ven a 35 m |
+| Te cogen | a 0,9 m; 3,2 s en el suelo antes de terminar |
+| Se rinden | 4 s sin verte, o a los 30 s |
 | Esquina vigilada | 45 s |
 
-- **El aviso se ajusta a cada pared** para que escapar sea difícil en todas [usuario: difícil]: si te vas al momento, llegas justo; si haces otro trazo, gastas el margen y dependes de los 1,5 s que tardan en pillarte. La interfaz muestra la cuenta atrás, no si te da tiempo.
+- **Persecución** (27-12) [usuario: «no es muy divertido, deberían perseguirme dos policías con el mismo esqueleto del player, con un sombrero de policía y una porra»]. Sustituye a esconderse de un coche que pasa, y a la regla inicial de «sin persecuciones». Uno va derecho a ti y el otro, a donde vas a estar. Si te pierden, siguen tu rastro hasta algo después de donde te vieron.
 - **Aviso:** luces parpadeando en el lado por el que viene, una flecha hacia ese lado y una cuenta atrás. No depende del color ni del sonido. Con «reducir movimiento», las luces no parpadean. El sonido queda fuera de la primera versión.
-- **Al verte**, un indicador se llena durante ese 1,5 s. Vale tanto pintando como andando.
-- El coche frena mientras te ve y sigue su ruta cuando te pierde de vista. La alerta dura desde el aviso hasta que te libras o te pillan.
-- **Escapas:** el coche ha pasado el cruce, está a 20 m de él y lleva 2 s sin verte (antes había que esperar a que saliera de la calle; acortado el 27-12 [usuario]). El coche sigue hasta salir, ya sin verte. «Te has librado». Puedes volver a pintar enseguida.
+- **Mientras corren**, el aviso dice a cuántos metros está el más próximo y por dónde viene; si no te ven, una barra se llena hasta que se rinden.
+- **Escapas:** «¡Les has dado esquinazo!». Vuelven al coche andando deprisa y se van; hasta entonces no viene otra patrulla.
+- **Te cogen** [usuario]: el muñeco cae y se queda encogido en el suelo, y los dos le dan con la porra por turnos, sin sangre. La cámara baja y busca un lado despejado. Después:
 - **Te pillan:** «Te han pillado. Lo pintado sigue ahí». Se pierde el trazo a medias, se cierra Crear y el muñeco aparece en una acera libre a 15–25 m, fuera de la vista del coche. **No se puede pintar en ninguna pared de la esquina durante 45 s**, con la cuenta atrás a la vista: si solo se cerrara esa pared, bastaría con pasar a la de al lado. Se puede pasear y pegar pósters. La vigilancia no sobrevive a una recarga.
 - El tiempo hasta la patrulla solo corre en modo Crear y **se acumula** entre sesiones y paredes: salir un momento no lo reinicia. Pasear o pegar pósters no lo hace avanzar.
-- Durante una alerta te busca a ti: basta con que te vea, aunque ya no estés pintando. Sin alerta no hay coche ni riesgo.
 - Con la pestaña oculta, el tiempo se para. Durante una alerta no se puede subir a la vista aérea ni volver a pintar tras salir; los botones dicen por qué.
-- El margen y el tiempo hasta pillarte se endurecieron el 27-12 con el visto bueno del usuario: en la simulación, con 1,5 s de margen y 2 s viéndote, se escapaba el 78 % de las veces aun reaccionando a los 4 s; ahora, el 46 %.
+- En la simulación (16 huidas por caso) cogen al 75–88 % de quienes tardan 2 s en reaccionar y al 6–31 % de quienes salen al instante.
 - Todos los valores de la tabla están en un solo sitio.
 
 ### Rendimiento

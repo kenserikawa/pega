@@ -5,11 +5,11 @@ import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad } from './camara.ts';
+import { acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Coche } from './coche.ts';
-import { type EstadoPatrulla, pasosEscondite, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
+import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { Piezas } from './piezas.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar } from './zonas.ts';
@@ -20,7 +20,8 @@ import { estadoLuces, proximoCambio } from './luces.ts';
 import { alturaSuelo, type Mundo, crearMundo } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
 import { Muneco } from './muneco.ts';
-import { Animador, poseReposo } from './poses.ts';
+import { Animador, poseEncogido, poseReposo } from './poses.ts';
+import { Policia } from './policia.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS, crearTrazos } from './trazos.ts';
@@ -127,8 +128,10 @@ export class Escena {
  private rutaHecha: Ruta | null | undefined;
  private patrulla: Patrulla | null = null;
  private coche: Coche | null = null;
- private escondite = Infinity;
- private buscando: Generator<void, number> | null = null;
+ private policias: Policia[] = [];
+ /** Te han cogido: de 0 (de pie) a 1 (en el suelo, encogido), y cómo se encoge con cada porrazo. */
+ private caida = 0;
+ private golpe = 0;
  private reaparicion: { g: Generator<void, Punto>; t: number; p: Punto | null } | null = null;
  private brazo = new Brazo();
  private despierta = false;     // hay que llamar a alPaso en el próximo fotograma
@@ -393,6 +396,7 @@ export class Escena {
   this.calleActual = { p: [...pose.p] as Punto, rumbo: pose.rumbo, cabeceo };
   this.jugador = crearJugador(this.mundo(), pose.p, pose.rumbo);
   this.animador = new Animador();
+  this.caida = this.golpe = 0;
   this.brazo = new Brazo();
   this.muneco?.poner(poseReposo(0));
   this.muneco?.colocar([pose.p[0], this.jugador.y, pose.p[1]], pose.rumbo);
@@ -408,7 +412,7 @@ export class Escena {
   * Devuelve si hace falta otro (con el jugador quieto, deja de hacer falta a los 3 s).
   */
  avanzarCalle(o: Orden, dt: number): boolean {
-  if (this.creacion?.entra || this.reaparicion) o = QUIETO;
+  if (this.creacion?.entra || this.reaparicion || this.caida > 0) o = QUIETO;
   const m = this.mundo(), c = this.calleActual;
   this.jugador = pasoJugador(m, this.jugador, o, dt);
   const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt), j = this.jugador;
@@ -423,9 +427,9 @@ export class Escena {
   const velocidad = andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t }, dt);
   const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: velocidad > 0.3 || j.estado !== 'suelo' }, dt);
   j.rumbo = b.rumbo;
-  this.muneco?.poner(b.pose);
-  this.muneco?.colocar(this.pies(), j.rumbo);
-  this.muneco?.alcanzar(b.punto, b.peso, j.rumbo);
+  this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : b.pose);
+  this.muneco?.colocar(this.pies(), j.rumbo, this.caida);
+  if (!this.caida) this.muneco?.alcanzar(b.punto, b.peso, j.rumbo);
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
   const e = this.encuadre(), pies = this.pies();
@@ -471,8 +475,12 @@ export class Escena {
   this.ponerMarco(sitio);
   this.patrulla ??= new Patrulla(m, ruta, Math.random, this.primeraPatrulla);
   if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
-  this.escondite = Infinity;
-  this.buscando = pasosEscondite(m, ruta, puesto.pies);
+  for (let k = this.policias.length; k < 2 && this.muneco; k++) {
+   const x = new Policia(this.muneco, TINTA);
+   x.grupo.visible = false;
+   this.escena.add(x.grupo);
+   this.policias.push(x);
+  }
   this.despertar();
  }
 
@@ -582,11 +590,31 @@ export class Escena {
   const x = this.patrulla;
   if (!x) return false;
   const p = this.calleActual.p;
-  if (this.buscando) { const r = aRatos(this.buscando); if (r) { this.buscando = null; this.escondite = r.valor; } }
-  const sucesos = x.avanzar(dt, { p, creando: !!this.creacion?.entra, escondite: this.escondite }), e = x.estado;
+  const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra }), e = x.estado;
   if (this.coche) {
    this.coche.grupo.visible = !!e.coche;
    if (e.coche) this.coche.poner(e.coche, performance.now(), !sinMovimiento());
+  }
+  this.policias.forEach((q, k) => {
+   const a = e.agentes[k];
+   q.grupo.visible = !!a;
+   if (!a) return;
+   q.poner(a, dt);
+   const { x: cx, y: cy, z: cz } = this.camara.position;
+   q.opacidad(opacidad(Math.hypot(cx - a.p[0], cz - a.p[1], Math.max(0, cy - a.y - 1.6))));
+  });
+  if (sucesos.includes('atrapado')) {
+   this.dejarDePegar();
+   this.crear(null);
+   // La cámara baja y se pone donde ni los policías ni una pared la tapen, para que se vea a los tres.
+   const en = encuadreSuelo(this.camara.aspect), c = this.calleActual;
+   const r = rumboDespejado(this.mundo(), this.pies(), c.rumbo, e.puestos, en, en.cabeceo);
+   this.encuadrar(en, 600);
+   this.giro = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: r - c.rumbo, cabeceo: en.cabeceo - c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : 0.6 };
+  }
+  if (e.detenido !== null) {
+   this.caida = Math.min(1, e.detenido / 0.45);
+   this.golpe = Math.max(0, ...e.agentes.map(a => a.golpe));
   }
   if (sucesos.includes('pillado')) this.reaparicion = { g: pasosReaparicion(this.mundo(), e.coche?.p ?? p, [p[0], p[1]]), t: 0, p: null };
   this.alPatrulla?.(e, sucesos);
@@ -751,6 +779,7 @@ export class Escena {
    this.dejarDeCrear();
    this.reaparicion = null;
    if (this.coche) this.coche.grupo.visible = false;
+   for (const x of this.policias) x.grupo.visible = false;
    this.piezas.ver(null);
   }
   if (!enCalle) {
@@ -771,7 +800,7 @@ export class Escena {
  /** Coloca al muñeco y la cámara detrás de él, y actualiza sombras y trozos visibles. No avanza el tiempo. */
  colocarCamaraCalle() {
   const { p, rumbo, cabeceo } = this.calleActual, pies = this.pies(), { posicion } = this.camaraAhora();
-  this.muneco?.colocar(pies, this.jugador.rumbo);
+  this.muneco?.colocar(pies, this.jugador.rumbo, this.caida);
   // De la cámara al eje del cuerpo: muy cerca, el muñeco se desvanece para no tapar la vista.
   this.muneco?.opacidad(opacidad(Math.hypot(posicion[0] - pies[0], posicion[2] - pies[2], Math.max(0, posicion[1] - pies[1] - 1.6))));
   this.camara.position.set(...posicion);
@@ -884,6 +913,7 @@ export class Escena {
   this.piezas.destruir();
   this.quitarMarco();
   this.coche?.dispose();
+  for (const x of this.policias) x.dispose();
   this.muneco?.dispose();
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();

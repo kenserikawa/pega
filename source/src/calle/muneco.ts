@@ -8,6 +8,7 @@ import { CAPA_TRAZOS } from './trazos.ts';
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const LADOS = [['I', -1], ['D', 1]] as const;
 const paso = new THREE.Quaternion();
+const GROSOR = 0.22; // m del eje del cuerpo al suelo, echado de lado
 // El brazo derecho tal como se modela: hacia dónde va y el eje en que se dobla el codo.
 const ABAJO = new THREE.Vector3(0, -Math.cos(ABIERTOS), Math.sin(ABIERTOS)), BISAGRA = new THREE.Vector3(0, Math.sin(ABIERTOS), Math.cos(ABIERTOS));
 const DESHACER = new THREE.Matrix4().makeBasis(ABAJO, BISAGRA, ABAJO.clone().cross(BISAGRA)).transpose();
@@ -47,6 +48,9 @@ export class Muneco {
   this.malla.bind(new THREE.Skeleton(HUESOS.map(h => this.hueso(h.nombre))));
   this.grupo.add(this.malla);
  }
+
+ /** Otro con la misma malla, pero con sus propios huesos y su material. */
+ gemelo(material: THREE.MeshToonMaterial): Muneco { return new Muneco(this.malla.geometry, material); }
 
  hueso(nombre: string): THREE.Bone {
   const h = this.huesos.get(nombre);
@@ -98,10 +102,12 @@ export class Muneco {
   mano.quaternion.slerp(paso.identity(), peso);
  }
 
- /** Con los pies en `pies`, mirando a `rumbo` (el cuerpo se modela mirando a +x). */
- colocar(pies: [number, number, number], rumbo: number): void {
-  this.grupo.position.set(...pies);
-  this.grupo.rotation.y = rumbo - Math.PI / 2;
+ /** Con los pies en `pies`, mirando a `rumbo` (el cuerpo se modela mirando a +x). `tumbado`: de 0 (de pie) a 1 (echado sobre el lado derecho). */
+ colocar(pies: [number, number, number], rumbo: number, tumbado = 0): void {
+  const y = rumbo - Math.PI / 2, vuelco = (tumbado * Math.PI) / 2, cadera = this.hueso('pelvis').position.y * Math.sin(vuelco);
+  // Al volcarse, la cadera se queda sobre los pies y el costado encima del suelo.
+  this.grupo.position.set(pies[0] - Math.sin(y) * cadera, pies[1] + GROSOR * Math.sin(vuelco), pies[2] - Math.cos(y) * cadera);
+  this.grupo.rotation.set(vuelco, y, 0, 'YXZ');
  }
 
  /** De 1 (entero) a 0 (no se dibuja). A medias va en la capa de los trazos, que no entra en la pasada de contornos. */

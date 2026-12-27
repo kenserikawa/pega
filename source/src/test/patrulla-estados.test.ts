@@ -3,15 +3,14 @@ import assert from 'node:assert/strict';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearMundo } from '../calle/mundo.ts';
-import { Patrulla, rutaPatrulla, type Suceso, ve } from '../calle/patrulla.ts';
+import { Patrulla, rutaPatrulla, type Suceso } from '../calle/patrulla.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const Z = zonaReal(), M = crearMundo(Z), RUTA = rutaPatrulla(Z);
 const PARED: Punto = [81.7, 225.3], OCULTO: Punto = [110, 262]; // en la calle de la Luna, tras la esquina
-const CRUCE = Z.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
 const DT = 1 / 60;
-type Jugador = { p: Punto; creando: boolean; escondite: number };
-const en = (p: Punto, creando = true, escondite = 4): Jugador => ({ p, creando, escondite });
+type Jugador = { p: Punto; v: Punto; creando: boolean };
+const en = (p: Punto, creando = true): Jugador => ({ p, v: [0, 0], creando });
 /** Avanza hasta `segundos` (o hasta que `parar`) y devuelve los sucesos con su hora. */
 function correr(x: Patrulla, segundos: number, j: (t: number) => Jugador, parar?: () => boolean) {
  const r: { t: number; s: Suceso }[] = [];
@@ -21,16 +20,13 @@ function correr(x: Patrulla, segundos: number, j: (t: number) => Jugador, parar?
 }
 const nueva = (azar = () => 0) => new Patrulla(M, RUTA, azar);
 /** Una patrulla que acaba de avisar. */
-function avisada(escondite = 4, azar = () => 0): Patrulla {
+function avisada(azar = () => 0): Patrulla {
  const x = nueva(azar);
- const r = correr(x, 30, () => en(PARED, true, escondite), () => x.estado.fase === 'aviso');
- assert.deepEqual(r.nombres, ['aviso']);
+ assert.deepEqual(correr(x, 30, () => en(PARED), () => x.estado.fase === 'aviso').nombres, ['aviso']);
  return x;
 }
+const AZARES = [() => 0, () => 0.999];
 
-test('el sitio oculto de estas pruebas no se ve desde la ruta', () => {
- for (let d = 0; d < RUTA.puntos.length; d++) assert.ok(!ve(M, RUTA.puntos[d], OCULTO));
-});
 test('patrulla: pasear no la atrae', () => {
  const x = nueva();
  assert.deepEqual(correr(x, 300, () => en(PARED, false)).nombres, []);
@@ -48,98 +44,65 @@ test('patrulla: el azar elige entre 15 y 25 s, y por qué extremo viene', () => 
  assert.ok(Math.abs(r.t - 25) < 0.2, String(r.t));
  assert.notDeepEqual(x.estado.origen, avisada().estado.origen);
 });
-test('patrulla: el aviso dura lo que se tarda en esconderse más 0,5 s, entre 2,5 y 9', () => {
- for (const [escondite, dura] of [[0.3, 2.5], [4, 4.5], [Infinity, 9]])
-  assert.ok(Math.abs(avisada(escondite).estado.cuenta - dura) < 0.06, `${escondite}`);
-});
-test('patrulla: durante el aviso no te ve si sigues donde estabas, y luego sí', () => {
- for (const azar of [() => 0, () => 0.999]) {
-  const x = avisada(4, azar);
-  let visto = 0;
-  const r = correr(x, 20, () => { visto = Math.max(visto, x.estado.viendo); return en(PARED); }, () => x.estado.fase === 'pasada');
-  assert.deepEqual(r.nombres, ['llega']);
-  assert.ok(Math.abs(r.t - 4.5) < 0.1, String(r.t));
-  assert.equal(visto, 0);
-  correr(x, 1, () => en(PARED));
-  assert.ok(x.estado.viendo > 0.5, String(x.estado.viendo));
+test('patrulla: al acabar la cuenta, el coche está parado enfrente y se bajan dos', () => {
+ for (const azar of AZARES) {
+  const x = avisada(azar), r = correr(x, 20, () => en(PARED), () => x.estado.fase === 'persecucion');
+  assert.deepEqual(r.nombres, ['bajan']);
+  assert.ok(Math.abs(r.t - AJUSTES.aviso) < 0.5, `${r.t} s`);
+  assert.equal(x.estado.coche!.velocidad, 0);
+  assert.equal(x.estado.agentes.length, 2);
+  const c = x.estado.coche!.p;
+  assert.ok(Math.hypot(c[0] - PARED[0], c[1] - PARED[1]) < 20);
  }
 });
-test('patrulla: quedarse acaba en pillado, una vez, y la esquina queda vigilada 45 s', () => {
- const x = avisada();
- const r = correr(x, 30, () => en(PARED), () => x.estado.fase === 'vigilada');
- assert.deepEqual(r.nombres, ['llega', 'pillado']);
- assert.ok(r.sucesos[1].t - r.sucesos[0].t >= AJUSTES.pillar - 0.05, 'el tiempo entero viéndote');
- assert.equal(x.alerta, false);
- assert.ok(Math.abs(x.estado.cuenta - 45) < 0.1);
- const v = correr(x, 60, () => en(PARED), () => x.estado.fase === 'calma');
- assert.deepEqual(v.nombres, []);
- assert.ok(Math.abs(v.t - 45) < 0.2, String(v.t));
- assert.equal(x.estado.coche, null);
+test('patrulla: quedarse acaba en pillado, una vez, y la esquina queda vigilada', () => {
+ for (const azar of AZARES) {
+  const x = avisada(azar), r = correr(x, 30, () => en(PARED), () => x.estado.fase === 'vigilada');
+  assert.deepEqual(r.nombres, ['bajan', 'atrapado', 'pillado']);
+  const [, cogido, fin] = r.sucesos;
+  assert.ok(Math.abs(fin.t - cogido.t - AJUSTES.detencion) < 0.1, 'antes de acabar, lo reducen en el suelo');
+  assert.equal(x.alerta, false);
+  assert.ok(Math.abs(x.estado.cuenta - AJUSTES.vigilada) < 0.1);
+  const v = correr(x, 60, () => en(PARED), () => x.estado.fase === 'calma');
+  assert.deepEqual(v.nombres, []);
+  assert.ok(Math.abs(v.t - AJUSTES.vigilada) < 0.2, String(v.t));
+  assert.deepEqual([x.estado.coche, x.estado.agentes.length], [null, 0]);
+ }
 });
 test('patrulla: tras ser vigilada, la siguiente espera es de 25 a 40 s pintando', () => {
  const x = avisada();
  correr(x, 90, () => en(PARED), () => x.estado.fase === 'vigilada');
  correr(x, 90, () => en(PARED), () => x.estado.fase === 'calma');
- const r = correr(x, 60, () => en(PARED), () => x.alerta);
- assert.ok(Math.abs(r.t - 25) < 0.2, String(r.t));
+ assert.ok(Math.abs(correr(x, 60, () => en(PARED), () => x.alerta).t - 25) < 0.2);
 });
-test('patrulla: escondido, te libras cuando el coche se aleja del cruce, y él sigue hasta irse', () => {
- for (const azar of [() => 0, () => 0.999]) {
-  const x = avisada(4, azar);
-  const r = correr(x, 60, () => en(OCULTO, false), () => x.estado.fase === 'calma');
-  assert.deepEqual(r.nombres, ['llega', 'escapas']);
-  assert.ok(r.t < 20, `${r.t} s`);
-  assert.ok(x.estado.coche && Math.hypot(x.estado.coche.p[0] - CRUCE[0], x.estado.coche.p[1] - CRUCE[1]) > 18, 'aún en la calle, pero lejos');
+test('patrulla: si no dan contigo te libras; vuelven al coche y se van', () => {
+ for (const azar of AZARES) {
+  const x = avisada(azar), r = correr(x, 60, () => en(OCULTO, false), () => x.estado.fase === 'calma');
+  assert.deepEqual(r.nombres, ['bajan', 'escapas']);
+  assert.ok(r.t < 15, `${r.t} s`);
+  assert.equal(x.estado.agentes.length, 2);
+  const c = x.estado.coche!.p;
+  correr(x, 60, () => en(OCULTO, false), () => { assert.ok(!x.estado.agentes.length || x.estado.coche!.p[0] === c[0], 'el coche los espera'); return !x.estado.agentes.length; });
   assert.deepEqual(correr(x, 60, () => en(OCULTO, false), () => !x.estado.coche).nombres, []);
+  assert.equal(x.estado.coche, null);
+  assert.ok(correr(x, 60, () => en(PARED)).nombres.includes('aviso'), 'y vuelve a haber patrullas');
  }
 });
-test('patrulla: asomarse antes de tiempo hace esperar 2 s más escondido', () => {
- const x = avisada(), lejos = () => { const c = x.estado.coche!.p; return Math.hypot(c[0] - CRUCE[0], c[1] - CRUCE[1]); };
- let paso = false;
- correr(x, 60, () => en(OCULTO, false), () => { paso ||= lejos() < 3; return paso && lejos() > 19; });
- correr(x, 0.3, () => en(PARED, false));
- assert.ok(x.alerta && x.estado.viendo > 0);
- const r = correr(x, 60, () => en(OCULTO, false), () => !x.alerta);
- assert.deepEqual(r.nombres, ['escapas']);
- assert.ok(r.t > 1.9 && r.t < 2.6, `${r.t} s`);
-});
-test('patrulla: en alerta te puede pillar aunque ya no pintes', () => {
- const x = avisada();
- assert.deepEqual(correr(x, 30, () => en(PARED, false), () => !x.alerta).nombres, ['llega', 'pillado']);
-});
-test('patrulla: asomarse un segundo no basta; el coche frena y luego sigue', () => {
- const x = avisada();
- correr(x, 30, () => en(PARED), () => x.estado.viendo >= 0.5);
- const frenando = x.estado.coche!.velocidad;
- correr(x, 1, () => en(OCULTO, false));
- assert.equal(x.estado.viendo, 0);
- assert.ok(x.estado.coche!.velocidad > frenando);
- assert.deepEqual(correr(x, 60, () => en(OCULTO, false), () => !x.alerta).nombres, ['escapas']);
-});
-test('patrulla: un fotograma de 10 s no te pilla de golpe', () => {
- const x = avisada();
- correr(x, 30, () => en(PARED), () => x.estado.viendo > 0);
- const antes = x.estado.viendo;
+test('patrulla: un fotograma de 10 s no la adelanta de golpe', () => {
+ const x = avisada(), antes = x.estado.cuenta;
  assert.deepEqual(x.avanzar(10, en(PARED)), []);
- assert.ok(x.estado.viendo - antes <= 0.1 / AJUSTES.pillar + 1e-9);
+ assert.ok(antes - x.estado.cuenta <= 0.1 + 1e-9);
 });
 test('patrulla: el coche va por la ruta sin saltos', () => {
  const x = avisada();
  let antes = x.estado.coche!.p, max = 0;
- correr(x, 60, () => { const p = x.estado.coche!.p; max = Math.max(max, Math.hypot(p[0] - antes[0], p[1] - antes[1])); antes = p; return en(OCULTO, false); }, () => !x.estado.coche);
+ correr(x, 90, () => { const p = x.estado.coche!.p; max = Math.max(max, Math.hypot(p[0] - antes[0], p[1] - antes[1])); antes = p; return en(OCULTO, false); }, () => !x.estado.coche);
  assert.ok(max <= AJUSTES.coche.velocidad * DT + 0.01, String(max));
 });
-test('patrulla: con una vigilancia corta, el coche acaba de irse y luego vuelve a haber patrullas', () => {
- const antes = AJUSTES.vigilada;
- AJUSTES.vigilada = 5;
- try {
-  const x = avisada();
-  assert.ok(correr(x, 60, () => en(PARED), () => x.estado.fase === 'vigilada').nombres.includes('pillado'));
-  correr(x, 6, () => en(OCULTO, false));
-  assert.equal(x.estado.fase, 'calma');
-  assert.ok(x.estado.coche, 'aún está en la calle');
-  correr(x, 60, () => en(OCULTO, false));
-  assert.equal(x.estado.coche, null);
-  assert.ok(correr(x, 60, () => en(PARED)).nombres.includes('aviso'));
- } finally { AJUSTES.vigilada = antes; }
+test('patrulla: mientras lo reducen sigue en alerta y ya no se puede escapar', () => {
+ const x = avisada();
+ correr(x, 30, () => en(PARED), () => x.estado.fase === 'detenido');
+ assert.ok(x.alerta && x.estado.detenido === 0);
+ assert.deepEqual(correr(x, 1, () => en(OCULTO, false)).nombres, []);
+ assert.ok(Math.abs(x.estado.detenido! - 1) < 0.05);
 });

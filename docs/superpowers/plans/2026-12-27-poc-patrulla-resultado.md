@@ -8,7 +8,7 @@ Rama local `poc-patrulla`. Sin push ni despliegue. La web publicada no cambia.
 - **Pegar con la mano**: el muñeco va andando a la pared, se pone a un lado y pega el póster con la mano derecha: cola, papel y alisado. En los pósters más altos (por encima de 1,8 m) la mano se queda corta y solo apunta.
 - **Teclado**: E pegar, R firma, F pintar, M mapa, Supr quitar, Esc cancelar; pintando, W A S D y Espacio, 1–7 o Q/E color, rueda o Z/X grosor. La firma se sigue dibujando con el ratón.
 - **Graffiti**: «Pintar» lleva a la pared, y ahí arrastrar pinta: la cámara mira de frente y no se mueve, y el muñeco sigue el trazo con la mano derecha. Cada trazo se guarda al levantar el dedo. «Seguir pintando» retoma la pieza; tocarla andando permite borrarla.
-- **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Aviso rojo, flecha y cuenta atrás. Mientras te ve se llena una barra, y al esconderte baja el doble de rápido; si se llena (1,5 s), te pilla: apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s. Te libras cuando el coche ha pasado el cruce, se ha alejado 20 m y lleva 2 s sin verte.
+- **Patrulla** (ficticia): llega a los 15–25 s de estar pintando. Tras 4 s de aviso, el coche para enfrente y dos policías (el muñeco, con gorra y porra) corren a por ti. Son más rápidos que tú durante 10 s y luego se cansan. Te libras si pasan 4 s sin verte o a los 30 s. Si te cogen, el muñeco queda encogido en el suelo mientras le dan con la porra; luego apareces a 15–25 m, lo pintado sigue y en la esquina no se pinta durante 45 s.
 - **Tinta**: solo azul. Se ha quitado la negra, con su selector y `?tinta=`.
 - **Cuestas** (el relieve de `main`): el coche se inclina con la calzada; los graffitis, el póster propuesto y la cámara de pintar van a su altura sobre la acera. La patrulla ve igual que en llano: en esta esquina el terreno no tapa a nadie, y un test avisa si deja de ser así. Correr cuesta arriba no cansa ni frena.
 - Todo se guarda solo en este navegador, y se dice al guardar lo primero.
@@ -40,7 +40,7 @@ En Chrome sin ventana, con la gráfica del equipo, a 1280 × 800 con ratón y te
 Tras unir el relieve se han repetido todas menos las dos últimas, y se ha visto el coche en la cuesta.
 
 - Fluidez andando en escritorio, frente a `main`: 33 ms por fotograma en las dos (medido antes de unir el relieve).
-- La huida la jugó un guion que sigue el camino calculado; en dos intentos se quedó a la vista y lo pillaron.
+- La persecución, con un guion que huye por un camino fijo: en escritorio se libró a los 8 s y en el móvil simulado lo cogieron a los 10 s. No se ha medido la fluidez con los policías en pantalla.
 - De paso se ha arreglado un fallo que ya estaba en `main`: en táctil, tras un trazo soltado de golpe en el editor de firma, el toque siguiente se perdía y «Usar mi firma» no respondía a la primera (5 de 5 veces en Chrome; ahora, ninguna).
 - Pósters guardados con `main`: el código que los lee y escribe es el mismo; no se ha abierto uno creado allí.
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearMundo, libre, sobreCalzada } from '../calle/mundo.ts';
-import { alReves, buscarAndando, enRuta, pasosEscondite, pasosReaparicion, primerAvistamiento, rutaPatrulla, ve } from '../calle/patrulla.ts';
+import { alReves, buscarAndando, enRuta, pasosReaparicion, primerAvistamiento, rutaPatrulla, ve } from '../calle/patrulla.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const ZONA: Zona = {
@@ -59,17 +59,6 @@ test('buscarAndando: rodea el edificio por sitio libre', () => {
 test('buscarAndando: más lejos del máximo, null', () => {
  assert.equal(acabar(buscarAndando(M, [48, 55], 10, p => p[0] > 62)), null);
 });
-test('pasosEscondite: segundos corriendo hasta donde no se ve desde la ruta', () => {
- const r = { puntos: [[0, 45], [200, 45]] as Punto[], largo: 200, cruce: 100 };
- const s = acabar(pasosEscondite(M, r, [55, 48]));
- assert.ok(s > 1.5 && s < 6, String(s));
- assert.equal(acabar(pasosEscondite(M, r, [55, 150])), AJUSTES.arrancar); // ya está a más de 45 m
-});
-test('pasosEscondite: en la esquina real, una pared fácil y una difícil', () => {
- const facil = acabar(pasosEscondite(MR, RUTA, [87, 239.1])), dificil = acabar(pasosEscondite(MR, RUTA, [62, 247.8]));
- assert.ok(facil > 0.3 && facil < 3, String(facil));
- assert.ok(dificil > 5 && dificil < 8, String(dificil));
-});
 test('reaparicion: en una acera libre, a 15–25 m y donde el coche no lo ve', () => {
  const coche = enRuta(RUTA, RUTA.cruce).p;
  for (const desde of [[81.7, 225.3], [87, 239.1], [77.8, 248.1]] as Punto[]) {
@@ -82,12 +71,6 @@ test('reaparicion: en un tramo recto sin esquinas, una acera del anillo aunque s
  const p = acabar(pasosReaparicion(MR, enRuta(RUTA, RUTA.cruce).p, [62, 247.8]));
  assert.ok(libre(MR, p) && !sobreCalzada(MR, p));
  assert.ok(lejos(p, [62, 247.8]) >= 15 && lejos(p, [62, 247.8]) <= 25);
-});
-test('pasosEscondite: cede el turno a menudo', () => {
- const g = pasosEscondite(MR, RUTA, [62, 247.8]);
- let max = 0;
- for (let hecho = false; !hecho;) { const t = performance.now(); hecho = !!g.next().done; max = Math.max(max, performance.now() - t); }
- assert.ok(max < 50, `${max} ms`);
 });
 test('reaparicion: sin sitio en ese anillo, donde estaba', () => {
  const cercado: Zona = { ...ZONA, limite: [[100, 100], [101, 100], [101, 101], [100, 101], [100, 100]] };

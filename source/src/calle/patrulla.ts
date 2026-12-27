@@ -2,7 +2,8 @@
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import { libre, type Mundo, sobreCalzada, vistaLibre } from './mundo.ts';
+import { libre, type Mundo, sobreCalzada } from './mundo.ts';
+import { type Agente, Persecucion, seVe } from './persecucion.ts';
 
 /** El recorrido del coche. `cruce`: a cuántos metros del principio queda el cruce. */
 export type Ruta = { puntos: Punto[]; largo: number; cruce: number };
@@ -11,7 +12,6 @@ const CALLE = 'Calle de San Bernardo';
 const UNION = 0.1;          // dos ejes seguidos comparten extremo
 const CELDA = 0.5;          // rejilla con la que se busca andando
 const CEDER_CADA = 10;      // celdas miradas antes de ceder el turno (unos 3 ms en un ordenador)
-const CAMINO_MAX = 80;
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -79,10 +79,7 @@ export function enRuta(r: Ruta, d: number): { p: Punto; rumbo: number } {
 }
 
 /** ¿Ve el coche a quien está en p? Hasta AJUSTES.vista, en cualquier dirección, si no lo tapa un edificio. */
-export function ve(m: Mundo, coche: Punto, p: Punto): boolean {
- const d = lejos(coche, p);
- return d <= AJUSTES.vista && (d === 0 || vistaLibre(m, coche, p, d) >= d - 0.5);
-}
+export const ve = (m: Mundo, coche: Punto, p: Punto): boolean => seVe(m, coche, p, AJUSTES.vista);
 
 /** El primer metro de la ruta (mirando cada `cada` metros) desde el que se ve p; null si no se ve desde ninguno. */
 export function primerAvistamiento(m: Mundo, r: Ruta, p: Punto, cada = 1): number | null {
@@ -143,21 +140,6 @@ export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Pu
  return null;
 }
 
-/** Segundos corriendo desde `desde` hasta el punto más cercano que no se ve desde ningún metro de la ruta; Infinity si no hay. */
-export function* pasosEscondite(m: Mundo, r: Ruta, desde: Punto): Generator<void, number> {
- const coches: Punto[] = [];
- for (let d = 0; d <= r.largo; d++) coches.push(enRuta(r, d).p);
- let ultimo = 0; // desde donde se vio la celda anterior casi siempre se ve también la siguiente
- const oculto = (p: Punto) => {
-  if (ve(m, coches[ultimo], p)) return false;
-  const k = coches.findIndex(c => ve(m, c, p));
-  if (k >= 0) ultimo = k;
-  return k < 0;
- };
- const x = yield* buscarAndando(m, desde, CAMINO_MAX, oculto);
- return x ? x.metros / AJUSTES.correr + AJUSTES.arrancar : Infinity;
-}
-
 /**
  * Dónde aparece quien ha sido pillado: una acera a la que se llega andando, a 15–25 m y, si se puede, fuera de la vista
  * del coche (en un tramo recto y sin esquinas cerca no se puede). También cede el turno.
@@ -177,19 +159,28 @@ export function* pasosReaparicion(m: Mundo, coche: Punto, desde: Punto): Generat
 
 // ---------- la patrulla en marcha ----------
 
-/** calma: no hay nadie; aviso: viene; pasada: está aquí; vigilada: te pilló y en la esquina no se pinta. */
-export type FasePatrulla = 'calma' | 'aviso' | 'pasada' | 'vigilada';
-/** `cuenta`: segundos que quedan de aviso o de vigilancia. `origen`: por dónde viene. `viendo`: de 0 a 1, a 1 te pilla. */
-export type EstadoPatrulla = { fase: FasePatrulla; cuenta: number; origen: Punto | null; coche: { p: Punto; rumbo: number; velocidad: number } | null; viendo: number };
-export type Suceso = 'aviso' | 'llega' | 'escapas' | 'pillado';
+/** calma: no hay nadie; aviso: viene el coche; persecucion: dos policías corren a por ti; detenido: te tienen en el suelo; vigilada: te pillaron y en la esquina no se pinta. */
+export type FasePatrulla = 'calma' | 'aviso' | 'persecucion' | 'detenido' | 'vigilada';
+/**
+ * `cuenta`: segundos que quedan de aviso o de vigilancia. `origen`: por dónde viene. `agentes`: los que están en la calle,
+ * también cuando ya vuelven al coche. `cerca`: metros al más próximo que te persigue. `perdido`: de 0 (te ven) a 1 (se rinden). `detenido`: segundos que llevas en el suelo, y `puestos`, dónde se ponen.
+ */
+export type EstadoPatrulla = {
+ fase: FasePatrulla; cuenta: number; origen: Punto | null; coche: { p: Punto; rumbo: number; velocidad: number } | null;
+ agentes: Agente[]; cerca: number | null; perdido: number; detenido: number | null; puestos: Punto[];
+};
+export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
+/** El jugador: dónde está, a qué velocidad va y si está pintando. */
+type Quien = { p: Punto; v: Punto; creando: boolean };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
 const entre = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
-/** La velocidad del coche a `d` metros de la ruta: afloja poco a poco al acercarse al cruce. */
-function crucero(r: Ruta, d: number): number {
- const { velocidad, enCruce, radioCruce } = AJUSTES.coche;
- return enCruce + (velocidad - enCruce) * entre(Math.abs(d - r.cruce) / radioCruce - 1, 0, 1);
+/** La velocidad del coche a `d` metros de la ruta: afloja al acercarse al cruce y frena para quedarse en `parada`. */
+function crucero(r: Ruta, d: number, parada: number | null): number {
+ const { velocidad, enCruce, radioCruce, frenada } = AJUSTES.coche;
+ const v = enCruce + (velocidad - enCruce) * entre(Math.abs(d - r.cruce) / radioCruce - 1, 0, 1);
+ return parada === null ? v : Math.min(v, 0.3 + Math.sqrt(2 * frenada * Math.max(0, parada - d)));
 }
 
 export class Patrulla {
@@ -200,11 +191,11 @@ export class Patrulla {
  /** Segundos pintando que faltan para la próxima patrulla. */
  private espera: number;
  private cuenta = 0;
- private viendo = 0;
- /** Segundos seguidos sin verte. */
- private oculto = 0;
- /** El coche: su ruta (ida o vuelta), por qué metro va y lo que aún espera parado en el extremo. */
- private coche: { r: Ruta; d: number; velocidad: number; parado: number } | null = null;
+ private caza: Persecucion | null = null;
+ private jugador: Punto = [0, 0];
+ private suelo: Punto = [0, 0];
+ /** El coche: su ruta (ida o vuelta), por qué metro va, dónde para (null: sigue hasta irse) y lo que aún espera en el extremo. */
+ private coche: { r: Ruta; d: number; velocidad: number; parada: number | null; quieto: number } | null = null;
 
  constructor(m: Mundo, ruta: Ruta, azar: () => number = Math.random, primera: [number, number] = AJUSTES.primera) {
   this.m = m; this.ruta = ruta; this.azar = azar;
@@ -212,80 +203,86 @@ export class Patrulla {
  }
 
  get estado(): EstadoPatrulla {
-  const c = this.coche;
+  const c = this.coche, corren = this.fase === 'persecucion' && this.caza;
   return {
-   fase: this.fase, cuenta: this.cuenta, viendo: this.viendo,
+   fase: this.fase, cuenta: this.cuenta,
    origen: c && [...c.r.puntos[0]] as Punto,
-   coche: c && { ...enRuta(c.r, c.d), velocidad: c.parado > 0 ? 0 : c.velocidad },
+   coche: c && { ...enRuta(c.r, c.d), velocidad: c.velocidad },
+   agentes: this.caza?.agentes ?? [],
+   cerca: corren ? corren.cerca(this.jugador) : null,
+   perdido: corren ? Math.min(1, corren.sinVerte / AJUSTES.policia.sinVerte) : 0,
+   detenido: this.fase === 'detenido' ? AJUSTES.detencion - this.cuenta : null,
+   puestos: this.caza?.puestos ?? [],
   };
  }
 
- /** Viene o está aquí: te puede ver, y ni se sube a la vista aérea ni se vuelve a pintar. */
- get alerta(): boolean { return this.fase === 'aviso' || this.fase === 'pasada'; }
+ /** Viene o te persigue: ni se sube a la vista aérea ni se vuelve a pintar. */
+ get alerta(): boolean { return this.fase === 'aviso' || this.fase === 'detenido' || this.fase === 'persecucion'; }
 
- /** `escondite`: segundos corriendo hasta quedar fuera de la vista desde donde se pinta (pasosEscondite). */
- avanzar(dt: number, j: { p: Punto; creando: boolean; escondite: number }): Suceso[] {
+ avanzar(dt: number, j: Quien): Suceso[] {
   const sucesos: Suceso[] = [];
+  this.jugador = j.p;
   for (let queda = Math.min(dt, SALTO_MAX); queda > 1e-9; queda -= PASO) this.paso(Math.min(PASO, queda), j, sucesos);
   return sucesos;
  }
 
  private sorteo([min, max]: [number, number]): number { return min + (max - min) * this.azar(); }
 
- private paso(dt: number, j: { p: Punto; creando: boolean; escondite: number }, sucesos: Suceso[]) {
-  if (this.fase === 'calma') {
-   // El coche puede seguir en la calle, porque te has librado o al acabar la vigilancia: que termine de irse.
-   const queda = this.coche;
-   if (queda) { this.mover(queda, false, dt); if (queda.d >= queda.r.largo) this.coche = null; return; }
-   if (!j.creando) return;
-   this.espera -= dt;
-   if (this.espera <= 0) { this.salir(j.p, j.escondite); sucesos.push('aviso'); }
+ private paso(dt: number, j: Quien, sucesos: Suceso[]) {
+  const c = this.coche;
+  if (this.fase === 'persecucion') {
+   const r = this.caza!.avanzar(dt, j.p, j.v);
+   if (r === 'atrapado') { this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; this.suelo = [j.p[0], j.p[1]]; sucesos.push('atrapado'); }
+   else if (r) { this.calmar(); sucesos.push('escapas'); }
    return;
   }
-  if (this.fase !== 'pasada') this.cuenta = Math.max(0, this.cuenta - dt);
-  if (this.fase === 'aviso' && this.cuenta <= 0) { this.fase = 'pasada'; sucesos.push('llega'); }
-  const c = this.coche;
-  if (c) {
-   const visto = this.alerta && c.parado <= 0 && ve(this.m, enRuta(c.r, c.d).p, j.p);
-   this.mover(c, visto, dt);
-   if (this.alerta) {
-    this.oculto = visto ? 0 : this.oculto + dt;
-    this.viendo = entre(this.viendo + (visto ? dt / AJUSTES.pillar : (-2 * dt) / AJUSTES.pillar), 0, 1);
-    if (this.viendo >= 1 - 1e-9) { this.fase = 'vigilada'; this.cuenta = AJUSTES.vigilada; this.viendo = 0; sucesos.push('pillado'); return; }
-    const { lejos: metros, sinVerte } = AJUSTES.librarse;
-    if (this.fase === 'pasada' && this.viendo <= 0 && this.oculto >= sinVerte && c.d >= c.r.cruce + metros) { sucesos.push('escapas'); this.calmar(); }
-   }
-   if (c.d >= c.r.largo) {
-    this.coche = null;
-    if (this.alerta) { sucesos.push('escapas'); this.calmar(); }
-   }
+  if (this.fase === 'detenido') {
+   this.cuenta = Math.max(0, this.cuenta - dt);
+   this.caza!.reducir(dt, this.suelo);
+   if (this.cuenta <= 0) { this.fase = 'vigilada'; this.cuenta = AJUSTES.vigilada; sucesos.push('pillado'); }
+   return;
   }
-  if (this.fase === 'vigilada' && this.cuenta <= 0) this.calmar();
+  if (this.fase === 'aviso') {
+   this.cuenta = Math.max(0, this.cuenta - dt);
+   this.mover(c!, dt);
+   this.caza!.mirar(j.p, dt, ve(this.m, enRuta(c!.r, c!.d).p, j.p));
+   if (c!.d >= c!.parada!) {
+    c!.velocidad = this.cuenta = 0;
+    this.caza!.bajar(enRuta(c!.r, c!.d));
+    this.fase = 'persecucion';
+    sucesos.push('bajan');
+   }
+   return;
+  }
+  // Te hayan pillado o no, los policías vuelven al coche, el coche se va y hasta entonces no viene otro.
+  if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) c.parada = null; } }
+  else if (c) { this.mover(c, dt); if (c.d >= c.r.largo) this.coche = null; }
+  if (this.fase === 'vigilada') { this.cuenta = Math.max(0, this.cuenta - dt); if (this.cuenta <= 0) this.calmar(); return; }
+  if (c || !j.creando) return;
+  this.espera -= dt;
+  if (this.espera <= 0) { this.salir(j.p); sucesos.push('aviso'); }
  }
 
  private calmar() {
   this.fase = 'calma';
-  this.cuenta = this.viendo = 0;
+  this.cuenta = 0;
   this.espera = this.sorteo(AJUSTES.siguientes);
  }
 
- /** Mientras te ve, frena hasta pararse; si te pierde, vuelve a acelerar. */
- private mover(c: NonNullable<Patrulla['coche']>, visto: boolean, dt: number) {
-  if (c.parado > 0) { c.parado -= dt; return; }
-  const cambio = AJUSTES.coche.frenada * dt;
-  c.velocidad = visto ? Math.max(0, c.velocidad - cambio) : Math.min(crucero(c.r, c.d), c.velocidad + cambio);
-  c.d += c.velocidad * dt;
+ private mover(c: NonNullable<Patrulla['coche']>, dt: number) {
+  if (c.quieto > 0) { c.quieto -= dt; return; }
+  c.velocidad = Math.min(crucero(c.r, c.d, c.parada), c.velocidad + AJUSTES.coche.frenada * dt);
+  c.d = Math.min(c.parada ?? Infinity, c.d + c.velocidad * dt);
  }
 
- /** Sale de modo que, al acabar la cuenta, esté a un metro de empezar a ver `p`. Si la ruta se queda corta, espera en el extremo. */
- private salir(p: Punto, escondite: number) {
-  const { margen, min, max } = AJUSTES.aviso;
-  const r = this.azar() < 0.5 ? this.ruta : alReves(this.ruta);
+ /** Sale de modo que, al acabar la cuenta, esté parado enfrente de `p`. Si la ruta se queda corta, espera en el extremo. */
+ private salir(p: Punto) {
+  const r = this.azar() < 0.5 ? this.ruta : alReves(this.ruta), parada = proyectado(r.puntos, p).d;
   this.fase = 'aviso';
-  this.oculto = 0;
-  this.cuenta = entre(escondite + margen, min, max);
-  let d = Math.max(0, (primerAvistamiento(this.m, r, p) ?? r.cruce) - 1), queda = this.cuenta;
-  while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d) * PASO); queda -= PASO; }
-  this.coche = { r, d, velocidad: crucero(r, d), parado: Math.max(0, queda) };
+  this.cuenta = AJUSTES.aviso;
+  this.caza = new Persecucion(this.m, p);
+  let d = parada, queda = this.cuenta;
+  while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d, parada) * PASO); queda -= PASO; }
+  this.coche = { r, d, velocidad: crucero(r, d, parada), parada, quieto: Math.max(0, queda) };
  }
 }
