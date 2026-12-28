@@ -2,7 +2,7 @@
 // recorrido calculado y las piernas se doblan para alcanzarlo, así que el paso va siempre al ritmo de la velocidad.
 import { CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
 import type { Opinion } from './opiniones.ts';
-import { ANDAR, CORRER, DESPEGUE, type Jugador } from './fisica.ts';
+import { ANDAR, CORRER, DESPEGUE, ESPRINTAR, type Jugador } from './fisica.ts';
 
 const LADOS = ['I', 'D'] as const;
 type Lado = (typeof LADOS)[number];
@@ -68,7 +68,8 @@ const MARCHA_ANDAR: Marcha = {
  cadera: 0.858, vaiven: -0.014, centro: 0.29,
 };
 function marchaCorrer(v: number): Marcha {
- const k = entre((v - 3) / 3), ciclo = mezcla(0.72, 0.6, k), b = mezcla(0.34, 0.23, k), l = v * ciclo * b, x0 = 0.37 * l, x1 = x0 - l, e = mezcla(0.6, 1, k);
+ const k = entre((v - 3) / 3), q = entre((v - CORRER) / 2); // q: de correr (6 m/s) a esprintar (8)
+ const ciclo = mezcla(0.72, 0.6, k) - 0.06 * q, b = mezcla(0.34, 0.23, k) - 0.04 * q, l = v * ciclo * b, x0 = 0.37 * l, x1 = x0 - l, e = mezcla(0.6, 1, k);
  return {
   ciclo, apoyo: b, x0, x1,
   x: [[b, x1], [b + 0.13, x1 - 0.06 * e], [0.56, -0.24 * e], [0.7, 0.17 * e], [0.84, 0.43 * e], [0.93, x0 + 0.06 * e], [1, x0]],
@@ -109,7 +110,7 @@ export function poseAndar(fase: number): Pose {
  return p;
 }
 export function poseCorrer(fase: number, v: number): Pose {
- v = entre(v, 3, CORRER);
+ v = entre(v, 3, ESPRINTAR);
  const k = (v - 3) / (CORRER - 3), p = piernas(marchaCorrer(v), fase, v), c = Math.cos(VUELTA * fase);
  p.pelvis = -9 * G * c; p.torso = 14 * G * c; p.ladeo = 4 * G * Math.sin(VUELTA * fase); p.tronco = mezcla(8, 14, k) * G;
  brazos(p, fase, { amplitud: mezcla(34, 48, k), centro: -6, codo: 88, extra: 16, abre: 10 });
@@ -324,7 +325,7 @@ export class Animador {
 
   // Se acelera en décimas de segundo: el cuerpo tarda un poco más en cambiar de paso, para que no dé un tirón.
   const moverse = this.moverse = hacia(this.moverse, entre(v / 1.2), 0.06, dt), correr = this.correr = hacia(this.correr, entre((v - 2.2) / 0.8), 0.12, dt);
-  if (!enAire) this.fase += (dt / mezcla(MARCHA_ANDAR.ciclo, cicloDe(entre(v, 3, CORRER)), correr)) * entre(v / ANDAR, moverse > 0 ? 0.4 : 0, 1);
+  if (!enAire) this.fase += (dt / mezcla(MARCHA_ANDAR.ciclo, cicloDe(entre(v, 3, ESPRINTAR)), correr)) * entre(v / ANDAR, moverse > 0 ? 0.4 : 0, 1);
   let p = mezclar(poseReposo(this.parado), mezclar(poseAndar(this.fase), poseCorrer(this.fase, v), correr), moverse);
   p = mezclar(p, poseAgachado(0.68, -35, 28), this.impulso);
   if (this.caida < FLEXION) p = mezclar(p, poseAgachado(0.68, 14, 24), this.fuerza * Math.sin((Math.PI * this.caida) / FLEXION));

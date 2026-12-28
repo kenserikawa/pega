@@ -67,6 +67,19 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @media (max-width:839px){.calle-teclas{justify-content:center}.calle-escritorio .calle-pista{bottom:252px}.calle-escritorio .calle-crear{bottom:248px}.calle.calle-escritorio .calle-pista-crear{bottom:330px}}
 @media (prefers-reduced-motion:reduce){.calle-cap{transition:none}}
 
+/* La stamina: solo se ve andando o corriendo libre. En táctil, encima del joystick y de su ancho; en escritorio, arriba a la derecha. */
+.calle-stamina{position:absolute;z-index:12;left:max(16px,env(safe-area-inset-left));bottom:calc(182px + env(safe-area-inset-bottom));width:120px;display:flex;align-items:center;pointer-events:none;opacity:0;transition:opacity .5s .3s}
+.calle-stamina-visible{opacity:1;transition:opacity .12s}
+.calle-stamina span{display:none}
+.calle-stamina svg{position:relative;z-index:1;flex:none;width:28px;height:28px;margin-right:-12px;fill:#ffd23f;stroke:#16151c;stroke-width:2;stroke-linejoin:round}
+.calle-stamina i{display:block;box-sizing:border-box;flex:1;height:14px;overflow:hidden;border:2px solid #16151c;border-radius:8px;background:rgba(255,255,255,.9)}
+.calle-stamina i::after{content:"";display:block;height:100%;background:#ffd23f;transform:scaleX(var(--queda,1));transform-origin:left}
+.calle-escritorio .calle-stamina{top:16px;right:16px;bottom:auto;left:auto;width:170px;display:block;color:#16151c}
+.calle-escritorio .calle-stamina svg{display:none}
+.calle-escritorio .calle-stamina span{display:block;width:fit-content;margin:0 0 4px auto;padding:1px 4px;background:rgba(255,255,255,.92);font-size:11px}
+.calle-escritorio .calle-stamina i{height:12px;border-radius:6px}
+@media (max-width:839px){.calle-escritorio .calle-stamina{top:3px;right:12px;width:110px}.calle-escritorio .calle-stamina span{display:none}.calle-escritorio .calle-stamina i{height:9px}}
+
 /* Pintar en la pared y la patrulla */
 .calle-rotulo{padding:0 14px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;border:2px dashed var(--tinta);background:#fff;text-transform:uppercase;letter-spacing:.06em}
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
