@@ -46,6 +46,7 @@ import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
 import { soltarSignos } from './signos.ts';
+import type { EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
@@ -168,6 +169,8 @@ export class Escena {
  ultimaCalle: Pose | null = null;
  alCambiarModo: ((m: Modo) => void) | null = null;
  alDibujar: ((ms: number, dibujos: number) => void) | null = null;
+ /** En cada fotograma a pie de calle, lo que sale en el minimapa. */
+ alMapa: ((x: EnMapa) => void) | null = null;
  /** El jugador: solo cuenta a pie de calle. Lo mueve avanzarCalle. */
  jugador: Jugador = { p: [0, 0], y: 0, v: [0, 0], vy: 0, rumbo: 0, estado: 'suelo', t: 0, bufer: 0 };
  /** Lo que hay que hacer cada fotograma mientras algo se mueve en la calle (lo ponen los controles). Devuelve si hace falta otro. */
@@ -1864,9 +1867,20 @@ export class Escena {
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
   this.frases.dibujar(this.renderer);
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
+  if (this.modo === 'calle') this.alMapa?.(this.enMapa);
   // El segundo plano empieza un poco después del primer fotograma, para que la página pinte antes sus botones.
   if (!this.dibujada) { this.dibujada = true; this.fondo = setTimeout(() => { this.fondo = undefined; this.programarFondo(); }, ESPERA_FONDO_MS); }
  };
+
+ /** La policía sale solo mientras te persigue: si no, se vería venir a través de las paredes y el sigilo sobraría. */
+ private get enMapa(): EnMapa {
+  const j = this.jugador, e = this.patrulla?.estado, suya = this.bici?.cual;
+  return {
+   p: j.p, mira: this.calleActual.rumbo, cuerpo: j.rumbo,
+   bicis: this.bicis.filter((_, k) => k !== suya).map(b => b.p),
+   policias: [...(e?.fase === 'persecucion' ? e.agentes : []), ...this.vigilantes.filter(x => x.v.teSigue).map(x => x.v.agente)].map(a => a.p),
+  };
+ }
 
  /** Cada persona cerca de ti, reflejada en el escaparate que tenga al lado (si lo tiene). */
  private ponerReflejos() {

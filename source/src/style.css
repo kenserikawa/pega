@@ -146,3 +146,14 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @keyframes lata-agita{0%,50%,100%{transform:rotate(0)}25%,75%{transform:rotate(-24deg) translateY(-3px)}}
 @keyframes lata-cambia{0%{transform:translateY(9px)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.calle-crear-lata,.calle-crear-lata g{animation:none}}
+/* El minimapa: arriba a la izquierda, que abajo están el joystick o las teclas. No recoge toques: debajo se mira. */
+.calle-mapa{--lado:132px;position:absolute;z-index:3;left:max(12px,env(safe-area-inset-left));top:calc(66px + env(safe-area-inset-top));width:var(--lado);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none}
+.calle-escritorio .calle-mapa{--lado:168px;top:16px;left:16px}
+.calle-mapa canvas{box-sizing:border-box;width:var(--lado);height:var(--lado);border:3px solid #16151c;border-radius:50%;background:#fff}
+.calle-mapa span{padding:1px 5px;background:rgba(255,255,255,.92);color:#16151c;font-size:11px;line-height:1.25;text-align:center}
+.calle-mapa span:empty{display:none}
+/* Tumbado, el nombre va al lado, que debajo está el joystick. */
+@media (max-height:480px){.calle .calle-mapa{--lado:104px;width:auto;flex-direction:row}}
+@media (max-width:839px){.calle-escritorio .calle-mapa{--lado:132px}}
+/* En vertical, los avisos se apartan: huyendo es cuando más falta hace el mapa. */
+@media (max-width:599px){.calle:has(.calle-mapa) :is(.calle-alerta,.calle-aviso){left:156px;right:12px;max-width:none}.calle:has(.calle-mapa) .calle-alerta{width:auto;font-size:13px}}
