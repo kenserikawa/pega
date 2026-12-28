@@ -36,6 +36,7 @@ import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
+import { Pegatinas, atlasDeLienzo } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
@@ -102,6 +103,8 @@ export class Escena {
  readonly materiales: Materiales;
  /** Los pósters pegados: solo se ven a pie de calle, a 150 m o menos. */
  readonly posteres: Posteres;
+ /** Las pegatinas de señales, farolas y semáforos: solo se ven a pie de calle, a 40 m o menos. */
+ readonly pegatinas: Pegatinas;
  /** Los graffitis: se ven como los pósters, y también mientras se pintan. */
  readonly piezas: Piezas;
  /** La patrulla en cada fotograma, con lo que acaba de pasar. Solo hay patrulla desde la primera vez que se pinta. */
@@ -253,6 +256,10 @@ export class Escena {
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
   this.posteres = new Posteres(raizPosteres, zona.edificios, TINTA, hojaDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
+  const raizPegatinas = new THREE.Group();
+  raizPegatinas.name = 'pegatinas';
+  this.escena.add(raizPegatinas);
+  this.pegatinas = new Pegatinas(raizPegatinas, zona.pegables, TINTA, atlasDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
   const raizPiezas = new THREE.Group();
   raizPiezas.name = 'graffitis';
   this.escena.add(raizPiezas, this.escupitajos.raiz);
@@ -1145,6 +1152,7 @@ export class Escena {
    for (const o of this.grafico.objetos) for (const x of o.mallas ?? []) x.visible = false;
    for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
    this.posteres.ver(null);
+   this.pegatinas.ver(null);
    this.carteles?.ver(null);
   }
  }
@@ -1202,6 +1210,7 @@ export class Escena {
    if (t.objeto) t.objeto.visible = ver;
   }
   this.posteres.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.pegatinas.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.piezas.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
@@ -1288,6 +1297,7 @@ export class Escena {
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();
+  this.pegatinas.destruir();
   this.piezas.destruir();
   this.frases.vaciar();
   this.escupitajos.vaciar();
