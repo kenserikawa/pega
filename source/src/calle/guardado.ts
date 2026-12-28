@@ -11,6 +11,8 @@ export type ModoGuardado = 'disponible' | 'sin-guardar' | 'recuperado';
 
 export const VACIO: Pegado = Object.freeze({ version: 1, actual: '', firmas: Object.freeze({}), posters: Object.freeze([]) as unknown as Poster[], pegatinas: Object.freeze([]) as unknown as Pegatina[] }) as Pegado;
 export const GIRO_MAX = 3 * Math.PI / 180;
+/** Hasta dónde llega un póster girado ±3° (la caja del cuadrado girado): dos más cerca que esto pueden solaparse. */
+export const ALCANCE_SOLAPE = LADO * (Math.cos(GIRO_MAX) + Math.sin(GIRO_MAX));
 
 const ID_FIRMA = /^f[\w-]{1,40}$/;
 const ID_POSTER = /^p[\w-]{1,40}$/;

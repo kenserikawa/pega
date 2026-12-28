@@ -1,0 +1,41 @@
+// Dónde está una marca en la zona, y si ahí cabe: con las mismas cuentas que la web al pegar, así que lo que esta deja
+// poner, el servidor lo acepta. Sin DOM ni Three.js.
+import type { Edificio, Pegable, Punto, Zona } from '../../datos/lib/tipos.ts';
+import { colocar, enMundo, tramoDe } from '../calle/pared.ts';
+import { encajar, superficies } from '../calle/superficies.ts';
+import type { Marca } from './marcas.ts';
+
+/** Cuánto habría que correr, como mucho, un póster o una pegatina para que quepa. */
+const HOLGURA_POSTER = 0.01, HOLGURA_PEGATINA = 0.001;
+const REDONDEO = 1e-6;
+
+export type Indice = { edificios: Map<string, Edificio>; pegables: Map<string, Pegable> };
+
+export function indiceDe(zona: Pick<Zona, 'edificios' | 'pegables'>): Indice {
+ return { edificios: new Map(zona.edificios.map(e => [e.id, e])), pegables: new Map(zona.pegables.map(o => [o.id, o])) };
+}
+
+/** Dónde está en la zona; null si su pared u objeto no existe o ahí no cabe. */
+export function posicionDe(i: Indice, m: Marca): Punto | null {
+ if (m.tipo === 'pegatina') {
+  const o = i.pegables.get(m.objeto), cara = o && superficies(o).find(s => s.parte === m.parte && s.cara === m.cara);
+  const sitio = cara && encajar(cara, m.u, m.v, m.giro);
+  if (!o || !cara || !sitio) return null;
+  // en un cilindro, u es un ángulo
+  const du = (sitio.u - m.u) * (cara.tipo === 'cilindro' ? cara.r : 1);
+  // el pie del objeto y no la cara: así un objeto en el borde de dos cuadros no tiene un tope en cada uno
+  return Math.hypot(du, sitio.v - m.v) <= HOLGURA_PEGATINA ? o.p : null;
+ }
+ const t = tramoDe(i.edificios, m.edificio, m.tramo);
+ if (!t) return null;
+ if (m.tipo === 'poster') {
+  const c = colocar(t, m.s, m.y);
+  if (!c || Math.abs(c.s - m.s) > HOLGURA_POSTER || Math.abs(c.y - m.y) > HOLGURA_POSTER) return null;
+ } else {
+  // la pieza, entera dentro de la pared (a lo largo, como la dibuja piezas.ts)
+  if (m.s < m.ancho / 2 || m.s > t.largo - m.ancho / 2) return null;
+  if (m.y < m.alto / 2 - REDONDEO || m.y > t.altura - m.alto / 2 + REDONDEO) return null;
+ }
+ const { centro } = enMundo(t, m.s, 0, 0);
+ return [centro[0], centro[2]];
+}

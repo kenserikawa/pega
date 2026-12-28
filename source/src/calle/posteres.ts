@@ -3,7 +3,7 @@
 // Mientras se pega, el póster va aparte, con la cola, el rollo, la brocha y el brillo de mojado (pegado.ts).
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
-import { GIRO_MAX, type Poster } from './guardado.ts';
+import { ALCANCE_SOLAPE, type Poster } from './guardado.ts';
 import { dosTonos } from './estilo.ts';
 import { CAPA, colocar, enMundo, LADO, pieDe, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
 import { type Fase, fase } from './pegado.ts';
@@ -15,8 +15,6 @@ export type FabricaHoja = (firma: string, tinta: string, listo: () => void) => H
 
 const VISTA = 150;           // como los objetos y los trazos de la calle
 const CAPAS_MAX = 10;
-// Hasta dónde llega un póster girado ±3° (la caja del cuadrado girado): más cerca que esto, puede solaparse.
-const ALCANCE_SOLAPE = LADO * (Math.cos(GIRO_MAX) + Math.sin(GIRO_MAX));
 const TOLERANCIA = 0.01;     // un póster que habría que correr más de 1 cm ya no cabe donde estaba
 const LIENZO = 512, FIRMA_DESDE = 32, FIRMA_HASTA = 480, FILO = 8;
 export const PAPEL_POSTER = '#f4eedf';
