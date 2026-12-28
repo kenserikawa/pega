@@ -1,4 +1,5 @@
 // El grafo de Three.js de la zona, en trozos de 200 m. Se construye sin WebGL (sirve en Node).
+import type { SueloPrivado } from '../../datos/lib/privado.ts';
 import type { Valla } from '../../datos/lib/recintos.ts';
 import { geometriaRejas } from './reja.ts';
 import * as THREE from 'three';
@@ -63,10 +64,10 @@ export function crearGrafico(zona: Zona): Grafico {
 }
 
 /**
- * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales y las cebras. La calzada es un plano
+ * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales, el suelo de los recintos y las cebras. La calzada es un plano
  * hundido bajo todo el barrio, que se ve por los huecos de la acera. Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
  */
-export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = []): Generator<void, void, void> {
+export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = [], privado: SueloPrivado | null = null): Generator<void, void, void> {
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
  const hay = zona.aceras.length > 0, t = terrenoDe(zona);
  const suelo = function* (partes: THREE.BufferGeometry[], material: THREE.Material, y = 0) {
@@ -88,6 +89,11 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
  }
  if (zona.peatonales.length) {
   yield* suelo([yield* pasosPoligonos(zona.peatonales, t)], m.peatonal);
+ }
+ for (const [poligonos, y] of privado ? [[privado.acera, 0], [privado.calzada, -BORDILLO]] as const : []) {
+  if (!poligonos.length) continue;
+  poner(malla(yield* pasosPoligonos(poligonos, t), m.privado, { recibe: true, y }));
+  yield;
  }
  const cebras = geometriaCebras(zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)), t);
  if (!vacia(cebras)) poner(malla(cebras, m.cebra, { recibe: true }));

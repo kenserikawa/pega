@@ -4,7 +4,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { FACHADA_LEJOS, materialAristas, materialTrazosAire } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { EstadoLuces } from './luces.ts';
-import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, SOMBRA, SUELO, TINTA } from './paleta.ts';
+import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, PRIVADO, SOMBRA, SUELO, TINTA } from './paleta.ts';
 import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 
 export type Materiales = {
@@ -13,6 +13,7 @@ export type Materiales = {
  muneco: THREE.MeshToonMaterial;
  calzada: THREE.MeshToonMaterial;
  peatonal: THREE.MeshToonMaterial;
+ privado: THREE.MeshToonMaterial;
  suelo: THREE.MeshToonMaterial;
  cebra: THREE.MeshToonMaterial;
  tinta: THREE.MeshBasicMaterial;
@@ -126,6 +127,7 @@ export function crearMateriales(atlas: Atlas): Materiales {
   muneco: toon('#e2e2e2'), // un punto más oscuro que las fachadas, para que no se pierda delante de una
   calzada: toon(CALZADA), // sin adelantarla: de lejos se vería a través de la acera
   peatonal: toon(PEATONAL, -1),
+  privado: toon(PRIVADO, -1.5), // entre la peatonal y las cebras
   suelo: toon(SUELO),
   cebra: toon(BLANCO, -2),
   tinta: new THREE.MeshBasicMaterial({ color: TINTA }),

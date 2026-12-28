@@ -3,6 +3,8 @@ export const TINTA = '#1f3fae', SOMBRA = '#dfe6f6', CALZADA = '#c9cddb', PEATONA
 export const PAPEL = '#fcfcfa', SUELO = '#fbfbf8', BLANCO = '#ffffff';
 /** La maqueta vista desde el aire: la mesa (el azul del icono), su canto y la sombra que echa. */
 export const MESA = TINTA, CANTO = '#9fb2ee', SOMBRA_MESA = '#17308a';
+/** El suelo de los recintos vallados: el azul claro del canto, para que se vea que no es calle. */
+export const PRIVADO = CANTO;
 /** Lo que informa del juego (dónde se pinta, quién te ha visto), con su borde oscuro para que se lea sobre las paredes claras. */
 export const AMARILLO = '#ffd23f', NEGRO = '#16151c';
 /** El cristal de ventanas y escaparates: oscuro, con un poco de cielo reflejado. */
