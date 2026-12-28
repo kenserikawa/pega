@@ -73,26 +73,5 @@ test('objetos idénticos también con un solo objeto de cada clase y con la list
 });
 
 // Trazos de las fachadas: mismas posiciones, bit a bit, trozo a trozo.
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearTrazos, fachadasACalle } from '../calle/trazos.ts';
-import { crearTrazos as crearTrazosAntes } from './referencia/trazos.ts';
 
-test('trazos idénticos a la referencia, trozo a trozo', () => {
- const material = new LineMaterial();
- let tn = 0, tv = 0, trozos = 0;
- const fachadas = fachadasACalle(zona.edificios, zona.calles);
- for (const [k, g] of nueva.agrupar(fachadas, f => [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], 200)) {
-  let a!: ReturnType<typeof crearTrazos>, b!: ReturnType<typeof crearTrazos>;
-  tv += ms(() => { b = crearTrazosAntes(g, material); });
-  tn += ms(() => { a = crearTrazos(g, material); });
-  const pa = a.geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute, pb = b.geometry.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute;
-  assert.ok(pa.data.array instanceof Float32Array && pb.data.array instanceof Float32Array);
-  assert.ok(Buffer.from(pa.data.array.buffer, pa.data.array.byteOffset, pa.data.array.byteLength).equals(Buffer.from(pb.data.array.buffer, pb.data.array.byteOffset, pb.data.array.byteLength)), `trazos ${k}`);
-  assert.equal(a.geometry.instanceCount, b.geometry.instanceCount);
-  assert.deepEqual(a.geometry.boundingSphere, b.geometry.boundingSphere);
-  assert.equal(a.layers.mask, b.layers.mask);
-  trozos++;
- }
- assert.ok(trozos > 10);
- console.log(`# trazos: ${tv.toFixed(0)} ms antes → ${tn.toFixed(0)} ms ahora (${trozos} trozos)`);
-});
+// Los trazos de fachada ya no se comparan con la referencia: se redibujaron a propósito (ver tinta.test.ts, que vigila lo que gastan).

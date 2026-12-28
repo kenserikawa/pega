@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearJugador } from '../calle/fisica.ts';
-import { anchoCalle, crearMundo, libre, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
+import { anchoCalle, crearMundo, libre, ponerObstaculos, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { cuantosEn, decidir, type SucesoGente, Transeuntes } from '../calle/transeuntes.ts';
 import { zonaReal } from './zonaReal.ts';
+import { ZONA_PRUEBA } from './zonaPrueba.ts';
 
 const Z = zonaReal(), M = crearMundo(Z), PARED: Punto = [81.7, 225.3], OCULTO: Punto = [120, 262], DT = 1 / 30;
 /** Azar repetible. */
@@ -110,6 +111,25 @@ test('gente: al aparecer en otra parte del barrio ya hay gente a la vista, no ll
  correr(x, 0.5, quien(false, true, aqui));
  assert.ok(x.gente.some(g => dist(g.p, aqui) < 30), 'alguien cerca');
  assert.ok(x.gente.every(g => dist(g.p, aqui) < 80), 'los de antes ya no están');
+});
+
+test('gente: rodean un banco o un árbol en vez de quedarse andando contra él', () => {
+ // Un banco cruzado en mitad de la acera (sus tres círculos de choque) y un tronco más allá; alguien que viene de frente a cada uno.
+ for (const [obstaculos, z] of [[[29.4, 30, 30.6].map(v => ({ p: [100, v] as Punto, r: 0.35 })), 30], [[29.4, 30, 30.6].map(v => ({ p: [100, v] as Punto, r: 0.35 })), 30.3], [[{ p: [100, 30] as Punto, r: 0.2 }], 30]] as const) {
+  const mm = crearMundo(ZONA_PRUEBA);
+  ponerObstaculos(mm, [...obstaculos]);
+  const x = new Transeuntes(mm, () => 0.5, 0);
+  x.meter(crearJugador(mm, [94, z], Math.PI / 2));
+  let parado = 0;
+  for (let t = 0; t < 12; t += DT) {
+   const antes = x.gente[0].p;
+   x.avanzar(DT, { p: [97, 45], delinque: false, atento: true });
+   if (t > 1 && dist(antes, x.gente[0].p) < 0.2 * DT) parado += DT;
+  }
+  const g = x.gente[0];
+  assert.ok(g.p[0] > 101.5, `no pasa del obstáculo: se queda en ${g.p}`);
+  assert.ok(parado < 1, `${parado.toFixed(1)} s sin avanzar`);
+ }
 });
 test('gente: agachado, tampoco avisa de quien no puede verte', () => {
  const x = uno(0.5, 10, false);

@@ -1,15 +1,18 @@
-// Trazos de fachada (puertas, escaparates, ventanas y balcones) solo en las paredes que dan a una calle,
-// y el cristal oscuro de ventanas y escaparates.
+// Trazos de fachada (portales, escaparates, ventanas, balcones y cornisas) solo en las paredes que dan a una calle,
+// y el cristal oscuro de ventanas y escaparates. Cada parcela es una casa con su estilo (casas.ts): de él sale el dibujo.
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
+import { adornoDe, azar, type Casa, casaDe, hash, parcela, PLANTAS_ALTA, repartirPortales, vanosDe, type Vano } from './casas.ts';
 import { abierto, areaConSigno } from './geometria.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 
 export type Fachada = { a: Punto; b: Punto; normal: Punto; plantas: number; semilla: number;
+ /** La casa (la parcela) a la que pertenece y cuántos de sus portales dan a esta pared. */
+ casa: Casa; portales: number;
  /** Con relieve: el terreno y la altura desde la que se cuentan las plantas. */
  cuesta?: { terreno: Terreno; base: number } };
 
@@ -17,28 +20,21 @@ export type Fachada = { a: Punto; b: Punto; normal: Punto; plantas: number; semi
 export const CAPA_TRAZOS = 1;
 
 const MINIMO = 2.5, MARGEN_CALLE = 10, CELDA = 50, COSENO = 0.5;
-const ALTO_PLANTA = 3.2, VANO = 3.2;
+const ALTO_PLANTA = 3.2;
 const ALTO_BAJO = 2.8;         // hasta aquí llegan puertas y escaparates: por encima puede ir otra fila de ventanas
 /** Los trazos van a FUERA de la pared y tienen ANCHO_TRAZO de grosor, en metros (miran siempre a la cámara). */
 export const FUERA = 0.03, ANCHO_TRAZO = 0.045;
 /** El cristal va entre la pared y los trazos: el marco de tinta se dibuja encima. */
 export const FUERA_CRISTAL = 0.015;
+/** De cada hueco con persiana: los que la tienen bajada del todo y los que la tienen a medio bajar. */
+const BAJADA = 0.07, A_MEDIAS = 0.15;
+/** El toldo: lo que baja desde el dintel y lo que se abre a cada lado. La cuerda de tender, sobre el suelo de su planta. */
+const TOLDO = { alto: 0.75, vuelo: 0.12 }, CUERDA = 0.8;
 
 /** Un cristal en una fachada: de s0 a s1 metros desde `a` y de y0 a y1 de altura. `bajo`: escaparate de la planta baja. */
 export type Cristal = { s0: number; y0: number; s1: number; y1: number; bajo: boolean };
 
 type Segmento = { a: Punto; b: Punto; alcance: number };
-
-function hash(texto: string): number {
- let h = 0x811c9dc5;
- for (let i = 0; i < texto.length; i++) { h ^= texto.charCodeAt(i); h = Math.imul(h, 0x01000193); }
- return h >>> 0;
-}
-
-function azar(semilla: number) {
- let s = semilla | 0;
- return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
 
 /** Rejilla de 50 m con los tramos de calle que pueden estar a su alcance (ancho/2 + 10 m). */
 function rejilla(calles: Calle[]): Map<string, Segmento[]> {
@@ -74,7 +70,7 @@ function daACalle(m: Punto, n: Punto, cerca: Segmento[]): boolean {
 /** Paredes de al menos 2,5 m cuya normal exterior apunta a una calle cercana. */
 export function fachadasACalle(edificios: Edificio[], calles: Calle[], t: Terreno = LLANO): Fachada[] {
  const r = rejilla(calles);
- const fachadas: Fachada[] = [];
+ const fachadas: Fachada[] = [], casas = new Map<string, { casa: Casa; fachadas: Fachada[] }>();
  for (const e of edificios) {
   const anillo = abierto(e.planta);
   if (anillo.length < 3) continue;
@@ -86,8 +82,19 @@ export function fachadasACalle(edificios: Edificio[], calles: Calle[], t: Terren
    const n: Punto = [(s * dz) / l, (-s * dx) / l];
    const m: Punto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
    const cerca = r.get(`${Math.floor(m[0] / CELDA)},${Math.floor(m[1] / CELDA)}`);
-   if (cerca && daACalle(m, n, cerca)) fachadas.push({ a, b, normal: n, plantas: e.plantas, semilla: hash(`${e.id}:${i}`), ...(!t.llano && { cuesta: { terreno: t, base: t.base(e) } }) });
+   if (!cerca || !daACalle(m, n, cerca)) continue;
+   const k = parcela(e.id);
+   let c = casas.get(k);
+   if (!c) casas.set(k, c = { casa: casaDe(k), fachadas: [] });
+   const f: Fachada = { a, b, normal: n, plantas: e.plantas, semilla: hash(`${e.id}:${i}`), casa: c.casa, portales: 0, ...(!t.llano && { cuesta: { terreno: t, base: t.base(e) } }) };
+   fachadas.push(f);
+   c.fachadas.push(f);
   }
+ }
+ // Los portales de cada casa, repartidos entre todas sus fachadas.
+ for (const c of casas.values()) {
+  const portales = repartirPortales(c.fachadas.map(f => Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1])));
+  c.fachadas.forEach((f, i) => { f.portales = portales[i]; });
  }
  return fachadas;
 }
@@ -111,32 +118,145 @@ type Segmento = (x0: number, y0: number, z0: number, x1: number, y1: number, z1:
 /** Recibe cada cristal, en metros sobre la fachada. */
 type AlCristal = (s0: number, y0: number, s1: number, y1: number, bajo: boolean) => void;
 
-/** Los segmentos de los trazos de una fachada, en orden, sin arrays intermedios; y, si se pide, sus cristales. */
+/** Los segmentos de los trazos de una fachada, en orden; y, si se pide, sus cristales. */
 function escribirTrazos(f: Fachada, segmento: Segmento, cristal?: AlCristal) {
- const { a, b, normal: n } = f;
+ const { a, b, normal: n, casa } = f;
  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
  const u0 = (b[0] - a[0]) / L, u1 = (b[1] - a[1]) / L;
  const seg = (s0: number, y0: number, s1: number, y1: number) =>
   segmento(a[0] + u0 * s0 + n[0] * FUERA, y0, a[1] + u1 * s0 + n[1] * FUERA, a[0] + u0 * s1 + n[0] * FUERA, y1, a[1] + u1 * s1 + n[1] * FUERA);
- const rect = (s0: number, y0: number, s1: number, y1: number) => { seg(s0, y0, s1, y0); seg(s1, y0, s1, y1); seg(s1, y1, s0, y1); seg(s0, y1, s0, y0); };
+ /** Un hueco sin su lado de abajo (lo pone la losa, el alféizar o la acera) y uno entero. */
+ const marco = (s0: number, y0: number, s1: number, y1: number) => { seg(s0, y0, s0, y1); seg(s0, y1, s1, y1); seg(s1, y1, s1, y0); };
+ const rect = (s0: number, y0: number, s1: number, y1: number) => { marco(s0, y0, s1, y1); seg(s1, y0, s0, y0); };
  const suelo = (s: number) => { const d = Math.max(0, Math.min(L, s)); return f.cuesta!.terreno.cota(a[0] + u0 * d, a[1] + u1 * d); };
- const rnd = azar(f.semilla);
- const vanos = Math.max(1, Math.round(L / VANO)), ancho = L / vanos;
- for (let v = 0; v < vanos; v++) {
-  const c = ancho * (v + 0.5);
-  // La puerta, a la altura de la acera en el lado más alto de su vano (como con un escalón).
-  const h = f.cuesta ? Math.max(suelo(c - 1.1), suelo(c + 1.1)) : 0, base = f.cuesta?.base ?? 0;
-  if (rnd() < 0.6) rect(c - 0.85, h, c + 0.85, h + 2.7);
-  else { rect(c - 1.1, h + 0.15, c + 1.1, h + 2.6); seg(c - 1.1, h + 1.4, c + 1.1, h + 1.4); cristal?.(c - 1.1, h + 0.15, c + 1.1, h + 2.6, true); }
+ const vanos = vanosDe(f), base = f.cuesta?.base ?? 0, techo = base + f.plantas * ALTO_PLANTA;
+ const rnd = azar(f.semilla ^ 0x5bd1e995); // otro azar que el de los vanos: el de cada hueco
+
+ // La planta baja de cada vano y la primera planta que cabe encima.
+ const primeras: number[] = [];
+ let desde = 1;
+ for (const v of vanos) {
+  const c = v.centro, medio = v.ancho / 2;
+  // A la altura de la acera en el lado más alto de su vano (como con un escalón).
+  const h = f.cuesta ? Math.max(suelo(c - 1.1), suelo(c + 1.1)) : 0;
+  if (v.bajo === 'portal') {
+   // Dos hojas bajo un montante; el dintel, recto o en arco de tres tramos.
+   const w = Math.min(0.75, medio - 0.2), alto = h + ALTO_BAJO, arranque = casa.arco ? alto - 0.35 : alto, hojas = casa.arco ? arranque : h + 2.25;
+   seg(c - w, h, c - w, arranque); seg(c + w, arranque, c + w, h); seg(c + w, h, c - w, h);
+   if (casa.arco) { seg(c - w, arranque, c - w / 2, alto); seg(c - w / 2, alto, c + w / 2, alto); seg(c + w / 2, alto, c + w, arranque); }
+   else seg(c - w, alto, c + w, alto);
+   seg(c - w, hojas, c + w, hojas); seg(c, h, c, hojas);
+  } else if (v.bajo === 'reja') {
+   // La ventana de un bajo de viviendas, con dos barrotes, sobre el zócalo de la casa.
+   rect(c - 0.5, h + 1, c + 0.5, h + 2.4);
+   seg(c - 0.17, h + 1, c - 0.17, h + 2.4); seg(c + 0.17, h + 1, c + 0.17, h + 2.4);
+   seg(c - medio, h + 0.9, c + medio, h + 0.9);
+   cristal?.(c - 0.5, h + 1, c + 0.5, h + 2.4, false);
+  } else {
+   const w = Math.min(1.1, medio - 0.25), y0 = h + 0.15, y1 = h + 2.6;
+   rect(c - w, y0, c + w, y1);
+   if (v.bajo === 'escaparate') { seg(c - w, h + 2.15, c + w, h + 2.15); cristal?.(c - w, y0, c + w, y1, true); }
+   else { seg(c - w, y0 + (y1 - y0) / 3, c + w, y0 + (y1 - y0) / 3); seg(c - w, y0 + ((y1 - y0) * 2) / 3, c + w, y0 + ((y1 - y0) * 2) / 3); }
+  }
   let primera = 1;
   while (f.cuesta && base + (primera - 1) * ALTO_PLANTA >= h + ALTO_BAJO) primera--;
-  for (let p = primera; p < f.plantas; p++) {
-   const y0 = base + p * ALTO_PLANTA;
-   rect(c - 0.5, y0 + 0.45, c + 0.5, y0 + 2.6);
-   cristal?.(c - 0.5, y0 + 0.45, c + 0.5, y0 + 2.6, false);
-   seg(c - 0.72, y0 + 1.05, c + 0.72, y0 + 1.05);
-   seg(c - 0.72, y0 + 0.08, c + 0.72, y0 + 0.08);
+  primeras.push(primera);
+  if (primera < desde) desde = primera;
+ }
+
+ // Las plantas de arriba, según el hueco de la casa (o el de las partes altas).
+ const tipo = f.plantas >= PLANTAS_ALTA ? casa.alta : casa.hueco;
+ /**
+  * Un hueco con su persiana: casi siempre subida; a veces a medio bajar (el cristal acaba en ella) o bajada del todo (sin cristal).
+  * Con toldo, el hueco solo se ve por debajo de él.
+  */
+ const hueco = (s0: number, y0: number, s1: number, y1: number, toldo: boolean) => {
+  const r = rnd();
+  if (toldo) {
+   const y = y1 - TOLDO.alto, v = TOLDO.vuelo;
+   seg(s0, y0, s0, y); seg(s1, y, s1, y0);
+   seg(s0, y1, s1, y1); seg(s0, y1, s0 - v, y); seg(s1, y1, s1 + v, y); seg(s0 - v, y, s1 + v, y);
+   cristal?.(s0, y0, s1, y, false);
+   return;
   }
+  marco(s0, y0, s1, y1);
+  if (r < BAJADA) { seg(s0, y0 + (y1 - y0) / 3, s1, y0 + (y1 - y0) / 3); seg(s0, y0 + ((y1 - y0) * 2) / 3, s1, y0 + ((y1 - y0) * 2) / 3); return; }
+  if (r >= BAJADA + A_MEDIAS) { cristal?.(s0, y0, s1, y1, false); return; }
+  const y = y1 - (y1 - y0) * (0.3 + (0.3 * (r - BAJADA)) / A_MEDIAS);
+  seg(s0, y, s1, y);
+  cristal?.(s0, y0, s1, y, false);
+ };
+ /** Llama a `tramo` con cada tira de vanos seguidos que tienen la planta p (en cuesta, las de más abajo no llegan a todos). */
+ const tramos = (p: number, tramo: (primero: Vano, ultimo: Vano) => void) => {
+  for (let i = 0; i < vanos.length; i++) {
+   if (primeras[i] > p) continue;
+   let j = i;
+   while (j + 1 < vanos.length && primeras[j + 1] <= p) j++;
+   tramo(vanos[i], vanos[j]);
+   i = j;
+  }
+ };
+ for (let p = desde; p < f.plantas; p++) {
+  const y0 = base + p * ALTO_PLANTA;
+  if (tipo === 'franja') {
+   // Una tira de cristal por planta, con un montante en cada borde de vano.
+   tramos(p, (primero, ultimo) => {
+    const s0 = primero.centro - primero.ancho / 2 + 0.3, s1 = ultimo.centro + ultimo.ancho / 2 - 0.3;
+    seg(s0, y0 + 0.95, s1, y0 + 0.95); seg(s0, y0 + 2.45, s1, y0 + 2.45);
+    seg(s0, y0 + 0.95, s0, y0 + 2.45); seg(s1, y0 + 0.95, s1, y0 + 2.45);
+    for (let s = primero.centro + primero.ancho / 2; s < s1 - primero.ancho / 2; s += primero.ancho) seg(s, y0 + 0.95, s, y0 + 2.45);
+    cristal?.(s0, y0 + 0.95, s1, y0 + 2.45, false);
+   });
+   continue;
+  }
+  // En el mixto, la última planta es de ventanas (si hay más de una de balcones debajo no: basta con que haya una).
+  const ventana = tipo === 'ventana' || (tipo === 'mixto' && p === f.plantas - 1 && f.plantas >= 3);
+  for (let i = 0; i < vanos.length; i++) {
+   if (primeras[i] > p) continue;
+   const c = vanos[i].centro;
+   if (tipo === 'ventanal') {
+    const w = vanos[i].ancho / 2 - 0.45;
+    rect(c - w, y0 + 0.9, c + w, y0 + 2.5); seg(c, y0 + 0.9, c, y0 + 2.5);
+    cristal?.(c - w, y0 + 0.9, c + w, y0 + 2.5, false);
+    continue;
+   }
+   const adorno = adornoDe(rnd(), ventana ? 'ventana' : 'balcon', i + 1 >= vanos.length || primeras[i + 1] > p);
+   if (ventana) {
+    hueco(c - 0.5, y0 + 1, c + 0.5, y0 + 2.5, adorno === 'toldo');
+    seg(c - 0.62, y0 + 1, c + 0.62, y0 + 1);
+   } else {
+    // El hueco del balcón baja hasta la losa; la losa y la barandilla, de cada uno o corridas.
+    hueco(c - 0.5, y0 + 0.08, c + 0.5, y0 + 2.6, adorno === 'toldo');
+    if (tipo !== 'corrido') { seg(c - 0.72, y0 + 0.08, c + 0.72, y0 + 0.08); seg(c - 0.72, y0 + 1.05, c + 0.72, y0 + 1.05); }
+   }
+   if (adorno === 'ropa') {
+    // Una cuerda hasta el hueco de al lado, con dos prendas colgando.
+    const s = c + 0.72, largo = vanos[i].ancho - 1.44, y = y0 + CUERDA, w = Math.min(0.4, largo * 0.3);
+    seg(s, y, s + largo, y);
+    for (const [donde, cae] of [[0.12, 0.45], [0.55, 0.3]]) {
+     const x = s + largo * donde;
+     seg(x, y, x, y - cae); seg(x, y - cae, x + w, y - cae); seg(x + w, y - cae, x + w, y);
+    }
+   } else if (adorno === 'aire') {
+    // El aparato: bajo el alféizar de la ventana o en el suelo del balcón.
+    const y = y0 + (ventana ? 0.45 : 0.14);
+    rect(c - 0.35, y, c + 0.35, y + 0.45); seg(c - 0.35, y + 0.225, c + 0.35, y + 0.225);
+   } else if (adorno === 'macetas') {
+    // Una mata que asoma por encima de la barandilla, a un lado.
+    const x = c - 0.66, y = y0 + 1.05;
+    seg(x, y, x + 0.11, y + 0.3); seg(x + 0.11, y + 0.3, x + 0.22, y + 0.04); seg(x + 0.22, y + 0.04, x + 0.33, y + 0.34); seg(x + 0.33, y + 0.34, x + 0.44, y);
+   }
+  }
+  if (tipo === 'corrido') tramos(p, (primero, ultimo) => {
+   seg(primero.centro - 0.72, y0 + 0.08, ultimo.centro + 0.72, y0 + 0.08); seg(primero.centro - 0.72, y0 + 1.05, ultimo.centro + 0.72, y0 + 1.05);
+  });
+ }
+
+ // La cornisa bajo el tejado (de una línea o de dos) y la imposta entre el bajo y el primero.
+ seg(0, techo - 0.2, L, techo - 0.2);
+ if (f.plantas >= 2) {
+  if (casa.cornisa === 2) seg(0, techo - 0.45, L, techo - 0.45);
+  seg(0, base + 3, L, base + 3);
  }
 }
 

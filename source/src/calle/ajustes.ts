@@ -82,6 +82,20 @@ export const AJUSTES = {
  reaparecer: [15, 25] as [number, number],
  maxTrazos: 300,
  /**
+  * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,
+  * los muebles y dando sombra (el mapa de sombras no llega más lejos); se rehace al andar `paso` metros. Al bajar a la calle se espera al fichero `espera` segundos como mucho.
+  */
+ vida: {
+  vista: 130, sombra: 75, paso: 15, espera: 2.5,
+  /**
+   * Las palomas: hasta `bandadas` a la vez, de `min` a `max` cada una y nunca más de `maximo`; se posan junto a un banco, una fuente o un
+   * árbol a entre `cerca` y `lejos` metros de quien anda, donde no se vea. Echan a volar si alguien se acerca a `susto` metros (a
+   * `sustoCorriendo` si llega a `corriendo` m/s o más): el vuelo dura `vuelo` segundos y `sube` metros, y hasta pasado un `descanso`
+   * (entre dos tiempos, en segundos) no baja otra bandada.
+   */
+  palomas: { bandadas: 3, min: 3, max: 7, maximo: 21, lejos: 40, cerca: 12, susto: 3.5, sustoCorriendo: 5, corriendo: 4, vuelo: 2.5, sube: 14, descanso: [8, 20] as [number, number] },
+ },
+ /**
   * Las boquillas del spray, de la más fina a la más ancha: `grosor` en mm, `difuso` (cuánto del grosor es borde que se pierde), en cuántas `pasadas` se difumina,
   * `motas` por cada 100 mm y hasta qué distancia salpican (`salpica`, en radios), y `chorreo`, chorretones por metro.
   */
