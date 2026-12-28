@@ -1,6 +1,6 @@
 # Edificios y vida de la calle: resultado
 
-Rama local `edificios` (worktree `urban-sticker-edificios`), sobre `main` = `b2d80ff`, que es lo publicado en `kenserikawa.github.io/pega/`. Sin push, sin despliegue y sin unir a `main`: la web publicada no cambia. Diseño: `docs/superpowers/specs/2026-12-28-edificios-vida-design.md`. Plan: `2026-12-28-edificios-vida.md`.
+Rama `edificios` (worktree `urban-sticker-edificios`), construida y medida sobre `main` = `b2d80ff`, lo publicado en `kenserikawa.github.io/pega/` cuando se empezó. Al cerrar se le unió el `main` de entonces y se subió, sin unirla a `main` ni desplegar: ver «Después de unir `main`», al final. Diseño: `docs/superpowers/specs/2026-12-28-edificios-vida-design.md`. Plan: `2026-12-28-edificios-vida.md`.
 
 ## Qué cambia
 
@@ -198,3 +198,14 @@ Lo demás:
 - `source/src/test/referencia/trazos.ts` ya no lo usa nadie; no se ha borrado.
 - Las terrazas: con el censo del Ayuntamiento habría muchas más que con OpenStreetMap.
 - Lo nuevo no sale en la vista aérea.
+
+## Después de unir `main`
+
+El 28 de diciembre, con la rama ya cerrada, `main` había avanzado 39 commits (`4c2b770`: gente, coches y sonido de la pasada de autor, vallas y recintos, pegatinas en señales y farolas, mandos de móvil). Se unió en la rama (`6c941c1`) y se subió a GitHub.
+
+- Choques, todos de pocas líneas: la celda del mundo lleva las vallas y los obstáculos; el ensayo de la escena, la flota de coches y las mallas de prueba de la vida; `package.json`, los dos guiones de datos nuevos; los dos tests de transeúntes; una frase del README.
+- `npm --prefix source test`: 983 de 983.
+- En el navegador: carga, baja a la calle con las fachadas, los toldos y los árboles junto a la gente y los coches, sube a la vista aérea (lo nuevo se oculta) y vuelve a bajar, sin errores en la consola.
+- **Las medidas de este documento son anteriores a esa unión**: están hechas contra `b2d80ff`, sin gente ni coches. No se han repetido contra el `main` nuevo. Con gente y tráfico, San Bernardo con Luna da 111 dibujos y 1.488.814 triángulos por fotograma; no hay cifra de antes con la que compararlo.
+- Otra sesión está uniendo `rendimiento`, `edificios` y `aerea` en una rama aparte (`todo`); su unión de `edificios` resuelve estos choques igual.
+
