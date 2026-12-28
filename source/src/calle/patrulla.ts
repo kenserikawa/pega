@@ -286,13 +286,15 @@ export class Patrulla {
 
  private mover(c: NonNullable<Patrulla['coche']>, dt: number) {
   if (c.quieto > 0) { c.quieto -= dt; return; }
-  c.velocidad = Math.min(crucero(c.r, c.d, c.parada), c.parada === null && c.atras ? AJUSTES.coche.peatonal : Infinity, c.velocidad + AJUSTES.coche.frenada * dt);
-  if (this.hueco && !(c.parada === null && c.atras)) {
-   const { p, rumbo } = pose(c.r, c.d), h = this.hueco(p, rumbo);
+  const { frenada, peatonal } = AJUSTES.coche, vuelve = c.parada === null && c.atras;
+  // Marcha atrás la velocidad es negativa; antes frena lo que traiga.
+  c.velocidad = vuelve ? Math.max(-peatonal, c.velocidad - frenada * dt) : Math.min(crucero(c.r, c.d, c.parada), c.velocidad + frenada * dt);
+  if (this.hueco) {
+   const { p, rumbo } = pose(c.r, c.d), h = this.hueco(p, vuelve ? rumbo + Math.PI : rumbo);
    this.bloqueado = h < 1 && c.d < (c.parada ?? Infinity) - 0.5 ? this.bloqueado + dt : 0;
-   if (this.bloqueado < BLOQUEO.pasa) c.velocidad = Math.min(c.velocidad, Math.sqrt(2 * AJUSTES.coche.frenada * Math.max(0, h - 0.3)));
+   if (this.bloqueado < BLOQUEO.pasa) { const v = Math.sqrt(2 * frenada * Math.max(0, h - 0.3)); c.velocidad = vuelve ? Math.max(c.velocidad, -v) : Math.min(c.velocidad, v); }
   }
-  c.d = c.parada === null && c.atras ? c.d - c.velocidad * dt : Math.min(c.parada ?? Infinity, c.d + c.velocidad * dt);
+  c.d = Math.min(c.parada ?? c.r.largo, c.d + c.velocidad * dt);
  }
 
  /** Sale de modo que, al acabar la cuenta, esté parado cerca de `p`. Si la ruta se queda corta, espera en el extremo. false si no puede llegar. */
@@ -307,6 +309,7 @@ export class Patrulla {
   const parada = r.cruce;
   this.fase = 'aviso';
   this.cuenta = AJUSTES.aviso;
+  this.bloqueado = 0;
   this.caza = new Persecucion(this.m, p);
   let d = parada, queda = this.cuenta;
   while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d, parada) * PASO); queda -= PASO; }

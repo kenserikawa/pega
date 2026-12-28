@@ -246,3 +246,23 @@ test('patrulla: bloqueada para siempre, al final se abre paso y se va', () => {
  correr(x, 90, () => en(OCULTO, false), () => !x.estado.coche);
  assert.equal(x.estado.coche, null);
 });
+test('patrulla: al irse marcha atrás frena antes, su velocidad es negativa y no atraviesa al que tiene detrás', () => {
+ const corta = (p: Punto) => { const r = rutaDe(p)!; return { ...r, puntos: r.puntos, largo: Math.min(r.largo, r.cruce + 20) }; };
+ let probadas = 0;
+ for (const azar of AZARES) {
+  const x = new Patrulla(M, corta, azar);
+  correr(x, 30, () => en(PARED), () => x.estado.fase === 'aviso');
+  correr(x, 2, () => en(PARED));
+  const antes = x.estado.coche!, atras: Punto = [antes.p[0] - Math.sin(antes.rumbo) * 14, antes.p[1] - Math.cos(antes.rumbo) * 14];
+  let v = antes.velocidad, salto = 0, minimo = Infinity, menor = 0;
+  x.abandonar();
+  // Alguien parado 14 m por detrás: solo se nota si mira hacia allí.
+  x.hueco = (p, rumbo) => { const dx = atras[0] - p[0], dz = atras[1] - p[1], f = Math.sin(rumbo) * dx + Math.cos(rumbo) * dz; return f > 0 ? Math.max(0, f - 5.5) : 25; };
+  correr(x, 8, () => { const c = x.estado.coche; if (c) { salto = Math.max(salto, Math.abs(c.velocidad - v)); v = c.velocidad; menor = Math.min(menor, v); minimo = Math.min(minimo, Math.hypot(c.p[0] - atras[0], c.p[1] - atras[1])); } return en(OCULTO, false); }, () => !x.estado.coche);
+  if (menor >= 0) continue;
+  probadas++;
+  assert.ok(salto < 1, `salto de ${salto.toFixed(1)} m/s`);
+  assert.ok(minimo > 4.3, `a ${minimo.toFixed(1)} m`);
+ }
+ assert.ok(probadas > 0);
+});

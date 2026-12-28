@@ -26,6 +26,7 @@ const PREVER = [0, 0.7, 1.4, 2.1];     // s: dónde estarán los demás
 const TORCER = 3.5;                    // m antes y después de un cruce en los que se toma la curva
 const RAMPA = 3;                       // m/s² con los que se afloja antes de una curva
 const MANSO = 1.8;                     // m/s: 6 km/h, un empujón
+const CORRO = 8;                        // s: lo mismo entre tres o más
 const BLOQUEO = 4;                     // s: dos que se ceden el paso el uno al otro
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -33,6 +34,12 @@ const giroEntre = (u: Punto, v: Punto) => Math.acos(Math.max(-1, Math.min(1, u[0
 
 /** Los carriles de las calles con tráfico por los que cabe un coche. Se quitan los que acaban dentro del barrio sin salida. */
 export function crearCarriles(zona: Zona, m: Mundo): Carriles {
+ const g = pasosCarriles(zona, m);
+ for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+
+/** Lo mismo cediendo el turno cada pocas calles, para no atascar el fotograma. */
+export function* pasosCarriles(zona: Zona, m: Mundo): Generator<void, Carriles> {
  const { estrecha, ancha, anchoAncha } = AJUSTES.trafico;
  const [xs, zs] = [0, 1].map(k => zona.limite.map(p => p[k])), dentro = 5;
  const caja = [Math.min(...xs) + dentro, Math.max(...xs) - dentro, Math.min(...zs) + dentro, Math.max(...zs) - dentro];
@@ -49,8 +56,12 @@ export function crearCarriles(zona: Zona, m: Mundo): Carriles {
   const s = salen.get(clave(a));
   if (s) s.push(c); else salen.set(clave(a), [c]);
  };
- for (const lado of crearRed(zona).lados) {
+ const { lados } = crearRed(zona);
+ yield;
+ let vistos = 0;
+ for (const lado of lados) {
   if (lado.peatonal) continue;
+  if (++vistos % 8 === 0) yield;
   poner(lado, lado.a, lado.b);
   if (!lado.unico) poner(lado, lado.b, lado.a);
  }
@@ -62,6 +73,7 @@ export function crearCarriles(zona: Zona, m: Mundo): Carriles {
   todos = [...vivos];
   for (const c of todos) c.sigue = c.sigue.filter(o => vivos.has(o));
  }
+ yield;
  ponerBarreras(zona, todos);
  return todos;
 }
@@ -93,6 +105,8 @@ function ponerBarreras(zona: Zona, carriles: Carriles) {
  for (const c of carriles) c.barreras.sort((a, b) => a - b);
 }
 
+type Estorbo = { id: number; hueco: number; mutuo: boolean; cruza: boolean };
+
 /** Un coche con el camino que ya tiene decidido: `s` es por qué metro va y `acum`, los metros hasta cada punto. */
 type Interno = CocheTrafico & {
  puntos: Punto[]; acum: number[]; s: number; carril: Carril;
@@ -103,6 +117,8 @@ type Interno = CocheTrafico & {
  golpe: number | null;
  /** Después arranca despacio mientras lo tenga delante: lo aparta, pero no lo vuelve a tirar. */
  manso: boolean;
+ /** A quién ya no espera, tras un rato bloqueados. */
+ pasa: number | null;
 };
 
 export class Trafico {
@@ -149,7 +165,7 @@ export class Trafico {
   const c: Interno = {
    id: this.siguiente++, p: carril.a, rumbo: 0, velocidad, modelo: Math.min(MODELOS - 1, Math.floor(this.azar() * MODELOS)),
    puntos: [carril.a, carril.b], acum: [0, carril.largo], s: t, carril, barreras: [...carril.barreras], curvas: [], limites: [{ s: -Infinity, v: carril.velocidad }],
-   estorba: null, cede: 0, parado: 0, golpe: null, manso: false,
+   estorba: null, cede: 0, parado: 0, golpe: null, manso: false, pasa: null,
   };
   this.colocar(c);
   this.lista.push(c);
@@ -157,6 +173,8 @@ export class Trafico {
  }
 
  private paso(dt: number, e: Entorno) {
+  // El permiso para pasar dura hasta que el otro queda lejos.
+  for (const c of this.lista) if (c.pasa !== null) { const o = this.lista.find(x => x.id === c.pasa); if (!o || lejos(o.p, c.p) > 9) c.pasa = null; }
   for (const c of this.lista) this.alargar(c, e.p);
   for (const c of this.lista) this.conducir(c, e, dt);
   for (const c of this.lista) { c.s += c.velocidad * dt; this.colocar(c); }
@@ -265,6 +283,7 @@ export class Trafico {
    const v = Math.sqrt(2 * frena * Math.max(0, estorbo.hueco));
    if (v < quiere) { quiere = v; luz = false; }
   }
+  if (estorbo?.id === -2) c.manso = true;
   if (c.manso) {
    const dx = e.p[0] - c.p[0], dz = e.p[1] - c.p[1], s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), f = s * dx + k * dz;
    if (f > 0 && f < 9 && Math.abs(k * dx - s * dz) < 1.7) quiere = Math.min(quiere, MANSO); else if (c.velocidad > MANSO - 0.1) c.manso = false;
@@ -273,31 +292,33 @@ export class Trafico {
   c.cede = estorbo?.mutuo && c.velocidad < 0.5 ? c.cede + dt : 0;
   c.velocidad += Math.max(-apura * dt, Math.min(acelera * dt, quiere - c.velocidad));
   c.parado = c.velocidad > 0.3 || luz || luces !== 'verde' ? 0 : c.parado + dt;
+  // Cediéndose el paso los dos, al rato pasa el que manda; y si son más de dos en corro, el primero que se cansa.
+  if (estorbo && estorbo.id >= 0 && ((estorbo.mutuo && c.id < estorbo.id && c.cede > BLOQUEO) || (estorbo.cruza && c.parado > CORRO))) c.pasa = estorbo.id;
  }
 
  /** Lo primero que se le cruza en su camino: otro coche, la patrulla o alguien ya atropellado, pero nunca el jugador de pie. */
- private estorbo(c: Interno, e: Entorno): { id: number; hueco: number; mutuo: boolean } | null {
+ private estorbo(c: Interno, e: Entorno): Estorbo | null {
   const alcance = c.velocidad ** 2 / (2 * AJUSTES.trafico.frena) + HUECO + 3, d: Punto = [Math.sin(c.rumbo), Math.cos(c.rumbo)];
   const camino: Punto[] = [];
   for (let s = 1; s <= alcance; s += 1) camino.push(this.en(c, c.s + s));
-  let mejor: { id: number; hueco: number; mutuo: boolean } | null = null;
+  let mejor: Estorbo | null = null;
   const mirar = (id: number, p: Punto, rumbo: number, v: number, mutuo: boolean, manda: boolean) => {
    if (lejos(p, c.p) > alcance + 2.5 * v + 5) return;
    const u: Punto = [Math.sin(rumbo), Math.cos(rumbo)], igual = u[0] * d[0] + u[1] * d[1] > 0.7;
    for (const t of igual ? [0] : PREVER) {
-    // Cediéndose el paso los dos, pasa el que manda; si el otro ya está en medio, solo tras un rato parados.
-    if (mutuo && manda && (t > 0 || c.cede > BLOQUEO)) continue;
+    // Cediéndose el paso los dos, pasa el que manda; si el otro ya está en medio, solo con permiso.
+    if (mutuo && manda && t > 0) continue;
     for (const largo of [-1.4, 0, 1.4]) {
      const q: Punto = [p[0] + u[0] * (v * t + largo), p[1] + u[1] * (v * t + largo)], k = camino.findIndex(x => lejos(x, q) < CRUZA);
      if (k < 0) continue;
      const hueco = k + 1 - (igual ? HUECO + largo : MEDIO_LARGO + 1.5);
-     if (!mejor || hueco < mejor.hueco) mejor = { id, hueco, mutuo };
+     if (!mejor || hueco < mejor.hueco) mejor = { id, hueco, mutuo, cruza: !igual };
     }
    }
   };
-  for (const o of this.lista) if (o !== c) mirar(o.id, o.p, o.rumbo, o.velocidad, o.estorba === c.id, c.id < o.id);
+  for (const o of this.lista) if (o !== c && o.id !== c.pasa) mirar(o.id, o.p, o.rumbo, o.velocidad, o.estorba === c.id, c.id < o.id);
   if (e.patrulla) mirar(-1, e.patrulla.p, e.patrulla.rumbo, e.patrulla.velocidad, false, false);
-  if (e.caido) { const k = camino.findIndex(x => lejos(x, e.caido!) < CRUZA); if (k >= 0 && (!mejor || k - 2 < (mejor as { hueco: number }).hueco)) mejor = { id: -2, hueco: k - 2, mutuo: false }; }
+  if (e.caido) { const k = camino.findIndex(x => lejos(x, e.caido!) < CRUZA); if (k >= 0 && (!mejor || k - 2 < (mejor as Estorbo).hueco)) mejor = { id: -2, hueco: k - 2, mutuo: false, cruza: false }; }
   return mejor;
  }
 }

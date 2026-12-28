@@ -29,7 +29,7 @@ import { Policia } from './policia.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
-import { crearCarriles, Trafico } from './trafico.ts';
+import { pasosCarriles, Trafico } from './trafico.ts';
 import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
 import { CAPA_TRAZOS, crearTrazos } from './trazos.ts';
 import { Turismo } from './turismo.ts';
@@ -40,6 +40,7 @@ export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
 type Atropello = { trapo: Trapo; muere: boolean; t: number; kmh: number; levanta: { foto: Foto; de: Punto; a: Punto } | null; acabado: boolean };
 const SUELO_S = 0.5, LEVANTAR_S = 2.1;      // s de quedarse en el suelo y de ponerse en pie
 const CAIDA = { minimo: 1, maximo: 4.5, muerto: 2.4, muertoMaximo: 3.5 }; // s
+const ARRASTRE = 0.35;                     // s
 const CORTA = 3;                            // m de la cámara al cuerpo
 const PICADO = -0.36;                       // rad: la cámara baja la vista hacia el cuerpo tirado
 const INMUNE_S = 1.5;                       // recién levantado, otro golpe solo lo aparta
@@ -177,6 +178,9 @@ export class Escena {
  private estaban = new Map<number, { p: Punto; rumbo: number }>();
  private atropello: Atropello | null = null;
  private cojera = 0;
+ /** Segundos que lleva un coche en marcha empujándolo: si no se aparta, acaba en el suelo. */
+ private arrastre = 0;
+ private carriles: ReturnType<typeof pasosCarriles> | null = null;
  private inmune = 0;
  private despierta = false;     // hay que llamar a alPaso en el próximo fotograma
  private ultimoPaso = 0;
@@ -317,6 +321,7 @@ export class Escena {
   }
   if (!this.mundoHecho) { this.mundo(); return true; }
   if (!this.muneco) { this.crearMuneco(); return true; }
+  if (this.conTrafico && !this.trafico) { this.prepararTrafico(); return true; }
   const cerca = foco ?? this.centro();
   if (this.calentado !== 'hecho' && this.pasoDeCalentar(cerca)) return true;
   const o = masCercanoPendiente(g.objetos, cerca, t => !t.mallas);
@@ -442,6 +447,7 @@ export class Escena {
   this.animador = new Animador();
   this.caida = this.golpe = 0;
   this.atropello = null;
+  this.cojera = this.inmune = this.arrastre = 0;
   this.estaban.clear();
   this.trafico?.vaciar();
   this.brazo = new Brazo();
@@ -505,15 +511,25 @@ export class Escena {
  get atropellado(): boolean { return !!this.atropello; }
 
  /** Un fotograma de los coches: circulan, se dibujan y, si tocan al jugador, lo apartan o lo tiran. */
+ /** Un paso de buscar por dónde circulan los coches (entero tarda décimas de segundo). */
+ private prepararTrafico(): Trafico | null {
+  const r = (this.carriles ??= pasosCarriles(this.zona, this.mundo())).next();
+  if (r.done) this.trafico = new Trafico(this.mundo(), r.value);
+  return this.trafico;
+ }
+
  private avanzarTrafico(dt: number) {
   if (!this.conTrafico || !this.muneco) return;
-  const m = this.mundo(), t = this.trafico ??= new Trafico(m, crearCarriles(this.zona, m)), p = this.jugador.p, suya = this.patrulla?.estado.coche ?? null;
+  const m = this.mundo(), t = this.trafico ?? this.prepararTrafico(), p = this.jugador.p, suya = this.patrulla?.estado.coche ?? null;
+  if (!t) return;
   // En el suelo, detenido o con el juego en pausa: los coches se paran antes de pisarlo.
   const caido: Punto | null = this.atropello || this.caida > 0 || this.enPausa ? p : null;
   t.avanzar(dt, { p, segundos: performance.now() / 1000, patrulla: suya, caido });
   if (this.patrulla) this.patrulla.hueco = (q, rumbo) => t.hueco(q, rumbo, caido);
   const coches: (EnMarcha & { id: number })[] = [...t.coches, ...(suya ? [{ ...suya, id: -1 }] : [])];
-  if (!caido && !this.reaparicion) for (const c of coches) this.chocar(c);
+  let empuja = false;
+  if (!caido && !this.reaparicion) for (const c of coches) empuja = this.chocar(c, dt) || empuja;
+  if (!empuja) this.arrastre = 0;
   if (this.atropello && !this.atropello.levanta) this.atropello.trapo.avanzar(dt, {
    suelo: (x, z) => this.grafico.terreno.cota(x, z) - (sobreCalzada(m, [x, z]) ? BORDILLO : 0),
    apartar: (antes, q, r) => apartar(m, antes, q, r),
@@ -534,15 +550,19 @@ export class Escena {
   return { ...c, casco: c.id < 0 ? PATRULLA : TURISMO, y: (a + b) / 2 - BORDILLO, sube: (a - b) / 2.7 };
  }
 
- private chocar(c: EnMarcha & { id: number }) {
+ /** Devuelve si lo empuja un coche que va deprisa. */
+ private chocar(c: EnMarcha & { id: number }, dt: number): boolean {
   const j = this.jugador, antes = this.estaban.get(c.id);
-  if (this.atropello || !antes || Math.hypot(c.p[0] - j.p[0], c.p[1] - j.p[1]) > 5) return;
+  if (this.atropello || !antes || Math.hypot(c.p[0] - j.p[0], c.p[1] - j.p[1]) > 5) return false;
   const g = choque(antes, c, j.p, j.v);
-  if (!g) return;
-  const que = gravedad(g.kmh);
-  if (que !== 'empujon' && !this.inmune) { this.atropellar(c, g.kmh, que === 'muerto'); return; }
+  if (!g) return false;
+  const que = gravedad(g.kmh), rapido = Math.abs(c.velocidad) * 3.6 >= AJUSTES.atropello.empujon && g.normal[0] * Math.sin(c.rumbo) * c.velocidad + g.normal[1] * Math.cos(c.rumbo) * c.velocidad > 0.5;
+  if (que !== 'empujon' && !this.inmune) { this.atropellar(c, g.kmh, que === 'muerto'); return false; }
+  // Huyendo delante de él, el golpe es flojo, pero no se puede correr así mucho rato.
+  if (rapido && !this.inmune && (this.arrastre += dt) > ARRASTRE) { this.atropellar(c, Math.max(g.kmh, AJUSTES.atropello.empujon), false); return false; }
   const p = moverCuerpo(this.mundo(), j.p, [g.p[0] - j.p[0], g.p[1] - j.p[1]]), v = c.velocidad;
   this.jugador = { ...j, p, v: g.kmh > 0 ? [Math.sin(c.rumbo) * v, Math.cos(c.rumbo) * v] : j.v };
+  return rapido;
  }
 
  private atropellar(c: EnMarcha & { id: number }, kmh: number, muere: boolean) {

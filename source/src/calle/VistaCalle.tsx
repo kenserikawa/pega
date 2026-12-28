@@ -316,7 +316,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (fase === 'apuntar') { apuntaba.current = true; return; }
   if (fase !== 'nada' || !apuntaba.current) return;
   apuntaba.current = false;
-  const t = setTimeout(() => { if (escena.current?.modo === 'calle') escena.current.encuadrar(null); }, escena.current?.pegando ? tarda.current + 400 : 0);
+  const t = setTimeout(() => { if (escena.current?.modo === 'calle' && !escena.current.atropellado) escena.current.encuadrar(null); }, escena.current?.pegando ? tarda.current + 400 : 0);
   return () => clearTimeout(t);
  }, [fase]);
 

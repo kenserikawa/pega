@@ -56,13 +56,14 @@ export function choque(antes: { p: Punto; rumbo: number }, c: EnMarcha, p: Punto
   const normal = deshacer(x.n, rumbo), coche = c.velocidad * (Math.sin(rumbo) * normal[0] + Math.cos(rumbo) * normal[1]);
   // De refilón, con la esquina, el cuerpo sale girado y se lleva menos.
   const borde = Math.max(0, Math.min(1, (Math.abs(local[0]) - 0.55) / 0.35)), parte = 1 - (1 - AJUSTES.atropello.refilon) * borde;
-  const contra = Math.max(0, -(v[0] * normal[0] + v[1] * normal[1]));
+  // Lo que cuenta es cuánto se acercan: correr hacia él suma y huir resta.
+  const contra = -(v[0] * normal[0] + v[1] * normal[1]);
   // Donde deja al jugador se mide con el coche ya en su sitio de este fotograma.
   const fin = girar([p[0] - c.p[0], p[1] - c.p[1]], c.rumbo), frente = x.n[1] > 0.5;
   let sale = contorno(fin);
   if (frente && fin[1] < MEDIO[1] + CUERPO && Math.abs(fin[0]) < MEDIO[0] + CUERPO) sale = { d: fin[1] - MEDIO[1], n: [0, 1] };
   const falta = Math.max(0, CUERPO + 1e-3 - sale.d), fuera = deshacer(sale.n, c.rumbo);
-  return { kmh: coche > EN_MARCHA ? (coche + contra) * parte * 3.6 : 0, normal, p: [p[0] + fuera[0] * falta, p[1] + fuera[1] * falta] };
+  return { kmh: coche > EN_MARCHA ? Math.max(0, coche + contra) * parte * 3.6 : 0, normal, p: [p[0] + fuera[0] * falta, p[1] + fuera[1] * falta] };
  }
  return null;
 }

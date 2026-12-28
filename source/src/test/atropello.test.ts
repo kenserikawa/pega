@@ -25,7 +25,7 @@ test('de costado y por detrás solo aparta', () => {
 });
 test('correr contra el coche suma, y huir de él no quita', () => {
  assert.ok(Math.abs(golpe(30, [0, 2.3], [0, -6])!.kmh - 51.6) < 0.01);
- assert.ok(Math.abs(golpe(30, [0, 2.3], [0, 6])!.kmh - 30) < 0.01);
+ assert.ok(Math.abs(golpe(30, [0, 2.3], [0, 6])!.kmh - 8.4) < 0.01, 'huyendo, se acerca más despacio');
 });
 test('parado es un obstáculo: corriendo contra él no te haces nada', () => assert.equal(golpe(0, [0, 2.3], [0, -6])!.kmh, 0));
 test('lejos no hay golpe', () => assert.equal(golpe(50, [1.3, 0]), null));

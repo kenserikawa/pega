@@ -88,6 +88,15 @@ test('la patrulla parada en medio de la calle corta el paso', () => solo(() => {
  assert.ok(x.p[0] < 30 - 2 * MEDIO_LARGO && x.p[0] > 15, String(x.p[0]));
 }));
 
+test('quien ha esperado a que te levantes también arranca despacio', () => solo(() => {
+ const { t, c } = montar(zona([calle({})])), x = t.poner(c[0], 270);
+ for (let k = 0; k < 200; k++) t.avanzar(0.05, { p: [0, 0], segundos: 5, caido: [0, 0] });
+ assert.equal(x.velocidad, 0);
+ let maxima = 0;
+ for (let k = 0; k < 200 && x.p[0] < 0; k++) { t.avanzar(0.05, { p: [0, 0], segundos: 5 }); maxima = Math.max(maxima, x.velocidad); }
+ assert.ok(maxima > 0.5 && maxima * 3.6 < AJUSTES.atropello.empujon, String(maxima * 3.6));
+}));
+
 const REAL = zonaReal(), MR = crearMundo(REAL), CARRILES = crearCarriles(REAL, MR);
 /** Metros que se meten dos coches uno dentro del otro (ejes separadores). */
 function solape(a: { p: Punto; rumbo: number }, b: { p: Punto; rumbo: number }): number {
