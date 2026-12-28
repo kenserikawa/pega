@@ -117,6 +117,60 @@ export function poseCorrer(fase: number, v: number): Pose {
  return p;
 }
 
+// ---------- cada cual anda a su manera ----------
+
+/**
+ * Cómo anda alguien: `zancada`, el largo de su paso respecto al normal; `brazos`, `codo` y `abre`, el vaivén de los brazos y cómo los lleva (grados);
+ * `hombros` y `cadera`, lo que giran al andar (grados); `rebote`, lo que sube y baja (m); `tronco`, lo que se inclina (grados) y `nuca`, la cabeza
+ * (negativo, mirando al suelo). `manos`: sueltas, en los bolsillos, a la espalda, mirando el móvil (en la izquierda) o cargando una bolsa (en la izquierda).
+ */
+export type Andar = { zancada: number; brazos: number; codo: number; abre: number; hombros: number; cadera: number; rebote: number; tronco: number; nuca: number; manos: 'sueltas' | 'bolsillos' | 'espalda' | 'movil' | 'bolsa' };
+/** Entre qué velocidades (m/s, a la medida del cuerpo) se anda con paso de paseo; por debajo, el mismo paso más despacio. */
+const PASEO = { min: 0.7, max: 2.3 };
+
+/** El paso de paseo a v m/s: cuanto más despacio, más corto y más pausado (a 1,3 m/s, 1,3 m cada dos pasos, uno por segundo). */
+function marchaPaseo(v: number, zancada: number): Marcha {
+ // La pierna no da para más de 0,95 m apoyada: quien da zancadas largas, a partir de ahí aprieta el paso en vez de alargarlo.
+ const b = 0.63 - 0.025 * v, largo = Math.min(1.6 * Math.pow(v / ANDAR, 0.45) * zancada, 0.95 / b), ciclo = largo / v, tramo = largo * b;
+ // Las mismas claves que MARCHA_ANDAR, a escala del tramo que el pie pasa apoyado: con un paso corto el talón se levanta menos.
+ const r = tramo / (ANDAR * 0.8 * 0.58), q = Math.min(1, Math.pow(r, 1.3)), x0 = 0.41 * tramo, x1 = x0 - tramo, k = (1 - b) / 0.42;
+ const alto = (y: number) => 0.07 + (y - 0.07) * q;
+ return {
+  ciclo, apoyo: b, x0, x1,
+  x: [[b, x1], [b + 0.1 * k, x1 + 0.048 * r], [b + 0.22 * k, 0], [b + 0.33 * k, x0 - 0.02 * r], [1, x0]],
+  y: [[0, alto(0.115)], [0.155 * b, 0.07], [0.62 * b, alto(0.085)], [b, alto(0.235)], [b + 0.1 * k, alto(0.27)], [b + 0.22 * k, alto(0.17)], [b + 0.33 * k, alto(0.13)], [1, alto(0.115)]],
+  pie: [[0, 20 * q], [0.155 * b, 0], [0.62 * b, -6 * q], [b, -52 * q], [b + 0.1 * k, -55 * q], [b + 0.22 * k, -14 * q], [b + 0.33 * k, 14 * q], [1, 20 * q]],
+  cadera: 0.858, vaiven: -0.014, centro: 0.5 * b,
+ };
+}
+const paseo = (v: number) => entre(v, PASEO.min, PASEO.max);
+/** Segundos de un ciclo (dos pasos) paseando a v m/s con esa zancada. */
+export const cicloPaseo = (v: number, zancada: number): number => marchaPaseo(paseo(v), zancada).ciclo;
+export const apoyoPaseo = (v: number, zancada: number): number => marchaPaseo(paseo(v), zancada).apoyo;
+
+/** Andando a v m/s a la manera de `a`. */
+export function poseAndarCon(fase: number, v: number, a: Andar): Pose {
+ const vm = paseo(v), m = marchaPaseo(vm, a.zancada), p = piernas({ ...m, vaiven: -a.rebote }, fase, vm), c = Math.cos(VUELTA * fase), s = Math.sin(VUELTA * fase);
+ p.pelvis = -a.cadera * G * c; p.torso = a.hombros * G * c; p.ladeo = 0.45 * a.cadera * G * s; p.tronco = a.tronco * G; p.nuca = a.nuca * G;
+ brazos(p, fase, { amplitud: a.brazos, centro: 0, codo: a.codo, extra: a.codo * 0.4, abre: a.abre });
+ return manos(p, a, c);
+}
+/** Lo que hacen las manos cuando no van sueltas; `c`, el vaivén del paso (de −1 a 1). */
+function manos(p: Pose, a: Andar, c: number): Pose {
+ if (a.manos === 'bolsillos') for (const l of LADOS) { const w = l === 'D' ? c : -c; p[`brazo${l}`] = (-7 + 3 * w) * G; p[`codo${l}`] = 32 * G; p[`abre${l}`] = 3 * G; p[`gira${l}`] = 0.5; }
+ if (a.manos === 'espalda') for (const l of LADOS) { const w = l === 'D' ? c : -c; p[`brazo${l}`] = (-30 + 2 * w) * G; p[`codo${l}`] = 50 * G; p[`abre${l}`] = -7 * G; }
+ if (a.manos === 'movil') { p.brazoI = (36 + 2 * c) * G; p.codoI = 104 * G; p.abreI = -3 * G; p.palmaI = -0.3; p.brazoD *= 0.6; p.torso *= 0.5; }
+ if (a.manos === 'bolsa') { p.brazoI = -3 * c * G; p.codoI = 5 * G; p.abreI = 9 * G; p.ladeo += 2.5 * G; p.brazoD *= 1.15; p.abreD += 4 * G; }
+ return p;
+}
+/** Parado a la manera de `a`: el peso de una pierna a otra y la cabeza a lo suyo, sin dejar de estar quieto. */
+function poseEspera(t: number, a: Andar): Pose {
+ const p = poseReposo(Math.min(t, 2)), lento = Math.sin(t * 0.55), c = Math.cos(t * 0.8);
+ p.ladeo = 2.2 * G * lento; p.torso = 2 * G * Math.sin(t * 0.37); p.tronco = a.tronco * 0.4 * G; p.nuca = a.nuca * G;
+ for (const l of LADOS) { p[`brazo${l}`] = 2 * G; p[`codo${l}`] = Math.max(12, a.codo * 0.7) * G; p[`abre${l}`] = Math.max(5, a.abre) * G; }
+ return manos(p, a, 0.3 * c);
+}
+
 // ---------- parado y en el aire ----------
 
 const PARADO_S = 3;            // al cabo de estos segundos deja de respirar y no hace falta dibujar más
@@ -302,6 +356,13 @@ export class Animador {
  private enCarrera = false;
  private delante: Lado = 'I';
  private anterior: Jugador['estado'] = 'suelo';
+ /** Pisadas desde que empezó (una cada medio ciclo, con el pie en el suelo): para que suene cada paso. */
+ pisadas = 0;
+
+ private andar: Andar | null;
+
+ /** `andar`: la manera de andar de un transeúnte; sin ella, la del jugador. */
+ constructor(andar: Andar | null = null) { this.andar = andar; }
 
  /** Más de 3 s parado y ya asentado: la postura no cambia y no hace falta dibujar. */
  get quieto(): boolean { return this.parado >= PARADO_S && this.aire === 0 && this.impulso === 0 && this.moverse === 0 && this.caida > FLEXION; }
@@ -324,9 +385,15 @@ export class Animador {
   this.impulso = hacia(this.impulso, m.estado === 'impulso' ? 1 : 0, m.estado === 'impulso' ? 0.06 : 0.07, dt);
 
   // Se acelera en décimas de segundo: el cuerpo tarda un poco más en cambiar de paso, para que no dé un tirón.
-  const moverse = this.moverse = hacia(this.moverse, entre(v / 1.2), 0.06, dt), correr = this.correr = hacia(this.correr, entre((v - 2.2) / 0.8), 0.12, dt);
-  if (!enAire) this.fase += (dt / mezcla(MARCHA_ANDAR.ciclo, cicloDe(entre(v, 3, ESPRINTAR)), correr)) * entre(v / ANDAR, moverse > 0 ? 0.4 : 0, 1);
-  let p = mezclar(poseReposo(this.parado), mezclar(poseAndar(this.fase), poseCorrer(this.fase, v), correr), moverse);
+  const a = this.andar, antes = Math.floor(this.fase * 2);
+  const moverse = this.moverse = hacia(this.moverse, entre(v / (a ? 0.5 : 1.2)), a ? 0.12 : 0.06, dt), correr = this.correr = hacia(this.correr, entre((v - (a ? PASEO.max : 2.2)) / 0.8), 0.12, dt);
+  if (!enAire) this.fase += a
+   ? (dt / mezcla(cicloPaseo(v, a.zancada), cicloDe(entre(v, 3, ESPRINTAR)), correr)) * entre(v / PASEO.min)
+   : (dt / mezcla(MARCHA_ANDAR.ciclo, cicloDe(entre(v, 3, ESPRINTAR)), correr)) * entre(v / ANDAR, moverse > 0 ? 0.4 : 0, 1);
+  if (!enAire && v > 0.3 && Math.floor(this.fase * 2) !== antes) this.pisadas++;
+  let p = a
+   ? mezclar(poseEspera(this.parado, a), mezclar(poseAndarCon(this.fase, v, a), poseCorrer(this.fase, v), correr), moverse)
+   : mezclar(poseReposo(this.parado), mezclar(poseAndar(this.fase), poseCorrer(this.fase, v), correr), moverse);
   p = mezclar(p, poseAgachado(0.68, -35, 28), this.impulso);
   if (this.caida < FLEXION) p = mezclar(p, poseAgachado(0.68, 14, 24), this.fuerza * Math.sin((Math.PI * this.caida) / FLEXION));
   p = mezclar(p, poseSalto(enAire ? entre((1 - m.vy / DESPEGUE) / 2) : 1, this.enCarrera, this.delante), this.aire);

@@ -2,3 +2,4 @@ node_modules
 source/datos/crudo/
 .env
 .env.*
+source/herramientas/banco/.salida/

@@ -16,7 +16,7 @@ const M = crearMundo(ZONA);
 const sitio = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
 
 test('policía: mismo esqueleto y misma malla que el jugador, con gorra en la cabeza y porra en la mano', () => {
- const p = new Policia(jugador, '#1f3fae'), a = { ...crearJugador(M, [48, 48], 0), porra: 0, golpe: 0 };
+ const p = new Policia(jugador), a = { ...crearJugador(M, [48, 48], 0), porra: 0, golpe: 0 };
  p.poner(a, 1 / 60); p.grupo.updateMatrixWorld(true);
  const mallas: THREE.SkinnedMesh[] = [];
  for (const m of [jugador, p.muneco]) m.grupo.traverse(o => { if (o instanceof THREE.SkinnedMesh) mallas.push(o); });
@@ -30,13 +30,13 @@ test('policía: mismo esqueleto y misma malla que el jugador, con gorra en la ca
  assert.ok(sitio(porra).distanceTo(sitio(p.muneco.hueso('manoD'))) < 0.3);
 });
 test('policía: al llegar levanta la porra por encima del hombro', () => {
- const p = new Policia(jugador, '#1f3fae'), a = crearJugador(M, [48, 48], 0);
+ const p = new Policia(jugador), a = crearJugador(M, [48, 48], 0);
  for (let i = 0; i < 30; i++) p.poner({ ...a, porra: 1, golpe: 0 }, 1 / 60);
  p.grupo.updateMatrixWorld(true);
  assert.ok(sitio(p.muneco.hueso('manoD')).y > sitio(p.muneco.hueso('brazoD')).y + 0.1);
 });
 test('policía: el porrazo baja la mano hasta la altura de quien está en el suelo', () => {
- const p = new Policia(jugador, '#1f3fae'), a = crearJugador(M, [48, 48], 0), alto = (golpe: number) => {
+ const p = new Policia(jugador), a = crearJugador(M, [48, 48], 0), alto = (golpe: number) => {
   p.poner({ ...a, porra: 1, golpe }, 1 / 60); p.grupo.updateMatrixWorld(true);
   return new THREE.Box3().setFromObject(p.grupo.getObjectByName('porra')!).min.y;
  };
@@ -53,7 +53,7 @@ test('jugador: cae y se queda recogido en el suelo, sin hundirse; al recolocarlo
  assert.ok(ver(0)[2].y > 1.4);
 });
 test('transeúnte: el mismo cuerpo, con el móvil en la oreja al llamar, y la porra solo si es secreta', () => {
- const p = new Peaton(jugador, 1, '#1f3fae'), a = crearJugador(M, [48, 48], 0);
+ const p = new Peaton(jugador, 1), a = crearJugador(M, [48, 48], 0);
  const ver = (x: object) => { for (let i = 0; i < 30; i++) p.poner({ ...a, ...x }, 1 / 60, new THREE.PerspectiveCamera()); p.grupo.updateMatrixWorld(true); };
  const visible = (n: string) => p.grupo.getObjectByName(n)!.visible;
  ver({ animo: 'pasea', telefono: 0 });
@@ -64,7 +64,7 @@ test('transeúnte: el mismo cuerpo, con el móvil en la oreja al llamar, y la po
  ver({ porra: 1, golpe: 0 }); assert.deepEqual(['marca', 'movil', 'porra'].map(visible), [true, false, true]);
 });
 test('signos: sobre la cabeza se lee lo que piensa cada uno', () => {
- const p = new Peaton(jugador, 0, '#1f3fae'), a = crearJugador(M, [48, 48], 0), camara = new THREE.PerspectiveCamera();
+ const p = new Peaton(jugador, 0), a = crearJugador(M, [48, 48], 0), camara = new THREE.PerspectiveCamera();
  camara.position.set(48, 1.7, 62); camara.lookAt(48, 1.7, 48);
  const ver = (x: object, s = 0.5) => { for (let t = 0; t < s; t += 1 / 60) p.poner({ ...a, ...x }, 1 / 60, camara); return p.signo; };
  assert.equal(ver({ animo: 'pasea', nota: 0 }), null);

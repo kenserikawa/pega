@@ -9,7 +9,7 @@ import { contornoMaqueta, Maqueta } from './maqueta.ts';
 import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
-import { choque, type EnMarcha, gravedad, PATRULLA, TURISMO } from './atropello.ts';
+import { choque, type EnMarcha, gravedad, PATRULLA, FURGONETA, TURISMO } from './atropello.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
 import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
@@ -30,7 +30,9 @@ import { TIEMPOS } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseLevantarse, poseReposo } from './poses.ts';
 import { seVe } from './persecucion.ts';
+import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
+import { soltarSignos } from './signos.ts';
 import { Policia } from './policia.ts';
 import { sitiosCarteles } from './rotulos.ts';
 import { Escupitajos } from './escupitajo.ts';
@@ -43,7 +45,7 @@ import { pasosCarriles, Trafico } from './trafico.ts';
 import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
 import { CAPA_TRAZOS, crearCristales, crearTrazos } from './trazos.ts';
 import { Escaparates, REFLEJO } from './reflejos.ts';
-import { Turismo } from './turismo.ts';
+import { Flota, siluetaDe } from './turismo.ts';
 
 /** Lo que pasa en un atropello: te tira, ya estás en pie (y cojo), o has muerto y vas a reaparecer. */
 export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
@@ -207,7 +209,8 @@ export class Escena {
  enPausa = false;
  alAtropello: ((s: SucesoAtropello, kmh: number) => void) | null = null;
  private trafico: Trafico | null = null;
- private turismos = new Map<number, Turismo>();
+ /** Los coches del tráfico, todos en unas pocas mallas: se hace la primera vez que pasa alguno. */
+ private flota: Flota | null = null;
  /** Dónde estaba cada coche en el fotograma anterior (−1, la patrulla). */
  private estaban = new Map<number, { p: Punto; rumbo: number }>();
  private atropello: Atropello | null = null;
@@ -416,7 +419,13 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : [])].filter(x => !x.visible);
+  // Los coches también: uno de cada silueta, que no se verá, para que sus programas no se compilen al cruzarse con el primero.
+  if (this.conTrafico && !this.flota) {
+   this.escena.add((this.flota = new Flota(g.terreno, AJUSTES.trafico.coches + 2)).grupo);
+   this.flota.poner([0, 2].map(id => ({ id, p: cerca, rumbo: 0, velocidad: 0, modelo: 0 })), 0);
+   this.flota.grupo.visible = false;
+  }
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : [])].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   const sombra = this.renderer.shadowMap.needsUpdate;
   this.renderer.shadowMap.needsUpdate = pasada === 'sombra';
@@ -606,18 +615,14 @@ export class Escena {
    coches: coches.filter(c => Math.hypot(c.p[0] - p[0], c.p[1] - p[1]) < 12).map(c => this.enElSuelo(c)),
   });
   this.estaban = new Map(coches.map(c => [c.id, { p: [c.p[0], c.p[1]], rumbo: c.rumbo }]));
-  for (const c of t.coches) {
-   let x = this.turismos.get(c.id);
-   if (!x) { x = new Turismo(c.modelo, TINTA, this.grafico.terreno); this.turismos.set(c.id, x); this.escena.add(x.grupo); }
-   x.grupo.visible = this.visor.ve(m, -100 - c.id, { p: c.p, y: this.grafico.terreno.cota(...c.p) }, dt);
-   x.poner(c);
-  }
-  for (const [id, x] of this.turismos) if (!t.coches.some(c => c.id === id)) { this.escena.remove(x.grupo); x.dispose(); this.turismos.delete(id); }
+  if (!this.flota) this.escena.add((this.flota = new Flota(this.grafico.terreno, AJUSTES.trafico.coches + 2)).grupo);
+  this.flota.grupo.visible = true;
+  this.flota.poner(t.coches.filter(c => this.visor.ve(m, -100 - c.id, { p: c.p, y: this.grafico.terreno.cota(...c.p) }, dt)), dt);
  }
 
  private enElSuelo(c: EnMarcha & { id: number }): EnElSuelo {
   const s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), alto = (f: number) => this.grafico.terreno.cota(c.p[0] + s * f, c.p[1] + k * f), a = alto(1.35), b = alto(-1.35);
-  return { ...c, casco: c.id < 0 ? PATRULLA : TURISMO, y: (a + b) / 2 - BORDILLO, sube: (a - b) / 2.7 };
+  return { ...c, casco: c.id < 0 ? PATRULLA : siluetaDe(c.id) ? FURGONETA : TURISMO, y: (a + b) / 2 - BORDILLO, sube: (a - b) / 2.7 };
  }
 
  /** Devuelve si lo empuja un coche que va deprisa. */
@@ -773,7 +778,7 @@ export class Escena {
   this.patrulla ??= new Patrulla(this.mundo(), p => rutaHasta(this.red ??= crearRed(this.zona), this.mundo(), p), Math.random, this.primeraPatrulla);
   if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
   for (let k = this.policias.length; k < 2 && this.muneco; k++) {
-   const x = new Policia(this.muneco, TINTA);
+   const x = new Policia(this.muneco);
    x.grupo.visible = false;
    this.escena.add(x.grupo);
    this.policias.push(x);
@@ -810,7 +815,7 @@ export class Escena {
   for (const a of gente) {
    if (!this.peatones.has(a.id)) {
     if (nuevos-- <= 0) continue;
-    const q = new Peaton(this.muneco, a.id, TINTA);
+    const q = new Peaton(this.muneco, a.id);
     this.peatones.set(a.id, q);
     this.escena.add(q.grupo);
    }
@@ -1143,7 +1148,8 @@ export class Escena {
    this.dejarDeCrear();
    this.reaparicion = null;
    if (this.coche) this.coche.grupo.visible = false;
-   for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values()]) x.grupo.visible = false;
+   for (const x of [...this.policias, ...this.peatones.values()]) x.grupo.visible = false;
+   if (this.flota) this.flota.grupo.visible = false;
    this.atropello = null;
    this.piezas.ver(null);
    this.frases.vaciar();
@@ -1316,7 +1322,10 @@ export class Escena {
   this.carteles?.destruir();
   this.quitarMarco();
   this.coche?.dispose();
-  for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values()]) x.dispose();
+  for (const x of [...this.policias, ...this.peatones.values()]) x.dispose();
+  this.flota?.dispose();
+  if (this.muneco) figurasDe(this.muneco).dispose();
+  soltarSignos();
   this.muneco?.dispose();
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();

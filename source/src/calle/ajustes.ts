@@ -25,8 +25,9 @@ export const AJUSTES = {
   * Los transeúntes, a `lejos` metros del jugador como mucho. Cuanto más ancha la calle, más gente: `porMetro` de fachada a fachada, entre `min` y `max`. Andan a `andar` m/s. Te ven a `ve` metros, hasta `angulo` grados a cada lado de
   * hacia donde miran, y tardan `darseCuenta` segundos en notar que pintas o pegas; luego se quedan `visto` segundos mirándote y
   * deciden: `secreta` (tanto por uno) va a por ti, `llaman` tarda `llamar` segundos en avisar y el resto sigue su camino.
+  * `talla`: lo que varía la estatura y la corpulencia de cada uno dentro de su silueta (tanto por uno, arriba o abajo).
   */
- gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 2.5, llaman: 0.19, secreta: 0.01 },
+ gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 2.5, llaman: 0.19, secreta: 0.01, talla: 0.035 },
  /**
   * El público de un graffiti: quien te ha visto y no llama, y `curiosos` (tanto por uno) de los que pasan a `cerca` metros de uno ya hecho. Como mucho `aLaVez`.
   * Se quedan `piensa` segundos parados antes de ir, andan hasta `camino` metros, miran `mira` segundos (o hasta `espera`, si sigues pintando) y opinan durante `dura`.
@@ -37,8 +38,9 @@ export const AJUSTES = {
   * El tráfico: como mucho `coches` a la vez, que aparecen entre `aparece` metros de ti (sin que los veas, o a `niebla` metros o más) y se quitan a más de `lejos`. Van a
   * `estrecha` m/s (30 km/h) o, en calles de `anchoAncha` metros o más, a `ancha` (50 km/h). `acelera` y `frena`, lo normal; `apura`, lo máximo (m/s²).
   * Al torcer, `haciaTi` es el tanto por uno de veces que eligen la calle que más se te acerca.
+  * `rodar`, cómo se les ve moverse: las ruedas de delante tuercen hasta `tuerce` rad, la caja cabecea hasta `cabeceo` rad con una frenada de `frenada` m/s², y todo ello tarda `suave` s en asentarse.
   */
- trafico: { coches: 10, aparece: [45, 210] as [number, number], cerca: 110, niebla: 150, lejos: 230, seVa: 130, estrecha: 30 / 3.6, ancha: 50 / 3.6, anchoAncha: 10, acelera: 2.5, frena: 3.5, apura: 8, haciaTi: 0.7 },
+ trafico: { coches: 10, aparece: [45, 210] as [number, number], cerca: 110, niebla: 150, lejos: 230, seVa: 130, estrecha: 30 / 3.6, ancha: 50 / 3.6, anchoAncha: 10, acelera: 2.5, frena: 3.5, apura: 8, haciaTi: 0.7, rodar: { tuerce: 0.5, cabeceo: 0.022, frenada: 3.5, suave: 0.18 } },
  /** El sprint, corriendo con stamina: a `velocidad` m/s, `dura` segundos. Se recarga entera en `recarga` segundos, tras `espera` sin correr. */
  stamina: { velocidad: 8, dura: 15, espera: 1, recarga: 6 },
  /**
