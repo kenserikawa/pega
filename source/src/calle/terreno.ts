@@ -5,6 +5,11 @@ import type { Edificio, Punto, Relieve, Zona } from '../../datos/lib/tipos.ts';
 const CARA = 10;
 // La de compacto.ts, copiada para que la calle 3D no comparta un trozo con el paquete principal (hay un test que las compara).
 export const ALTURA_PLANTA = 3.2;
+/**
+ * Exageración vertical del relieve: 1 es el real. Multiplica todas las alturas del terreno, y con ellas todo lo que se apoya
+ * en él; los edificios, la gente y los bordillos no cambian de tamaño.
+ */
+export const REALCE = 1;
 /** Lo que las paredes bajan, al menos, por debajo del suelo. */
 const FALDON = 0.1;
 
@@ -24,19 +29,15 @@ export const LLANO: Terreno = { llano: true, cota: () => 0, base: () => 0 };
 /** Las partes de un edificio del Catastro comparten referencia: «catastro:<referencia>_part3». */
 const referencia = (id: string) => id.replace(/_part\d+$/, '');
 
-/** Pesos de la B-spline cúbica uniforme: curva suave, sin quiebros de pendiente entre los puntos guardados. */
+const entre = (v: number, max: number) => Math.max(0, Math.min(max, v));
+
+/** Pesos de la B-spline cúbica uniforme, para los ficheros con puntos cada 20 m: curva suave, sin quiebros entre ellos. */
 const pesos = (t: number) => [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t ** 2 + 4) / 6, (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) / 6, t ** 3 / 6];
 
-export function crearTerreno(r: Relieve | undefined, edificios: Edificio[] = []): Terreno {
- if (!r) return LLANO;
- const filas = r.cotas.length / r.columnas, entre = (v: number, max: number) => Math.max(0, Math.min(max, v));
- const punto = (i: number, j: number) => r.cotas[j * r.columnas + entre(i, r.columnas - 1)] / 100;
- // Los vértices de las caras, en múltiplos de CARA para que las aristas caigan siempre en el mismo sitio.
- const i0 = Math.floor(r.x0 / CARA), j0 = Math.floor(r.z0 / CARA);
- const nx = Math.ceil((r.x0 + (r.columnas - 1) * r.paso) / CARA) - i0 + 1, nz = Math.ceil((r.z0 + (filas - 1) * r.paso) / CARA) - j0 + 1;
- const h = new Float64Array(nx * nz);
- // Primero a lo ancho y luego a lo largo: la B-spline es separable.
- const ancho = new Float64Array(nx * filas);
+/** Las alturas de los vértices de las caras a partir de una rejilla más ancha (ficheros de antes): primero a lo ancho y luego a lo largo. */
+function curvar(r: Relieve, i0: number, j0: number, nx: number, nz: number): Float64Array {
+ const filas = r.cotas.length / r.columnas, h = new Float64Array(nx * nz), ancho = new Float64Array(nx * filas);
+ const punto = (i: number, j: number) => r.cotas[j * r.columnas + entre(i, r.columnas - 1)];
  for (let i = 0; i < nx; i++) {
   const u = ((i0 + i) * CARA - r.x0) / r.paso, a = Math.floor(u), p = pesos(u - a);
   for (let j = 0; j < filas; j++) ancho[j * nx + i] = p[0] * punto(a - 1, j) + p[1] * punto(a, j) + p[2] * punto(a + 1, j) + p[3] * punto(a + 2, j);
@@ -45,6 +46,18 @@ export function crearTerreno(r: Relieve | undefined, edificios: Edificio[] = [])
   const v = ((j0 + j) * CARA - r.z0) / r.paso, b = Math.floor(v), p = pesos(v - b), f = [-1, 0, 1, 2].map(k => entre(b + k, filas - 1) * nx);
   for (let i = 0; i < nx; i++) h[j * nx + i] = p[0] * ancho[f[0] + i] + p[1] * ancho[f[1] + i] + p[2] * ancho[f[2] + i] + p[3] * ancho[f[3] + i];
  }
+ return h;
+}
+
+export function crearTerreno(r: Relieve | undefined, edificios: Edificio[] = [], realce = REALCE): Terreno {
+ if (!r) return LLANO;
+ const filas = r.cotas.length / r.columnas;
+ // Los vértices de las caras, en múltiplos de CARA para que las aristas caigan siempre en el mismo sitio.
+ const i0 = Math.floor(r.x0 / CARA), j0 = Math.floor(r.z0 / CARA);
+ const nx = Math.ceil((r.x0 + (r.columnas - 1) * r.paso) / CARA) - i0 + 1, nz = Math.ceil((r.z0 + (filas - 1) * r.paso) / CARA) - j0 + 1;
+ // Lo normal es que el fichero traiga un punto por vértice, ya ajustado a las calles (datos/lib/relieve.ts): se usa tal cual.
+ const exacto = r.paso === CARA && r.x0 === i0 * CARA && r.z0 === j0 * CARA;
+ const h = Float64Array.from(exacto ? r.cotas : curvar(r, i0, j0, nx, nz), c => (c / 100) * realce);
  const cota = (x: number, z: number) => {
   const u = entre(x / CARA - i0, nx - 1), v = entre(z / CARA - j0, nz - 1);
   const i = Math.min(nx - 2, Math.floor(u)), j = Math.min(nz - 2, Math.floor(v)), du = u - i, dv = v - j, k = j * nx + i;

@@ -66,13 +66,12 @@ export function montarZona(e: Entrada): Zona {
  const { aceras, peatonales, pegables } = calcularAceras({ limite, edificios, calles, pegables: colocados });
 
  const fuentes: Fuente[] = [
-  { nombre: 'Ayuntamiento de Madrid: Señalización vertical, Unidades luminosas (farolas) y Cruces semaforizados', url: 'https://datos.madrid.es', licencia: 'CC BY 4.0', descargado: e.descargado },
+  { nombre: `Ayuntamiento de Madrid: Señalización vertical, Unidades luminosas (farolas)${e.terreno ? ', Cruces semaforizados y Modelo digital del terreno (MDT) 2019' : ' y Cruces semaforizados'}`, url: 'https://datos.madrid.es', licencia: 'CC BY 4.0', descargado: e.descargado },
   { nombre: '© colaboradores de OpenStreetMap (base de datos derivada, publicada bajo ODbL)', url: 'https://www.openstreetmap.org/copyright', licencia: 'ODbL 1.0', descargado: e.descargado },
   { nombre: 'Dirección General del Catastro', url: 'https://www.sedecatastro.gob.es', licencia: 'CC BY 4.0', descargado: e.descargado },
-  ...(e.terreno ? [{ nombre: 'Instituto Geográfico Nacional (relieve)', url: 'https://www.ign.es', licencia: 'CC BY 4.0', descargado: e.descargado }] : []),
  ];
  return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, cruces: crucesZona, fuentes, aceras, peatonales,
-  ...(e.terreno && { relieve: calcularRelieve(e.terreno, origen, limite) }) };
+  ...(e.terreno && { relieve: calcularRelieve(e.terreno, origen, limite, edificios) }) };
 }
 
 function numerosRaros(v: unknown, ruta: string, salida: string[]) {

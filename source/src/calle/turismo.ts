@@ -1,7 +1,7 @@
 // Los coches corrientes del tráfico: la silueta con la que golpean, ruedas, lunas y luces de freno, con el estilo de tinta de la ciudad.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { asentar } from './coche.ts';
+import { asentar, EN_CALZADA, type Hondo } from './coche.ts';
 import { dosTonos } from './estilo.ts';
 import type { Terreno } from './terreno.ts';
 
@@ -64,9 +64,11 @@ export class Turismo {
  private antes = 0;
 
  private terreno: Terreno;
+ private hondo: Hondo;
 
- constructor(modelo: number, tinta: string, terreno: Terreno) {
+ constructor(modelo: number, tinta: string, terreno: Terreno, hondo: Hondo = EN_CALZADA) {
   this.terreno = terreno;
+  this.hondo = hondo;
   this.chapa = new THREE.MeshToonMaterial({ color: COLORES[modelo % COLORES.length], gradientMap: dosTonos() });
   this.tinta = new THREE.MeshBasicMaterial({ color: tinta });
   this.grupo.name = 'turismo';
@@ -79,7 +81,7 @@ export class Turismo {
  }
 
  poner(e: { p: Punto; rumbo: number; velocidad: number }): void {
-  asentar(this.grupo, this.terreno, e);
+  asentar(this.grupo, this.terreno, e, this.hondo);
   this.freno.color.set(e.velocidad < this.antes - 0.02 || e.velocidad < 0.1 ? FRENO : SIN_FRENAR);
   this.antes = e.velocidad;
  }

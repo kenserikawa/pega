@@ -161,16 +161,18 @@ export function sobreCalzada(m: Mundo, [x, z]: Punto): boolean {
  return !acera;
 }
 
-/** Altura del suelo bajo los pies: la del terreno en la acera, 0,14 m menos en la calzada y una rampa corta al cruzar el bordillo. */
-export function alturaSuelo(m: Mundo, p: Punto): number {
+/** Cuánto queda el suelo por debajo de la acera: 0,14 m en la calzada, nada en aceras y peatonales, y una rampa corta al cruzar el bordillo. */
+export function hondoEn(m: Mundo, p: Punto): number {
  let n = 0;
  for (let k = 0; k < PISADA.puntos; k++) {
   const a = ((k + 0.5) / PISADA.puntos) * 2 * Math.PI;
   if (sobreCalzada(m, [p[0] + Math.cos(a) * PISADA.radio, p[1] + Math.sin(a) * PISADA.radio])) n++;
  }
- const h = m.terreno.cota(p[0], p[1]);
- return n ? h + (-BORDILLO * n) / PISADA.puntos : h;
+ return (BORDILLO * n) / PISADA.puntos;
 }
+
+/** Altura del suelo bajo los pies. */
+export const alturaSuelo = (m: Mundo, p: Punto): number => m.terreno.cota(p[0], p[1]) - hondoEn(m, p);
 
 /** Avanza en pasos de 0,5 m como mucho; si choca, prueba solo en x y luego solo en z (se desliza por la pared). */
 export function mover(m: Mundo, desde: Punto, delta: Punto): Punto {

@@ -2,14 +2,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import type { Punto, Relieve, Zona } from '../../datos/lib/tipos.ts';
+import type { Pegable, Punto, Relieve, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
+import type { Atlas } from '../calle/caras.ts';
 import { Coche } from '../calle/coche.ts';
-import { crearMundo, libre } from '../calle/mundo.ts';
+import { crearMundo, hondoEn, libre } from '../calle/mundo.ts';
+import { construirObjetos } from '../calle/objetos.ts';
 import { enMundo, pieDe, tramos } from '../calle/pared.ts';
 import { enRuta, ve } from '../calle/patrulla.ts';
 import { Piezas } from '../calle/piezas.ts';
-import { crearTerreno, terrenoDe } from '../calle/terreno.ts';
+import { crearTerreno, REALCE, terrenoDe } from '../calle/terreno.ts';
 import { distanciaPintar, paredParaPoster, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
 import { crearRed, rutaHasta } from '../calle/red.ts';
@@ -18,7 +20,7 @@ import { zonaReal } from './zonaReal.ts';
 /** 10 % hacia el este y 5 % hacia el norte, a 20 m sobre el cero. */
 const cuesta = (x: number, z: number) => 20 + 0.1 * x - 0.05 * z;
 const cotas: number[] = [];
-for (let j = 0; j <= 30; j++) for (let i = 0; i <= 30; i++) cotas.push(Math.round(cuesta(-200 + i * 20, -200 + j * 20) * 100));
+for (let j = 0; j <= 30; j++) for (let i = 0; i <= 30; i++) cotas.push((cuesta(-200 + i * 20, -200 + j * 20) * 100) / REALCE); // en el juego, la cuesta que dice, sea cual sea el realce
 const RELIEVE: Relieve = { x0: -200, z0: -200, paso: 20, columnas: 31, nivel: 650, cotas };
 const E = edificio('e', caja4(50, 50, 60, 60));
 const LLANA: Zona = { ...ZONA_PRUEBA, limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]], edificios: [E], calles: [], pegables: [], aceras: [], peatonales: [] };
@@ -41,6 +43,26 @@ test('coche: las cuatro ruedas tocan la calzada, hacia donde vaya', () => {
   cerca(Math.atan2(d.x, d.z), Math.atan2(Math.sin(rumbo), Math.cos(rumbo)), 0.01);
   c.dispose();
  }
+});
+
+test('coche: en una calle peatonal, a ras de acera, no se hunde; en la calzada baja el bordillo', () => {
+ // Acera (o peatonal) hasta x = 100; de ahí en adelante, calzada.
+ const m = crearMundo({ ...LLANA, edificios: [], relieve: RELIEVE, aceras: [[[[0, 0], [100, 0], [100, 200], [0, 200]]], [[[190, 0], [200, 0], [200, 200], [190, 200]]]] });
+ const c = new Coche('#1f3fae', m.terreno, p => hondoEn(m, p));
+ for (const [x, baja] of [[50, 0], [150, 0.14]]) {
+  c.poner({ p: [x, 70], rumbo: 0.4 }, 0, true);
+  c.grupo.updateMatrixWorld(true);
+  for (const r of c.grupo.children.filter(o => o.name === 'rueda')) { const q = r.localToWorld(new THREE.Vector3(0, -0.32, 0)); cerca(q.y, cuesta(q.x, q.z) - baja, 0.01); }
+ }
+ c.dispose();
+});
+
+test('postes: en cuesta, la base no deja hueco por su lado bajo', () => {
+ const farola: Pegable = { id: 'farola:1', tipo: 'farola', p: [30, 30], modelo: '', luz: '' } as Pegable;
+ const g = construirObjetos([farola], { celda: () => [0, 0, 1, 1] } as unknown as Atlas, M.terreno).cuerpo.getAttribute('position');
+ let bajo = Infinity;
+ for (let k = 0; k < g.count; k++) bajo = Math.min(bajo, g.getY(k));
+ assert.ok(bajo < cuesta(30, 30) - 0.1);
 });
 
 test('graffiti: guardado, sale a su altura sobre la acera', () => {
