@@ -198,6 +198,31 @@ export function rumboDeHuida(m: Mundo, pies: Punto, pared: number, viene: Punto)
  return Math.atan2(Math.sin(mejor), Math.cos(mejor));
 }
 
+/** El encuadre de un atropello: centrado en el cuerpo y a unos metros, para que se vea entero mientras vuela. */
+export const encuadreCaida = (aspecto: number): Encuadre => ({ distancia: aspecto < 1 ? 7.5 : 6, lado: 0, altura: 1.1 });
+
+const PICADOS = [-20 * GRADO, -42 * GRADO, -66 * GRADO]; // desde dónde mira: de lado, desde arriba y casi a plomo
+const VUELTA = 16;                    // rumbos que se prueban
+const CAMBIAR = 1;                    // m que tiene que ganar un sitio para dejar el que lleva
+type Mirada = { rumbo: number; cabeceo: number };
+
+/**
+ * Hacia dónde mirar a un cuerpo que cae, en `pies` ahora y en `luego` dentro de un momento: donde la cámara tenga más sitio
+ * en los dos, girando poco y sin subir si no hace falta. Junto a una pared o al doblar una esquina, mira desde arriba.
+ */
+export function miradaCaida(m: Mundo, pies: Vec, luego: Vec, ahora: Mirada, meta: Mirada, e: Encuadre): Mirada {
+ const nota = (x: Mirada) => {
+  const sitio = Math.min(camaraDetras(m, pies, x.rumbo, x.cabeceo, e).distancia, camaraDetras(m, luego, x.rumbo, x.cabeceo, e).distancia);
+  return sitio - giro(x.rumbo, ahora.rumbo) * 0.8 - (PICADOS[0] - x.cabeceo) * 1.2;
+ };
+ let mejor = meta, n = nota(meta) + CAMBIAR;
+ for (let k = 0; k < VUELTA; k++) for (const cabeceo of PICADOS) {
+  const x = { rumbo: ahora.rumbo + (k * 2 * Math.PI) / VUELTA, cabeceo }, suya = nota(x);
+  if (suya > n) { mejor = x; n = suya; }
+ }
+ return mejor;
+}
+
 /** ¿Está `p` (en planta) a menos de `margen` metros de la línea que va de la cámara a lo que mira? */
 export function entreMedias(camara: { x: number; z: number }, mira: { x: number; z: number }, p: Punto, margen: number): boolean {
  const dx = mira.x - camara.x, dz = mira.z - camara.z, t = ((p[0] - camara.x) * dx + (p[1] - camara.z) * dz) / (dx * dx + dz * dz || 1);

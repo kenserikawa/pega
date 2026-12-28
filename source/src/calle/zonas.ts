@@ -63,7 +63,7 @@ function* aMano(m: Mundo, desde: Punto, rumbo?: number): Generator<Toque> {
  }
 }
 
-function posterAMano(m: Mundo, desde: Punto): { sitio: Sitio; metros: number } | null {
+export function posterAMano(m: Mundo, desde: Punto): { sitio: Sitio; metros: number } | null {
  for (const x of aMano(m, desde)) {
   const sitio = sitioTocado(m, desde, [x.p[0], m.terreno.cota(...x.p) + ALTURA_POSTER, x.p[1]], x.t.normal);
   if (!sitio || typeof sitio === 'string') continue;

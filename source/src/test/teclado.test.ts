@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { tramos } from '../calle/pared.ts';
 import { aZona, deZona } from '../calle/piezas.ts';
-import { accionDe, Pincel } from '../calle/teclado.ts';
+import { accionDe, encendidas, Pincel } from '../calle/teclado.ts';
 
 test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y saltar', () => {
  assert.deepEqual(['e', 'f', 'm', 'Delete', 'r', '1'].map(k => accionDe(k, 'calle')), ['pegar', 'pintar', 'mapa', 'quitar', null, null]);
@@ -14,6 +14,16 @@ test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y
  for (const c of ['calle', 'apuntar', 'crear', 'aire'] as const) for (const k of ['w', 'a', 's', 'd', ' ', 'Shift', 'ArrowUp', 'ArrowLeft']) assert.equal(accionDe(k, c), null, `${c} ${k}`);
 });
 test('da igual que estén las mayúsculas puestas', () => assert.equal(accionDe('E', 'calle'), 'pegar'));
+
+test('las flechas encienden la tecla que hace lo mismo; andando, ← y → giran la cámara y no encienden A ni D', () => {
+ const con = (k: string, m: 'calle' | 'apuntar' | 'crear') => [...encendidas([k], m)];
+ assert.deepEqual(con('ArrowUp', 'calle'), ['ArrowUp', 'w']);
+ assert.deepEqual(con('ArrowDown', 'crear'), ['ArrowDown', 's']);
+ assert.deepEqual(con('ArrowLeft', 'calle'), ['ArrowLeft']);
+ assert.deepEqual(con('ArrowLeft', 'crear'), ['ArrowLeft', 'a']);
+ assert.deepEqual(con('Enter', 'apuntar'), ['Enter', 'e']);
+ assert.deepEqual(con('Enter', 'calle'), ['Enter']);
+});
 
 const ZONA = { ancho: 3, alto: 1.9 };
 test('pincel: WASD y flechas lo mueven igual, en diagonal no corre más y no se sale de la zona', () => {
