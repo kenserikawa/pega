@@ -9,7 +9,8 @@ export type Valla = [Punto, Punto];
  */
 export type Recinto = { x0: number; z0: number; filas: number[][]; salidas: Punto[]; m2: number };
 
-const CASILLA = 0.5, MINIMO = 20; // m² desde los que cuenta como recinto
+export const CASILLA = 0.5; // m
+const MINIMO = 20;           // m² desde los que cuenta como recinto
 
 const lado = (a: Punto, b: Punto, p: Punto) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 /** ¿Se cortan los segmentos a–b y c–d? */

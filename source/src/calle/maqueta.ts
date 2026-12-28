@@ -61,7 +61,7 @@ export class Maqueta {
    color: SUELO, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp,
   }), -2);
   poner(geometriaCanto(contorno, fondo, terreno), new THREE.MeshToonMaterial({ color: CANTO, gradientMap: m.suelo.gradientMap }), 0);
-  this.suelos = [m.calzada, m.suelo, m.peatonal, m.cebra];
+  this.suelos = [m.calzada, m.suelo, m.peatonal, m.privado, m.cebra];
   for (const x of this.suelos) { x.stencilRef = 1; x.stencilFunc = THREE.EqualStencilFunc; }
   this.raiz.visible = false;
  }
