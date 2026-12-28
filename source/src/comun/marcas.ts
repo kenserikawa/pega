@@ -1,7 +1,8 @@
 // Qué es una marca válida (póster, pegatina o trazo de graffiti): lo decide igual el navegador que el servidor,
 // al que le puede llegar cualquier cosa. Sin DOM ni Three.js.
 import { esObjeto, esSitioPegatina, esSitioPoster, MAX_POR_OBJETO, propia } from '../calle/guardado.ts';
-import { esMedida, esSitioPieza, esTrazo } from '../calle/graffiti.ts';
+import { esMedida, esSitioPieza, esTrazo, type Trazo } from '../calle/graffiti.ts';
+import type { Medidas } from '../calle/pared.ts';
 
 export const LIMITES = { pegar: 10, trazos: 300, firmas: 5, trazoBytes: 8192, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
 
@@ -41,6 +42,17 @@ export function leerMarca(x: unknown): Marca | null {
   if (!casa(m.pieza, ID.pieza) || !esSitioPieza(m) || !esMedida(m.ancho) || !esMedida(m.alto) || !esTrazo(m)) return null;
  } else if (!casa(m.firma, ID.firma) || !(tipo === 'poster' ? esSitioPoster(m) : esSitioPegatina(m))) return null;
  return new TextEncoder().encode(JSON.stringify(m)).length <= LIMITES.trazoBytes ? m as Marca : null;
+}
+
+/** Puntos por marca: aunque todos sean de los más largos, con lo demás no llegan a `trazoBytes`. */
+const PUNTOS_MARCA = 600;
+
+/** Lo pintado de una vez en `pieza`, en las marcas que hagan falta para que quepa: cada una sigue donde acaba la anterior. */
+export function marcasDeTrazo(pieza: string, sitio: Pared & Medidas, { color, grosor, puntos }: Trazo): MarcaTrazo[] {
+ const { edificio, tramo, s, y, ancho, alto } = sitio, marcas: MarcaTrazo[] = [], cuantos = puntos.length / 2;
+ for (let i = 0; !i || i < cuantos - 1; i += PUNTOS_MARCA - 1)
+  marcas.push({ tipo: 'trazo', id: idMarca('t'), pieza, edificio, tramo, s, y, ancho, alto, color, grosor, puntos: puntos.slice(2 * i, 2 * (i + PUNTOS_MARCA)) });
+ return marcas;
 }
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');

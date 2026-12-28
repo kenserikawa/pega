@@ -221,6 +221,21 @@ export class Compartido {
   return this.nueve.includes(cuadro) && this.enCuadro(cuadro).cuadro.trazos.some(t => t.pieza === de && this.mias.has(idEnCalle(cuadro, t.id)));
  }
 
+ /** Una pieza en la que todos los trazos son míos. `id`: el de la Vista. */
+ todaMia(id: string): boolean {
+  const cuadro = id.slice(0, Math.max(0, id.indexOf(':'))), de = idDeMarca(id);
+  return this.nueve.includes(cuadro) && this.enCuadro(cuadro).cuadro.trazos.every(t => t.pieza !== de || this.mias.has(idEnCalle(cuadro, t.id)));
+ }
+
+ /** El id que tiene en la Vista lo que lleva esta marca (de un trazo, su pieza); null si ahí no se puede poner. */
+ idDe(m: Marca): string | null {
+  const e = this.enCola({ orden: 0, id: m.id, marca: m });
+  return e && idEnCalle(e.cuadro, e.de);
+ }
+
+ /** Las piezas de la Vista tal como están ya, con lo que se acaba de marcar, sin esperar a `alCambiar`. */
+ piezas(): Pieza[] { return this.nueve.flatMap(k => this.enCuadro(k).piezas); }
+
  // ——— almacén ———
 
  private conAlmacen<T>(f: (a: Almacen) => Promise<T>): Promise<T> {
@@ -317,7 +332,7 @@ export class Compartido {
 
  private pintar() {
   const vistos = this.nueve.map(k => this.enCuadro(k));
-  const posters = vistos.flatMap(x => x.posters), pegatinas = vistos.flatMap(x => x.pegatinas), piezas = vistos.flatMap(x => x.piezas);
+  const posters = vistos.flatMap(x => x.posters), pegatinas = vistos.flatMap(x => x.pegatinas), piezas = this.piezas();
   this.enUso = new Set([...posters, ...pegatinas].map(p => p.firma));
   for (const e of this.cola) { const f = firmaDe(e.p); if (f) this.enUso.add(f); }
   for (const f of this.imagenes.keys()) if (!this.enUso.has(f)) this.imagenes.delete(f);

@@ -1,0 +1,121 @@
+// La calle compartida, para React: monta la conexión y lo compartido, y dice cuándo se conecta.
+import { useEffect, useRef, useState } from 'react';
+import type { Punto, Zona } from '../../../datos/lib/tipos.ts';
+import { VERSION } from '../../comun/protocolo.ts';
+import { indiceDe } from '../../comun/sitio.ts';
+import type { Modo } from '../escena.ts';
+import { abrirAlmacen, type Almacen } from './almacen.ts';
+import { Compartido, type Vista } from './compartido.ts';
+import { Conexion, RELOJ, type Reloj } from './conexion.ts';
+import { claveDeAcceso, secretoPropio, SERVIDOR } from './servidor.ts';
+
+const AIRE_MS = 30_000, OCULTA_MS = 60_000, MOVER_MS = 1000;
+const NADA: Vista = { posters: [], pegatinas: [], piezas: [], firmas: {}, estado: 'apagada', gente: 0, pendientes: 0, esperandoCupo: false };
+
+/** Se conecta a pie de calle y con la pestaña a la vista; se corta tras un rato en el aire o con la pestaña oculta. */
+export class Presencia {
+ private conexion: Pick<Conexion, 'encender' | 'apagar'>;
+ private reloj: Reloj;
+ private aire: unknown = null;
+ private oculta: unknown = null;
+
+ constructor(conexion: Pick<Conexion, 'encender' | 'apagar'>, reloj: Reloj = RELOJ) {
+  this.conexion = conexion;
+  this.reloj = reloj;
+ }
+
+ poner(enCalle: boolean, aLaVista: boolean): void {
+  this.aire = this.cuenta(this.aire, !enCalle, AIRE_MS);
+  this.oculta = this.cuenta(this.oculta, !aLaVista, OCULTA_MS);
+  if (enCalle && aLaVista) this.conexion.encender();
+ }
+
+ soltar(): void {
+  this.aire = this.cuenta(this.aire, false, 0);
+  this.oculta = this.cuenta(this.oculta, false, 0);
+ }
+
+ /** Empieza la cuenta para cortar, sin reiniciar la que ya iba, o la quita. */
+ private cuenta(va: unknown, si: boolean, ms: number): unknown {
+  if (si) return va ?? this.reloj.poner(() => this.conexion.apagar(), ms);
+  if (va !== null) this.reloj.quitar(va);
+  return null;
+ }
+}
+
+export type Letrero = { tipo: 'gente' | 'espera' | 'corte' | 'clave'; texto: string };
+
+/** Lo que dice el indicador; null si nada. `antes`: lo que decía. */
+export function letrero(v: Pick<Vista, 'estado' | 'gente' | 'esperandoCupo'>, antes: Letrero | null): Letrero | null {
+ switch (v.estado) {
+  case 'rechazada': return { tipo: 'clave', texto: 'Clave incorrecta' };
+  case 'sin-conexion': return { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego' };
+  case 'conectando': return antes?.tipo === 'corte' ? antes : null; // lo está reintentando
+  case 'conectada':
+   if (v.esperandoCupo) return { tipo: 'espera', texto: 'Se compartirá más tarde' };
+   return v.gente > 0 ? { tipo: 'gente', texto: `${v.gente} en la calle` } : null;
+  default: return null;
+ }
+}
+
+/** `ahora`, o `antes` si tienen lo mismo: así la escena no rehace lo que no ha cambiado. */
+export function igualQue<T extends object>(antes: T, ahora: T): T {
+ const a = Object.entries(antes), b = Object.entries(ahora);
+ return a.length === b.length && a.every(([k, v], i) => b[i][0] === k && b[i][1] === v) ? antes : ahora;
+}
+
+/** El almacén tarda en abrirse, y mientras tanto ya se puede pegar: lo que se le pida espera a que esté. */
+function almacenAlAbrirse(): Almacen {
+ const abierto = abrirAlmacen();
+ return new Proxy({} as Almacen, {
+  get: (_, nombre) => async (...x: unknown[]) => (await abierto as unknown as Record<PropertyKey, (...x: unknown[]) => unknown>)[nombre](...x),
+ });
+}
+
+const almacenLocal = (): Storage | null => { try { return localStorage; } catch { return null; } };
+
+/** null sin servidor o sin clave: todo se queda en este navegador. */
+export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null): { vista: Vista; red: Compartido } | null {
+ const [clave] = useState(() => (SERVIDOR ? claveDeAcceso() : ''));
+ const [partes, setPartes] = useState<{ red: Compartido; conexion: Conexion } | null>(null);
+ const [vista, setVista] = useState(NADA);
+ const estoy = useRef(donde);
+ estoy.current = donde;
+
+ useEffect(() => {
+  if (!zona || !clave) return;
+  const secreto = secretoPropio(almacenLocal());
+  const conexion = new Conexion(SERVIDOR, () => ({ t: 'hola', version: VERSION, secreto, clave }));
+  const red = new Compartido(almacenAlAbrirse(), conexion, indiceDe(zona));
+  red.alCambiar = v => setVista(a => ({
+   ...v, posters: igualQue(a.posters, v.posters), pegatinas: igualQue(a.pegatinas, v.pegatinas), piezas: igualQue(a.piezas, v.piezas), firmas: igualQue(a.firmas, v.firmas),
+  }));
+  setPartes({ red, conexion });
+  return () => {
+   red.alCambiar = red.alAvisar = () => {};
+   conexion.apagar();
+   setPartes(null);
+   setVista(NADA);
+  };
+ }, [zona, clave]);
+
+ // Uno por conexión, y no por modo: la cuenta de la pestaña oculta sigue aunque se cambie de modo.
+ const presencia = useRef<Presencia | null>(null);
+ useEffect(() => {
+  if (!partes) return;
+  const p = presencia.current = new Presencia(partes.conexion);
+  return () => { p.soltar(); presencia.current = null; };
+ }, [partes]);
+ useEffect(() => {
+  if (!partes) return;
+  const enCalle = modo === 'calle', mover = () => { if (enCalle) partes.red.mover(estoy.current()); };
+  const mirar = () => presencia.current?.poner(enCalle, document.visibilityState !== 'hidden');
+  mover(); // antes de conectar: sin saber dónde se está no se envía nada
+  mirar();
+  document.addEventListener('visibilitychange', mirar);
+  const t = enCalle ? setInterval(mover, MOVER_MS) : undefined;
+  return () => { document.removeEventListener('visibilitychange', mirar); clearInterval(t); };
+ }, [partes, modo]);
+
+ return partes && { vista, red: partes.red };
+}

@@ -141,6 +141,14 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-sonido{pointer-events:auto;gap:6px;padding:0 10px;margin-left:auto}
 .calle-sonido[aria-pressed=false]{background:var(--tinta);color:#fff}
 .calle-sonido kbd{font:inherit;font-size:12px;opacity:.7}
+/* La calle compartida: el aviso previo y, al lado del sonido, quién hay o qué pasa. */
+.calle-compartir .calle-paint-panel{width:min(420px,calc(100% - 24px));height:auto;max-height:94%;gap:14px;padding:18px;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta)}
+.calle-compartir p{font-size:14px;line-height:1.45}
+.calle-red{box-sizing:border-box;margin-left:auto;max-width:226px;display:inline-flex;align-items:center;gap:6px;padding:5px 8px;background:rgba(255,255,255,.92);border:2px solid var(--tinta);line-height:1.2}
+.calle-barra .calle-red{pointer-events:none}
+.calle-red svg{flex:none}
+.calle-red+.calle-sonido{margin-left:0}
+.calle-red-nada{padding:0;border:0}
 .calle-crear-lata{align-self:center;margin-right:6px;color:var(--tinta);flex:none;transform-origin:50% 90%;animation:lata-agita .5s ease-in-out}
 .calle-crear-lata g{transform-origin:50% 90%;animation:lata-cambia .3s ease-out}
 @keyframes lata-agita{0%,50%,100%{transform:rotate(0)}25%,75%{transform:rotate(-24deg) translateY(-3px)}}

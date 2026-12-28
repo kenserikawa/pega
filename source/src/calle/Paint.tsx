@@ -1,6 +1,7 @@
 // El Paint de la firma (recuperado del mapa 2D): lienzo de 512 × 512 px que se muestra al tamaño que quepa,
 // siete colores y color libre, pincel, goma, deshacer (24 pasos), borrar todo y grosor. La firma será el póster.
 import React, { useEffect, useRef, useState } from 'react';
+import { LIMITES } from '../comun/marcas.ts';
 import { MAX_IMAGEN } from './guardado.ts';
 
 export const LADO_LIENZO = 512;
@@ -17,17 +18,35 @@ const PASOS = 24;
 export function firmaDeLienzo(c: HTMLCanvasElement): string {
  let img = '';
  for (const lado of [c.width, 384, 256]) {
-  let fuente = c;
-  if (lado !== c.width) {
-   fuente = document.createElement('canvas');
-   fuente.width = fuente.height = lado;
-   fuente.getContext('2d')!.drawImage(c, 0, 0, lado, lado);
-  }
-  img = fuente.toDataURL('image/webp', 0.85);
-  if (!img.startsWith('data:image/webp')) img = fuente.toDataURL('image/png');
+  img = codificar(lado === c.width ? c : aLado(c, lado));
   if (img.length <= MAX_IMAGEN) break;
  }
  return img;
+}
+
+function aLado(fuente: CanvasImageSource, lado: number): HTMLCanvasElement {
+ const c = document.createElement('canvas');
+ c.width = c.height = lado;
+ // sin la tarjeta gráfica, para que la misma firma salga siempre con los mismos bytes: su id sale de ellos, y las nuevas tienen cupo
+ c.getContext('2d', { willReadFrequently: true })!.drawImage(fuente, 0, 0, lado, lado);
+ return c;
+}
+
+function codificar(c: HTMLCanvasElement): string {
+ const img = c.toDataURL('image/webp', 0.85);
+ return img.startsWith('data:image/webp') ? img : c.toDataURL('image/png');
+}
+
+/** La firma que se comparte: a 256 px y, si pasa de lo que admite el servidor, más pequeña. Falla si no se puede leer o no cabe. */
+export async function firmaCompartida(imagen: string): Promise<string> {
+ const original = new Image();
+ original.src = imagen;
+ await original.decode();
+ for (const lado of [LIMITES.firmaLado, 192, 128]) {
+  const img = codificar(aLado(original, lado));
+  if (atob(img.slice(img.indexOf(',') + 1)).length <= LIMITES.firmaBytes) return img;
+ }
+ throw new Error('La firma no cabe.');
 }
 
 export function Paint({ cambiar, alUsar, alCancelar }: { cambiar: boolean; alUsar: (firma: string) => void; alCancelar: () => void }) {
