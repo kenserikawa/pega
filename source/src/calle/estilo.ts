@@ -1,7 +1,7 @@
 // Estilo de viñeta: materiales toon de dos tonos, tinta azul, luces de semáforo y contornos por postproceso.
 import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { materialAristas } from './aristas.ts';
+import { FACHADA_LEJOS, materialAristas, materialTrazosAire } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { EstadoLuces } from './luces.ts';
 import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, SOMBRA, SUELO, TINTA } from './paleta.ts';
@@ -21,7 +21,12 @@ export type Materiales = {
  cristal: THREE.ShaderMaterial;
  trazos: LineMaterial;
  aristas: LineMaterial;
+ /** Los trazos de las fachadas desde el aire. */
+ trazosAire: LineMaterial;
 };
+
+/** De dónde viene el sol, respecto al punto que ilumina. */
+export const SOL = [-55, 75, -62] as const;
 
 let gradiente: THREE.DataTexture | null = null;
 export function dosTonos(): THREE.DataTexture {
@@ -66,11 +71,13 @@ function materialLuces(mascara: THREE.Texture | null): THREE.ShaderMaterial {
  * El cristal de ventanas y escaparates: oscuro y apenas reflectante. Refleja algo de cielo cuando la mirada rebota hacia
  * arriba (las ventanas altas, vistas desde la calle), más de canto que de frente; y lleva dos rayas de brillo en diagonal,
  * de cómic, que se deslizan al moverse. Sin pasadas extra: todo sale de la posición de la cámara.
+ * Desde el aire (`aire` a 1) se funde con la distancia en el color de su pared, que son solo dos: al sol y a la sombra.
  */
 export function materialCristal(): THREE.ShaderMaterial {
  return new THREE.ShaderMaterial({
   uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
    oscuro: { value: new THREE.Color(CRISTAL) }, cielo: { value: new THREE.Color(CIELO) }, destello: { value: new THREE.Color(SOMBRA) },
+   aire: { value: 0 }, alSol: { value: new THREE.Color(BLANCO) }, sol: { value: new THREE.Vector3(...SOL).normalize() },
   }]),
   vertexShader: `
    #include <common>
@@ -86,7 +93,7 @@ export function materialCristal(): THREE.ShaderMaterial {
   fragmentShader: `
    #include <common>
    #include <fog_pars_fragment>
-   uniform vec3 oscuro, cielo, destello;
+   uniform vec3 oscuro, cielo, destello, alSol, sol; uniform float aire;
    varying vec3 vMundo;
    void main() {
     vec3 v = normalize(cameraPosition - vMundo);
@@ -101,7 +108,9 @@ export function materialCristal(): THREE.ShaderMaterial {
     vec3 t = vec3(n.z, 0.0, -n.x);
     float k = fract((dot(vMundo, t) + 0.55 * vMundo.y + 1.6 * dot(v, t)) / 2.6);
     float raya = step(0.18, k) * step(k, 0.26) + step(0.31, k) * step(k, 0.335);
-    gl_FragColor = vec4(mix(c, destello, raya * 0.2), 1.0);
+    c = mix(c, destello, raya * 0.2);
+    if (aire > 0.0) c = mix(c, dot(n, sol) > 0.0 ? alSol : destello, aire * smoothstep(${FACHADA_LEJOS.desde.toFixed(1)}, ${FACHADA_LEJOS.hasta.toFixed(1)}, 1.0 / gl_FragCoord.w));
+    gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
     #include <fog_fragment>
    }`,
@@ -125,6 +134,7 @@ export function crearMateriales(atlas: Atlas): Materiales {
   cristal: materialCristal(),
   trazos: new LineMaterial({ color: TINTA, linewidth: ANCHO_TRAZO, worldUnits: true, fog: true }),
   aristas: materialAristas(TINTA),
+  trazosAire: materialTrazosAire(TINTA),
  };
 }
 

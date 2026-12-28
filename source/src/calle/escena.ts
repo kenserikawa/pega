@@ -26,12 +26,13 @@ import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
-import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
+import { Contornos, type Materiales, crearMateriales, encenderLuces, SOL } from './estilo.ts';
 import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, moverCuerpo, recintoEn, salidaDe, sitioDePie, sobreCalzada } from './mundo.ts';
+import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseLata, poseLevantarse, poseReposo, poseTrepar } from './poses.ts';
@@ -51,10 +52,10 @@ import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts
 import { Pegatinas, atlasDeLienzo } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { Vida } from './vida.ts';
-import { MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
+import { BLANCO, MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
 import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
-import { CAPA_TRAZOS, crearCristales, crearTrazos } from './trazos.ts';
+import { CAPA_TRAZOS, crearCristales, crearTrazos, trazosDesdeElAire } from './trazos.ts';
 import { Escaparates, REFLEJO } from './reflejos.ts';
 import { Flota, siluetaDe } from './turismo.ts';
 
@@ -84,8 +85,10 @@ const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
 /** Al bajar, entre estas alturas (m) la mesa azul de la maqueta se vuelve el cielo de papel de la calle. */
 const MAQUETA = { desde: 40, hasta: 100 };
-/** De dónde viene el sol, respecto al punto que ilumina. */
-const SOL = [-55, 75, -62] as const;
+/** De la altura de la cámara a su distancia a lo mirado (la inclinación de la vista aérea, en aire.ts). */
+const DESDE_ALTO = desdeDonde(0, 1)[1];
+/** Lo que se va a enseñar desde el aire se deja hecho este trecho (m) antes de que haga falta. */
+const PREVISTO = 80;
 const SOMBRA = { lado: 60, mapa: 2048, redondeo: 10 };
 /** Trabajo por tarea (ms): al montar la ciudad y en segundo plano, para que la pantalla no se congele. */
 const MONTAJE_MS = 40, FONDO_MS = 12, ESPERA_FONDO_MS = 100;
@@ -121,7 +124,7 @@ export class Escena {
  readonly camara = new THREE.PerspectiveCamera(FOV, 1, AIRE.near, AIRE.far);
  readonly grafico: Grafico;
  readonly materiales: Materiales;
- /** Los pósters pegados: solo se ven a pie de calle, a 150 m o menos. */
+ /** Los pósters pegados: se ven a 150 m o menos, a pie de calle o de lo que se mira desde el aire acercado. */
  readonly posteres: Posteres;
  /** Las pegatinas de señales, farolas y semáforos: solo se ven a pie de calle; hasta 40 m, siempre (alguna, hasta 60). */
  readonly pegatinas: Pegatinas;
@@ -139,7 +142,16 @@ export class Escena {
  /** El corte de la maqueta: fuera de él, desde el aire no hay nada. */
  readonly contorno: Punto[];
  private maqueta: Maqueta;
+ /** Farolas, señales y semáforos desde lejos; se hacen tras el primer fotograma. `variante`, para probar la otra. */
+ private marcas: Marcas | null = null;
+ variante: Variante | undefined = undefined;
+ /** Los trozos que se enseñan con detalle desde el aire. */
+ private conDetalle = new Set<TrozoObjetos | TrozoTrazos>();
+ /** Alrededor de dónde se están enseñando los graffitis y los pósters; null, en ninguna parte. */
+ private pegadoEn: Punto | null = null;
  private papel = new THREE.Color(PAPEL);
+ private blanco = new THREE.Color(BLANCO);
+ private tinta = new THREE.Color(TINTA);
  private mesa = new THREE.Color(MESA);
  /** La vista inicial de esta pantalla: si nadie la ha tocado, al girar el móvil se vuelve a encuadrar. */
  private inicial: Aire | null = null;
@@ -366,6 +378,7 @@ export class Escena {
   }
   try { performance.measure('estrato:montar', { start: t }); } catch { /* sin opciones en measure */ }
   this.montada = true;
+  this.ajustarProfundidad();
   this.pedirDibujo(); // el segundo plano empieza tras el primer fotograma: antes, que se vea la ciudad
  }
 
@@ -413,18 +426,81 @@ export class Escena {
  }
 
  private seVe(t: { caja: [Punto, Punto] }): boolean {
-  return this.modo === 'calle' && distanciaACaja(this.calleActual.p, t.caja) <= VISTA_OBJETOS;
+  return distanciaACaja(this.calleActual.p, t.caja) <= VISTA_OBJETOS;
  }
 
  private montarTrozo(t: TrozoObjetos) {
-  const ver = this.seVe(t);
+  const ver = this.modo === 'calle' && this.seVe(t);
   for (const x of medido('objetos', () => montarObjetos(this.grafico, t, this.materiales, this.atlas))) x.visible = ver;
  }
 
  private crearTrazosDe(t: TrozoTrazos) {
-  t.objeto = medido('trazos', () => new THREE.Group().add(crearTrazos(t.fachadas, this.materiales.trazos), crearCristales(t.fachadas, this.materiales.cristal)));
-  t.objeto.visible = this.seVe(t);
+  t.objeto = medido('trazos', () => {
+   const calle = crearTrazos(t.fachadas, this.materiales.trazos);
+   return new THREE.Group().add(crearCristales(t.fachadas, this.materiales.cristal), calle, trazosDesdeElAire(calle, this.materiales.trazosAire));
+  });
+  this.verTrazos(t, this.modo === 'calle' && this.seVe(t));
   this.grafico.raiz.add(t.objeto);
+ }
+
+ private verTrazos(t: TrozoTrazos, ver: boolean) {
+  if (!t.objeto) return;
+  t.objeto.visible = ver;
+  const [, calle, aire] = t.objeto.children;
+  calle.visible = this.modo === 'calle';
+  aire.visible = this.modo === 'aire';
+ }
+
+ /**
+  * Lo que se enseña desde el aire: de cada trozo cercano, sus objetos y sus fachadas; del resto, las marcas. No monta nada:
+  * lo que falta lo hace el segundo plano y mientras tanto sigue su marca. `k`, de 0 (a ras de calle) a 1 (la maqueta entera):
+  * abajo se ve justo lo que se verá al aterrizar (o lo que se veía al despegar), para que no haya salto.
+  */
+ private verDesdeElAire(k: number) {
+  if (!this.montada) return;
+  const { x, y, z } = this.camara.position, g = this.grafico, cota = g.terreno.cota(...this.centro()), foco = this.foco;
+  const hasta = (metros: number) => VISTA_OBJETOS + (metros - VISTA_OBJETOS) * k;
+  const ver = (t: TrozoObjetos | TrozoTrazos, u: Umbral, listo: boolean) => {
+   const desdeLaCalle = k < 1 && !!foco && distanciaACaja(foco, t.caja) <= VISTA_OBJETOS;
+   const si = listo && (desdeLaCalle || (k > 0 && conDetalle(this.conDetalle.has(t), distanciaATrozo([x, y, z], t.caja, cota), { entra: hasta(u.entra), sale: hasta(u.sale) })));
+   if (si) this.conDetalle.add(t); else this.conDetalle.delete(t);
+   return si;
+  };
+  const cerca = g.objetos.map(o => {
+   const si = ver(o, OBJETOS_AIRE, !!o.mallas);
+   for (const m of o.mallas ?? []) m.visible = si;
+   return si;
+  });
+  for (const t of g.trazos ?? []) this.verTrazos(t, ver(t, FACHADAS_AIRE, !!t.objeto));
+  // Sin los contornos de la calle, un poste blanco sobre el suelo blanco no se ve: desde arriba van en tinta.
+  this.materiales.blanco.color.lerpColors(this.blanco, this.tinta, k);
+  this.marcas?.poner(cerca, (y - cota) / DESDE_ALTO, k, this.lienzo.clientHeight || 1, this.renderer.getPixelRatio());
+  // Lo pintado y pegado, alrededor de lo que se mira (volando, de donde se baja o se sube).
+  const mira = this.animacion && foco ? foco : this.centro();
+  this.verPegado(conDetalle(!!this.pegadoEn, (y - cota) / DESDE_ALTO, OBJETOS_AIRE) ? mira : null);
+  // Las pegatinas, solo al bajar o subir y ya cerca del suelo: así no aparecen de golpe al aterrizar.
+  this.pegatinas.ver(k < 1 && foco ? foco : null);
+  if (this.faltaEnElAire()) this.programarFondo();
+ }
+
+ /** Enseña los graffitis y los pósters de alrededor de p; null los oculta todos. */
+ private verPegado(p: Punto | null) {
+  if (!p && !this.pegadoEn) return;
+  this.pegadoEn = p;
+  this.posteres.ver(p);
+  this.piezas.ver(p);
+ }
+
+ /** El trozo más cercano a la cámara que se va a enseñar con detalle desde el aire y aún no está hecho. */
+ private faltaEnElAire(): (() => void) | null {
+  if (this.modo !== 'aire' || this.animacion) return null; // volando no: lo que se verá al llegar ya está hecho
+  const { x, y, z } = this.camara.position, g = this.grafico, p: Punto = [x, z];
+  const h = Math.max(0, y - g.terreno.cota(...this.centro())), radio = (u: Umbral) => Math.sqrt(Math.max(0, (u.entra + PREVISTO) ** 2 - h * h));
+  if (h < OBJETOS_AIRE.entra + PREVISTO) { const o = masCercanoPendiente(g.objetos, p, t => !t.mallas, radio(OBJETOS_AIRE)); if (o) return () => this.montarTrozo(o); }
+  if (h >= FACHADAS_AIRE.entra + PREVISTO) return null;
+  if (!g.trazos) return () => { this.trazos(); };
+  const t = masCercanoPendiente(g.trazos, p, t => !t.objeto, radio(FACHADAS_AIRE));
+  return t && (() => this.crearTrazosDe(t));
  }
 
  private programarFondo() {
@@ -443,6 +519,12 @@ export class Escena {
  /** Hace un trabajo pendiente, del más al menos urgente. Devuelve false si no queda ninguno. */
  private unTrabajoDeFondo(): boolean {
   const g = this.grafico, foco = this.foco;
+  if (!this.marcas) {
+   this.marcas = medido('marcas', () => new Marcas(g.objetos, g.terreno, this.variante));
+   this.escena.add(this.marcas.puntos);
+   if (this.modo === 'aire') { this.ajustarProfundidad(); this.pedirDibujo(); }
+   return true;
+  }
   if (foco) {
    // Lo que se verá al llegar (o al seguir andando): objetos a la vista y trazos un poco más allá.
    const o = masCercanoPendiente(g.objetos, foco, t => !t.mallas, VISTA_OBJETOS);
@@ -451,6 +533,8 @@ export class Escena {
    if (t) { this.crearTrazosDe(t); return true; }
    if (this.trabajoDeVida()) return true;
   }
+  const falta = this.bajada ? null : this.faltaEnElAire();
+  if (falta) { falta(); this.ajustarProfundidad(); this.pedirDibujo(); return true; }
   if (!this.mundoHecho) { this.mundo(); return true; }
   if (!this.muneco) { this.crearMuneco(); return true; }
   if (this.conTrafico && !this.trafico) { this.prepararTrafico(); return true; }
@@ -503,9 +587,10 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []),
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []),
    ...[this.coche, this.policias[0], ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
+  this.materiales.blanco.color.copy(this.blanco);
   const sombra = this.renderer.shadowMap.needsUpdate;
   this.renderer.shadowMap.needsUpdate = pasada === 'sombra';
   try { this.conSombra(() => medido(`ensayo-${pasada}`, () => this.contornos.ensayar(this.renderer, this.escena, this.camara, pasada))); }
@@ -513,6 +598,7 @@ export class Escena {
   finally {
    for (const x of ocultos) x.visible = false;
    this.renderer.shadowMap.needsUpdate = sombra;
+   this.ajustarProfundidad();
   }
   return true;
  }
@@ -558,7 +644,7 @@ export class Escena {
   return { posicion: m.clone().add(offset), mira: m };
  }
 
- /** Vista aérea de toda la zona, sin objetos ni trazos. */
+ /** Vista aérea: lo lejano con marcas y lo cercano con sus objetos y fachadas. */
  aerea() {
   this.animacion = null;
   this.ponerModo('aire');
@@ -1499,9 +1585,12 @@ export class Escena {
  }
 
  private ponerModo(m: Modo) {
-  if (this.modo !== m) { this.modo = m; this.alCambiarModo?.(m); }
+  const cambia = this.modo !== m;
+  if (cambia) { this.modo = m; this.alCambiarModo?.(m); }
   const enCalle = m === 'calle';
   for (const x of this.grafico.aristas) x.visible = !enCalle;
+  this.materiales.cristal.uniforms.aire.value = enCalle ? 0 : 1;
+  if (enCalle) { this.materiales.blanco.color.copy(this.blanco); this.conDetalle.clear(); if (this.marcas) this.marcas.puntos.visible = false; }
   this.materiales.edificio.polygonOffset = !enCalle; // las paredes, un píxel por detrás de sus aristas
   this.sol.castShadow = enCalle;
   this.niebla.near = enCalle ? CALLE.nieblaCerca : AIRE.niebla;
@@ -1515,14 +1604,11 @@ export class Escena {
    for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.grupo.visible = false;
    if (this.flota) this.flota.grupo.visible = false;
    this.atropello = null;
-   this.piezas.ver(null);
    this.frases.vaciar();
    this.escupitajos.vaciar();
   }
   if (!enCalle) {
-   for (const o of this.grafico.objetos) for (const x of o.mallas ?? []) x.visible = false;
-   for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
-   this.posteres.ver(null);
+   if (cambia) this.verPegado(null); // al subir, el póster a medias queda pegado; lo de cerca lo vuelve a enseñar verDesdeElAire
    this.pegatinas.ver(null);
    this.carteles?.ver(null);
   }
@@ -1537,6 +1623,7 @@ export class Escena {
   // Cerca del suelo (al bajar o subir) la maqueta deja paso a la calle: el suelo sigue más allá del borde y el fondo es papel.
   const k = this.modo === 'calle' ? 0 : Math.max(0, Math.min(1, (h - MAQUETA.desde) / (MAQUETA.hasta - MAQUETA.desde)));
   this.maqueta.ver(k > 0);
+  if (this.modo === 'aire') this.verDesdeElAire(k);
   (this.escena.background as THREE.Color).lerpColors(this.papel, this.mesa, k);
  }
 
@@ -1582,11 +1669,10 @@ export class Escena {
   for (const t of this.trazos()) {
    const ver = this.seVe(t);
    if (ver && !t.objeto) this.crearTrazosDe(t);
-   if (t.objeto) t.objeto.visible = ver;
+   this.verTrazos(t, ver);
   }
-  this.posteres.ver(this.modo === 'calle' ? this.calleActual.p : null);
-  this.pegatinas.ver(this.modo === 'calle' ? this.calleActual.p : null);
-  this.piezas.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.verPegado(this.calleActual.p);
+  this.pegatinas.ver(this.calleActual.p);
   this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.vida.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
@@ -1624,7 +1710,7 @@ export class Escena {
  private programarLuces() {
   const s = performance.now() / 1000;
   encenderLuces(this.materiales, estadoLuces(s));
-  if (this.modo === 'calle') this.pedirDibujo();
+  if (this.modo === 'calle' || this.conDetalle.size) this.pedirDibujo();
   this.temporizador = setTimeout(() => this.programarLuces(), proximoCambio(s) * 1000 + 20);
  }
 
@@ -1683,6 +1769,7 @@ export class Escena {
   clearTimeout(this.temporizador);
   clearTimeout(this.fondo);
   this.maqueta.destruir();
+  this.marcas?.destruir();
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();

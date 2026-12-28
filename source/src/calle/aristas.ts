@@ -9,7 +9,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { abierto } from './geometria.ts';
 import { PAPEL } from './paleta.ts';
 import { LLANO, type Terreno } from './terreno.ts';
-import { CAPA_TRAZOS } from './trazos.ts';
+import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 
 /** Grosor en píxeles CSS, de cerca; de lejos, en píxeles de la pantalla. Más fina, la línea se rompe al suavizarla. */
 const GROSOR = 1.7;
@@ -17,7 +17,14 @@ const GROSOR = 1.7;
 const ADELANTO = 0.0015;
 /** Con la distancia (m) la línea se afina y la tinta se aclara hasta este resto: de lejos son tantas que harían una mancha. */
 const LEJOS = { desde: 350, hasta: 1800, resto: 0.6 };
-const lejania = (d: string) => `smoothstep(${LEJOS.desde.toFixed(1)}, ${LEJOS.hasta.toFixed(1)}, ${d})`;
+const lejania = (d: string, { desde, hasta } = LEJOS) => `smoothstep(${desde.toFixed(1)}, ${hasta.toFixed(1)}, ${d})`;
+/**
+ * Lo mismo para puertas, ventanas y escaparates, pero hasta desaparecer y mucho antes: son 800.000 trazos y, con el
+ * desvanecido de las aristas, el barrio entero queda rayado.
+ */
+export const FACHADA_LEJOS = { desde: 180, hasta: 340 };
+/** Los trazos de fachada son más finos que un píxel: no bajan de este grosor (px de la pantalla) y se aclaran, como mucho, hasta `minimo`. */
+const TRAZO_AIRE = { px: 1, minimo: 0.55 };
 /** Donde la pared gira menos de esto (15°) no hay esquina. */
 const COSENO_RECTO = Math.cos((15 * Math.PI) / 180);
 
@@ -66,6 +73,28 @@ export function materialAristas(tinta: string, densidad = globalThis.devicePixel
    .replace('void main() {', 'uniform vec3 papel;\nvoid main() {')
    .replace('#include <tonemapping_fragment>',
     `gl_FragColor.rgb = mix(gl_FragColor.rgb, papel, ${(1 - LEJOS.resto).toFixed(3)} * ${lejania('1. / gl_FragCoord.w')});\n#include <tonemapping_fragment>`);
+ };
+ return m;
+}
+
+/**
+ * Los trazos de las fachadas desde el aire: del mismo ancho en metros que a pie de calle hasta que miden menos de un píxel;
+ * desde ahí, de un píxel y más claros. Con la distancia se desvanecen del todo.
+ */
+export function materialTrazosAire(tinta: string, densidad = globalThis.devicePixelRatio ?? 1): LineMaterial {
+ const m = new LineMaterial({ color: tinta, linewidth: ANCHO_TRAZO, transparent: true, depthWrite: false });
+ const minimo = TRAZO_AIRE.px / Math.max(1, Math.min(densidad, 2));
+ m.onBeforeCompile = s => {
+  s.vertexShader = s.vertexShader
+   .replace('void main() {', 'varying float vTinta;\nvoid main() {')
+   .replace('offset *= linewidth;', `float hondo = position.y < 0.5 ? clipStart.w : clipEnd.w;
+    float ancho = linewidth * projectionMatrix[ 1 ][ 1 ] * resolution.y / max( 2. * hondo, 1e-3 );
+    vTinta = clamp( ancho / ${minimo.toFixed(4)}, ${TRAZO_AIRE.minimo}, 1. ) * ( 1. - ${lejania('hondo', FACHADA_LEJOS)} );
+    offset *= max( ancho, ${minimo.toFixed(4)} );`)
+   .replace('gl_Position = clip;', 'gl_Position = min( clipStart.w, clipEnd.w ) > ' + FACHADA_LEJOS.hasta.toFixed(1) + ' ? vec4( 2., 2., 2., 1. ) : clip;');
+  s.fragmentShader = s.fragmentShader
+   .replace('void main() {', 'varying float vTinta;\nvoid main() {')
+   .replace('float alpha = opacity;', 'float alpha = opacity * vTinta;');
  };
  return m;
 }

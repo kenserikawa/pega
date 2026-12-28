@@ -110,6 +110,8 @@ const EN_ALERTA = 'Espera a que pase la patrulla.';
 const SUERTE_TESTIGO = ({ pasa: 0.5, llama: 0.9, secreta: 0.999 } as Record<string, number>)[new URLSearchParams(location.search).get('testigo') ?? ''] ?? null;
 /** Con ?opinion=bien, normal o mal, todos opinan eso y se para todo el que pasa junto a una pintada (para probarlo). */
 const OPINION = OPINIONES.find(o => o === new URLSearchParams(location.search).get('opinion')) ?? null;
+/** Con ?marcas=punto o silueta, las marcas de la vista aérea se dibujan así (para compararlas). */
+const MARCAS = (['punto', 'silueta'] as const).find(v => v === new URLSearchParams(location.search).get('marcas'));
 /** Para probar los atropellos: ?trafico=no quita los coches y ?atropello=50 lanza uno a esa velocidad (km/h) a los 2 s de bajar. */
 const SIN_TRAFICO = new URLSearchParams(location.search).get('trafico') === 'no';
 const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) || 0;
@@ -245,6 +247,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    if (antes.espera !== null) e.primeraPatrulla = [antes.espera, antes.espera];
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
    e.conTrafico = !SIN_TRAFICO;
+   e.variante = MARCAS;
    e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
    e.alLatas = setLatas;
