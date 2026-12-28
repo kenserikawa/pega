@@ -190,11 +190,21 @@ export class Barrio {
  private ver(c: Conexion, cuadros: Record<string, number>) {
   // de uno en uno, para no tener los nueve en memoria a la vez; sin ningún await, no se cuela una novedad entre medias
   for (const [k, n] of Object.entries(cuadros)) {
+   // para decirle a quien ya lo tiene todo que no hay nada nuevo, no hace falta leer el cuadro
+   if (!this.abiertos.has(k) && n === this.ultima(k)) {
+    this.enviar(c, { t: 'cuadro', cuadro: k, n, completo: null, novedades: [] });
+    continue;
+   }
    const a = this.abrir(k), alDia = n >= a.hasta && n <= a.n;
    this.enviar(c, { t: 'cuadro', cuadro: k, n: a.n, completo: alDia ? null : copia(a.vivo), novedades: alDia ? a.sueltas.filter(x => x.n > n) : [] });
   }
   c.ficha.cuadros = Object.keys(cuadros);
   c.guardarFicha();
+ }
+
+ /** La n de lo último que cambió en un cuadro, o 0, leyendo una sola fila. Esa no se borra nunca: un tope siempre se lleva otra más antigua. */
+ private ultima(k: string): number {
+  return Number(this.sql.exec('SELECT n FROM marcas WHERE cuadro = ? ORDER BY n DESC LIMIT 1', k)[0]?.n ?? 0);
  }
 
  /** Las que no están no se contestan: una marca solo se acepta con su firma ya guardada. */

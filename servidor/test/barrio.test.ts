@@ -17,13 +17,16 @@ const ZONA = indiceDe({
 const A = '0,0', B = '2,0';
 const HORA = 3_600_000, DIA = 24 * HORA;
 
-/** SQLite de Node con la forma de `Sql`; cuenta las filas escritas y puede fallar a propósito. */
+/** SQLite de Node con la forma de `Sql`; cuenta las filas y puede fallar a propósito. */
 class Base implements Sql {
  readonly db = new DatabaseSync(':memory:');
  fallar: RegExp | null = null;
+ leidas = 0;
  exec(sql: string, ...valores: (string | number | Uint8Array | null)[]): Record<string, unknown>[] {
   if (this.fallar?.test(sql)) throw new Error('fallo de prueba');
-  return this.db.prepare(sql).all(...valores) as Record<string, unknown>[];
+  const filas = this.db.prepare(sql).all(...valores) as Record<string, unknown>[];
+  this.leidas += filas.length;
+  return filas;
  }
  transaccion<T>(f: () => T): T {
   this.db.exec('BEGIN');
@@ -309,6 +312,23 @@ test('quien vuelve recibe solo lo nuevo', async () => {
  otra.olvidar();
  await otra.mira(A);
  assert.deepEqual(otra.mensajes, [{ t: 'cuadro', cuadro: A, n: ana.vistos.get(A)!.n, completo: null, novedades: [] }]);
+});
+
+test('volver sin novedades con el objeto recién despierto lee una fila por cuadro', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A, B), firma = await ana.conFirma();
+ for (let i = 0; i < 3; i++) await ana.marca(poster(firma));
+ await ana.marca(poster(firma, { edificio: 'b' }));
+ const antes = structuredClone(ana.vistos);
+ m.despertar();
+ const leidas = m.base.leidas;
+ await ana.mira(A, B, '5,5');
+ assert.equal(m.base.leidas - leidas, 2, 'una por cuadro con marcas');
+ assert.deepEqual(ana.de('cuadro').slice(-3).map(c => [c.completo, c.novedades]), [[null, []], [null, []], [null, []]]);
+ // y desde ahí todo sigue: lo nuevo, y lo que ya había
+ await ana.marca(poster(firma));
+ assert.equal(ana.cuadro(A).posters.length, 4);
+ assert.deepEqual(ana.cuadro(A), await deCero(m));
+ assert.deepEqual(ana.cuadro(B), antes.get(B)!.cuadro);
 });
 
 test('quien llevaba mucho sin venir recibe el cuadro entero', async () => {
@@ -800,6 +820,6 @@ test('los cuadros que se piden juntos se leen y se mandan de uno en uno', async 
  const exec = m.base.exec.bind(m.base), enviar = c.enviar.bind(c);
  m.base.exec = (sql, ...v) => { if (/FROM cuadros/.test(sql)) pasos.push('lee ' + v[0]); return exec(sql, ...v); };
  c.enviar = x => { if (x.t === 'cuadro') pasos.push('manda ' + x.cuadro); enviar(x); };
- await c.mira(A, B);
+ await c.manda({ t: 'ver', cuadros: { [A]: 1, [B]: 1 } }); // una n que no es la última: hay que leerlos
  assert.deepEqual(pasos, ['lee ' + A, 'manda ' + A, 'lee ' + B, 'manda ' + B]);
 });
