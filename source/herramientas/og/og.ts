@@ -1,4 +1,4 @@
-// La imagen para compartir (assets/og.jpg): el muñeco sale corriendo con la lata, dos policías detrás y «¡Agua!» recién pintado en el muro.
+// La imagen para compartir (assets/og.png): el muñeco sale corriendo con la lata, dos policías detrás y «Paint & Run» recién pintado en el muro.
 // Todo son las figuras, la luz y los contornos del juego; solo el muro y su pintada se hacen aquí. La saca og.mjs.
 import * as THREE from 'three';
 import { Contornos, dosTonos } from '../../src/calle/estilo.ts';
@@ -9,7 +9,10 @@ import { CALZADA, SOMBRA, SUELO, TINTA } from '../../src/calle/paleta.ts';
 import { Policia } from '../../src/calle/policia.ts';
 import { Animador } from '../../src/calle/poses.ts';
 
-const LETRAS = -0.22;                                // m que las letras se corren del centro
+const q = new URLSearchParams(location.search), num = (n: string, d: number) => Number(q.get(n) ?? d);
+const LETRAS = num('letras', -0.2);                                // m que las letras se corren del centro
+/** Lo que se pinta, el cuerpo de la letra y el hueco entre palabras (m): el espacio de la fuente es demasiado ancho. */
+const PALABRAS = ['Paint', '&', 'Run'], CUERPO = num('cuerpo', 2.7), HUECO = num('hueco', 0.2);
 const ROJO = '#ff6052', NOCHE = '#18234f';
 const MURO = { ancho: 22, alto: 7, px: 280 };     // m, m y píxeles por metro
 
@@ -26,11 +29,14 @@ function pintarMuro(): THREE.CanvasTexture {
  const letras = document.createElement('canvas');
  letras.width = c.width; letras.height = c.height;
  const l = letras.getContext('2d', { willReadFrequently: true })!;
- l.font = `${3.45 * P}px Mano`; l.textBaseline = 'alphabetic'; l.textAlign = 'center';
- l.translate((11 + LETRAS) * P, c.height - 2.02 * P); l.rotate(-0.035);
+ l.font = `${CUERPO * P}px Mano`; l.textBaseline = 'alphabetic';
+ l.translate((11 + LETRAS) * P, c.height - num('base', 2.2) * P); l.rotate(-0.035);
  l.fillStyle = l.strokeStyle = ROJO; l.lineJoin = l.lineCap = 'round';
  l.lineWidth = 0.09 * P;
- l.fillText('¡Agua!', 0, 0); l.strokeText('¡Agua!', 0, 0);
+ l.textAlign = 'left';
+ const anchos = PALABRAS.map(t => l.measureText(t).width + HUECO * P);
+ let en = -(anchos.reduce((x, y) => x + y) - HUECO * P) / 2;
+ PALABRAS.forEach((t, k) => { l.fillText(t, en, 0); l.strokeText(t, en, 0); en += anchos[k]; });
  l.setTransform(1, 0, 0, 1, 0, 0);
  // Los chorretones salen de los bordes de abajo de las letras.
  const d = l.getImageData(0, 0, c.width, c.height).data, hay = (x: number, y: number) => d[(Math.round(y) * c.width + Math.round(x)) * 4 + 3] > 128;
@@ -66,7 +72,7 @@ function pintarMuro(): THREE.CanvasTexture {
 const toon = (o: THREE.MeshToonMaterialParameters) => new THREE.MeshToonMaterial({ gradientMap: dosTonos(), ...o });
 
 async function dibujar(): Promise<void> {
- await document.fonts.load('100px Mano', '¡Agua!');
+ await document.fonts.load('100px Mano', 'Paint & Run');
  const lienzo = document.getElementById('lienzo') as HTMLCanvasElement;
  const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, preserveDrawingBuffer: true });
  renderer.setPixelRatio(devicePixelRatio); renderer.setSize(1200, 630, false);
@@ -92,7 +98,6 @@ async function dibujar(): Promise<void> {
  // El muñeco a la carrera, con su mochila y la lata en la mano.
  const a = new Animador();
  let pose = a.avanzar({ velocidad: 7, vy: 0, estado: 'suelo', t: 0 }, 0);
- const q = new URLSearchParams(location.search), num = (n: string, d: number) => Number(q.get(n) ?? d);
  for (let k = 0; k < num('yo', 66); k++) pose = a.avanzar({ velocidad: 7, vy: 0, estado: 'suelo', t: 0 }, 1 / 60);
  yo.poner(pose); yo.colocar([num('x', 3.45), 0, 2.3], R - 0.25);
  yo.llevar('pecho', Object.assign(new THREE.Mesh(cosas.complemento(1)!.geometria, cosas.cosas), { castShadow: true }));
