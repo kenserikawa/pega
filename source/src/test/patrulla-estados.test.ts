@@ -208,6 +208,39 @@ test('patrulla: en el borde del barrio el coche para donde los policías pueden 
   assert.deepEqual(nombres, ['aviso', 'bajan', 'atrapado'], String(p));
  }
 });
+// Paredes que no se ven desde donde para el coche, a 23, 31, 54 y 80 m andando.
+const TAPADAS: Punto[] = [[-150.8, 135.2], [10.5, -7.3], [-265.1, -420.7], [-251.8, -326.5]];
+/** La patrulla que acude a `p`, donde ya no hay nadie: hasta que se rinde o lo coge. */
+const acuden = (p: Punto, azar: () => number, j: (x: Patrulla) => Jugador) => {
+ const x = nueva(azar);
+ x.llamar(p);
+ return { x, ...correr(x, 60, () => j(x), () => x.estado.fase === 'detenido' || (x.estado.fase === 'calma' && x.estado.agentes.length > 0)) };
+};
+test('patrulla: a una pared que no se ve desde el coche también llegan, y si te quedas te cogen', () => {
+ for (const p of TAPADAS) for (const azar of AZARES) assert.deepEqual(acuden(p, azar, () => en(p, false)).nombres, ['aviso', 'bajan', 'atrapado'], String(p));
+});
+test('patrulla: van hasta donde pintabas antes de rendirse, y sin verte no saben dónde estás', () => {
+ for (const p of TAPADAS) {
+  const lejos: Punto = [p[0] + 300, p[1] + 300];
+  let cerca = Infinity;
+  const { nombres } = acuden(p, () => 0, x => { for (const a of x.estado.agentes) cerca = Math.min(cerca, Math.hypot(a.p[0] - p[0], a.p[1] - p[1])); return en(lejos, false); });
+  assert.deepEqual(nombres, ['aviso', 'bajan', 'escapas'], String(p));
+  assert.ok(cerca < 3, `${p}: a ${cerca} m`);
+ }
+});
+test('patrulla: retoma lo que quedaba: la zona vigilada y la espera', () => {
+ const x = nueva();
+ x.retomar({ vigilada: { p: PARED, cuenta: 20 }, espera: 3 });
+ assert.ok(x.vetado(PARED));
+ assert.deepEqual(correr(x, 60, () => en(PARED, false), () => !x.estado.vigilada).nombres, []);
+ assert.equal(x.vetado(PARED), false);
+ assert.ok(Math.abs(correr(x, 60, () => en(PARED), () => x.alerta).t - 3) < 0.2);
+ const y = nueva();
+ correr(y, 5, () => en(PARED));
+ assert.ok(Math.abs(y.estado.quedan - 10) < 0.1, `${y.estado.quedan}`);
+ y.retomar({ vigilada: null, espera: null });
+ assert.ok(Math.abs(y.estado.quedan - 10) < 0.1, 'sin nada guardado, sigue como iba');
+});
 
 // ---------- con el tráfico ----------
 test('patrulla: a quien está en el suelo tras un atropello no lo detienen hasta que se levanta', () => {
@@ -266,3 +299,28 @@ test('patrulla: al irse marcha atrás frena antes, su velocidad es negativa y no
  }
  assert.ok(probadas > 0);
 });
+test('patrulla: si el tráfico la para antes de tiempo, los policías también llegan andando', () => {
+ let probadas = 0;
+ for (const p of TAPADAS) for (const azar of AZARES) for (const antes of [8, 20]) {
+  const x = nueva(azar);
+  x.llamar(p);
+  x.avanzar(DT, en(p, false));
+  const c = x.estado.coche;
+  if (!c) continue;
+  // Un coche parado `antes` metros antes de donde iba a parar.
+  const ruta = x.camino, parada = correrLibre(p, azar), tope = ruta.reduce((a, b) => (Math.abs(Math.hypot(b[0] - parada[0], b[1] - parada[1]) - antes) < Math.abs(Math.hypot(a[0] - parada[0], a[1] - parada[1]) - antes) ? b : a));
+  x.hueco = q => { const d = Math.hypot(q[0] - tope[0], q[1] - tope[1]); return d < 25 ? Math.max(0, d - 5.5) : 25; };
+  const r = correr(x, 90, () => en(p, false), () => x.estado.fase === 'detenido' || (x.estado.fase === 'calma' && x.estado.agentes.length > 0));
+  if (!r.nombres.includes('bajan')) continue;
+  probadas++;
+  assert.deepEqual(r.nombres.slice(-2), ['bajan', 'atrapado'], `${p}, ${antes} m antes`);
+ }
+ assert.ok(probadas > 5, `${probadas}`);
+});
+/** Dónde para el coche que acude a `p` sin nadie delante. */
+function correrLibre(p: Punto, azar: () => number): Punto {
+ const x = nueva(azar);
+ x.llamar(p);
+ correr(x, 30, () => en(p, false), () => x.estado.fase === 'persecucion');
+ return x.estado.coche!.p;
+}

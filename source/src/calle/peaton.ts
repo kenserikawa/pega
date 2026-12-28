@@ -72,7 +72,7 @@ export class Peaton {
  /** Pegado a la cámara se desvanece, y con él lo que lleva. Después de `poner`. */
  opacidad(o: number): void {
   this.muneco.opacidad(o);
-  if (this.vestido !== o > 0.5) { this.vestido = o > 0.5; for (const x of this.cosas) x.traverse(y => { if (y instanceof THREE.Mesh) y.layers.set(this.vestido ? 0 : 31); }); }
+  if (this.vestido !== o > 0.5) { this.vestido = o > 0.5; for (const x of this.cosas) x.traverse(y => { if (y instanceof THREE.Mesh && y.name !== 'reflejo') y.layers.set(this.vestido ? 0 : 31); }); }
  }
  private vestido = true;
 

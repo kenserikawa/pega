@@ -3,3 +3,5 @@ export const TINTA = '#1f3fae', SOMBRA = '#dfe6f6', CALZADA = '#c9cddb', PEATONA
 export const PAPEL = '#fcfcfa', SUELO = '#fbfbf8', BLANCO = '#ffffff';
 /** Lo que informa del juego (dónde se pinta, quién te ha visto), con su borde oscuro para que se lea sobre las paredes claras. */
 export const AMARILLO = '#ffd23f', NEGRO = '#16151c';
+/** El cristal de ventanas y escaparates: oscuro, con un poco de cielo reflejado. */
+export const CRISTAL = '#18234f', CIELO = '#5d74c4';

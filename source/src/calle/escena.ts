@@ -5,7 +5,7 @@ import type { Poster } from './guardado.ts';
 import { BORDILLO, caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { choque, type EnMarcha, gravedad, PATRULLA, TURISMO } from './atropello.ts';
@@ -35,7 +35,8 @@ import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
 import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
-import { CAPA_TRAZOS, crearTrazos } from './trazos.ts';
+import { CAPA_TRAZOS, crearCristales, crearTrazos } from './trazos.ts';
+import { Escaparates, REFLEJO } from './reflejos.ts';
 import { Turismo } from './turismo.ts';
 
 /** Lo que pasa en un atropello: te tira, ya estás en pie (y cojo), o has muerto y vas a reaparecer. */
@@ -163,6 +164,8 @@ export class Escena {
  private peatones = new Map<number, Peaton>();
  private visor = new Visor();
  private secreta: number | null = null;
+ /** Las fachadas con escaparates, para los reflejos: se preparan el primer fotograma a pie de calle. */
+ private escaparates: Escaparates | null = null;
  /** Segundos que aún se te nota lo que acabas de hacer, y dónde fue. */
  private delito = 0;
  private lugarDelito: Punto = [0, 0];
@@ -281,6 +284,7 @@ export class Escena {
   if (!r.done) return;
   this.creandoMuneco = null;
   this.muneco = r.value;
+  void this.muneco.reflejo; // hecho ya: así su programa se compila al calentar la calle, con lo demás
   this.muneco.grupo.visible = false;
   this.escena.add(this.muneco.grupo);
  }
@@ -314,7 +318,7 @@ export class Escena {
  }
 
  private crearTrazosDe(t: TrozoTrazos) {
-  t.objeto = medido('trazos', () => crearTrazos(t.fachadas, this.materiales.trazos));
+  t.objeto = medido('trazos', () => new THREE.Group().add(crearTrazos(t.fachadas, this.materiales.trazos), crearCristales(t.fachadas, this.materiales.cristal)));
   t.objeto.visible = this.seVe(t);
   this.grafico.raiz.add(t.objeto);
  }
@@ -703,11 +707,13 @@ export class Escena {
  crear(sitio: Sitio | null, ms = 500) {
   const c = this.calleActual;
   if (!sitio) {
-   if (!this.creacion) return;
+   if (!this.creacion?.entra) return;
    this.creacion.entra = false;
    this.quitarMarco();
    this.apuntarMano(null);
-   c.rumbo = this.creacion.puesto.rumbo;
+   // Con la patrulla encima, mirando a la pared no se podría echar a correr.
+   const x = this.patrulla?.alerta ? this.patrulla.estado : null, viene = x && (x.agentes[0]?.p ?? x.coche?.p);
+   c.rumbo = viene ? rumboDeHuida(this.mundo(), c.p, this.creacion.puesto.rumbo, viene) : this.creacion.puesto.rumbo;
    c.cabeceo = 0;
    this.lado = ladoLibre(this.mundo(), this.pies(), c.rumbo, 0, this.encuadre());
    return;
@@ -722,6 +728,13 @@ export class Escena {
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
   this.prepararPatrulla();
+  this.despertar();
+ }
+
+ /** Pone la zona vigilada de antes de recargar o de otra pestaña; null la quita. */
+ vigilar(vigilada: { p: Punto; cuenta: number } | null) {
+  if (!vigilada && !this.patrulla) return;
+  this.prepararPatrulla().retomar({ vigilada, espera: null });
   this.despertar();
  }
 
@@ -1208,11 +1221,25 @@ export class Escena {
   const t0 = performance.now();
   this.renderer.info.reset();
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';
+  if (this.modo === 'calle') this.ponerReflejos();
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
   // El segundo plano empieza un poco después del primer fotograma, para que la página pinte antes sus botones.
   if (!this.dibujada) { this.dibujada = true; this.fondo = setTimeout(() => { this.fondo = undefined; this.programarFondo(); }, ESPERA_FONDO_MS); }
  };
+
+ /** Cada persona cerca de ti, reflejada en el escaparate que tenga al lado (si lo tiene). */
+ private ponerReflejos() {
+  if (!this.muneco) return;
+  const e = this.escaparates ??= medido('escaparates', () => new Escaparates(this.trazos().flatMap(t => t.fachadas), REFLEJO.pared));
+  const yo = this.calleActual.p, { distancia, desvanece, opacidad } = REFLEJO;
+  for (const m of [this.muneco, ...this.policias.map(x => x.muneco), ...[...this.peatones.values()].map(x => x.muneco)]) {
+   if (!m.grupo.visible) continue;
+   const p: Punto = [m.grupo.position.x, m.grupo.position.z];
+   const o = opacidad * Math.min(1, Math.max(0, (distancia - Math.hypot(p[0] - yo[0], p[1] - yo[1])) / desvanece));
+   m.reflejo.poner(o > 0 ? e.cercana(p) : null, p, o);
+  }
+ }
 
  destruir() {
   this.destruida = true;

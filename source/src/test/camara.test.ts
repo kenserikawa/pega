@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { mirarDesdeDetras, acercar, alcance, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
+import { mirarDesdeDetras, acercar, alcance, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, rumboDeHuida, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
 import { alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { zonaReal } from './zonaReal.ts';
-import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
+import { crearJugador, pasoJugador } from '../calle/fisica.ts';
+import { puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { caja4, edificio, farola, ZONA_PRUEBA } from './zonaPrueba.ts';
 
 const m = crearMundo(ZONA_PRUEBA);
 const cerca = (a: number[], b: number[], e = 1e-6) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < e, `${a} ≠ ${b}`));
@@ -164,4 +166,25 @@ test('entreMedias: quien se cruza entre la cámara y lo que se mira', () => {
  assert.equal(entreMedias(c, a, [0.3, 2], 1), true);
  assert.equal(entreMedias(c, a, [2.5, 2], 1), false, 'a un lado');
  assert.equal(entreMedias(c, a, [0, 6], 1), false, 'detrás de la cámara');
+});
+test('al salir de pintar con la patrulla encima se mira a lo largo de la pared, hacia el lado contrario', () => {
+ // La pared es z = 60 y da a +z.
+ const pies: Punto = [55, 60.65], pared = Math.PI;
+ cerca([rumboDeHuida(m, pies, pared, [80, 70])], [-Math.PI / 2]);
+ cerca([rumboDeHuida(m, pies, pared, [30, 70])], [Math.PI / 2]);
+ const tapada = crearMundo({ ...ZONA_PRUEBA, edificios: [...ZONA_PRUEBA.edificios, edificio('t', caja4(45, 60, 50, 80))] });
+ cerca([rumboDeHuida(tapada, pies, pared, [80, 70])], [Math.PI / 2]);
+});
+test('al salir de pintar, correr hacia delante aleja de la pared donde se pintaba (también en calles estrechas)', () => {
+ const mm = crearMundo(zonaReal()), malos: string[] = [];
+ for (const p of [[81.7, 225.3], [387.6, 132.2], [10.5, -7.3], [-265.1, -420.7], [-251.8, -326.5], [445.8, -282.2], [-150.8, 135.2]] as Punto[]) {
+  const q = zonaParaPintar(mm, p, []);
+  assert.ok(typeof q !== 'string', `${p}: ${q}`);
+  const { pies, rumbo } = puestoParaPintar(mm, q.sitio, p, 2.5), viene: Punto = [pies[0] + 10, pies[1] + 3], r = rumboDeHuida(mm, pies, rumbo, viene);
+  let j = crearJugador(mm, pies, rumbo);
+  for (let t = 0; t < 2; t += 1 / 60) j = pasoJugador(mm, j, { dir: [Math.sin(r), Math.cos(r)], corre: true, saltar: false }, 1 / 60);
+  const d = Math.hypot(j.p[0] - pies[0], j.p[1] - pies[1]);
+  if (d < 6) malos.push(`${p}: ${d.toFixed(1)} m`);
+ }
+ assert.deepEqual(malos, []);
 });
