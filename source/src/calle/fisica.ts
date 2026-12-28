@@ -1,5 +1,6 @@
 // El movimiento del jugador a pie de calle: acelerar, frenar, saltar y caer, con el suelo y los choques de mundo.ts.
 import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from './ajustes.ts';
 import { alturaSuelo, type Mundo, moverCuerpo } from './mundo.ts';
 
 export const ANDAR = 2, CORRER = 6;   // m/s
@@ -15,6 +16,8 @@ const DESPACIO = 1;                   // m/s: por debajo, se salta como en parad
 /** Lo que pide el visitante en un fotograma: hacia dónde (unitario, o [0, 0]), si corre y si acaba de pulsar saltar. `velocidad`: otra que la de andar o correr (los policías). */
 export type Orden = { dir: Punto; corre: boolean; saltar: boolean; velocidad?: number };
 export const QUIETO: Orden = { dir: [0, 0], corre: false, saltar: false };
+/** Cojo: ni corre ni salta. */
+export const cojear = (o: Orden): Orden => ({ ...o, corre: false, saltar: false, velocidad: AJUSTES.atropello.cojeando });
 
 /** `y`: altura de los pies. `t`: segundos en el estado. `bufer`: segundos que aún vale el salto pulsado. */
 export type Jugador = { p: Punto; y: number; v: Punto; vy: number; rumbo: number; estado: 'suelo' | 'impulso' | 'aire'; t: number; bufer: number };

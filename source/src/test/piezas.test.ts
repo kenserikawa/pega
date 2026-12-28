@@ -26,6 +26,8 @@ function nuevas() {
  const p = new Piezas(raiz, [E, AL_REVES], () => {}, () => { const l = lienzoFalso(); lienzos.push(l); return l as unknown as HTMLCanvasElement; });
  return { raiz, p, lienzos };
 }
+/** Mira desde ahí y deja que se prepare todo lo que toca. */
+const ver = (p: Piezas, desde: Punto) => { p.ver(desde); while (p.preparar()); };
 const trazados = (l: { hecho: string[] }) => l.hecho.filter(x => x === 'stroke()').length;
 const rayoHacia = (z: number) => new THREE.Raycaster(new THREE.Vector3(55.5, 1.5, z), new THREE.Vector3(0, 0, z < 50 ? 1 : -1));
 
@@ -46,16 +48,16 @@ test('piezas: sin bajar a la calle no se monta nada; desde el aire no se ven', (
  const { raiz, p } = nuevas();
  p.poner([P]);
  assert.equal(raiz.children.length, 0);
- p.ver([55, 48]);
+ ver(p, [55, 48]);
  assert.equal(raiz.children.length, 1);
  assert.equal(raiz.children[0].visible, true);
- p.ver([55, -150]);
+ p.ver([55, -110]);
  assert.equal(raiz.children[0].visible, false);
  p.ver(null);
  assert.equal(raiz.children[0].visible, false);
 });
 test('piezas: justo detrás de los pósters y mirando hacia fuera', () => {
- const { raiz, p } = nuevas(); p.poner([P]); p.ver([55, 48]);
+ const { raiz, p } = nuevas(); p.poner([P]); ver(p, [55, 48]);
  const m = raiz.children[0];
  m.updateMatrixWorld(true);
  const fuera = 50 - m.position.z;
@@ -64,11 +66,11 @@ test('piezas: justo detrás de los pósters y mirando hacia fuera', () => {
 });
 test('piezas: una pared que ya no existe no se monta ni rompe', () => {
  const { raiz, p } = nuevas();
- p.poner([{ ...P, edificio: 'x' }, { ...P, id: 'g2', tramo: 9 }, { ...P, id: 'g3', s: 9.9 }]); p.ver([55, 48]);
+ p.poner([{ ...P, edificio: 'x' }, { ...P, id: 'g2', tramo: 9 }, { ...P, id: 'g3', s: 9.9 }]); ver(p, [55, 48]);
  assert.equal(raiz.children.length, 0);
 });
 test('piezas: un trazo nuevo no repinta los anteriores; quitar uno, sí', () => {
- const { p, lienzos } = nuevas(); p.poner([P]); p.ver([55, 48]);
+ const { p, lienzos } = nuevas(); p.poner([P]); ver(p, [55, 48]);
  const uno = trazados(lienzos[0]);
  p.poner([{ ...P, trazos: [{ ...T }, T] }]);
  assert.equal(trazados(lienzos[0]), 2 * uno);
@@ -76,7 +78,7 @@ test('piezas: un trazo nuevo no repinta los anteriores; quitar uno, sí', () => 
  assert.equal(trazados(lienzos[0]), 3 * uno);
 });
 test('piezas: el trazo en curso se ve en una pared sin pieza, y si se descarta desaparece', () => {
- const { raiz, p } = nuevas(); p.poner([]); p.ver([55, 48]);
+ const { raiz, p } = nuevas(); p.poner([]); ver(p, [55, 48]);
  const sitio: Sitio = { tramo: tramos(E)[0], s: 5, y: 1.25 };
  p.enCurso(sitio, T);
  assert.equal(raiz.children.length, 1);
@@ -88,7 +90,7 @@ test('piezas: el trazo en curso se ve en una pared sin pieza, y si se descarta d
  assert.equal(raiz.children.length, 1);
 });
 test('piezas: tocada da la pieza y su distancia; por detrás o fuera, null', () => {
- const { p } = nuevas(); p.poner([P]); p.ver([55, 48]);
+ const { p } = nuevas(); p.poner([P]); ver(p, [55, 48]);
  const r = p.tocada(rayoHacia(48));
  assert.equal(r?.id, 'g1');
  assert.ok(Math.abs(r!.distancia - 1.945) < 0.01, String(r!.distancia));
@@ -97,17 +99,64 @@ test('piezas: tocada da la pieza y su distancia; por detrás o fuera, null', () 
  p.ver(null);
  assert.equal(p.tocada(rayoHacia(48)), null);
 });
+test('piezas: cada una con la hoja de su tamaño; las antiguas, sin medidas, de 2 × 1,5 m', () => {
+ const { raiz, p, lienzos } = nuevas();
+ p.poner([P, { ...P, id: 'g2', tramo: 1, y: 1.45, ancho: 3, alto: 1.9 }]); ver(p, [55, 48]);
+ const mide = raiz.children.map(m => { const { width, height } = ((m as THREE.Mesh).geometry as THREE.PlaneGeometry).parameters; return [width, height]; });
+ assert.deepEqual(mide, [[2, 1.5], [3, 1.9]]);
+ assert.deepEqual(lienzos.map(l => [l.width, l.height]), [[1024, 768], [1536, 973]]);
+});
 test('piezas: al borrar o destruir no queda nada', () => {
- const { raiz, p } = nuevas(); p.poner([P]); p.ver([55, 48]);
+ const { raiz, p } = nuevas(); p.poner([P]); ver(p, [55, 48]);
  p.poner([]);
  assert.equal(raiz.children.length, 0);
  p.poner([P]); p.destruir();
  assert.equal(raiz.children.length, 0);
 });
+// Una fila de casas iguales cada 20 m hacia el este, con una pieza en cada una.
+const FILA = Array.from({ length: 15 }, (_, i): Edificio => ({ ...E, id: `f${i}`, planta: CUADRADO.map(([x, z]) => [x + i * 20, z] as Punto) }));
+const PIEZAS = FILA.map((e, i): Pieza => ({ ...P, id: `g${i}`, edificio: e.id }));
+function fila() {
+ const raiz = new THREE.Group(), lienzos: ReturnType<typeof lienzoFalso>[] = [];
+ const p = new Piezas(raiz, FILA, () => {}, () => { const l = lienzoFalso(); lienzos.push(l); return l as unknown as HTMLCanvasElement; });
+ return { raiz, p, lienzos, x: () => raiz.children.map(m => Math.round(m.position.x)).sort((a, b) => a - b) };
+}
+test('piezas: se preparan de una en una, de la más cercana a la más lejana, y solo hasta 150 m', () => {
+ const { p, lienzos, x } = fila();
+ p.poner(PIEZAS.slice().reverse()); p.ver([55, 48]);
+ assert.deepEqual(x(), []);
+ assert.equal(p.preparar(), true);
+ assert.deepEqual(x(), [55]);
+ p.preparar();
+ assert.deepEqual(x(), [55, 75]);
+ while (p.preparar());
+ assert.equal(Math.max(...x()), 195);
+ assert.equal(lienzos.length, 8, 'las lejanas no gastan lienzo');
+ assert.equal(p.preparar(), false);
+});
+test('piezas: al alejarse se sueltan las que quedan a más de 190 m; al volver, se pintan otra vez', () => {
+ const { p, lienzos, x } = fila();
+ p.poner(PIEZAS); ver(p, [55, 48]);
+ p.ver([225, 48]);
+ assert.ok(x().includes(55), 'a 170 m aguanta');
+ ver(p, [255, 48]);
+ assert.ok(!x().includes(55) && x().includes(75) && x().includes(335), String(x()));
+ const antes = lienzos.length;
+ ver(p, [55, 48]);
+ assert.ok(x().includes(55) && lienzos.length > antes);
+ assert.ok(trazados(lienzos.at(-1)!) > 0);
+});
+test('piezas: pintar sobre una guardada que aún no estaba lista no esconde lo que tenía', () => {
+ const { raiz, p, lienzos } = nuevas(); p.poner([P]); p.ver([55, 48]);
+ p.enCurso({ tramo: tramos(E)[0], s: 5, y: 1.25 }, { ...T, puntos: [300, 300, 400, 400] });
+ assert.equal(raiz.children.length, 1);
+ assert.ok(trazados(lienzos[0]) >= 2 * trazadosDe(T), 'lo guardado y lo nuevo');
+});
+const trazadosDe = (t: Trazo) => { const l = lienzoFalso(); pintarTrazo(l.getContext() as unknown as CanvasRenderingContext2D, t, { width: 1024, height: 768 }); return trazados(l); };
 test('pintarTrazo: un solo punto es un círculo; varios, una línea', () => {
  const a = lienzoFalso(), b = lienzoFalso();
- pintarTrazo(a.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [0, 0] });
- pintarTrazo(b.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [-1000, 750, 1000, -750] });
+ pintarTrazo(a.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [0, 0] }, { width: 1024, height: 768 });
+ pintarTrazo(b.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [-1000, 750, 1000, -750] }, { width: 1024, height: 768 });
  assert.ok(a.hecho.some(x => x.startsWith('arc(512,384,')) && !a.hecho.includes('stroke()'), a.hecho.join());
  assert.ok(b.hecho.includes('moveTo(0,0)') && b.hecho.includes('lineTo(1024,768)') && b.hecho.includes('stroke()'), b.hecho.join());
 });
