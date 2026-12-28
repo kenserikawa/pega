@@ -5,7 +5,7 @@ import type { Poster } from './guardado.ts';
 import { BORDILLO, caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { entreMedias, acercar, alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { choque, type EnMarcha, gravedad, PATRULLA, TURISMO } from './atropello.ts';
@@ -43,7 +43,7 @@ export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
 /** Tirado por un coche: `t`, segundos en esta fase. Tras parar, `foto` y `de` son cómo y dónde quedó el cuerpo, y `a`, dónde se pone en pie. */
 type Atropello = { trapo: Trapo; muere: boolean; t: number; kmh: number; levanta: { foto: Foto; de: Punto; a: Punto } | null; acabado: boolean; vista: Vista };
 /** La cámara de la caída: hacia dónde va, cómo la dejó (si ya no está así, la ha movido el jugador y manda él) y cuándo vuelve a pensarlo. */
-type Vista = { meta: { rumbo: number; cabeceo: number }; puesta: { rumbo: number; cabeceo: number }; antes: [number, number, number] | null; falta: number; suya: boolean };
+type Vista = { meta: { rumbo: number; cabeceo: number }; puesta: { rumbo: number; cabeceo: number }; antes: [number, number, number] | null; va: [number, number, number]; falta: number; turno: number; suya: boolean };
 const SUELO_S = 0.5, LEVANTAR_S = 2.1;      // s de quedarse en el suelo y de ponerse en pie
 const CAIDA = { minimo: 1, maximo: 4.5, muerto: 2.4, muertoMaximo: 3.5 }; // s
 const ARRASTRE = 0.35;                     // s
@@ -523,9 +523,11 @@ export class Escena {
   const e = this.encuadre(), pies = this.pies();
   const lado = ladoLibre(cerca, pies, c.rumbo, c.cabeceo, e);
   this.lado = hacia(this.lado, lado, LADO_S, dt);
-  const libre = alcance(cerca, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado });
+  const conLado = { ...e, lado: this.lado };
+  let libre: Alcance;
   // Acercarse por si se gira hacia una pared es para quien lleva la cámara; en la caída nadie la lleva, y se metería en el cuerpo.
-  if (this.atropello) libre.comoda = libre.posible;
+  if (this.atropello) { const { distancia } = camaraDetras(cerca, pies, c.rumbo, c.cabeceo, conLado); libre = { posible: distancia, comoda: distancia }; }
+  else libre = alcance(cerca, pies, c.rumbo, c.cabeceo, conLado);
   this.distancia = acercar(Math.min(this.distancia, e.distancia), libre, dt);
   this.colocarCamaraCalle();
   this.visor.mirar(this.camara);
@@ -542,7 +544,11 @@ export class Escena {
  /** Un paso de buscar por dónde circulan los coches (entero tarda décimas de segundo). */
  private prepararTrafico(): Trafico | null {
   const r = (this.carriles ??= pasosCarriles(this.zona, this.mundo())).next();
-  if (r.done) this.trafico = new Trafico(this.mundo(), r.value);
+  if (r.done) {
+   this.trafico = new Trafico(this.mundo(), r.value);
+   // Una caída de mentira, para que la primera de verdad no dé un tirón mientras el navegador prepara el código.
+   if (this.muneco) { const x = new Trapo(this.muneco.puntos(), [3, 2, 0]), y = x.centro[1] - 0.9; for (let k = 0; k < 12; k++) x.avanzar(1 / 60, { suelo: () => y, apartar: (_, q) => q, coches: [] }); }
+  }
   return this.trafico;
  }
 
@@ -599,7 +605,7 @@ export class Escena {
   this.crear(null);
   const j = this.jugador;
   this.muneco!.opacidad(1);
-  this.atropello = { trapo: new Trapo(this.muneco!.puntos(), [j.v[0], j.estado === 'aire' ? j.vy : 0, j.v[1]]), muere, t: 0, kmh, levanta: null, acabado: false, vista: { meta: { rumbo: this.calleActual.rumbo, cabeceo: -0.35 }, puesta: { ...this.calleActual }, antes: null, falta: 0, suya: false } };
+  this.atropello = { trapo: new Trapo(this.muneco!.puntos(), [j.v[0], j.estado === 'aire' ? j.vy : 0, j.v[1]]), muere, t: 0, kmh, levanta: null, acabado: false, vista: { meta: { rumbo: this.calleActual.rumbo, cabeceo: -0.35 }, puesta: { ...this.calleActual }, antes: null, va: [0, 0, 0], falta: 0, turno: 0, suya: false } };
   this.cojera = 0;
   this.giro = null;
   this.brazo = new Brazo();
@@ -666,10 +672,11 @@ export class Escena {
   if ((v.falta -= dt) <= 0) {
    const k = v.antes ? MIRAR.antes / (MIRAR.cada - v.falta) : 0, [x, y, z] = v.antes ?? pies;
    const luego = moverCuerpo(m, this.jugador.p, [(pies[0] - x) * k, (pies[2] - z) * k]);
-   v.meta = miradaCaida(m, pies, [luego[0], Math.max(alturaSuelo(m, luego), pies[1] + (pies[1] - y) * k), luego[1]], c, v.meta, encuadreCaida(this.camara.aspect));
+   v.va = [luego[0] - pies[0], Math.max(alturaSuelo(m, luego), pies[1] + (pies[1] - y) * k) - pies[1], luego[1] - pies[2]];
    v.antes = pies;
    v.falta = MIRAR.cada;
   }
+  v.meta = miradaCaida(m, pies, [pies[0] + v.va[0], pies[1] + v.va[1], pies[2] + v.va[2]], c, v.meta, encuadreCaida(this.camara.aspect), v.turno++ % TURNOS);
   const k = sinMovimiento() ? 1 : 1 - Math.exp(-dt / MIRAR.gira);
   c.rumbo += Math.atan2(Math.sin(v.meta.rumbo - c.rumbo), Math.cos(v.meta.rumbo - c.rumbo)) * k;
   c.cabeceo += (v.meta.cabeceo - c.cabeceo) * k;

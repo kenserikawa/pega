@@ -32,7 +32,7 @@ export const AJUSTES = {
   * `estrecha` m/s (30 km/h) o, en calles de `anchoAncha` metros o más, a `ancha` (50 km/h). `acelera` y `frena`, lo normal; `apura`, lo máximo (m/s²).
   * Al torcer, `haciaTi` es el tanto por uno de veces que eligen la calle que más se te acerca.
   */
- trafico: { coches: 8, aparece: [45, 210] as [number, number], niebla: 150, lejos: 230, estrecha: 30 / 3.6, ancha: 50 / 3.6, anchoAncha: 10, acelera: 2.5, frena: 3.5, apura: 8, haciaTi: 0.7 },
+ trafico: { coches: 10, aparece: [45, 210] as [number, number], cerca: 110, niebla: 150, lejos: 230, seVa: 130, estrecha: 30 / 3.6, ancha: 50 / 3.6, anchoAncha: 10, acelera: 2.5, frena: 3.5, apura: 8, haciaTi: 0.7 },
  /**
   * Los atropellos, en km/h: por debajo de `empujon` solo te aparta y por encima de `muerte` te mata; entre medias cojeas `cojera` segundos a
   * `cojeando` m/s. De refilón (con la esquina) el golpe cuenta `refilon` veces.

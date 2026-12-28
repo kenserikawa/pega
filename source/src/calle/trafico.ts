@@ -1,5 +1,6 @@
 // Los coches que circulan alrededor del jugador: su carril, los semáforos y los demás coches. Por él no frenan. Cuentas puras, sin escena.
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
+import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import { estadoLuces } from './luces.ts';
 import { cabeCamara, type Mundo } from './mundo.ts';
@@ -23,6 +24,8 @@ const POSTE_A_LINEA = 2;               // un semáforo sin cebra: se para a su a
 const HUECO = 2 * MEDIO_LARGO + 1.2;   // de centro a centro, parados en cola
 const CRUZA = 1.95;                    // a menos de esto de mi camino, estorba
 const PREVER = [0, 0.7, 1.4, 2.1];     // s: dónde estarán los demás
+const A_MANO = 10;                     // m: los carriles por los que te puede pasar un coche al lado
+const REPASO = 20;                     // pasos (1 s) entre dos miradas a si un coche que se aleja sigue a la vista
 const TORCER = 3.5;                    // m antes y después de un cruce en los que se toma la curva
 const RAMPA = 3;                       // m/s² con los que se afloja antes de una curva
 const MANSO = 1.8;                     // m/s: 6 km/h, un empujón
@@ -129,7 +132,16 @@ export class Trafico {
  private siguiente = 0;
  private espera = 0;
 
- constructor(m: Mundo, carriles: Carriles, azar: () => number = Math.random) { this.m = m; this.carriles = carriles; this.azar = azar; }
+ constructor(m: Mundo, carriles: Carriles, azar: () => number = Math.random) { this.m = m; this.carriles = carriles; this.azar = azar;
+  this.cebras = carriles.flatMap(c => c.barreras.map((b): Punto => [c.a[0] + c.u[0] * b, c.a[1] + c.u[1] * b]));
+ }
+
+ /** Donde no puede nacer ningún coche. */
+ private cebras: Punto[];
+ private pasos = 0;
+ private sobran = new Set<number>();
+ private vienen: Map<Carril, Carril[]> | null = null;
+ private llegan: { p: Punto; carriles: Map<Carril, number> } | null = null;
 
  get coches(): readonly CocheTrafico[] { return this.lista; }
 
@@ -178,25 +190,47 @@ export class Trafico {
   for (const c of this.lista) this.alargar(c, e.p);
   for (const c of this.lista) this.conducir(c, e, dt);
   for (const c of this.lista) { c.s += c.velocidad * dt; this.colocar(c); }
+  const turno = this.pasos++ % REPASO;
   this.lista = this.lista.filter(c => {
    const d = lejos(c.p, e.p);
-   if (d > AJUSTES.trafico.lejos || c.s >= c.acum[c.acum.length - 1] - 0.1) return false;
+   // El que ya se aleja y no se ve deja su sitio a otro que venga.
+   if (d > AJUSTES.trafico.seVa && c.id % REPASO === turno && Math.sin(c.rumbo) * (c.p[0] - e.p[0]) + Math.cos(c.rumbo) * (c.p[1] - e.p[1]) > 0 && !seVe(this.m, e.p, c.p, AJUSTES.trafico.lejos)) return false;
+   if (this.sobran.has(c.id) || d > AJUSTES.trafico.lejos || c.s >= c.acum[c.acum.length - 1] - 0.1) return false;
    return c.parado < 12 || seVe(this.m, e.p, c.p, AJUSTES.trafico.lejos);
   });
+  this.sobran.clear();
   if ((this.espera -= dt) <= 0) { this.espera = 0.3; if (this.lista.length < AJUSTES.trafico.coches && this.carriles.length) this.aparecer(e.p); }
  }
 
  /** Uno nuevo donde no se le vea y, a ser posible, de camino hacia el jugador. */
+ /** Los carriles que pasan cerca de `p` y los que llevan a ellos, con los metros que faltan para llegar. */
+ private queLlegan(p: Punto): Map<Carril, number> {
+  if (this.llegan && lejos(this.llegan.p, p) < 8) return this.llegan.carriles;
+  if (!this.vienen) { this.vienen = new Map(); for (const c of this.carriles) for (const o of c.sigue) { const v = this.vienen.get(o); if (v) v.push(c); else this.vienen.set(o, [c]); } }
+  const r = new Map<Carril, number>(), cola: Carril[] = [];
+  for (const c of this.carriles) if (distanciaASegmento(p, c.a, c.b) < A_MANO) { r.set(c, 0); cola.push(c); }
+  // Hacia atrás, calle a calle: los tramos son cortos y con la primera vez que se llega basta.
+  for (const c of cola) for (const o of this.vienen.get(c) ?? []) { const m = r.get(c)! + c.largo; if (!r.has(o) && m < AJUSTES.trafico.aparece[1]) { r.set(o, m); cola.push(o); } }
+  this.llegan = { p: [p[0], p[1]], carriles: r };
+  return r;
+ }
+
  private aparecer(p: Punto) {
-  const { aparece: [min, max], niebla } = AJUSTES.trafico;
+  const { aparece: [min, max], cerca: aqui, niebla } = AJUSTES.trafico;
   const cerca = this.carriles.filter(c => lejos(c.a, p) < max + c.largo && c.u[0] * (p[0] - c.a[0]) + c.u[1] * (p[1] - c.a[1]) > 0);
   if (!cerca.length) return;
-  for (let k = 0; k < 20; k++) {
-   const c = cerca[Math.floor(this.azar() * cerca.length)], t = this.azar() * c.largo;
+  // Primero cerca, tras una esquina y por donde acabe pasando a tu lado; en una calle recta no se puede sin que se vea, y sale más lejos.
+  const buenos = this.azar() < AJUSTES.trafico.haciaTi ? [...this.queLlegan(p).keys()] : [];
+  for (let k = 0; k < 40; k++) {
+   const de = k < 30 && buenos.length ? buenos : cerca, c = de[Math.floor(this.azar() * de.length)], t = this.azar() * c.largo;
    const q: Punto = [c.a[0] + c.u[0] * t, c.a[1] + c.u[1] * t], d = lejos(p, q);
-   if (d < min || d > max || (p[0] - q[0]) * c.u[0] + (p[1] - q[1]) * c.u[1] < 0) continue;
-   if (c.barreras.some(b => b > t && b - t < LINEA + c.velocidad ** 2 / (2 * AJUSTES.trafico.frena)) || this.lista.some(x => lejos(x.p, q) < 18) || seVe(this.m, p, q, niebla)) continue;
-   this.poner(c, t);
+   if (d < min || d > (k < 20 ? aqui : max) || (de === cerca && (p[0] - q[0]) * c.u[0] + (p[1] - q[1]) * c.u[1] < 0)) continue;
+   if (c.barreras.some(b => b > t && b - t < LINEA + c.velocidad ** 2 / (2 * AJUSTES.trafico.frena)) || this.lista.some(x => lejos(x.p, q) < 18) || this.cebras.some(x => lejos(x, q) < 5) || seVe(this.m, p, q, niebla)) continue;
+   const nuevo = this.poner(c, t) as Interno;
+   this.alargar(nuevo, p);
+   // La cebra puede estar en el tramo siguiente: que tenga sitio para frenar.
+   const para = LINEA + c.velocidad ** 2 / (2 * AJUSTES.trafico.frena);
+   if (nuevo.barreras.some(b => b - nuevo.s < para)) { this.lista.pop(); continue; }
    return;
   }
  }
@@ -237,6 +271,10 @@ export class Trafico {
  private elegir(de: Carril, p: Punto): Carril {
   const { sigue } = de;
   if (sigue.length === 1) return sigue[0];
+  if (this.azar() < AJUSTES.trafico.haciaTi) {
+   const r = this.queLlegan(p), llevan = sigue.filter(c => r.has(c));
+   if (llevan.length) return llevan.reduce((x, y) => (r.get(y)! < r.get(x)! ? y : x));
+  }
   if (this.azar() < AJUSTES.trafico.haciaTi) return sigue.reduce((x, y) => (lejos(y.b, p) < lejos(x.b, p) ? y : x));
   return sigue[Math.min(sigue.length - 1, Math.floor(this.azar() * sigue.length))];
  }
@@ -269,8 +307,8 @@ export class Trafico {
   const luces = estadoLuces(e.segundos).coches;
   if (luces !== 'verde') for (const b of c.barreras) {
    const hueco = b - LINEA - c.s;
-   // La cola lo ha dejado encima de la línea: ahí se queda, sin arrancar contra quien cruza.
-   if (hueco < -0.5 && (c.velocidad < 2 || (luces === 'rojo' && c.velocidad ** 2 / (2 * apura) < b - c.s - 2))) { quiere = 0; luz = true; break; }
+   // La cola lo ha dejado encima de la línea, o iba despacio y aún para antes de la cebra: ahí se queda, sin echarse contra quien cruza.
+   if (hueco < -0.5 && (c.velocidad < 2 || c.velocidad ** 2 / (2 * apura) < b - c.s - 2)) { quiere = 0; luz = true; break; }
    // Si ya no le da tiempo a parar, pasa.
    if (hueco < -0.5 || c.velocidad ** 2 / (2 * Math.max(0.01, hueco)) > (luces === 'rojo' ? apura : frena + 0.5) && c.velocidad > 1) continue;
    const v = Math.sqrt(2 * frena * Math.max(0, hueco));
@@ -293,7 +331,11 @@ export class Trafico {
   c.velocidad += Math.max(-apura * dt, Math.min(acelera * dt, quiere - c.velocidad));
   c.parado = c.velocidad > 0.3 || luz || luces !== 'verde' ? 0 : c.parado + dt;
   // Cediéndose el paso los dos, al rato pasa el que manda; y si son más de dos en corro, el primero que se cansa.
-  if (estorbo && estorbo.id >= 0 && ((estorbo.mutuo && c.id < estorbo.id && c.cede > BLOQUEO) || (estorbo.cruza && c.parado > CORRO))) c.pasa = estorbo.id;
+  if (estorbo && estorbo.id >= 0 && ((estorbo.mutuo && c.id < estorbo.id && c.cede > BLOQUEO) || (estorbo.cruza && c.parado > CORRO))) {
+   // Si no se le ve, el que estorba se quita de en medio; si se le ve, se le deja atrás aunque se rocen.
+   const o = this.lista.find(x => x.id === estorbo.id);
+   if (o && !seVe(this.m, e.p, o.p, AJUSTES.trafico.lejos)) this.sobran.add(o.id); else c.pasa = estorbo.id;
+  }
  }
 
  /** Lo primero que se le cruza en su camino: otro coche, la patrulla o alguien ya atropellado, pero nunca el jugador de pie. */

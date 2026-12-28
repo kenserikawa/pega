@@ -187,18 +187,31 @@ const VUELTA = 16;                    // rumbos que se prueban
 const CAMBIAR = 1;                    // m que tiene que ganar un sitio para dejar el que lleva
 type Mirada = { rumbo: number; cabeceo: number };
 
+const TANTEO = 0.4;                   // m entre dos comprobaciones al tantear: el sitio exacto ya lo mira camaraDetras
+export const TURNOS = 4;              // en cuántas veces se reparte la búsqueda
+
+/** Cuánto sitio tiene la cámara mirando así, más o menos: de sobra para elegir y mucho más barato que camaraDetras. */
+function tantear(m: Mundo, pies: Vec, { rumbo, cabeceo }: Mirada, e: Encuadre): number {
+ const h = -Math.cos(cabeceo), dx = Math.sin(rumbo) * h, dz = Math.cos(rumbo) * h, dy = -Math.sin(cabeceo);
+ for (let t = TANTEO; t < e.distancia; t += TANTEO) if (!cabeCamara(m, [pies[0] + dx * t, pies[2] + dz * t], pies[1] + e.altura + dy * t, MARGEN)) return t - TANTEO;
+ return e.distancia;
+}
+
 /**
  * Hacia dónde mirar a un cuerpo que cae, en `pies` ahora y en `luego` dentro de un momento: donde la cámara tenga más sitio
  * en los dos, girando poco y sin subir si no hace falta. Junto a una pared o al doblar una esquina, mira desde arriba.
+ * Cada `turno` prueba una parte de los rumbos; null los prueba todos.
  */
-export function miradaCaida(m: Mundo, pies: Vec, luego: Vec, ahora: Mirada, meta: Mirada, e: Encuadre): Mirada {
- const nota = (x: Mirada) => {
-  const sitio = Math.min(camaraDetras(m, pies, x.rumbo, x.cabeceo, e).distancia, camaraDetras(m, luego, x.rumbo, x.cabeceo, e).distancia);
-  return sitio - giro(x.rumbo, ahora.rumbo) * 0.8 - (PICADOS[0] - x.cabeceo) * 1.2;
- };
- let mejor = meta, n = nota(meta) + CAMBIAR;
- for (let k = 0; k < VUELTA; k++) for (const cabeceo of PICADOS) {
-  const x = { rumbo: ahora.rumbo + (k * 2 * Math.PI) / VUELTA, cabeceo }, suya = nota(x);
+export function miradaCaida(m: Mundo, pies: Vec, luego: Vec, ahora: Mirada, meta: Mirada, e: Encuadre, turno: number | null = null): Mirada {
+ const sitio = (x: Mirada) => { const a = tantear(m, pies, x, e); return Math.min(a, tantear(m, luego, x, { ...e, distancia: a })); };
+ const coste = (x: Mirada) => giro(x.rumbo, ahora.rumbo) * 0.8 + (PICADOS[0] - x.cabeceo) * 1.2;
+ const tiene = sitio(meta);
+ if (tiene >= e.distancia) return meta;
+ let mejor = meta, n = tiene - coste(meta) + CAMBIAR;
+ for (let k = turno ?? 0; k < VUELTA; k += turno === null ? 1 : TURNOS) for (const cabeceo of PICADOS) {
+  const x = { rumbo: ahora.rumbo + (k * 2 * Math.PI) / VUELTA, cabeceo }, c = coste(x);
+  if (e.distancia - c <= n) continue; // ni con todo el sitio ganaría
+  const suya = sitio(x) - c;
   if (suya > n) { mejor = x; n = suya; }
  }
  return mejor;
