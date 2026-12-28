@@ -3,7 +3,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { alturaSuelo, type Mundo, moverCuerpo } from './mundo.ts';
 
-export const ANDAR = 2, CORRER = 6;   // m/s
+export const ANDAR = 2, CORRER = 6, ESPRINTAR = AJUSTES.stamina.velocidad; // m/s
 export const GRAVEDAD = 9.8, ALTURA_SALTO = 0.5;
 export const DESPEGUE = Math.sqrt(2 * GRAVEDAD * ALTURA_SALTO); // m/s hacia arriba: 0,64 s en el aire
 const ACELERAR = 12, FRENAR = 20, EN_EL_AIRE = 3;        // m/s²
@@ -13,7 +13,7 @@ const GIRAR = 10;                     // rad/s: lo que tarda el cuerpo en volver
 const PASO = 1 / 120, DT_MAX = 0.1;   // pasos fijos; un fotograma largo (pestaña congelada) no lleva lejos
 const DESPACIO = 1;                   // m/s: por debajo, se salta como en parado
 
-/** Lo que pide el visitante en un fotograma: hacia dónde (unitario, o [0, 0]), si corre y si acaba de pulsar saltar. `velocidad`: otra que la de andar o correr (los policías). */
+/** Lo que pide el visitante en un fotograma: hacia dónde (unitario, o [0, 0]), si corre y si acaba de pulsar saltar. `velocidad`: otra que la de andar o correr (el sprint, los policías). */
 export type Orden = { dir: Punto; corre: boolean; saltar: boolean; velocidad?: number };
 export const QUIETO: Orden = { dir: [0, 0], corre: false, saltar: false };
 /** Cojo: ni corre ni salta. */

@@ -18,7 +18,7 @@ const tobillo = (p: Pose, pie: 'pieI' | 'pieD') => {
 };
 const poseA = (v: number, fase: number) => (v <= 2 ? poseAndar(fase) : poseCorrer(fase, v));
 
-for (const v of [2, 3, 6]) test(`el pie apoyado no patina a ${v} m/s`, () => {
+for (const v of [2, 3, 6, 7.2, 8]) test(`el pie apoyado no patina a ${v} m/s`, () => {
  const N = 200, T = cicloDe(v), b = apoyo(v);
  for (const [pie, desfase] of [['pieI', 0], ['pieD', 0.5]] as const) {
   let peor = 0;
@@ -32,7 +32,7 @@ for (const v of [2, 3, 6]) test(`el pie apoyado no patina a ${v} m/s`, () => {
 });
 test('andando siempre hay un pie en el suelo; corriendo, un rato ninguno', () => {
  assert.ok(apoyo(2) > 0.5);
- for (const v of [3, 6]) assert.ok(apoyo(v) < 0.45);
+ for (const v of [3, 6, 8]) assert.ok(apoyo(v) < 0.45);
 });
 
 const m = crearMundo(ZONA_PRUEBA);

@@ -159,6 +159,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  // Los avisos largos duran más, para que dé tiempo a leerlos.
  useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), Math.max(3000, nota.length * 70)); return () => clearTimeout(t); }, [nota]);
  const controles = useRef<Controles | null>(null);
+ const barra = useRef<HTMLDivElement>(null);
  const { datos, actual, guardar } = usePegado();
  const recuperado = useRef(actual.current.modo === 'recuperado');
  const [fase, setFase] = useState<Fase>('nada');
@@ -210,6 +211,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
    e.conTrafico = !SIN_TRAFICO;
    e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
+   // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
+   e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
    if (ATROPELLO) (window as unknown as { estrato: Escena }).estrato = e;
    e.suerteTestigo = SUERTE_TESTIGO;
    e.opinionFija = OPINION;
@@ -554,6 +557,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra por la pared para pintar · la rueda cambia la boquilla'}</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
   {enCalle && fase === 'crear' && <Crear numeros={!TACTIL} color={color} grosor={grosor} alColor={setColor} alBoquilla={setGrosor} />}
+  {enCalle && <div ref={barra} className="calle-stamina" style={{ visibility: fase === 'nada' ? undefined : 'hidden' }} aria-hidden="true"><span>Stamina</span><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z" /></svg><i /></div>}
   {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}
   {enCalle && !alerta && testigo && <AvisoTestigo testigo={testigo} />}
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
