@@ -1,0 +1,126 @@
+// Lo que se dicen el navegador y el servidor, en JSON. Cada lado comprueba lo que le llega: lo que no se entiende es null.
+import { esObjeto, propia } from '../calle/guardado.ts';
+import type { ConN, Cuadro, Novedad } from './cuadros.ts';
+import { leerMarca, type Marca } from './marcas.ts';
+
+export const VERSION = 1;
+
+export type DelNavegador =
+ /** `secreto`: 128 bits en base64url. */
+ | { t: 'hola'; version: number; secreto: string; clave: string }
+ /** La última n que se tiene de cada cuadro. Sustituye a los de antes. */
+ | { t: 'ver'; cuadros: Record<string, number> }
+ | { t: 'firmas'; ids: string[] }
+ /** `imagen`: en base64, sin «data:». */
+ | { t: 'firma'; id: string; imagen: string }
+ | { t: 'marca'; marca: Marca }
+ /** `id`: el de la petición. `de`: el del póster, la pegatina o la pieza. */
+ | { t: 'quitar'; id: string; de: string; cuadro: string }
+ | { t: 'nada' };
+
+export type DelServidor =
+ | { t: 'hola' }
+ | { t: 'fuera'; motivo: 'clave' | 'version' | 'lleno' | 'prisa' }
+ /** `completo` sustituye a lo que se tenía, y ya está en `n`; si es null, a lo que se tenía se le aplican las novedades y queda en `n`. */
+ | { t: 'cuadro'; cuadro: string; n: number; completo: Cuadro | null; novedades: Novedad[] }
+ | { t: 'novedad'; cuadro: string; novedad: Novedad }
+ | { t: 'firma'; id: string; imagen: string }
+ /** Hecho lo que pedía `id`. `novedad`: lo que cambia en el cuadro; null si ya estaba así, si no se sigue ese cuadro o si era una firma (con `cuadro` vacío). */
+ | { t: 'hecho'; id: string; cuadro: string; novedad: Novedad | null }
+ /** `espera`: segundos hasta que merezca la pena volver a enviarlo, por cupo o porque ahora no se ha podido guardar. */
+ | { t: 'cupo'; id: string; espera: number }
+ | { t: 'no'; id: string; motivo: string }
+ | { t: 'gente'; cuantos: number };
+
+const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
+const CUADRO = /^-?\d{1,4},-?\d{1,4}$/, SECRETO = /^[\w-]{22}$/;
+const MOTIVOS = ['clave', 'version', 'lleno', 'prisa'];
+
+const esTexto = (x: unknown): x is string => typeof x === 'string';
+const esId = (x: unknown): x is string => esTexto(x) && x.length >= 1 && x.length <= MAX_ID;
+const esCuadro = (x: unknown): x is string => esTexto(x) && CUADRO.test(x);
+const esCuenta = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
+
+/** El objeto de un texto JSON, o null. */
+function leerObjeto(texto: string): Record<string, unknown> | null {
+ try {
+  const x: unknown = JSON.parse(texto);
+  return esObjeto(x) ? x : null;
+ } catch { return null; }
+}
+
+export function leerDelNavegador(texto: string): DelNavegador | null {
+ const x = texto.length <= MAX_TEXTO ? leerObjeto(texto) : null;
+ if (!x) return null;
+ switch (x.t) {
+  case 'nada': return { t: 'nada' };
+  case 'hola':
+   // de otra versión no se sabe qué más trae, pero hay que poder decirle que no vale
+   if (esCuenta(x.version) && x.version !== VERSION) return { t: 'hola', version: x.version, secreto: '', clave: '' };
+   return x.version === VERSION && esTexto(x.secreto) && SECRETO.test(x.secreto) && esTexto(x.clave)
+    ? { t: 'hola', version: VERSION, secreto: x.secreto, clave: x.clave } : null;
+  case 'ver': {
+   if (!esObjeto(x.cuadros)) return null;
+   const pares = Object.entries(x.cuadros);
+   if (pares.length > MAX_CUADROS || !pares.every(([k, n]) => esCuadro(k) && esCuenta(n))) return null;
+   return { t: 'ver', cuadros: Object.fromEntries(pares) as Record<string, number> };
+  }
+  case 'firmas': return Array.isArray(x.ids) && x.ids.length <= MAX_FIRMAS && x.ids.every(esId) ? { t: 'firmas', ids: x.ids } : null;
+  case 'firma': return esId(x.id) && esTexto(x.imagen) ? { t: 'firma', id: x.id, imagen: x.imagen } : null;
+  case 'marca': {
+   const marca = leerMarca(x.marca);
+   return marca && { t: 'marca', marca };
+  }
+  case 'quitar': return esId(x.id) && esId(x.de) && esCuadro(x.cuadro) ? { t: 'quitar', id: x.id, de: x.de, cuadro: x.cuadro } : null;
+  default: return null;
+ }
+}
+
+/** De un mensaje que no se entiende, el id de lo que pedía, para contestarle que no; null si no lo lleva. */
+export function idDePeticion(texto: string): string | null {
+ const x = texto.length <= MAX_TEXTO ? leerObjeto(texto) : null;
+ const id = x && (x.t === 'marca' ? esObjeto(x.marca) && x.marca.id : (x.t === 'firma' || x.t === 'quitar') && x.id);
+ return esId(id) ? id : null;
+}
+
+function leerNovedad(x: unknown): Novedad | null {
+ if (!esObjeto(x) || !esCuenta(x.n)) return null;
+ if (propia(x, 'quita')) return Array.isArray(x.quita) && x.quita.every(esId) ? { n: x.n, quita: x.quita } : null;
+ const marca = leerMarca(x.marca);
+ return marca && { n: x.n, marca };
+}
+
+/** Una marca que no se entienda se salta, y las demás valen. */
+function leerCuadro(x: unknown): Cuadro | null {
+ if (!esObjeto(x)) return null;
+ const lista = <M extends Marca>(tipo: M['tipo'], y: unknown): ConN<M>[] => (Array.isArray(y) ? y : []).flatMap(m => {
+  const marca = leerMarca(m);
+  return marca?.tipo === tipo && esCuenta(m.n) ? [{ ...marca as M, n: m.n }] : [];
+ });
+ return { posters: lista('poster', x.posters), pegatinas: lista('pegatina', x.pegatinas), trazos: lista('trazo', x.trazos) };
+}
+
+export function leerDelServidor(texto: string): DelServidor | null {
+ const x = leerObjeto(texto);
+ if (!x) return null;
+ switch (x.t) {
+  case 'hola': return { t: 'hola' };
+  case 'fuera': return MOTIVOS.includes(x.motivo as string) ? { t: 'fuera', motivo: x.motivo as 'clave' } : null;
+  case 'cuadro': {
+   if (!esCuadro(x.cuadro) || !esCuenta(x.n) || !Array.isArray(x.novedades)) return null;
+   const completo = x.completo === null ? null : leerCuadro(x.completo);
+   if (x.completo !== null && !completo) return null;
+   return { t: 'cuadro', cuadro: x.cuadro, n: x.n, completo, novedades: x.novedades.map(leerNovedad).filter(y => y !== null) };
+  }
+  case 'novedad': {
+   const novedad = leerNovedad(x.novedad);
+   return esCuadro(x.cuadro) && novedad ? { t: 'novedad', cuadro: x.cuadro, novedad } : null;
+  }
+  case 'firma': return esId(x.id) && esTexto(x.imagen) ? { t: 'firma', id: x.id, imagen: x.imagen } : null;
+  case 'hecho': return esId(x.id) && (x.cuadro === '' || esCuadro(x.cuadro)) ? { t: 'hecho', id: x.id, cuadro: x.cuadro, novedad: leerNovedad(x.novedad) } : null;
+  case 'cupo': return esId(x.id) && esCuenta(x.espera) ? { t: 'cupo', id: x.id, espera: x.espera } : null;
+  case 'no': return esId(x.id) && esTexto(x.motivo) ? { t: 'no', id: x.id, motivo: x.motivo } : null;
+  case 'gente': return esCuenta(x.cuantos) ? { t: 'gente', cuantos: x.cuantos } : null;
+  default: return null;
+ }
+}

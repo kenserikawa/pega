@@ -1,0 +1,663 @@
+// El servidor entero sobre un SQLite en memoria y con conexiones de mentira: qué guarda, a quién se lo manda y qué rechaza.
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { type Cuadro, avanzar, type Seguido, vacio } from '../../source/src/comun/cuadros.ts';
+import { idFirma, idMarca, LIMITES, type Marca, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
+import { type DelNavegador, type DelServidor, leerDelNavegador, leerDelServidor } from '../../source/src/comun/protocolo.ts';
+import { indiceDe } from '../../source/src/comun/sitio.ts';
+import { caja4, edificio, farola } from '../../source/src/test/zonaPrueba.ts';
+import { Barrio, type Conexion, type Ficha, type Sql } from '../src/barrio.ts';
+
+const ZONA = indiceDe({
+ edificios: [edificio('a', caja4(10, 10, 110, 110)), edificio('b', caja4(410, 10, 510, 110))],
+ pegables: [farola([20, 5], 'fa'), farola([420, 5], 'fb')],
+});
+/** Los cuadros de 'a' y 'fa', y de 'b' y 'fb'. */
+const A = '0,0', B = '2,0';
+const HORA = 3_600_000, DIA = 24 * HORA;
+
+/** SQLite de Node con la forma de `Sql`; cuenta las filas escritas y puede fallar a propósito. */
+class Base implements Sql {
+ readonly db = new DatabaseSync(':memory:');
+ fallar: RegExp | null = null;
+ exec(sql: string, ...valores: (string | number | Uint8Array | null)[]): Record<string, unknown>[] {
+  if (this.fallar?.test(sql)) throw new Error('fallo de prueba');
+  return this.db.prepare(sql).all(...valores) as Record<string, unknown>[];
+ }
+ transaccion<T>(f: () => T): T {
+  this.db.exec('BEGIN');
+  try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+ }
+ escritas(): number { return Number(this.exec('SELECT total_changes() AS t')[0].t); }
+ cuenta(tabla: string): number { return Number(this.exec(`SELECT COUNT(*) AS c FROM ${tabla}`)[0].c); }
+ /** Todo lo guardado, en un texto. */
+ todo(): string {
+  return ['marcas', 'cuadros', 'firmas', 'autores', 'ajustes'].map(t => JSON.stringify(this.exec(`SELECT * FROM ${t}`))).join('\n');
+ }
+}
+
+/** Un navegador de mentira: apunta lo que recibe y sigue los cuadros como lo hará el de verdad. */
+class Cliente implements Conexion {
+ ficha: Ficha = { autor: null, cuadros: [], ip: '' };
+ fichas = 0;
+ textos: string[] = [];
+ cerrada = false;
+ vistos = new Map<string, Seguido>();
+ readonly secreto = idMarca('p').slice(1);
+ private mundo: Mundo;
+ constructor(mundo: Mundo) { this.mundo = mundo; }
+
+ guardarFicha() { this.fichas++; }
+ cerrar() { this.cerrada = true; }
+ enviar(m: DelServidor) {
+  const texto = JSON.stringify(m);
+  this.textos.push(texto);
+  assert.deepEqual(leerDelServidor(texto), JSON.parse(texto), 'el navegador entiende todo lo que se le manda');
+  const x = JSON.parse(texto) as DelServidor;
+  if (x.t === 'cuadro') {
+   const s = x.completo ? { n: x.n, cuadro: x.completo } : this.vistos.get(x.cuadro) ?? { n: 0, cuadro: vacio() };
+   for (const nueva of x.novedades) this.avanzar(s, nueva);
+   assert.equal(s.n, x.n);
+   this.vistos.set(x.cuadro, s);
+  } else if ((x.t === 'novedad' || x.t === 'hecho') && x.novedad) {
+   const s = this.vistos.get(x.cuadro);
+   assert.ok(s, 'solo llegan novedades de lo que se sigue');
+   this.avanzar(s, x.novedad);
+  }
+ }
+ private avanzar(s: Seguido, x: Parameters<typeof avanzar>[1]) {
+  assert.ok(x.n > s.n, `n siempre creciente: ${x.n} tras ${s.n}`);
+  avanzar(s, x);
+ }
+
+ get mensajes(): DelServidor[] { return this.textos.map(t => JSON.parse(t)); }
+ de<T extends DelServidor['t']>(t: T): Extract<DelServidor, { t: T }>[] {
+  return this.mensajes.filter((m): m is Extract<DelServidor, { t: T }> => m.t === t);
+ }
+ olvidar() { this.textos = []; }
+ cuadro(k: string): Cuadro { return this.vistos.get(k)!.cuadro; }
+
+ /** Manda uno y devuelve lo último recibido por ello. Entre mensaje y mensaje pasan 0,2 s, para no ir con prisa. */
+ async manda(m: DelNavegador | string): Promise<DelServidor | undefined> {
+  this.mundo.ahora += 200;
+  const antes = this.textos.length;
+  await this.mundo.barrio.recibir(this, typeof m === 'string' ? m : JSON.stringify(m));
+  return this.textos.length > antes ? this.mensajes.at(-1) : undefined;
+ }
+ async entra(...cuadros: string[]): Promise<this> {
+  if (!this.mundo.conexiones.includes(this)) this.mundo.conexiones.push(this);
+  await this.manda({ t: 'hola', version: 1, secreto: this.secreto, clave: this.mundo.clave ?? '' });
+  if (cuadros.length) await this.mira(...cuadros);
+  return this;
+ }
+ mira(...cuadros: string[]) {
+  return this.manda({ t: 'ver', cuadros: Object.fromEntries(cuadros.map(k => [k, this.vistos.get(k)?.n ?? 0])) });
+ }
+ marca(marca: Marca) { return this.manda({ t: 'marca', marca }); }
+ quita(de: string, cuadro = A) { return this.manda({ t: 'quitar', id: 'q-' + de, de, cuadro }); }
+ firma(bytes: Uint8Array, id: string) { return this.manda({ t: 'firma', id, imagen: Buffer.from(bytes).toString('base64') }); }
+ async conFirma(bytes = png()): Promise<string> {
+  const id = await idFirma(bytes);
+  assert.equal((await this.firma(bytes, id))?.t, 'hecho');
+  return id;
+ }
+ /** Se corta: sale de la lista y se avisa. */
+ sale() {
+  this.mundo.conexiones = this.mundo.conexiones.filter(c => c !== this);
+  this.mundo.barrio.alCerrar(this);
+ }
+ /** Otro navegador con el mismo secreto y lo que este tenía guardado. */
+ vuelve(): Cliente {
+  const c = new Cliente(this.mundo);
+  Object.assign(c, { secreto: this.secreto, vistos: structuredClone(this.vistos) });
+  return c;
+ }
+}
+
+class Mundo {
+ ahora = Date.UTC(2026, 11, 28, 10);
+ conexiones: Cliente[] = [];
+ base = new Base();
+ barrio: Barrio;
+ readonly clave: string | null;
+ constructor(clave: string | null = 'abc') { this.clave = clave; this.barrio = this.abrir(); }
+ private abrir() {
+  return new Barrio(this.base, ZONA, { clave: this.clave, ahora: () => this.ahora, conexiones: () => this.conexiones });
+ }
+ /** El objeto se cae: queda la base de datos y nadie conectado. */
+ reiniciar() { this.conexiones = []; this.barrio = this.abrir(); }
+ cliente() { return new Cliente(this); }
+}
+
+/** Cabecera de un PNG de `lado` px y relleno hasta `peso` bytes. */
+function png(lado = 256, peso = 100, distinto = 0): Uint8Array {
+ const b = new Uint8Array(peso);
+ b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+ new DataView(b.buffer).setUint32(16, lado);
+ new DataView(b.buffer).setUint32(20, lado);
+ b[30] = distinto;
+ return b;
+}
+const poster = (firma: string, mas: Partial<MarcaPoster> = {}): MarcaPoster =>
+ ({ tipo: 'poster', id: idMarca('p'), firma, edificio: 'a', tramo: 0, s: 5, y: 1.5, giro: 0, ...mas });
+const pegatina = (firma: string, mas: Partial<MarcaPegatina> = {}): MarcaPegatina =>
+ ({ tipo: 'pegatina', id: idMarca('s'), firma, objeto: 'fa', parte: 'columna', cara: 0, u: 1, v: 1.5, giro: 0, ...mas });
+const trazo = (pieza: string, mas: Partial<MarcaTrazo> = {}): MarcaTrazo =>
+ ({ tipo: 'trazo', id: idMarca('t'), pieza, edificio: 'a', tramo: 0, s: 5, y: 1.45, ancho: 3, alto: 1.9, color: '#ff00aa', grosor: 40, puntos: [0, 0, 100, 50], ...mas });
+const ids = (lista: { id: string }[]) => lista.map(m => m.id);
+
+/** Lo que recibe quien entra de cero: siempre el cuadro entero. */
+async function deCero(m: Mundo, k = A): Promise<Cuadro> {
+ const c = await m.cliente().entra(k);
+ c.sale();
+ return c.cuadro(k);
+}
+
+/** `cuantos` trazos en una pieza, cambiando de autor cada 300 para no agotar el cupo. */
+async function pintar(m: Mundo, pieza: string, cuantos: number, mas: Partial<MarcaTrazo> = {}): Promise<{ autor: Cliente; trazos: MarcaTrazo[] }> {
+ const trazos = Array.from({ length: cuantos }, () => trazo(pieza, mas));
+ let autor!: Cliente;
+ for (const [i, t] of trazos.entries()) {
+  if (i % LIMITES.trazos === 0) autor = await m.cliente().entra(A);
+  assert.equal((await autor.marca(t))?.t, 'hecho');
+ }
+ return { autor, trazos };
+}
+
+/** El servidor escribe el fallo en la consola: aquí se recoge para comprobarlo. */
+const callar = (t: TestContext) => t.mock.method(console, 'error', () => {});
+
+test('lo que pega uno le llega al que mira ese cuadro y no al que mira otro', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), carlos = await m.cliente().entra(B);
+ const p = poster(await ana.conFirma());
+ for (const c of [ana, berta, carlos]) c.olvidar();
+ const hecho = await ana.marca(p);
+ assert.ok(hecho?.t === 'hecho' && hecho.novedad && 'marca' in hecho.novedad);
+ assert.deepEqual([hecho.id, hecho.cuadro, hecho.novedad.marca], [p.id, A, p]);
+ assert.deepEqual(berta.mensajes, [{ t: 'novedad', cuadro: A, novedad: hecho.novedad }]);
+ assert.equal(ana.mensajes.length, 1); // a su autor, solo el «hecho»
+ assert.deepEqual(carlos.mensajes, []);
+ assert.deepEqual(ana.cuadro(A), berta.cuadro(A));
+});
+
+test('ver sustituye a los cuadros de antes', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A, B), berta = await m.cliente().entra(A);
+ await berta.mira(B);
+ assert.deepEqual(berta.ficha.cuadros, [B]);
+ berta.olvidar();
+ const firma = await ana.conFirma(), enB = pegatina(firma, { objeto: 'fb' });
+ await ana.marca(pegatina(firma));
+ await ana.marca(enB);
+ assert.deepEqual(berta.de('novedad').map(x => x.cuadro), [B]);
+ assert.deepEqual(ids(berta.cuadro(B).pegatinas), [enB.id]);
+});
+
+test('quien marca un cuadro que no sigue no recibe la novedad, para no saltarse otras', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(B);
+ const p = poster(await ana.conFirma());
+ assert.deepEqual(await ana.marca(p), { t: 'hecho', id: p.id, cuadro: A, novedad: null });
+ assert.deepEqual(ids((await deCero(m)).posters), [p.id]);
+});
+
+test('nadie recibe nunca un autor', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), pieza = idMarca('g');
+ const firma = await ana.conFirma(), p = poster(firma);
+ await ana.marca(p);
+ await ana.marca(pegatina(firma));
+ for (let i = 0; i < 60; i++) await ana.marca(trazo(pieza));
+ await ana.quita(p.id);
+ const nueva = await m.cliente().entra(A); // el cuadro entero, ya rehecho
+ await nueva.manda({ t: 'firmas', ids: [firma] });
+ await berta.quita(pieza);
+ const autores = m.base.exec('SELECT autor FROM autores').map(f => String(f.autor));
+ assert.equal(autores.length, 1);
+ assert.equal(autores[0], ana.ficha.autor);
+ assert.match(m.base.todo(), /\\"autor\\"/); // en la base sí está
+ for (const texto of [ana, berta, nueva].flatMap(c => c.textos)) {
+  assert.ok(!texto.includes('"autor"'));
+  for (const c of [ana, berta, nueva]) assert.ok(!texto.includes(c.ficha.autor!) && !texto.includes(c.secreto));
+ }
+ for (const c of [ana, berta, nueva]) assert.ok(!m.base.todo().includes(c.secreto), 'el secreto no se guarda');
+});
+
+test('sin clave no se entra', async () => {
+ const m = new Mundo(), hola = { t: 'hola', version: 1, secreto: idMarca('p').slice(1), clave: 'otra' } as const;
+ const mala = m.cliente();
+ assert.deepEqual(await mala.manda(hola), { t: 'fuera', motivo: 'clave' });
+ assert.ok(mala.cerrada);
+ await mala.manda({ ...hola, clave: 'abc' }); // ya está fuera: ni con la buena
+ assert.equal(mala.ficha.autor, null);
+ assert.equal(mala.mensajes.length, 1);
+
+ const vieja = m.cliente();
+ assert.deepEqual(await vieja.manda(JSON.stringify({ ...hola, clave: 'abc', version: 2 })), { t: 'fuera', motivo: 'version' });
+ assert.ok(vieja.cerrada);
+
+ for (const antes of [{ t: 'ver', cuadros: { [A]: 0 } }, { t: 'nada' }, { t: 'marca', marca: poster('f' + 'A'.repeat(43)) }, { t: 'hola' }]) {
+  const c = m.cliente();
+  await c.manda(JSON.stringify(antes));
+  assert.ok(c.cerrada, antes.t);
+  assert.deepEqual(c.mensajes.map(x => x.t), ['fuera']);
+ }
+
+ const abierto = new Mundo(null), libre = abierto.cliente();
+ await libre.manda({ ...hola, clave: '' });
+ assert.equal(libre.mensajes[0].t, 'hola');
+ const vacia = new Mundo(''), nadie = vacia.cliente();
+ assert.deepEqual(await nadie.manda({ ...hola, clave: '' }), { t: 'fuera', motivo: 'clave' });
+});
+
+test('reenviar la misma marca no la repite', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ const p = poster(await ana.conFirma());
+ await ana.marca(p);
+ const cupo = m.base.exec('SELECT cupo FROM autores')[0].cupo;
+ berta.olvidar();
+ assert.deepEqual(await ana.marca(p), { t: 'hecho', id: p.id, cuadro: A, novedad: null });
+ assert.equal(m.base.cuenta('marcas'), 1);
+ assert.equal(m.base.exec('SELECT cupo FROM autores')[0].cupo, cupo);
+ assert.deepEqual(berta.mensajes, []);
+});
+
+test('el id de una marca ajena se rechaza', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ const p = poster(await ana.conFirma());
+ await ana.marca(p);
+ const antes = m.base.todo();
+ assert.deepEqual(await berta.marca({ ...p, s: 20 }), { t: 'no', id: p.id, motivo: 'ajena' });
+ assert.equal(m.base.todo(), antes);
+ assert.equal((await deCero(m)).posters[0].s, p.s);
+});
+
+test('una marca cuesta dos filas escritas, y la n se reserva de cien en cien', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), pieza = idMarca('g');
+ const costes: number[] = [];
+ for (let i = 0; i < 49; i++) {
+  const antes = m.base.escritas();
+  await ana.marca(trazo(pieza));
+  costes.push(m.base.escritas() - antes);
+ }
+ assert.deepEqual(costes, [3, ...Array(48).fill(2)]);
+ assert.equal(m.base.exec("SELECT valor FROM ajustes WHERE clave = 'n'")[0].valor, '100');
+});
+
+test('quien vuelve recibe solo lo nuevo', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ const firma = await ana.conFirma();
+ await ana.marca(poster(firma));
+ berta.sale();
+ const p = poster(firma, { s: 20 });
+ await ana.marca(p);
+ const otra = await berta.vuelve().entra(A), [r] = otra.de('cuadro');
+ assert.equal(r.completo, null);
+ assert.equal(r.novedades.length, 1);
+ assert.deepEqual('marca' in r.novedades[0] && r.novedades[0].marca, p);
+ assert.deepEqual(otra.cuadro(A), ana.cuadro(A));
+ // y si no hay nada nuevo, nada
+ otra.olvidar();
+ await otra.mira(A);
+ assert.deepEqual(otra.mensajes, [{ t: 'cuadro', cuadro: A, n: ana.vistos.get(A)!.n, completo: null, novedades: [] }]);
+});
+
+test('quien llevaba mucho sin venir recibe el cuadro entero', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), pieza = idMarca('g');
+ await ana.marca(trazo(pieza));
+ berta.sale();
+ for (let i = 0; i < 60; i++) await ana.marca(trazo(pieza));
+ const otra = await berta.vuelve().entra(A);
+ assert.notEqual(otra.de('cuadro')[0].completo, null);
+ assert.equal(otra.cuadro(A).trazos.length, 61);
+ assert.deepEqual(otra.vistos.get(A), ana.vistos.get(A));
+ // y lo que venga después le vale igual que al que no se fue
+ await ana.marca(trazo(pieza));
+ assert.deepEqual(otra.vistos.get(A), ana.vistos.get(A));
+});
+
+test('una n que el servidor no ha dado se corrige con el cuadro entero', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ const p = poster(await ana.conFirma());
+ await ana.marca(p);
+ const c = await m.cliente().entra();
+ const r = await c.manda({ t: 'ver', cuadros: { [A]: 99_999 } });
+ assert.ok(r?.t === 'cuadro' && r.completo);
+ assert.deepEqual(ids(r.completo.posters), [p.id]);
+ assert.equal(r.n, ana.vistos.get(A)!.n);
+});
+
+test('lo borrado no vuelve', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ const firma = await ana.conFirma(), p = poster(firma, { s: 33.125 }), queda = poster(firma, { s: 60 });
+ await ana.marca(queda);
+ const antes = berta.vuelve(); // sin haber visto el que se borra
+ await ana.marca(p);
+ const vista = berta.vuelve(); // con él puesto
+ assert.ok(m.base.todo().includes('33.125'));
+ const r = await ana.quita(p.id);
+ assert.ok(r?.t === 'hecho' && r.novedad && 'quita' in r.novedad);
+ assert.deepEqual([r.id, r.novedad.quita], ['q-' + p.id, [p.id]]);
+ assert.deepEqual(berta.de('novedad').at(-1), { t: 'novedad', cuadro: A, novedad: r.novedad });
+ for (const c of [antes, vista, m.cliente()]) {
+  await c.entra(A);
+  assert.deepEqual(ids(c.cuadro(A).posters), [queda.id]);
+ }
+ assert.ok(!m.base.todo().includes('33.125'), 'el contenido desaparece de la base');
+ assert.equal(m.base.exec('SELECT datos FROM marcas WHERE id = ?', p.id).filter(f => f.datos === null).length, 1);
+ // quien estaba al día en el borrado recibe solo lo de después
+ const alDia = berta.vuelve();
+ await ana.marca(poster(firma, { s: 80 }));
+ await alDia.entra(A);
+ assert.equal(alDia.de('cuadro')[0].completo, null);
+ assert.deepEqual(alDia.cuadro(A), ana.cuadro(A));
+ m.reiniciar();
+ assert.equal((await deCero(m)).posters.length, 2);
+});
+
+test('quitar lo que ya no está es «hecho», sin nada nuevo', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ const p = poster(await ana.conFirma());
+ await ana.marca(p);
+ await ana.quita(p.id);
+ const antes = m.base.todo();
+ assert.deepEqual(await ana.quita(p.id), { t: 'hecho', id: 'q-' + p.id, cuadro: A, novedad: null });
+ assert.equal(m.base.todo(), antes);
+ // reenviar una que se quitó cuenta como nueva
+ const r = await ana.marca(p);
+ assert.ok(r?.t === 'hecho' && r.novedad);
+ assert.deepEqual(ids(ana.cuadro(A).posters), [p.id]);
+});
+
+test('cada uno borra solo lo suyo', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), pieza = idMarca('g');
+ const p = poster(await ana.conFirma()), deAna = [trazo(pieza), trazo(pieza)], deBerta = [trazo(pieza), trazo(pieza)];
+ await ana.marca(p);
+ await ana.marca(deAna[0]);
+ await berta.marca(deBerta[0]);
+ await ana.marca(deAna[1]);
+ await berta.marca(deBerta[1]);
+ const filas = m.base.cuenta('marcas');
+ const r = await berta.quita(pieza);
+ assert.ok(r?.t === 'hecho' && r.novedad && 'quita' in r.novedad);
+ assert.deepEqual(r.novedad.quita, ids(deBerta));
+ assert.equal(m.base.cuenta('marcas'), filas + 1); // una sola fila «quita»
+ for (const c of [ana.cuadro(A), berta.cuadro(A), await deCero(m)]) assert.deepEqual(ids(c.trazos), ids(deAna));
+
+ const antes = m.base.todo();
+ assert.deepEqual(await berta.quita(p.id), { t: 'no', id: 'q-' + p.id, motivo: 'ajena' });
+ assert.deepEqual(await berta.quita(pieza), { t: 'no', id: 'q-' + pieza, motivo: 'ajena' });
+ assert.equal(m.base.todo(), antes);
+ assert.deepEqual(ids((await deCero(m)).posters), [p.id]);
+});
+
+test('con 301 trazos y uno borrado, el primero no resucita', async () => {
+ const m = new Mundo(), pieza = idMarca('g');
+ const { trazos } = await pintar(m, pieza, 300);
+ const mirona = await m.cliente().entra(A), vieja = mirona.vuelve(); // se queda en los 300, con el primero
+ const autor = await m.cliente().entra(A), ultimo = trazo(pieza);
+ await autor.marca(ultimo);
+ const llena = mirona.vuelve(); // en los 301, ya sin él
+ await autor.quita(pieza);
+ const quedan = ids(trazos.slice(1));
+ assert.equal(quedan.length, 299);
+ for (const c of [vieja, llena]) {
+  await c.entra(A);
+  assert.deepEqual(ids(c.cuadro(A).trazos), quedan);
+ }
+ for (const c of [mirona, autor]) assert.deepEqual(ids(c.cuadro(A).trazos), quedan);
+ m.reiniciar();
+ for (const c of [vieja.vuelve(), m.cliente()]) {
+  await c.entra(A);
+  assert.deepEqual(ids(c.cuadro(A).trazos), quedan);
+ }
+ // la fila del que tapó el 301 ya no está, y al llenarse otra vez todos quitan el mismo
+ assert.equal(m.base.exec('SELECT n FROM marcas WHERE id = ?', trazos[0].id).length, 0);
+ const [x, y] = [await m.cliente().entra(A), await m.cliente().entra(A)];
+ await x.marca(trazo(pieza));
+ await x.marca(trazo(pieza));
+ assert.ok(!ids(x.cuadro(A).trazos).includes(trazos[1].id));
+ assert.deepEqual(y.cuadro(A), x.cuadro(A));
+ m.reiniciar();
+ assert.deepEqual(await deCero(m), x.cuadro(A));
+});
+
+test('el póster 11 de la hora espera', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ const firma = await ana.conFirma();
+ for (let i = 0; i < 10; i++) assert.equal((await ana.marca(i % 2 ? pegatina(firma) : poster(firma, { s: 3 + i * 5 })))?.t, 'hecho');
+ const once = poster(firma, { s: 80 }), filas = m.base.cuenta('marcas'), r = await ana.marca(once);
+ assert.ok(r?.t === 'cupo' && r.id === once.id && r.espera > 0 && r.espera <= 3600);
+ assert.equal(m.base.cuenta('marcas'), filas);
+ // un trazo va por otra cuenta, y otro autor también
+ assert.equal((await ana.marca(trazo(idMarca('g'))))?.t, 'hecho');
+ assert.equal((await (await m.cliente().entra(A)).marca(poster(firma, { s: 90 })))?.t, 'hecho');
+ m.ahora += r.espera * 1000;
+ assert.equal((await ana.marca(once))?.t, 'hecho');
+});
+
+test('trazos: 300 por hora; firmas: 5 por día', async () => {
+ const m = new Mundo(), pieza = idMarca('g');
+ const { autor } = await pintar(m, pieza, 300);
+ const r = await autor.marca(trazo(pieza));
+ assert.ok(r?.t === 'cupo' && r.espera > 0 && r.espera <= 3600);
+ m.ahora += r.espera * 1000;
+ assert.equal((await autor.marca(trazo(pieza)))?.t, 'hecho');
+
+ for (let i = 0; i < 5; i++) await autor.conFirma(png(256, 100, i));
+ const sexta = png(256, 100, 5), id = await idFirma(sexta);
+ const espera = await autor.firma(sexta, id);
+ assert.ok(espera?.t === 'cupo' && espera.id === id && espera.espera > 3600 && espera.espera <= DIA / 1000);
+ // una que ya está no gasta ni espera
+ assert.deepEqual(await autor.firma(png(256, 100, 0), await idFirma(png(256, 100, 0))), { t: 'hecho', id: await idFirma(png(256, 100, 0)), cuadro: '', novedad: null });
+ m.ahora += HORA;
+ assert.equal((await autor.firma(sexta, id))?.t, 'cupo'); // no es por horas
+ m.ahora += DIA - HORA;
+ assert.equal((await autor.firma(sexta, id))?.t, 'hecho');
+ assert.equal(m.base.cuenta('firmas'), 6);
+});
+
+test('lo rechazado no gasta cupo', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ const firma = await ana.conFirma();
+ for (let i = 0; i < 12; i++) assert.equal((await ana.marca(poster('f' + 'A'.repeat(43))))?.t, 'no');
+ for (let i = 0; i < 6; i++) assert.equal((await ana.firma(png(300), await idFirma(png(300))))?.t, 'no');
+ assert.equal((await ana.marca(poster(firma)))?.t, 'hecho');
+ await ana.conFirma(png(256, 100, 1));
+});
+
+test('una firma que no es lo que dice se rechaza', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
+ const casos: [Uint8Array, string, string][] = [
+  [png(), await idFirma(png(256, 100, 1)), 'id'],
+  [png(256, 41 * 1024), await idFirma(png(256, 41 * 1024)), 'peso'],
+  [png(256, LIMITES.firmaBytes + 1), await idFirma(png(256, LIMITES.firmaBytes + 1)), 'peso'],
+  [png(20_000), await idFirma(png(20_000)), 'lado'],
+  [png(257), await idFirma(png(257)), 'lado'],
+  [svg, await idFirma(svg), 'formato'],
+ ];
+ for (const [bytes, id, motivo] of casos) assert.deepEqual(await ana.firma(bytes, id), { t: 'no', id, motivo });
+ assert.deepEqual(await ana.manda({ t: 'firma', id: 'x', imagen: '¡esto no es base64!' }), { t: 'no', id: 'x', motivo: 'formato' });
+ assert.equal(m.base.cuenta('firmas'), 0);
+ await ana.conFirma(png(256, LIMITES.firmaBytes)); // justo en el límite, sí
+});
+
+test('las firmas se piden por su id y llegan enteras', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), bytes = png(256, 3000);
+ const id = await ana.conFirma(bytes);
+ berta.olvidar();
+ await berta.manda({ t: 'firmas', ids: [id, id, 'f' + 'B'.repeat(43)] });
+ assert.deepEqual(berta.mensajes, [{ t: 'firma', id, imagen: Buffer.from(bytes).toString('base64') }]);
+});
+
+test('una marca con una firma desconocida se rechaza', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ for (const x of [poster('f' + 'A'.repeat(43)), pegatina('f' + 'A'.repeat(43))]) assert.deepEqual(await ana.marca(x), { t: 'no', id: x.id, motivo: 'firma' });
+ assert.equal(m.base.cuenta('marcas'), 0);
+});
+
+test('una marca enviada justo detrás de su firma la encuentra', async () => {
+ const m = new Mundo(), ana = m.cliente(), bytes = png(), id = await idFirma(bytes), p = poster(id);
+ m.conexiones.push(ana);
+ // sin esperar a nada, desde el saludo
+ await Promise.all([
+  { t: 'hola', version: 1, secreto: ana.secreto, clave: 'abc' }, { t: 'ver', cuadros: { [A]: 0 } },
+  { t: 'firma', id, imagen: Buffer.from(bytes).toString('base64') }, { t: 'marca', marca: p }, { t: 'quitar', id: 'q', de: p.id, cuadro: A },
+ ].map(x => m.barrio.recibir(ana, JSON.stringify(x))));
+ assert.deepEqual(ana.mensajes.map(x => x.t), ['hola', 'gente', 'cuadro', 'hecho', 'hecho', 'hecho']);
+ assert.deepEqual(ana.de('hecho').map(x => x.id), [id, p.id, 'q']);
+});
+
+test('una marca que no cabe donde dice se rechaza', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ const firma = await ana.conFirma();
+ for (const x of [poster(firma, { edificio: 'no' }), poster(firma, { s: 500 }), pegatina(firma, { objeto: 'no' }), trazo(idMarca('g'), { s: 0 })])
+  assert.deepEqual(await ana.marca(x), { t: 'no', id: x.id, motivo: 'sitio' });
+ // y si ni siquiera tiene forma de marca, también se contesta
+ const rota = { ...poster(firma), giro: 9 };
+ assert.deepEqual(await ana.manda(JSON.stringify({ t: 'marca', marca: rota })), { t: 'no', id: rota.id, motivo: 'formato' });
+ assert.equal(m.base.cuenta('marcas'), 0);
+});
+
+test('un trazo que cambia el sitio de su pieza se rechaza', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), pieza = idMarca('g');
+ await ana.marca(trazo(pieza));
+ for (const mas of [{ s: 6 }, { y: 1.5 }, { ancho: 2.5 }, { alto: 1.5 }, { tramo: 1 }]) {
+  const t = trazo(pieza, mas);
+  assert.deepEqual(await berta.marca(t), { t: 'no', id: t.id, motivo: 'pieza' }, JSON.stringify(mas));
+ }
+ assert.equal((await berta.marca(trazo(pieza)))?.t, 'hecho');
+ assert.equal(ana.cuadro(A).trazos.length, 2);
+});
+
+test('un cuadro de más de 1 MB se parte y se lee igual', async () => {
+ const m = new Mundo(), pieza = idMarca('g');
+ const { autor } = await pintar(m, pieza, 160, { puntos: Array(1300).fill(-5000) });
+ const partes = m.base.exec('SELECT parte, hasta, LENGTH(CAST(datos AS BLOB)) AS peso FROM cuadros WHERE cuadro = ? ORDER BY parte', A);
+ assert.ok(partes.length >= 2);
+ assert.deepEqual(partes.map(p => p.parte), partes.map((_, i) => i));
+ for (const p of partes) assert.ok(Number(p.peso) <= 2 ** 20);
+ assert.equal(new Set(partes.map(p => p.hasta)).size, 1);
+ m.reiniciar();
+ const leido = await deCero(m);
+ assert.equal(leido.trazos.length, 160);
+ assert.deepEqual(leido, autor.cuadro(A));
+ // al encoger no quedan partes de antes
+ await (await autor.vuelve().entra(A)).quita(pieza);
+ assert.equal(m.base.exec('SELECT parte FROM cuadros WHERE cuadro = ?', A).length, 1);
+ m.reiniciar();
+ assert.deepEqual(await deCero(m), vacio());
+});
+
+test('al reiniciar sigue todo', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A, B), pieza = idMarca('g');
+ const firma = await ana.conFirma();
+ for (let i = 0; i < 55; i++) await ana.marca(trazo(pieza));
+ await ana.marca(poster(firma));
+ await ana.marca(pegatina(firma, { objeto: 'fb' }));
+ const mayor = Math.max(ana.vistos.get(A)!.n, ana.vistos.get(B)!.n);
+ m.reiniciar();
+ const nueva = await m.cliente().entra(A, B);
+ assert.deepEqual(nueva.vistos, ana.vistos);
+ // el autor sigue siendo el mismo, y su cupo también
+ const otra = await ana.vuelve().entra(A, B);
+ const r = await otra.quita(pieza);
+ assert.ok(r?.t === 'hecho' && r.novedad && r.novedad.n > mayor);
+ assert.equal(JSON.parse(String(m.base.exec('SELECT cupo FROM autores WHERE autor = ?', ana.ficha.autor)[0].cupo)).trazos, 55);
+ assert.deepEqual(nueva.cuadro(A).trazos, []);
+});
+
+test('basura no lo tumba', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ const basura = ['', '{', '[]', 'null', '3', '{"t":"ver","cuadros":{"__proto__":1}}', 'x'.repeat(1e6), '{"t":"__proto__"}', '{"t":"ver"}',
+  '{"t":"ver","cuadros":{"0,0":-1}}', '{"t":"ver","cuadros":{"0,0":1.5}}', '{"t":"ver","cuadros":{"0,0":1e300}}', '{"t":"ver","cuadros":{"00000,0":1}}',
+  JSON.stringify({ t: 'ver', cuadros: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${i},0`, 0])) }),
+  JSON.stringify({ t: 'firmas', ids: Array(101).fill('f' + 'A'.repeat(43)) }), '{"t":"firmas","ids":[1]}', '{"t":"firma"}', '{"t":"marca"}',
+  '{"t":"quitar","id":"q","de":3,"cuadro":"0,0"}'];
+ for (const x of basura) {
+  assert.equal(leerDelNavegador(x), null, x.slice(0, 60));
+  await ana.manda(x);
+  assert.equal(leerDelServidor(x), null, x.slice(0, 60));
+ }
+ assert.ok(!ana.cerrada);
+ assert.deepEqual(ana.ficha.cuadros, [A]);
+ assert.equal((await ana.marca(poster(await ana.conFirma())))?.t, 'hecho');
+ // más de 64 KB ni se lee, aunque sea correcto
+ assert.equal(leerDelNavegador(JSON.stringify({ t: 'nada', relleno: 'x'.repeat(65_536) })), null);
+});
+
+test('más de 60 mensajes en 10 s es ir con prisa', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ m.ahora += 10_000;
+ const seguidos = async (c: Cliente, cuantos: number, x: DelNavegador) => { for (let i = 0; i < cuantos; i++) await m.barrio.recibir(c, JSON.stringify(x)); };
+ await seguidos(ana, 500, { t: 'nada' });
+ await seguidos(ana, 60, { t: 'firmas', ids: [] });
+ assert.ok(!ana.cerrada);
+ await seguidos(berta, 60, { t: 'firmas', ids: [] });
+ m.ahora += 10_000;
+ await seguidos(berta, 60, { t: 'firmas', ids: [] });
+ assert.ok(!berta.cerrada);
+ await seguidos(berta, 3, { t: 'firmas', ids: [] });
+ assert.ok(berta.cerrada);
+ assert.deepEqual(berta.de('fuera'), [{ t: 'fuera', motivo: 'prisa' }]);
+ assert.deepEqual(ana.mensajes.at(-1), { t: 'gente', cuantos: 1 });
+});
+
+test('dice cuánta gente hay al entrar y al salir', async () => {
+ const m = new Mundo(), cuantos = (c: Cliente) => c.de('gente').map(x => x.cuantos);
+ const ana = await m.cliente().entra(), berta = await m.cliente().entra();
+ m.conexiones.push(m.cliente()); // conectada, pero sin haber entrado
+ assert.deepEqual([cuantos(ana), cuantos(berta)], [[1, 2], [2]]);
+ m.barrio.alCerrar(berta); // todavía en la lista, como puede pasar en Cloudflare
+ berta.sale();             // y avisado dos veces
+ assert.deepEqual([cuantos(ana), cuantos(berta)], [[1, 2, 1], [2]]);
+});
+
+test('si falla al escribir, no queda nada a medias y lo siguiente funciona', async t => {
+ const consola = callar(t), m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), pieza = idMarca('g');
+ for (let i = 0; i < 49; i++) await ana.marca(trazo(pieza));
+ const antes = m.base.todo(), visto = structuredClone(berta.vistos);
+ const t50 = trazo(pieza);
+ // en lo último de la transacción: rehacer el cuadro
+ m.base.fallar = /INTO cuadros/;
+ const r = await ana.marca(t50);
+ assert.ok(r?.t === 'cupo' && r.id === t50.id && r.espera > 0); // que lo intente más tarde
+ assert.equal(m.base.todo(), antes);
+ assert.deepEqual(berta.vistos, visto);
+ assert.equal(consola.mock.callCount(), 1);
+ assert.ok(!JSON.stringify(consola.mock.calls[0].arguments).includes(ana.ficha.autor!));
+ m.base.fallar = null;
+ assert.equal((await ana.marca(t50))?.t, 'hecho');
+ assert.equal(berta.cuadro(A).trazos.length, 50);
+ assert.deepEqual(await deCero(m), berta.cuadro(A));
+});
+
+test('si falla al leer un cuadro, no se sigue a medias', async t => {
+ callar(t);
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ m.base.fallar = /FROM marcas/;
+ await ana.mira(A, B);
+ assert.deepEqual(ana.ficha.cuadros, [A]);
+ assert.ok(ana.cerrada); // que vuelva a conectar
+});
+
+test('una conexión rota no deja sin novedades a las demás', async () => {
+ const m = new Mundo(), rota = await m.cliente().entra(A), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ rota.enviar = () => { throw new Error('cerrada'); };
+ const p = poster(await ana.conFirma());
+ assert.equal((await ana.marca(p))?.t, 'hecho');
+ assert.deepEqual(ids(berta.cuadro(A).posters), [p.id]);
+ assert.ok(rota.cerrada);
+});
+
+test('con más de 40 MB en memoria se sueltan cuadros, y se vuelven a leer', async () => {
+ // un cuadro leído ocupa lo que su texto: seis de 8 MB no caben a la vez
+ const m = new Mundo(), relleno = 'x'.repeat(2 ** 20), leidos: string[] = [];
+ for (let i = 0; i < 6; i++) for (let parte = 0; parte < 8; parte++)
+  m.base.exec('INSERT INTO cuadros VALUES (?, ?, 1, ?)', `${i},9`, parte, (parte ? '' : '{"posters":[],"pegatinas":[],"trazos":[],"x":"') + (parte === 7 ? '"}' : relleno.slice(50)));
+ const exec = m.base.exec.bind(m.base);
+ m.base.exec = (sql, ...v) => { if (/FROM cuadros/.test(sql)) leidos.push(String(v[0])); return exec(sql, ...v); };
+ const c = await m.cliente().entra();
+ for (const i of [0, 1, 2, 3, 0, 4, 5, 0, 1]) await c.manda({ t: 'ver', cuadros: { [`${i},9`]: 1 } });
+ // el 0 se usó hace poco y sigue; el 1 se soltó
+ assert.deepEqual(leidos, [0, 1, 2, 3, 4, 5, 1].map(i => `${i},9`));
+});

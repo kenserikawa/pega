@@ -4,3 +4,6 @@ source/datos/crudo/
 .env.*
 source/herramientas/banco/.salida/
 source/herramientas/og/.salida/
+servidor/node_modules
+servidor/.wrangler
+servidor/.dev.vars

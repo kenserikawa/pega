@@ -15,6 +15,7 @@
     ".claude",
     "node_modules",
     "source",
+    "servidor",
     "README.md",
     "package.json",
     "package-lock.json",

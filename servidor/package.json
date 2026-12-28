@@ -1,0 +1,9 @@
+{
+  "name": "paint-and-run-servidor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --disable-warning=ExperimentalWarning --experimental-strip-types \"test/*.test.ts\""
+  }
+}
