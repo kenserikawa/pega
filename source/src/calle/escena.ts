@@ -10,7 +10,7 @@ import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
-import { RECINTOS, VALLAS } from './recintosMalasana.ts';
+import { PRIVADO, RECINTOS, VALLAS } from './recintosMalasana.ts';
 import { RONDAS } from './rondas.ts';
 import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
 import { type SucesoVigilante, Vigilante } from './vigilante.ts';
@@ -368,7 +368,7 @@ export class Escena {
   * Los objetos, los trazos, el mundo y los programas de la calle se preparan después, en segundo plano.
   */
  async montar(): Promise<void> {
-  const pasos = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas);
+  const pasos = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null);
   const t = performance.now();
   for (let hecho = false; !hecho;) {
    await ceder();

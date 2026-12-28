@@ -32,7 +32,7 @@ test('el suelo solo se recorta mientras se ve la maqueta', () => {
  const m = crearMateriales({ textura: null, mascaraLuces: null, celda: () => [0, 0, 1, 1] } as Atlas), q = new Maqueta(c, LLANO, m);
  assert.equal(m.calzada.stencilWrite, false);
  q.ver(true);
- assert.ok(q.raiz.visible && m.calzada.stencilWrite && m.suelo.stencilWrite && m.peatonal.stencilWrite && m.cebra.stencilWrite);
+ assert.ok(q.raiz.visible && m.calzada.stencilWrite && m.suelo.stencilWrite && m.peatonal.stencilWrite && m.privado.stencilWrite && m.cebra.stencilWrite);
  q.ver(false);
  assert.ok(!q.raiz.visible && !m.suelo.stencilWrite);
 });

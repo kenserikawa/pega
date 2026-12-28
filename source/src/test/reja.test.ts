@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Atlas } from '../calle/caras.ts';
 import { crearMateriales } from '../calle/estilo.ts';
 import { crearGrafico, pasosCiudad } from '../calle/grafico.ts';
-import { VALLAS } from '../calle/recintosMalasana.ts';
+import { PRIVADO, VALLAS } from '../calle/recintosMalasana.ts';
 import { geometriaRejas } from '../calle/reja.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -27,4 +27,13 @@ test('reja: las 75 caben en 120.000 triángulos y se montan con la ciudad', () =
  const rejas = G.raiz.children.filter(x => x.name === 'rejas');
  assert.ok(rejas.length > 3 && rejas.length < 40, String(rejas.length));
  assert.ok(rejas.every(x => !G.ciudad.includes(x as never))); // tocar una reja es tocar lo que hay detrás
+});
+test('recintos: su suelo se pinta a ras de acera y, donde hay calzada, hundido; sin ellos no hay malla', () => {
+ const m = crearMateriales({ textura: null, mascaraLuces: null, celda: () => [0, 0, 1, 1] } as Atlas), de = (g: typeof G) => g.ciudad.filter(x => x.material === m.privado);
+ const con = crearGrafico(Z), sin = crearGrafico(Z);
+ for (const _ of pasosCiudad(con, Z, m, VALLAS, PRIVADO));
+ for (const _ of pasosCiudad(sin, Z, m));
+ assert.deepEqual(de(con).map(x => x.matrix.elements[13]), [0, -0.14]);
+ assert.ok(de(con).reduce((s, x) => s + x.geometry.getAttribute('position').count / 3, 0) < 10_000);
+ assert.equal(de(sin).length, 0);
 });
