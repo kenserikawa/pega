@@ -58,12 +58,12 @@ Amaniel**, como se acordó; con la ronda probada, los demás.
 
 ## Dificultad
 
-El sprint (8 m/s, 3 s) solo saca 2,4 m a quien corre a 7,2; después vas a 6 y te alcanza. El freno de verdad es la reja: 1,5 s trepando
-son unos 10 m de ventaja perdidos. Por eso el vigilante corre algo menos que la policía. Valores de partida, todos en `ajustes.ts`:
+Con el sprint de 3 s que había al diseñarlo (8 m/s) solo se sacaban 2,4 m a quien corre a 7,2; desde que dura 15 s, 12 m. El freno de verdad es la reja: 1,5 s trepando
+son unos 10 m de ventaja perdidos. El vigilante corre tanto como tú esprintando: lo que decide es la ventaja con que te ve. Valores de partida, todos en `ajustes.ts`:
 
 | | |
 |---|---|
-| Corre / ronda | 7 / 1,2 m/s (de partida, 6,5: la simulación dejaba escapar demasiado) |
+| Corre / ronda | 8 / 1,2 m/s (de partida, 6,5; con el sprint de 15 s de main se escapaba casi siempre) |
 | Ve | 18 m, 60° a cada lado (9 m si vas agachado) |
 | Tarda en darse cuenta | 1,2 s de lejos, 0,4 s a menos de 5 m |
 | Se rinde | 6 s sin verte |

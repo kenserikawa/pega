@@ -3,7 +3,8 @@ import { UMBRAL_PX } from './arrastre.ts';
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
-import { acercarHacia } from './aire.ts';
+import { acercarHacia, arrastrarMapa } from './aire.ts';
+import { dentro } from '../../datos/lib/plano.ts';
 import { CABECEO } from './camara.ts';
 import { Entrada, queHaceElClic } from './entrada.ts';
 import { QUIETO } from './fisica.ts';
@@ -27,7 +28,9 @@ const RECIEN_SUELTO_MS = 2000;
 const TECLADO = -1000;
 const PASO_RUEDA = 50;
 
-type Puntero = { x: number; y: number; x0: number; y0: number; t0: number };
+/** `mapa`: el botón central del ratón, que mueve el mapa en vez de girarlo. */
+type Puntero = { x: number; y: number; x0: number; y0: number; t0: number; mapa: boolean };
+const BOTON_CENTRAL = 1, NORTE_MS = 350;
 
 export class Controles {
  /** Se llama la primera vez que alguien mira, anda o toca (para ocultar la pista). */
@@ -71,6 +74,7 @@ export class Controles {
  constructor(escena: Escena, lienzo: HTMLCanvasElement) {
   this.escena = escena; this.lienzo = lienzo;
   lienzo.addEventListener('pointerdown', this.abajo);
+  lienzo.addEventListener('mousedown', this.sinDesplazar);
   lienzo.addEventListener('pointermove', this.mueve);
   lienzo.addEventListener('pointerup', this.arriba);
   lienzo.addEventListener('pointercancel', this.cancela);
@@ -86,6 +90,8 @@ export class Controles {
 
  destruir() {
   this.soltarRaton();
+  this.dejarElNorte();
+  this.lienzo.removeEventListener('mousedown', this.sinDesplazar);
   this.escena.alPaso = null;
   this.lienzo.removeEventListener('pointerdown', this.abajo);
   this.lienzo.removeEventListener('pointermove', this.mueve);
@@ -187,11 +193,16 @@ export class Controles {
 
  // ---------- punteros ----------
 
+ /** El botón central, en Windows, pone el desplazamiento automático del navegador: aquí mueve el mapa. */
+ private sinDesplazar = (e: MouseEvent) => { if (e.button === BOTON_CENTRAL) e.preventDefault(); };
+
  private abajo = (e: PointerEvent) => {
-  if (this.escena.volando || this.pausado || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  const mapa = e.pointerType === 'mouse' && e.button === BOTON_CENTRAL && this.escena.modo === 'aire';
+  if (this.escena.volando || this.pausado || (e.pointerType === 'mouse' && e.button !== 0 && !mapa)) return;
+  this.dejarElNorte();
   try { this.lienzo.setPointerCapture(e.pointerId); } catch { /* puntero sintético, ya suelto o ratón capturado: funciona igual */ }
   if (this.modoCrear) { this.empezarTrazo(e); return; }
-  this.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp });
+  this.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, mapa });
   this.pellizco = this.distanciaPellizco();
  };
 
@@ -202,11 +213,13 @@ export class Controles {
   const p = this.punteros.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  // Dos dedos: el mapa sigue a su punto medio y, al separarlos o juntarlos, se acerca o se aleja hacia él.
+  const antes = this.punteros.size === 2 ? this.puntoMedio() : null;
   p.x = e.clientX; p.y = e.clientY;
   if (this.punteros.size === 2 && this.escena.modo === 'aire') {
-   const d = this.distanciaPellizco();
-   const [a, b] = [...this.punteros.values()];
-   if (this.pellizco > 0 && d > 0) this.acercar(this.pellizco / d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+   const d = this.distanciaPellizco(), ahora = this.puntoMedio();
+   this.moverMapa(antes!, ahora);
+   if (this.pellizco > 0 && d > 0) this.acercar(this.pellizco / d, ...ahora);
    this.pellizco = d;
    return;
   }
@@ -214,6 +227,7 @@ export class Controles {
   // Se arrastra el mundo: hacia la derecha la vista gira a la izquierda; hacia abajo, mira arriba.
   // Con el ratón, no: la vista va hacia donde va él, igual que capturado.
   if (this.escena.modo === 'calle') { if (e.pointerType === 'mouse') this.mirarConRaton(dx, dy, MIRAR); else this.mirar(dx * MIRAR, dy * MIRAR); }
+  else if (p.mapa) this.moverMapa([p.x - dx, p.y - dy], [p.x, p.y]);
   else {
    this.interaccion();
    this.escena.aireActual.giro -= dx * MIRAR;
@@ -251,7 +265,7 @@ export class Controles {
   const p = this.punteros.get(e.pointerId);
   this.punteros.delete(e.pointerId);
   this.pellizco = this.distanciaPellizco();
-  if (!p || this.punteros.size > 0 || this.escena.volando || this.pausado) return;
+  if (!p || p.mapa || this.punteros.size > 0 || this.escena.volando || this.pausado) return;
   if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) >= TOQUE.px || e.timeStamp - p.t0 >= TOQUE.ms) return;
   if (this.capturado) {
    const r = this.lienzo.getBoundingClientRect();
@@ -264,6 +278,11 @@ export class Controles {
   if (e.pointerId === this.trazo?.puntero) { this.terminarTrazo(); this.trazo = null; return; }
   this.punteros.delete(e.pointerId); this.pellizco = this.distanciaPellizco();
  };
+
+ private puntoMedio(): [number, number] {
+  const [a, b] = [...this.punteros.values()];
+  return [(a.x + b.x) / 2, (a.y + b.y) / 2];
+ }
 
  private distanciaPellizco(): number {
   if (this.punteros.size !== 2) return 0;
@@ -327,6 +346,34 @@ export class Controles {
   e.aerea();
  }
 
+ /** Lleva lo que había en el punto `de` de la pantalla al punto `a`. */
+ private moverMapa(de: [number, number], a: [number, number]) {
+  const e = this.escena, p = this.puntoDelSuelo(...de), q = this.puntoDelSuelo(...a);
+  if (!p || !q) return;
+  e.aireActual = arrastrarMapa(e.aireActual, p, q, e.barrio, e.distanciaAerea());
+  this.interaccion();
+  e.aerea();
+ }
+
+ private haciaElNorte = 0;
+ private dejarElNorte() { if (this.haciaElNorte) cancelAnimationFrame(this.haciaElNorte); this.haciaElNorte = 0; }
+ /** Gira el mapa, por el camino más corto, hasta poner el norte arriba. */
+ alNorte() {
+  const e = this.escena;
+  if (e.modo !== 'aire' || e.volando || this.pausado) return;
+  this.dejarElNorte();
+  const de = Math.atan2(Math.sin(e.aireActual.giro), Math.cos(e.aireActual.giro)), t0 = performance.now();
+  const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : NORTE_MS;
+  const paso = () => {
+   if (e.modo !== 'aire' || e.volando) return;
+   const t = ms ? Math.min(1, (performance.now() - t0) / ms) : 1;
+   e.aireActual.giro = t < 1 ? de * (1 - t) ** 3 : 0;
+   e.aerea();
+   if (t < 1) this.haciaElNorte = requestAnimationFrame(paso);
+  };
+  paso();
+ }
+
  /** Dónde corta el suelo (a la altura de lo que se mira) el rayo que sale de la cámara por (x, y); null si apunta al cielo. */
  private puntoDelSuelo(x: number, y: number): Punto | null {
   this.lanzarRayo(x, y);
@@ -352,6 +399,7 @@ export class Controles {
   if (!i) return;
   this.interaccion();
   if (this.escena.modo === 'aire') {
+   if (!dentro([i.point.x, i.point.z], this.escena.contorno)) return; // la mesa
    // Desde el aire vale tocar un tejado: se baja a la acera más cercana desde la que se llega a una calle.
    const pose = bajadaHacia(this.escena.mundo(), [i.point.x, i.point.z], this.escena.rumboCamara());
    if (!pose) { this.alAvisar?.('Ahí no hay calle: toca una calle para bajar.'); return; }

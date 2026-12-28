@@ -30,16 +30,6 @@ export type Grafico = {
  terreno: Terreno;
 };
 
-/** Vista aérea: desde el sur, mirando al centro, a la distancia a la que cabe toda la zona (con un 15 % de margen). */
-export function poseAerea(limite: Punto[], fov: number, aspecto: number): { posicion: [number, number, number]; mira: [number, number, number] } {
- const [[x0, z0], [x1, z1]] = caja(limite, 0);
- const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
- const vertical = (fov * Math.PI) / 180;
- const util = Math.min(vertical, 2 * Math.atan(Math.tan(vertical / 2) * aspecto));
- const d = (1.15 * Math.max(x1 - x0, z1 - z0)) / (2 * Math.tan(util / 2));
- return { posicion: [cx, 0.82 * d, cz + 0.57 * d], mira: [cx, 0, cz] };
-}
-
 export function distanciaACaja(p: Punto, [[x0, z0], [x1, z1]]: Caja): number {
  return Math.hypot(Math.max(x0 - p[0], 0, p[0] - x1), Math.max(z0 - p[1], 0, p[1] - z1));
 }

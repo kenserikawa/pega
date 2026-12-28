@@ -1,5 +1,5 @@
 // Mide con el código real, sin navegador, cuántas veces se escapa del vigilante. Desde source/:
-//   node --experimental-strip-types herramientas/simular-vigilante.ts [--corre 6.5] [--reaccion 0.7] [--n 60] [--segundos 45]
+//   node --experimental-strip-types herramientas/simular-vigilante.ts [--corre 8] [--reaccion 0.7] [--n 60] [--segundos 45]
 // Pone al jugador en sitios repartidos del patio y al vigilante a cada distancia, mirándolo. Quien juega tarda `reaccion` segundos
 // en echar a correr, va por el camino más corto a la reja que tiene más cerca y la trepa, aunque el vigilante esté en medio: por eso
 // se cuentan aparte las veces en que le corta el paso (quien juega de verdad iría a otra reja).

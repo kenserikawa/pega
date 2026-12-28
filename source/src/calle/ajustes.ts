@@ -40,7 +40,7 @@ export const AJUSTES = {
   */
  trafico: { coches: 10, aparece: [45, 210] as [number, number], cerca: 110, niebla: 150, lejos: 230, seVa: 130, estrecha: 30 / 3.6, ancha: 50 / 3.6, anchoAncha: 10, acelera: 2.5, frena: 3.5, apura: 8, haciaTi: 0.7 },
  /** El sprint, corriendo con stamina: a `velocidad` m/s, `dura` segundos. Se recarga entera en `recarga` segundos, tras `espera` sin correr. */
- stamina: { velocidad: 8, dura: 3, espera: 1, recarga: 6 },
+ stamina: { velocidad: 8, dura: 15, espera: 1, recarga: 6 },
  /**
   * Los atropellos, en km/h: por debajo de `empujon` solo te aparta y por encima de `muerte` te mata; entre medias cojeas `cojera` segundos a
   * `cojeando` m/s. De refilón (con la esquina) el golpe cuenta `refilon` veces.
@@ -56,7 +56,7 @@ export const AJUSTES = {
   * notarte `darseCuenta` segundos de lejos y `deCerca` a menos de `cerca` metros. Se rinde tras `sinVerte` segundos. Si te echa, durante
   * `vigilado` segundos tarda la mitad en darse cuenta.
   */
- vigilante: { corre: 7, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
+ vigilante: { corre: 8, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
