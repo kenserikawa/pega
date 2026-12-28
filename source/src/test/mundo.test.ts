@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import { alturaSuelo, bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, moverCuerpo, RADIO_POSTE, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { alrededor, alturaSuelo, apartar, bajadaALaCalle, bajadaHacia, crearMundo, estorbo, libre, mover, moverCuerpo, pegadoAPoste, ponerObstaculos, RADIO_POSTE, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { zonaReal } from './zonaReal.ts';
 import { ZONA_PRUEBA } from './zonaPrueba.ts';
@@ -273,4 +273,67 @@ test('moverCuerpo: en el borde del barrio resbala, como mover', () => {
  while (libre(mm, [p[0] - 0.05, p[1]])) p = [p[0] - 0.05, p[1]];
  const q = moverCuerpo(mm, p, [-0.1, 0.1]);
  assert.ok(libre(mm, q) && q[1] - p[1] > 0.09, `${p} → ${q}`);
+});
+
+// ---------- obstáculos: los árboles y el mobiliario de la vida de la calle ----------
+const ARBOL: Punto = [100, 100], TRONCO = 0.3, HASTA = TRONCO + RADIO_POSTE - 0.07;
+const conArbol = (zona: Zona = ZONA) => { const mm = crearMundo(zona); ponerObstaculos(mm, [{ p: ARBOL, r: TRONCO }]); return mm; };
+const alArbol = (p: Punto) => Math.hypot(p[0] - ARBOL[0], p[1] - ARBOL[1]);
+test('obstáculos: el cuerpo se para ante un árbol, a su radio más medio cuerpo', () => {
+ const mm = conArbol();
+ let p: Punto = [98, 100];
+ for (let k = 0; k < 120; k++) { p = moverCuerpo(mm, p, [0.05, 0]); assert.ok(alArbol(p) >= HASTA - 1e-6, `${p}`); }
+ assert.ok(p[0] < 100 && p[0] > 99.3, `${p}`);
+});
+test('obstáculos: empujando de lado, el cuerpo rodea el árbol y sigue', () => {
+ const mm = conArbol();
+ let p: Punto = [98, 100.05];
+ for (let k = 0; k < 120; k++) { p = moverCuerpo(mm, p, [0.05, 0]); assert.ok(alArbol(p) >= HASTA - 1e-6, `${p}`); }
+ assert.ok(p[0] > 101, `${p}`);
+});
+test('obstáculos: si el árbol llega con el cuerpo dentro, el cuerpo sale al primer paso', () => {
+ const mm = conArbol();
+ for (const p of [[100, 100], [100.2, 100.1], [99.7, 100]] as Punto[]) {
+  const q = moverCuerpo(mm, p, [0, 0]);
+  assert.ok(alArbol(q) >= HASTA - 1e-6 && alArbol(q) < HASTA + 0.01 && libre(mm, q), `${p} → ${q}`);
+ }
+});
+test('obstáculos: las partes del cuerpo caído tampoco lo atraviesan', () => {
+ const q = apartar(conArbol(), [99, 100], [99.9, 100.02], 0.12);
+ assert.ok(alArbol(q) >= TRONCO + 0.12 - 0.011, `${q}`);
+});
+test('obstáculos: no son postes (ni para pegar ni para elegir dónde se baja a la calle)', () => {
+ const antes = crearMundo(ZONA), mm = conArbol();
+ assert.equal(pegadoAPoste(mm, [100.2, 100]), false);
+ assert.equal(libre(mm, ARBOL), true);
+ for (const p of [[100, 100], [100, 6], [100, 0], [30, 30]] as Punto[]) assert.deepEqual(puntoDeAcera(mm, p), puntoDeAcera(antes, p));
+ assert.deepEqual(poseCruce(mm, [100, 0]), poseCruce(antes, [100, 0]));
+});
+test('obstáculos: siguen ahí en el mundo recortado alrededor de un punto', () => {
+ const cerca = alrededor(conArbol(), [98, 100], 10);
+ let p: Punto = [98, 100];
+ for (let k = 0; k < 60; k++) p = moverCuerpo(cerca, p, [0.05, 0]);
+ assert.ok(p[0] < 100 && alArbol(p) >= HASTA - 1e-6, `${p}`);
+});
+test('obstáculos: uno en el borde de una celda para también a quien viene por la celda de al lado', () => {
+ const mm = crearMundo(ZONA);
+ ponerObstaculos(mm, [{ p: [120.1, 100], r: 0.3 }]);
+ let p: Punto = [118, 100];
+ for (let k = 0; k < 120; k++) p = moverCuerpo(mm, p, [0.05, 0]);
+ assert.ok(p[0] < 120.1 - HASTA + 1e-6 && p[0] > 119, `${p}`);
+});
+test('obstáculos: sin ninguno, o lejos de todos, el cuerpo se mueve como antes', () => {
+ const antes = crearMundo(ZONA), mm = conArbol();
+ ponerObstaculos(antes, []);
+ let a: Punto = [80, 30], b: Punto = [80, 30];
+ for (let k = 0; k < 80; k++) { a = moverCuerpo(antes, a, [0.07, 0.03]); b = moverCuerpo(mm, b, [0.07, 0.03]); }
+ assert.deepEqual(b, a);
+});
+test('estorbo: lo que hay a menos de la holgura del borde de un obstáculo, para quien elige por dónde andar', () => {
+ const mm = conArbol();
+ assert.equal(estorbo(mm, [100.7, 100], 0.45), true, 'a 0,7 m del centro de un tronco de 0,3 con 0,45 de holgura');
+ assert.equal(estorbo(mm, [100.8, 100], 0.45), false);
+ assert.equal(estorbo(mm, [100.2, 100], 0), true, 'dentro');
+ assert.equal(estorbo(crearMundo(ZONA), [100, 100], 1), false, 'sin obstáculos, nunca');
+ assert.equal(estorbo(mm, [-500, -500], 1), false, 'fuera del barrio');
 });

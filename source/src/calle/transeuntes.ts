@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { crearJugador, type Jugador } from './fisica.ts';
-import { alturaSuelo, anchoCalle, libre, moverCuerpo, type Mundo, pegadoAPoste, puntosDeAcera, sobreCalzada } from './mundo.ts';
+import { alturaSuelo, anchoCalle, libre, moverCuerpo, type Mundo, pegadoAPoste, puntosDeAcera, sobreCalzada, estorbo } from './mundo.ts';
 import { type Blanco, blanco, type Dicho, type Obra, type Opinion, puestos, Repertorio } from './opiniones.ts';
 import { buscarAndando } from './patrulla.ts';
 import { seVe } from './persecucion.ts';
@@ -210,7 +210,7 @@ export class Transeuntes {
   return d < G.ve && (d < 1.5 || Math.abs(corto(hacia(a.p, p) - a.rumbo)) < G.angulo * GRADO) && seVe(this.m, a.p, p, G.ve);
  }
 
- private acera(p: Punto): boolean { return libre(this.m, p) && !sobreCalzada(this.m, p) && !pegadoAPoste(this.m, p, 0.55); }
+ private acera(p: Punto): boolean { return libre(this.m, p) && !sobreCalzada(this.m, p) && !pegadoAPoste(this.m, p, 0.55) && !estorbo(this.m, p, 0.45); }
 
  /** De frente si se puede; si no, lo que menos se desvíe y siga siendo acera, sin echarse encima de nadie. */
  private elegir(x: Interno, jugador: Punto): number {

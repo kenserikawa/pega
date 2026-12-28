@@ -4,7 +4,7 @@ import type { Punto, Zona } from './tipos.ts';
 import { aLocal, lonLatAUtm } from './geo.ts';
 import { angulo, dentro, distanciaASegmento, r1 } from './plano.ts';
 import { crearMundo, libre, sobreCalzada, vistaLibre } from '../../src/calle/mundo.ts';
-import { type DatosVida, gradosARumbo, type Orientado, rumboAGrados, vidaVacia } from './vida.ts';
+import { type DatosVida, gradosARumbo, type Orientado, rumboAGrados, type Talla, vidaVacia } from './vida.ts';
 
 export type ElementoOsm = { type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
 
@@ -12,9 +12,10 @@ export type ElementoOsm = { type: string; id: number; lat?: number; lon?: number
  * En metros. `aLaAcera`: lo más que se mueve algo para que quepa. `pared`: lo que queda libre hasta la fachada, para que pase un peatón.
  * `poste`: a farolas, señales y semáforos. `junto`: entre dos cosas de la vida. `ejePeatonal`: al eje de una calle peatonal, por donde
  * pasa el coche patrulla. `vista`: hasta dónde se busca una calle desde la que se vea (lo que queda en un patio cerrado no se pone).
- * `vano`: de un local a su vano de fachada.
+ * `vano`: de un local a su vano de fachada. `tallas`: el sitio hasta la fachada más cercana que pide un árbol mediano y uno grande
+ * (con menos, pequeño), para que la copa no se meta en los balcones.
  */
-export const REGLAS = { aLaAcera: 1.5, pared: 1, poste: 0.8, junto: 0.8, ejePeatonal: 1.5, vista: 80, vano: 12 };
+export const REGLAS = { aLaAcera: 1.5, pared: 1, poste: 0.8, junto: 0.8, ejePeatonal: 1.5, vista: 80, vano: 12, tallas: [2, 3.5] as [number, number] };
 
 const CLASES = ['arboles', 'bancos', 'papeleras', 'metros', 'buses', 'bicis', 'fuentes'] as const;
 type Clase = (typeof CLASES)[number];
@@ -51,7 +52,7 @@ function rejilla<T>(lado: number) {
 
 /** Lo que hay que saber del barrio para decidir si algo cabe en un punto. */
 function sitios(zona: Zona) {
- const mundo = crearMundo(zona), margen = Math.max(REGLAS.pared, REGLAS.poste, REGLAS.junto) + 0.1;
+ const mundo = crearMundo(zona), margen = Math.max(REGLAS.pared, REGLAS.poste, REGLAS.junto, ...REGLAS.tallas) + 0.1;
  const paredes = rejilla<[Punto, Punto]>(10), postes = rejilla<Punto>(10), puestos = rejilla<Punto>(10);
  for (const e of zona.edificios)
   for (let i = 0; i + 1 < e.planta.length; i++) {
@@ -80,9 +81,14 @@ function sitios(zona: Zona) {
  };
  /** ¿Se ve p desde alguna de las tres calles más cercanas? Lo que queda en un patio cerrado, no. */
  const aLaVista = (p: Punto) => calles(p).slice(0, 3).some(({ q, d }) => d < 0.5 || vistaLibre(mundo, p, q, d) >= d);
+ /** La talla más grande que cabe en p sin que la copa llegue a una fachada. */
+ const talla = (p: Punto): Talla => {
+  const hueco = Math.min(Infinity, ...paredes.en(p).map(([a, b]) => distanciaASegmento(p, a, b)));
+  return hueco < REGLAS.tallas[0] - 1e-9 ? 0 : hueco < REGLAS.tallas[1] - 1e-9 ? 1 : 2;
+ };
  const ocupado = (p: Punto) => puestos.en(p).some(q => lejos(p, q) < REGLAS.junto - 1e-9);
  const ocupar = (p: Punto) => puestos.poner(p[0] - margen, p[1] - margen, p[0] + margen, p[1] + margen, p);
- return { pega, aLaVista, ocupado, ocupar, calles };
+ return { pega, aLaVista, ocupado, ocupar, calles, talla };
 }
 
 /** Hacia dónde mira un banco: lo que diga su etiqueta `direction` (grados desde el norte, o un punto cardinal) o, si no, la calle. */
@@ -127,6 +133,7 @@ export function montarVida(osm: { elements: ElementoOsm[] }, zona: Zona): { vida
   else (vida[clase] as Punto[]).push(sitio);
  }
  for (const c of CLASES) if (ORIENTADAS.has(c)) (vida[c] as Orientado[]).sort((a, b) => porSitio(a.p, b.p)); else (vida[c] as Punto[]).sort(porSitio);
+ vida.tallas = vida.arboles.map(s.talla);
  return { vida, quitados, fuera };
 }
 
@@ -143,6 +150,8 @@ export function validarVida(v: DatosVida, zona: Zona): string[] {
   });
  };
  for (const c of CLASES) mirar(c, v[c], true);
+ if (v.tallas.length !== v.arboles.length) pegas.push(`hay ${v.arboles.length} árboles y ${v.tallas.length} tallas`);
+ else v.arboles.forEach((p, i) => { if (v.tallas[i] > s.talla(p)) pegas.push(`arboles[${i}] en ${p[0]}, ${p[1]}: de talla ${v.tallas[i]} donde solo cabe la ${s.talla(p)}`); });
  mirar('mesas', v.mesas, false);
  return pegas;
 }

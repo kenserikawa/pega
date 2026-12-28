@@ -8,19 +8,22 @@ export type TipoLocal = (typeof TIPOS_LOCAL)[number];
 export type Orientado = { p: Punto; rumbo: number };
 /** Un local: el centro de su vano en la pared, hacia dónde da, qué es y si saca mesas a la calle. */
 export type Local = Orientado & { tipo: TipoLocal; terraza: boolean };
-export type DatosVida = { version: 1; arboles: Punto[]; bancos: Orientado[]; papeleras: Punto[]; metros: Punto[]; buses: Punto[]; bicis: Orientado[]; fuentes: Punto[]; locales: Local[]; mesas: Orientado[] };
+/** La talla de un árbol: 0, pequeño (junto a una fachada); 1, mediano; 2, grande (con sitio alrededor). */
+export type Talla = 0 | 1 | 2;
+/** `tallas`: la de cada árbol, en el orden de `arboles`. */
+export type DatosVida = { version: 1; arboles: Punto[]; tallas: Talla[]; bancos: Orientado[]; papeleras: Punto[]; metros: Punto[]; buses: Punto[]; bicis: Orientado[]; fuentes: Punto[]; locales: Local[]; mesas: Orientado[] };
 /**
  * El fichero: cada lista, una fila de enteros. Los puntos, en decímetros y como diferencia con el anterior (x, z); los orientados
- * añaden el rumbo en grados; los locales, además, el tipo (su número en TIPOS_LOCAL) más 16 si tienen terraza.
+ * añaden el rumbo en grados; los locales, además, el tipo (su número en TIPOS_LOCAL) más 16 si tienen terraza. Las tallas, tal cual.
  */
-export type VidaCompacta = { version: 1; arboles: number[]; bancos: number[]; papeleras: number[]; metros: number[]; buses: number[]; bicis: number[]; fuentes: number[]; locales: number[]; mesas: number[] };
+export type VidaCompacta = { version: 1; arboles: number[]; tallas: number[]; bancos: number[]; papeleras: number[]; metros: number[]; buses: number[]; bicis: number[]; fuentes: number[]; locales: number[]; mesas: number[] };
 
 const PUNTOS = ['arboles', 'papeleras', 'metros', 'buses', 'fuentes'] as const, ORIENTADOS = ['bancos', 'bicis', 'mesas'] as const;
 const TERRAZA = 16;
 
 export const gradosARumbo = (g: number): number => (g * Math.PI) / 180;
 export const rumboAGrados = (r: number): number => ((Math.round((r * 180) / Math.PI) % 360) + 360) % 360;
-export const vidaVacia = (): DatosVida => ({ version: 1, arboles: [], bancos: [], papeleras: [], metros: [], buses: [], bicis: [], fuentes: [], locales: [], mesas: [] });
+export const vidaVacia = (): DatosVida => ({ version: 1, arboles: [], tallas: [], bancos: [], papeleras: [], metros: [], buses: [], bicis: [], fuentes: [], locales: [], mesas: [] });
 
 function compactar<T>(lista: T[], punto: (x: T) => Punto, mas: (x: T) => number[]): number[] {
  const fila: number[] = [];
@@ -47,6 +50,7 @@ function expandir<T>(fila: unknown, paso: number, que: string, hacer: (p: Punto,
 export function compactarVida(v: DatosVida): VidaCompacta {
  const c = { version: 1 } as VidaCompacta;
  for (const k of PUNTOS) c[k] = compactar(v[k], p => p, () => []);
+ c.tallas = [...v.tallas];
  for (const k of ORIENTADOS) c[k] = compactar(v[k], o => o.p, o => [rumboAGrados(o.rumbo)]);
  c.locales = compactar(v.locales, l => l.p, l => [rumboAGrados(l.rumbo), TIPOS_LOCAL.indexOf(l.tipo) + (l.terraza ? TERRAZA : 0)]);
  return c;
@@ -57,6 +61,8 @@ export function expandirVida(x: unknown): DatosVida {
  if (!x || typeof x !== 'object' || (x as VidaCompacta).version !== 1) throw new Error('Fichero de vida: no lo es, o es de otra versión');
  const c = x as VidaCompacta, v = vidaVacia();
  for (const k of PUNTOS) v[k] = expandir(c[k], 2, k, p => p);
+ if (!Array.isArray(c.tallas) || c.tallas.length !== v.arboles.length || !c.tallas.every(t => t === 0 || t === 1 || t === 2)) throw new Error('Fichero de vida: las tallas no son una por árbol, de 0 a 2');
+ v.tallas = [...c.tallas] as Talla[];
  for (const k of ORIENTADOS) v[k] = expandir(c[k], 3, k, (p, [g]) => ({ p, rumbo: gradosARumbo(g) }));
  v.locales = expandir(c.locales, 4, 'locales', (p, [g, t]) => {
   const tipo = TIPOS_LOCAL[t % TERRAZA];

@@ -7,6 +7,7 @@ const CELDA = 20;
 const FRANJA = 2;            // m de z de cada franja de bordillos: finas, porque la altura del suelo se pregunta muchas veces por fotograma
 const RADIO = 0.4;           // distancia mínima a una pared (más que las esquinas del plano cercano de la cámara)
 export const RADIO_POSTE = 0.35; // medio cuerpo y el grosor del poste
+const GROSOR_POSTE = 0.07;   // lo que RADIO_POSTE cuenta de poste: ante un obstáculo, en su lugar va el radio del obstáculo
 const PASO_CUERPO = 0.25;    // menos que RADIO: nunca se cruza una pared de un paso
 const FUERA_LIMITE = 25;     // se puede salir hasta 25 m del límite
 const PASO = 0.5;            // los movimientos largos se parten en pasos de 0,5 m
@@ -19,7 +20,9 @@ const VISTA = { paso: 0.5, maximo: 60, minimo: 8, rMin: 6, rMax: 25 }; // minimo
 
 type Segmento = { a: Punto; b: Punto; r: number };
 type Pared = Segmento & { alto: number };
-type Celda = { edificios: Edificio[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[] };
+/** Algo redondo de la vida de la calle (el tronco de un árbol, una papelera) con lo que choca el cuerpo: `r`, su radio en metros. */
+export type Obstaculo = { p: Punto; r: number };
+type Celda = { edificios: Edificio[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[]; obstaculos?: Obstaculo[] };
 /** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de FRANJA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
 export type Mundo = { celdas: Map<string, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno };
@@ -180,6 +183,7 @@ function empujar(m: Mundo, p: Punto, pared = RADIO, poste = RADIO_POSTE): Punto 
   };
   for (const s of c?.paredes ?? []) fuera(proyectar(q, s.a, s.b), pared);
   for (const x of c?.postes ?? []) fuera(x, poste);
+  for (const o of c?.obstaculos ?? []) fuera(o.p, o.r + poste - GROSOR_POSTE);
   if (!tocado) break;
  }
  return q;
@@ -357,4 +361,18 @@ export function bajadaALaCalle(m: Mundo, punto: Punto, rumbo: number): { p: Punt
 
 export function rumboHacia(desde: Punto, hasta: Punto): number {
  return angulo(hasta[0] - desde[0], hasta[1] - desde[1]);
+}
+
+/**
+ * Añade al mundo lo que estorba el paso sin ser poste: el cuerpo lo rodea (empujar), pero no cuenta para pegar pósteres ni para
+ * elegir dónde se baja a la calle. Puede llegar con el juego en marcha: quien quede dentro sale al primer paso.
+ */
+export function ponerObstaculos(m: Mundo, lista: Obstaculo[]): void {
+ // En todas las celdas desde las que un cuerpo puede tocarlo: empujar solo mira la celda en la que está el cuerpo.
+ for (const o of lista) { const r = o.r + 0.5; enCeldas(m.celdas, [o.p[0] - r, o.p[1] - r], [o.p[0] + r, o.p[1] + r], c => (c.obstaculos ??= []).push(o)); }
+}
+
+/** ¿Hay un obstáculo a menos de `holgura` m de p (de su borde)? Para quien elige por dónde andar: chocar, se choca en moverCuerpo. */
+export function estorbo(m: Mundo, p: Punto, holgura: number): boolean {
+ return !!celdaDe(m, p)?.obstaculos?.some(o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < o.r + holgura);
 }

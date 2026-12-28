@@ -38,6 +38,7 @@ import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
+import { Vida } from './vida.ts';
 import { MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
 import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
@@ -162,6 +163,8 @@ export class Escena {
  private creandoMuneco: Generator<void, Muneco> | null = null;
  /** Los nombres de las calles en las fachadas; se buscan sus sitios a ratos, en segundo plano. */
  private carteles: Carteles | null = null;
+ /** Árboles y mobiliario: llegan en un fichero aparte, después de enseñar el barrio. */
+ private vida: Vida;
  private haciendoCarteles: Generator<void, Carteles> | null = null;
  private animador = new Animador();
  /** Pintando: la cámara y el muñeco van a su puesto (`t` de 0 a 1) y, al salir, la cámara vuelve detrás (`entra` a false). */
@@ -262,6 +265,8 @@ export class Escena {
   this.grafico = crearGrafico(zona);
   this.maqueta = new Maqueta(this.contorno, this.grafico.terreno, this.materiales);
   this.escena.add(this.grafico.raiz, this.maqueta.raiz);
+  this.vida = new Vida(this.grafico, { avisar: () => this.programarFondo() });
+  this.escena.add(this.vida.raiz, ...this.vida.pruebas);
   const raizPosteres = new THREE.Group();
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
@@ -374,6 +379,7 @@ export class Escena {
    if (o) { this.montarTrozo(o); return true; }
    const t = masCercanoPendiente(this.trazos(), foco, t => !t.objeto, this.modo === 'calle' ? TRAZOS_PREVIOS : VISTA_OBJETOS);
    if (t) { this.crearTrazosDe(t); return true; }
+   if (this.trabajoDeVida()) return true;
   }
   if (!this.mundoHecho) { this.mundo(); return true; }
   if (!this.muneco) { this.crearMuneco(); return true; }
@@ -384,7 +390,15 @@ export class Escena {
   if (this.calentado !== 'hecho' && this.pasoDeCalentar(cerca)) return true;
   const o = masCercanoPendiente(g.objetos, cerca, t => !t.mallas);
   if (o) { this.montarTrozo(o); return true; }
+  if (this.trabajoDeVida()) return true; // sin foco: pedir el fichero y, con el mundo ya hecho, sus choques
   return false; // si aún se está compilando, al acabar se vuelve a programar
+ }
+
+ /** Un trabajo de la vida de la calle (árboles y mobiliario) alrededor del foco. Si cambia lo que se ve, se dibuja. */
+ private trabajoDeVida(): boolean {
+  if (!this.vida.trabajar(this.foco, this.mundoHecho)) return false;
+  if (this.modo === 'calle') this.pedirDibujo();
+  return true;
  }
 
  /** Lo que se mira desde el aire (el centro del barrio si no se ha acercado): lo primero que se prepara sin foco. */
@@ -416,7 +430,7 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : [])].filter(x => !x.visible);
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   const sombra = this.renderer.shadowMap.needsUpdate;
   this.renderer.shadowMap.needsUpdate = pasada === 'sombra';
@@ -433,7 +447,8 @@ export class Escena {
  private listoEn(p: Punto): boolean {
   return !!this.muneco && this.calentado === 'hecho'
    && !masCercanoPendiente(this.grafico.objetos, p, t => !t.mallas, VISTA_OBJETOS)
-   && !!this.grafico.trazos && !masCercanoPendiente(this.grafico.trazos, p, t => !t.objeto, VISTA_OBJETOS);
+   && !!this.grafico.trazos && !masCercanoPendiente(this.grafico.trazos, p, t => !t.objeto, VISTA_OBJETOS)
+   && this.vida.listaEn(p);
  }
 
  private intentarBajar() {
@@ -1154,6 +1169,7 @@ export class Escena {
    for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
    this.posteres.ver(null);
    this.carteles?.ver(null);
+   this.vida.ver(null);
   }
  }
 
@@ -1216,6 +1232,7 @@ export class Escena {
   this.posteres.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.piezas.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.vida.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
  }
 
@@ -1276,6 +1293,7 @@ export class Escena {
    if (this.despierta) this.pedirDibujo();
   }
   if (this.posteres.animar(ahora)) this.pedirDibujo();
+  if (this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
   if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();
   this.renderer.info.reset();
@@ -1314,6 +1332,7 @@ export class Escena {
   this.frases.vaciar();
   this.escupitajos.vaciar();
   this.carteles?.destruir();
+  this.vida.destruir();
   this.quitarMarco();
   this.coche?.dispose();
   for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values()]) x.dispose();

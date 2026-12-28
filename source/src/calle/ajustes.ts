@@ -54,6 +54,11 @@ export const AJUSTES = {
  reaparecer: [15, 25] as [number, number],
  maxTrazos: 300,
  /**
+  * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,
+  * los muebles y dando sombra (el mapa de sombras no llega más lejos); se rehace al andar `paso` metros. Al bajar a la calle se espera al fichero `espera` segundos como mucho.
+  */
+ vida: { vista: 130, sombra: 75, paso: 15, espera: 2.5 },
+ /**
   * Las boquillas del spray, de la más fina a la más ancha: `grosor` en mm, `difuso` (cuánto del grosor es borde que se pierde), en cuántas `pasadas` se difumina,
   * `motas` por cada 100 mm y hasta qué distancia salpican (`salpica`, en radios), y `chorreo`, chorretones por metro.
   */

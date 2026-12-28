@@ -35,7 +35,7 @@ const montar = (...elements: ElementoOsm[]) => montarVida({ elements }, ZONA);
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 test('compactarVida y expandirVida: ida y vuelta sin perder nada', () => {
- const v: DatosVida = { ...vidaVacia(), arboles: [[12.3, -4.5], [12.3, 80], [300.1, 0]], papeleras: [[1, 2]], metros: [[7, 7]], buses: [[0, 0]], fuentes: [[-3.2, 9.9]],
+ const v: DatosVida = { ...vidaVacia(), arboles: [[12.3, -4.5], [12.3, 80], [300.1, 0]], tallas: [0, 2, 1], papeleras: [[1, 2]], metros: [[7, 7]], buses: [[0, 0]], fuentes: [[-3.2, 9.9]],
   bancos: [{ p: [10, 20], rumbo: gradosARumbo(0) }, { p: [10.5, 20.1], rumbo: gradosARumbo(271) }], bicis: [{ p: [5, 5], rumbo: gradosARumbo(180) }],
   locales: [{ p: [40, 10.1], rumbo: gradosARumbo(90), tipo: 'bar', terraza: true }, { p: [44.2, 10.1], rumbo: gradosARumbo(359), tipo: 'peluqueria', terraza: false }],
   mesas: [{ p: [40, 11], rumbo: gradosARumbo(45) }] };
@@ -43,11 +43,12 @@ test('compactarVida y expandirVida: ida y vuelta sin perder nada', () => {
  assert.deepEqual(expandirVida(JSON.parse(JSON.stringify(c))), v);
  for (const fila of Object.values(c)) if (Array.isArray(fila)) assert.ok(fila.every(Number.isInteger), 'solo enteros: decímetros y grados');
  assert.deepEqual(c.arboles, [123, -45, 0, 845, 2878, -800], 'cada punto, como diferencia con el anterior');
+ assert.deepEqual(c.tallas, [0, 2, 1], 'la talla de cada árbol, en su orden');
  assert.deepEqual(expandirVida(compactarVida(vidaVacia())), vidaVacia());
 });
 
 test('expandirVida: lo que no es un fichero de vida no pasa', () => {
- const bueno = compactarVida({ ...vidaVacia(), arboles: [[1, 2]], bancos: [{ p: [1, 2], rumbo: 0 }] });
+ const bueno = compactarVida({ ...vidaVacia(), arboles: [[1, 2]], tallas: [1], bancos: [{ p: [1, 2], rumbo: 0 }] });
  assert.throws(() => expandirVida(null));
  assert.throws(() => expandirVida({}));
  assert.throws(() => expandirVida('[]'));
@@ -59,12 +60,27 @@ test('expandirVida: lo que no es un fichero de vida no pasa', () => {
  assert.throws(() => expandirVida({ ...bueno, locales: [0, 0, 0, 99] }), 'un tipo de local que no existe');
  const { mesas: _, ...sinMesas } = bueno;
  assert.throws(() => expandirVida(sinMesas));
+ assert.throws(() => expandirVida({ ...bueno, tallas: [] }), 'un árbol sin talla');
+ assert.throws(() => expandirVida({ ...bueno, tallas: [1, 1] }), 'una talla de más');
+ assert.throws(() => expandirVida({ ...bueno, tallas: [3] }), 'una talla que no existe');
+ assert.throws(() => expandirVida({ ...bueno, tallas: [0.5] }));
+ const { tallas: __, ...sinTallas } = bueno;
+ assert.throws(() => expandirVida(sinTallas));
 });
 
 test('un árbol en la acera se queda donde está, en decímetros', () => {
  const { vida, quitados } = montar(arbol(30, 8), arbol(70.04, 7.96));
  assert.deepEqual(vida.arboles, [[30, 8], [70, 8]]);
  assert.equal(quitados.arboles, 0);
+});
+
+test('cada árbol lleva su talla según el sitio que tiene hasta la fachada: la copa no se mete en los balcones', () => {
+ // La casa empieza en z = 10: a metro y medio, pequeño; a 2,8 m, mediano; sin paredes cerca, grande.
+ const { vida } = montar(arbol(55, 8.5), arbol(30, 8), arbol(55, 7.2));
+ assert.deepEqual(vida.arboles, [[30, 8], [55, 7.2], [55, 8.5]]);
+ assert.deepEqual(vida.tallas, [2, 1, 0]);
+ assert.deepEqual(REGLAS.tallas, [2, 3.5]);
+ assert.deepEqual(montar(arbol(55, 8.1), arbol(55, 6.4)).vida.tallas, [2, 0], 'justo a 3,6 m y a 1,9 m');
 });
 
 test('dentro de un edificio o en un patio cerrado: se quita; lo de fuera del barrio se cuenta aparte', () => {
@@ -133,9 +149,12 @@ test('el orden no depende de cómo venga el fichero de OSM', () => {
 test('validarVida: lo montado no tiene pegas; un árbol en una casa o fuera del barrio, sí', () => {
  const { vida } = montar(arbol(30, 8), arbol(30, 3), nodo(20, 8, { amenity: 'bench' }), nodo(35, 5, { highway: 'bus_stop' }));
  assert.deepEqual(validarVida(vida, ZONA), []);
- assert.equal(validarVida({ ...vida, arboles: [[55, 15]] }, ZONA).length, 1);
- assert.equal(validarVida({ ...vida, arboles: [[-20, 8]] }, ZONA).length, 1);
- assert.equal(validarVida({ ...vida, arboles: [[30, 0]] }, ZONA).length, 1, 'en medio de la calzada');
+ assert.equal(validarVida({ ...vida, arboles: [[55, 15]], tallas: [0] }, ZONA).length, 1);
+ assert.equal(validarVida({ ...vida, arboles: [[-20, 8]], tallas: [0] }, ZONA).length, 1);
+ assert.equal(validarVida({ ...vida, arboles: [[30, 0]], tallas: [0] }, ZONA).length, 1, 'en medio de la calzada');
+ assert.equal(validarVida({ ...vida, arboles: [[55, 8.5]], tallas: [0] }, ZONA).length, 0);
+ assert.equal(validarVida({ ...vida, arboles: [[55, 8.5]], tallas: [1] }, ZONA).length, 1, 'un árbol mediano a metro y medio de una fachada');
+ assert.ok(validarVida({ ...vida, tallas: [] }, ZONA).length >= 1, 'árboles sin talla');
  assert.equal(validarVida({ ...vida, papeleras: [[100.5, 60]] }, ZONA).length, 1, 'en el eje de la peatonal');
  assert.ok(validarVida({ ...vida, bancos: [{ p: [30, 8], rumbo: 0.5 }] }, ZONA).length >= 1, 'un rumbo que no es de grados enteros');
 });
@@ -148,6 +167,9 @@ test('el fichero de vida publicado es válido para Malasaña y pesa poco', { ski
  assert.ok(vida.arboles.length > 1000, `${vida.arboles.length} árboles`);
  assert.ok(vida.bancos.length > 100 && vida.papeleras.length > 100);
  for (const p of vida.arboles) assert.ok(dentro(p, zona.limite));
+ assert.equal(vida.tallas.length, vida.arboles.length);
+ const porTalla = [0, 1, 2].map(t => vida.tallas.filter(x => x === t).length);
+ assert.ok(porTalla.every(n => n > 100), `de cada talla: ${porTalla}`);
  const { gzipSync } = await import('node:zlib');
  const peso = gzipSync(texto, { level: 9 }).length;
  console.log(`# vida: ${vida.arboles.length} árboles, ${vida.bancos.length} bancos, ${vida.papeleras.length} papeleras, ${vida.metros.length} bocas de metro, ${vida.buses.length} paradas, ${vida.bicis.length} aparcabicis, ${vida.fuentes.length} fuentes, ${vida.locales.length} locales y ${vida.mesas.length} mesas; ${peso} bytes con gzip`);
