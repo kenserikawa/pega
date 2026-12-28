@@ -5,9 +5,9 @@ import { dosTonos } from './estilo.ts';
 import type { Muneco } from './muneco.ts';
 import type { Agente } from './persecucion.ts';
 import { ABIERTOS } from './cuerpo.ts';
-import { TINTA } from './paleta.ts';
+import { CRISTAL, TINTA } from './paleta.ts';
 import { figurasDe } from './figuras.ts';
-import { Animador, mezclarPoses, poseAturdido, posePorra, poseTrepar } from './poses.ts';
+import { Animador, mezclarPoses, poseAturdido, poseMoto, posePorra, poseTrepar } from './poses.ts';
 
 const UNIFORME = '#9db0ec';
 /** El del vigilante de un recinto: que no se confunda con la policía. */
@@ -30,6 +30,13 @@ const piezasGorra = (): [THREE.BufferGeometry, string][] => {
   [en(new THREE.CylinderGeometry(0.1, 0.1, 0.014, 20).scale(0.95, 1, 1), -0.02, 0.07), TINTA],
  ];
 };
+/** El casco de quien viene en moto, en el sitio de la gorra. */
+const piezasCasco = (): [THREE.BufferGeometry, string][] => [
+ [new THREE.SphereGeometry(0.135, 18, 12, 0, 2 * Math.PI, 0, Math.PI * 0.72).rotateZ(0.25).translate(-0.004, 0.185, 0), '#ffffff'],
+ [new THREE.SphereGeometry(0.139, 14, 6, Math.PI * 0.68, Math.PI * 0.64, Math.PI * 0.36, Math.PI * 0.2).translate(-0.004, 0.185, 0), CRISTAL],
+ [new THREE.TorusGeometry(0.137, 0.008, 5, 20, Math.PI).rotateY(0).translate(-0.004, 0.187, 0), TINTA],
+];
+const A_LOMOS = poseMoto();
 /** Al golpear, la porra se alarga con el brazo. */
 export const girarPorra = (porra: THREE.Object3D, golpe: number) => { porra.quaternion.setFromAxisAngle(BISAGRA, -1.1 * golpe); };
 
@@ -41,6 +48,10 @@ export class Policia {
  private reloj = 0;
  private cosas: THREE.Object3D[] = [];
  private porra: THREE.Mesh;
+ private gorra: THREE.Mesh;
+ private casco: THREE.Mesh;
+ private motorista = false;
+ private monta = 0;
  private uniforme: THREE.MeshToonMaterial;
 
  constructor(jugador: Muneco, color = UNIFORME) {
@@ -49,33 +60,39 @@ export class Policia {
   this.muneco = jugador.gemelo(this.uniforme);
   this.muneco.grupo.name = 'policia';
   // La gorra y la porra son las mismas para todos los policías, cada una un solo dibujo.
-  const gorra = new THREE.Mesh(f.suelta('gorra', piezasGorra), f.cosas);
+  const gorra = this.gorra = new THREE.Mesh(f.suelta('gorra', piezasGorra), f.cosas), casco = this.casco = new THREE.Mesh(f.suelta('casco', piezasCasco), f.cosas);
+  casco.name = 'casco'; casco.visible = false;
   gorra.name = 'gorra';
   const porra = this.porra = new THREE.Mesh(f.suelta('porra', piezasPorra), f.cosas);
   porra.name = 'porra';
   porra.position.set(...SITIO_PORRA);
-  gorra.castShadow = porra.castShadow = true;
-  this.muneco.hueso('cabeza').add(gorra);
+  gorra.castShadow = casco.castShadow = porra.castShadow = true;
+  this.muneco.hueso('cabeza').add(gorra, casco);
   this.muneco.hueso('manoD').add(porra);
-  this.cosas.push(gorra, porra);
+  this.cosas.push(gorra, casco, porra);
  }
 
  get grupo(): THREE.Group { return this.muneco.grupo; }
 
- poner(a: Agente, dt: number): void {
-  const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]), vy: a.vy, estado: a.estado, t: a.t }, dt);
+ /** `moto`: lo que se tumba y lo que sube la suya, si va en ella. */
+ poner(a: Agente, dt: number, moto: { ladeo: number; cuesta: number } | null = null): void {
+  this.motorista = !!a.moto;
+  this.monta = moto ? Math.min(1, this.monta + 5 * dt) : Math.max(0, this.monta - 5 * dt);
+  const pose = this.animador.avanzar({ velocidad: moto ? 0 : Math.hypot(a.v[0], a.v[1]), vy: a.vy, estado: a.estado, t: a.t }, dt);
   this.mareo = a.aturdido ? Math.min(1, this.mareo + 5 * dt) : Math.max(0, this.mareo - 3 * dt);
   this.reloj += dt;
   const de = a.trepa !== undefined ? poseTrepar(pose, a.trepa) : posePorra(pose, a.porra, a.golpe);
-  this.muneco.poner(this.mareo > 0 ? mezclarPoses(de, poseAturdido(de, this.reloj), this.mareo) : de);
+  this.muneco.poner(mezclarPoses(this.mareo > 0 ? mezclarPoses(de, poseAturdido(de, this.reloj), this.mareo) : de, A_LOMOS, this.monta));
   girarPorra(this.porra, a.golpe);
   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);
+  if (moto) { this.grupo.rotation.x = moto.ladeo; this.grupo.rotation.z = moto.cuesta; }
+  this.gorra.visible = !this.motorista; this.casco.visible = this.motorista; this.porra.visible = this.monta < 0.5;
  }
 
  /** Pegado a la cámara se desvanece, para no tapar la vista. */
  opacidad(o: number): void {
   this.muneco.opacidad(o);
-  for (const x of this.cosas) x.visible = o > 0.5;
+  if (o <= 0.5) for (const x of this.cosas) x.visible = false;
  }
 
  dispose(): void {

@@ -36,9 +36,10 @@ function cuadro(): THREE.BufferGeometry {
   [new THREE.BoxGeometry(0.15, 0.05, 0.25).translate(0, S - 0.09, -0.06), NEGRO],
   // El cesto, delante: de lejos dice que es una bici de la calle y no un trasto.
   [new THREE.BoxGeometry(0.3, 0.2, 0.22).translate(0, MY - 0.13, MZ + 0.17), NEGRO],
-  [tubo([0.05, EY, 0.02], [0.17, 0.02, -0.06], 0.009), NEGRO],
  ]);
 }
+/** La pata de cabra: solo en las que están paradas. */
+const pata = () => unirColor([[tubo([0.05, EY, 0.02], [0.17, 0.02, -0.06], 0.009), NEGRO]]);
 const rueda = () => unirColor([
  [new THREE.TorusGeometry(R - 0.02, 0.02, 6, 24).rotateY(Math.PI / 2), NEGRO],
  [new THREE.CylinderGeometry(0.03, 0.03, 0.07, 8).rotateZ(Math.PI / 2), NEGRO],
@@ -52,7 +53,7 @@ const pedales = () => unirColor([
 export class Bicis {
  readonly grupo = new THREE.Group();
  private material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: dosTonos() });
- private cuadros: THREE.InstancedMesh; private ruedas: THREE.InstancedMesh; private pedales: THREE.InstancedMesh;
+ private cuadros: THREE.InstancedMesh; private ruedas: THREE.InstancedMesh; private pedales: THREE.InstancedMesh; private patas: THREE.InstancedMesh;
 
  constructor(cuantas: number) {
   this.grupo.name = 'bicis';
@@ -62,29 +63,30 @@ export class Bicis {
    this.grupo.add(x);
    return x;
   };
-  this.cuadros = malla(cuadro(), cuantas, 'cuadros'); this.ruedas = malla(rueda(), cuantas * 2, 'ruedas'); this.pedales = malla(pedales(), cuantas, 'pedales');
+  this.cuadros = malla(cuadro(), cuantas, 'cuadros'); this.ruedas = malla(rueda(), cuantas * 2, 'ruedas'); this.pedales = malla(pedales(), cuantas, 'pedales'); this.patas = malla(pata(), cuantas, 'patas');
  }
 
  /** Las que hay cerca de `yo`, sobre el suelo (`alto`). */
  poner(bicis: readonly Bici[], yo: Punto, alto: (p: Punto) => number, montada: Montada | null): void {
   const base = new THREE.Matrix4(), m = new THREE.Matrix4(), l = new THREE.Matrix4(), e = new THREE.Euler();
-  let n = 0;
+  let n = 0, quietas = 0;
   bicis.forEach((b, i) => {
    if (Math.hypot(b.p[0] - yo[0], b.p[1] - yo[1]) > VISTA) return;
    const x = montada?.cual === i ? montada : null, s = Math.sin(b.rumbo), c = Math.cos(b.rumbo);
    const cuesta = x ? x.cuesta : Math.atan2(alto([b.p[0] + s * D, b.p[1] + c * D]) - alto([b.p[0] - s * T, b.p[1] - c * T]), D + T);
    base.makeRotationFromEuler(e.set(-cuesta, b.rumbo, x ? x.ladeo : b.tirada ? -1.42 : -PATA, 'YXZ')).setPosition(b.p[0], alto(b.p) + (b.tirada ? 0.08 : 0), b.p[1]);
    this.cuadros.setMatrixAt(n, base);
+   if (!x && !b.tirada) this.patas.setMatrixAt(quietas++, base);
    this.pedales.setMatrixAt(n, m.multiplyMatrices(base, l.makeRotationX(x?.pedal ?? 0.4).setPosition(0, EY, EZ)));
    for (const [k, z] of [[0, D], [1, -T]]) this.ruedas.setMatrixAt(2 * n + k, m.multiplyMatrices(base, l.makeRotationX(x?.vueltas ?? i).setPosition(0, R, z)));
    n++;
   });
-  this.cuadros.count = this.pedales.count = n; this.ruedas.count = 2 * n;
-  for (const x of [this.cuadros, this.ruedas, this.pedales]) { x.visible = n > 0; x.instanceMatrix.needsUpdate = true; }
+  this.cuadros.count = this.pedales.count = n; this.ruedas.count = 2 * n; this.patas.count = quietas;
+  for (const x of [this.cuadros, this.ruedas, this.pedales, this.patas]) { x.visible = x.count > 0; x.instanceMatrix.needsUpdate = true; }
  }
 
  dispose(): void {
-  for (const x of [this.cuadros, this.ruedas, this.pedales]) { x.geometry.dispose(); x.dispose(); }
+  for (const x of [this.cuadros, this.ruedas, this.pedales, this.patas]) { x.geometry.dispose(); x.dispose(); }
   this.material.dispose();
  }
 }

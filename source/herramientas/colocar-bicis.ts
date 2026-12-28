@@ -2,16 +2,20 @@
 //   node --experimental-strip-types herramientas/colocar-bicis.ts [--n 30]
 // Cada una va en la acera, pegada a una fachada y mirando a lo largo de la calle, con vía libre a los dos lados: así siempre hay por dónde escapar.
 // Primero, a la salida de los recintos; después, donde más lejos quede cualquier otra.
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import type { Punto } from '../datos/lib/tipos.ts';
 import { dentro } from '../datos/lib/plano.ts';
 import { AJUSTES } from '../src/calle/ajustes.ts';
-import { crearMundo, libre, pegadoAPoste, recintoEn, sobreCalzada, vistaLibre } from '../src/calle/mundo.ts';
+import { expandirVida } from '../datos/lib/vida.ts';
+import { obstaculosVida } from '../src/calle/mobiliario.ts';
+import { crearMundo, estorbo, libre, pegadoAPoste, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../src/calle/mundo.ts';
 import { RECINTOS, VALLAS } from '../src/calle/recintosMalasana.ts';
 import { zonaReal } from '../src/test/zonaReal.ts';
 
 const i = process.argv.indexOf('--n'), N = i < 0 ? 30 : Number(process.argv[i + 1]);
 const Z = zonaReal(), M = crearMundo(Z, VALLAS, RECINTOS);
+// Los árboles, los bancos y las terrazas también ocupan la acera.
+ponerObstaculos(M, obstaculosVida(expandirVida(JSON.parse(await readFile('../assets/zonas/malasana-vida.json', 'utf8')))));
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 type Sitio = { p: Punto; rumbo: number };
 const VIA = 25, HOLGURA = 0.08;       // m que se ven a cada lado, y del radio con que choca el cuerpo a la bici
@@ -29,7 +33,7 @@ function* sitios(): Generator<Sitio> {
     while (d < 14 && cabe(d + 0.1)) d += 0.1;
     d -= HOLGURA;
     const p = en(0, d);
-    if (d < 1.2 || d > 13 || sobreCalzada(M, p) || sobreCalzada(M, en(0.7, d)) || sobreCalzada(M, en(-0.7, d)) || pegadoAPoste(M, p, 1.1) || recintoEn(M, p) !== null) continue;
+    if (d < 1.2 || d > 13 || sobreCalzada(M, p) || sobreCalzada(M, en(0.7, d)) || sobreCalzada(M, en(-0.7, d)) || pegadoAPoste(M, p, 1.1) || [-0.8, 0, 0.8].some(f => estorbo(M, en(f, d), 0.45)) || recintoEn(M, p) !== null) continue;
     yield { p, rumbo: Math.atan2(u[0], u[1]) };
    }
   }

@@ -122,7 +122,9 @@ const DEL_VIGILANTE: Partial<Record<SucesoVigilante, string>> = {
  escapa: 'El vigilante no te sigue fuera.', echado: `El vigilante te ha echado: ${AJUSTES.vigilante.vigilado} s más atento.`,
 };
 /** Con ?patrulla=ya, la primera llega a los 3 s de ponerse a pintar (para probarla). */
-const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') === 'ya';
+const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') !== null;
+/** Y con ?patrulla=motos, además, en moto. */
+const EN_MOTO = new URLSearchParams(location.search).get('patrulla') === 'motos';
 /** Con ?pegatinas=2000, esa cantidad repartida por los objetos a menos de 60 m de donde se baja, sin guardarlas (para medir lo que cuestan). */
 const PEGATINAS = Math.min(10_000, Math.floor(Number(new URLSearchParams(location.search).get('pegatinas'))) || 0);
 
@@ -178,6 +180,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const barra = useRef<HTMLDivElement>(null), ojo = useRef<SVGSVGElement>(null);
  /** Hay una reja a mano que trepar, y si se va agachado. */
  const [valla, setValla] = useState(false), [agachado, setAgachado] = useState(false);
+ /** Hay una bici a mano, o se va en ella. */
+ const [bici, setBici] = useState<'cerca' | 'montado' | null>(null);
  // El sonido: uno para toda la vista. No hay AudioContext hasta el primer toque o la primera tecla.
  const sonidos = useRef<Sonidos | null>(null);
  sonidos.current ??= new Sonidos();
@@ -246,6 +250,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    const antes = castigo.current!.alCargar();
    if (antes.espera !== null) e.primeraPatrulla = [antes.espera, antes.espera];
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
+   if (EN_MOTO) e.conMotos = 1;
    e.conTrafico = !SIN_TRAFICO;
    e.variante = MARCAS;
    e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
@@ -257,6 +262,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
    e.alOjo = v => dibujarOjo(ojo.current, v);
    e.alValla = setValla;
+   e.alBici = setBici;
    e.alAgacharse = setAgachado;
    e.alSigilo = (s, viene) => manejadores.current.alSigilo(s, viene);
    if (ATROPELLO || MEDIR) (window as unknown as { estrato: Escena }).estrato = e;
@@ -519,6 +525,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (!e) return;
   if (s.includes('pillado')) { setFase('nada'); setPillado(n => n + 1); setNota('Te han pillado. Lo pintado sigue ahí.'); }
   if (s.includes('atrapado')) setFase('nada');
+  if (s.includes('aviso') && x.motos) setNota('¡Vienen en moto! No saltan las rejas con ella.');
   if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
   const c = castigo.current!, peligro = x.fase !== 'calma';
   if (peligro !== enAlerta.current) { enAlerta.current = peligro; c.alerta(peligro ? e.calleActual.p : null); }
@@ -557,6 +564,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const subir = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else escena.current?.subir(); };
  const quererPegar = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else if (!noSePuede()) empezarAPegar(); };
  const agacharse = () => escena.current?.agacharse();
+ const usarBici = () => escena.current?.usarBici();
  const pegarAqui = () => {
   if (!apuntado || apuntado.flecha !== null || noSePuede()) return;
   if (apuntado.blanco.tipo === 'pared') alPegar(apuntado.blanco.sitio); else alPegarPegatina(apuntado.blanco.sitio);
@@ -575,7 +583,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   e.preventDefault();
   if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
   ({
-   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear, agacharse, lanzar,
+   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear, agacharse, lanzar, bici: usarBici,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
@@ -594,7 +602,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const sePuede = !alerta && !vigilada && (paraPintar === 'nueva' || paraPintar === 'seguir');
  /** Null con el Paint abierto, que lleva sus propios botones. */
  const momento: Momento | null = estado.tipo !== 'lista' || fase === 'paint' || fase === 'cambiar' ? null : modo === 'aire' ? 'aire' : fase === 'nada' ? 'calle' : fase;
- const dejar = () => setFase('nada'), salto = valla ? 'Trepar' : 'Saltar';
+ const dejar = () => setFase('nada'), salto = valla ? 'Trepar' : bici === 'montado' ? 'Bajar' : 'Saltar';
  const deQuitar = (): (Mando & { soloTeclado?: boolean })[] => {
   if (!elegido) return [];
   const pieza = elegido.tipo === 'pieza';
@@ -622,8 +630,9 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   calle: () => [
    // Solo mientras te persiguen a pie: una lata bien tirada deja a un policía fuera de juego un rato.
    ...(alerta && alerta.segundos === null && !alerta.detenido ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: true, apagado: latas <= 0 }] : []),
+   ...(bici ? [{ tecla: 'b', rotulo: 'B', nombre: bici === 'cerca' ? 'Coger bici' : 'Dejar bici', al: usarBici, principal: bici === 'cerca' }] : []),
    ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta }]),
-   ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse }, ...aerea]),
+   ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse, inactivo: bici === 'montado' }, ...aerea]),
    ...deQuitar(),
   ],
  }[momento]();
@@ -662,7 +671,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}
   {enCalle && !alerta && testigo && <AvisoTestigo testigo={testigo} />}
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
-  {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alMirar={(dx, dy) => controles.current?.arrastrar(dx, dy)} alSaltar={() => controles.current?.saltar()} salto={salto} sigilo={fase === 'nada' ? { si: agachado, al: agacharse } : null}
+  {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alMirar={(dx, dy) => controles.current?.arrastrar(dx, dy)} alSaltar={() => controles.current?.saltar()} salto={salto} sigilo={fase === 'nada' && bici !== 'montado' ? { si: agachado, al: agacharse } : null}
    crear={fase === 'nada' ? { alGraffiti: empezarACrear, hayGraffiti: sePuede, alSticker: quererPegar, haySticker: aMano && !alerta } : null} />}
   {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}

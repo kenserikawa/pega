@@ -83,7 +83,7 @@ export const AJUSTES = {
   * Las motos de la patrulla: vienen dos en vez del coche `sale` de cada una de las veces, y siempre que vayas en bici. Corren a `velocidad`, sin cansarse, y te cogen a `alcance`
   * metros. El policía se baja a menos de `baja` metros de ti si vas a menos de `quieto` m/s, o si hay una reja en medio, y vuelve a por ella si te alejas más de `sube`. Van a `fila` metros una de otra.
   */
- moto: { sale: 1 / 3, velocidad: 8.8, alcance: 1.5, baja: 6, quieto: 4, sube: 20, fila: 3, rodada: { acelera: 6, frena: 11, rueda: 5, gira: 4.5, agarre: 15 } },
+ moto: { sale: 1 / 3, velocidad: 7.8, alcance: 1.5, baja: 6, quieto: 4, sube: 20, fila: 3, rodada: { acelera: 6, frena: 11, rueda: 5, gira: 4.5, agarre: 15 } },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */

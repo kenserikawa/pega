@@ -17,6 +17,10 @@ import { type SucesoVigilante, Vigilante } from './vigilante.ts';
 import { choque, type EnMarcha, gravedad, PATRULLA, FURGONETA, TURISMO } from './atropello.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
+import { alLado, type Bici, biciCerca, Bicis } from './bici.ts';
+import { BICIS } from './bicisMalasana.ts';
+import { Moto } from './moto.ts';
+import { Balanceo, pasoRodar, RODADAS } from './rodar.ts';
 import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
 import { medidas } from './graffiti.ts';
 import { crearMarco } from './marco.ts';
@@ -35,10 +39,10 @@ import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, ho
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
-import { Animador, poseEncogido, poseLata, poseLevantarse, poseReposo, poseTrepar } from './poses.ts';
+import { Animador, BICI, mezclarPoses, poseBici, poseEncogido, poseLata, poseLevantarse, poseReposo, poseTrepar } from './poses.ts';
 import { Lata } from './lata.ts';
 import { golpeDe, type Sonido } from './sonido.ts';
-import { seVe } from './persecucion.ts';
+import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
 import { soltarSignos } from './signos.ts';
@@ -230,6 +234,19 @@ export class Escena {
  private patrulla: Patrulla | null = null;
  private coche: Coche | null = null;
  private policias: Policia[] = [];
+ private motos: Moto[] = [];
+ /** Cada cuánto viene la patrulla en moto (las pruebas lo cambian). */
+ conMotos = AJUSTES.moto.sale;
+ /** Las bicis del barrio, la que se lleva, lo sentado que se le ve (de 0 a 1) y el paso con que se sube o se baja. */
+ private bicis: Bici[] = [];
+ private dibujoBicis: Bicis | null = null;
+ private bici: { cual: number; pedal: number; aprieta: number; balanceo: Balanceo } | null = null;
+ private sentado = 0;
+ private poseEnBici = poseBici(0, 0);
+ private paso: { de: Punto; a: Punto; t: number } | null = null;
+ private bicidicha: 'cerca' | 'montado' | null = null;
+ /** Hay una bici a mano, o se va en ella. */
+ alBici: ((x: 'cerca' | 'montado' | null) => void) | null = null;
  /** La gente de alrededor, con su figura por número. */
  private transeuntes: Transeuntes | null = null;
  private peatones = new Map<number, Peaton>();
@@ -302,6 +319,7 @@ export class Escena {
 
  constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona) {
   this.vallas = zona.id === 'malasana' ? VALLAS : [];
+  if (zona.id === 'malasana') this.bicis = BICIS.map(([x, z, rumbo]) => ({ p: [x, z], rumbo }));
   this.contorno = contornoMaqueta(zona);
   this.barrio = { centro: [0, 0], limite: zona.limite };
   this.encuadrarBarrio(1); // aproximado: ajustarTamano lo hace con la forma de la pantalla
@@ -588,7 +606,7 @@ export class Escena {
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
   const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []),
-   ...[this.coche, this.policias[0], ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
+   ...[this.coche, this.policias[0], this.motos[0], this.dibujoBicis, ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   this.materiales.blanco.color.copy(this.blanco);
   const sombra = this.renderer.shadowMap.needsUpdate;
@@ -676,6 +694,8 @@ export class Escena {
   this.caida = this.golpe = 0;
   this.atropello = null;
   this.trepada = null;
+  this.dejarBici();
+  this.sentado = 0;
   this.ponerAgachado(false);
   this.dejarloLosVigilantes();
   this.cojera = this.inmune = this.arrastre = 0;
@@ -710,6 +730,8 @@ export class Escena {
   if (this.stamina.valor !== habia || this.moviendose !== antes) this.alStamina?.(this.stamina.valor, this.moviendose);
   const m = this.mundo(), c = this.calleActual;
   if (this.trepada) this.avanzarTrepada(this.trepada, dt);
+  else if (this.paso) this.avanzarPaso(this.paso, dt);
+  else if (this.bici) this.pedalear(this.bici, o, dt);
   else if (!this.atropello) this.jugador = pasoJugador(m, this.jugador, o, dt);
   this.avanzarTrafico(dt);
   const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt) || this.avanzarPegatina(dt), j = this.jugador;
@@ -721,10 +743,12 @@ export class Escena {
    c.cabeceo = g.de.cabeceo + g.a.cabeceo * suave(g.t);
    if (g.t >= 1) this.giro = null;
   }
-  const velocidad = andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t, cojera: Math.min(1, this.cojera / 0.6), agachado: this.agachado }, dt);
+  const velocidad = this.bici ? 0 : andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t, cojera: Math.min(1, this.cojera / 0.6), agachado: this.agachado }, dt);
   const pintando = !!this.creacion?.entra && this.creacion.t >= 1; // anda de lado sin soltar la mano de la pared
-  const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' || !!this.trepada }, dt);
-  j.rumbo = b.rumbo;
+  const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' || !!this.trepada || !!this.bici }, dt);
+  if (!this.bici) j.rumbo = b.rumbo;
+  this.sentado = hacia(this.sentado, this.bici ? 1 : 0, 0.08, dt);
+  b.pose = mezclarPoses(b.pose, this.poseEnBici, this.sentado);
   // Las latas de la mochila suenan a cada paso, más cuanto más deprisa; en el aire, tirado o parado, nada.
   if (this.animador.pisadas !== this.pisadas) {
    this.pisadas = this.animador.pisadas;
@@ -739,7 +763,7 @@ export class Escena {
   if (this.atropello) this.avanzarAtropello(this.atropello, dt);
   else {
    this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : this.trepada ? poseTrepar(b.pose, avance(this.trepada)) : lanza ? poseLata(b.pose, lanza) : gesto ? poseLata(b.pose, gesto) : b.pose);
-   this.muneco?.colocar(this.pies(), j.rumbo, this.caida);
+   this.colocarMuneco();
   }
   if (!this.caida && !this.atropello) {
    // Al cambiar de boquilla la mano trae la lata hacia la cara; al cambiar de color, la baja a por otra.
@@ -773,7 +797,8 @@ export class Escena {
   this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente, vigila = this.avanzarVigilantes(dt);
   this.avanzarReaparicion(dt);
-  return ronda || vigila || !!this.trepada || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  this.ponerBicis();
+  return ronda || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- el tráfico y los atropellos ----------
@@ -801,7 +826,7 @@ export class Escena {
   const caido: Punto | null = this.atropello || this.caida > 0 || this.enPausa ? p : null;
   t.avanzar(dt, { p, segundos: performance.now() / 1000, patrulla: suya, caido });
   if (this.patrulla) this.patrulla.hueco = (q, rumbo) => t.hueco(q, rumbo, caido);
-  const coches: (EnMarcha & { id: number })[] = [...t.coches, ...(suya ? [{ ...suya, id: -1 }] : [])];
+  const coches: (EnMarcha & { id: number })[] = [...t.coches, ...(suya && !this.patrulla?.estado.motos ? [{ ...suya, id: -1 }] : [])];
   let empuja = false;
   if (!caido && !this.reaparicion && !this.trepada) for (const c of coches) empuja = this.chocar(c, dt) || empuja;
   if (!empuja) this.arrastre = 0;
@@ -843,6 +868,7 @@ export class Escena {
  private atropellar(c: EnMarcha & { id: number }, kmh: number, muere: boolean) {
   this.dejarDePegar();
   this.crear(null);
+  this.dejarBici(true);
   const j = this.jugador;
   this.muneco!.opacidad(1);
   this.atropello = { trapo: new Trapo(this.muneco!.puntos(), [j.v[0], j.estado === 'aire' ? j.vy : 0, j.v[1]]), muere, t: 0, kmh, levanta: null, acabado: false, vista: { meta: { rumbo: this.calleActual.rumbo, cabeceo: -0.35 }, puesta: { ...this.calleActual }, antes: null, va: [0, 0, 0], falta: 0, turno: 0, suya: false } };
@@ -957,6 +983,7 @@ export class Escena {
   }
   this.dejarDeCrear();
   this.dejarDePegar();
+  this.dejarBici();
   this.ponerAgachado(false);
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
@@ -979,7 +1006,15 @@ export class Escena {
 
  /** Hace el coche o uno de los policías, escondido. Devuelve false si ya están todos. */
  private hacerAgentes(): boolean {
-  if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno, this.hondo); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); return true; }
+  if (!this.coche) { this.coche = new Coche(this.grafico.terreno, this.hondo); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); return true; }
+  if (this.motos.length < 2) { const x = new Moto(this.alto); x.grupo.visible = false; this.escena.add(x.grupo); this.motos.push(x); return true; }
+  if (!this.dibujoBicis && this.bicis.length) {
+   this.dibujoBicis = new Bicis(this.bicis.length);
+   this.dibujoBicis.poner(this.bicis, this.bicis[0].p, this.alto, null);
+   this.dibujoBicis.grupo.visible = false;
+   this.escena.add(this.dibujoBicis.grupo);
+   return true;
+  }
   if (this.policias.length >= 2 || !this.muneco) return false;
   const x = new Policia(this.muneco);
   x.grupo.visible = false;
@@ -1017,6 +1052,7 @@ export class Escena {
  private prepararPatrulla(): Patrulla {
   this.patrulla ??= new Patrulla(this.mundo(), p => rutaHasta(this.red ??= crearRed(this.zona, this.mundo()), this.mundo(), salidaDe(this.mundo(), p) ?? p), Math.random, this.primeraPatrulla);
   while (this.hacerAgentes());
+  this.patrulla.conMotos = this.conMotos;
   return this.patrulla;
  }
 
@@ -1037,7 +1073,7 @@ export class Escena {
   this.delito = Math.max(0, this.delito - dt);
   const colado = this.colado && !this.caida;
   if (colado) this.lugarDelito = [p[0], p[1]];
-  const e = this.patrulla?.estado, atento = !e || (e.fase === 'calma' && !e.coche && !this.patrulla!.vetado(p));
+  const e = this.patrulla?.estado, atento = !e || (e.fase === 'calma' && !e.coche && !e.motos && !this.patrulla!.vetado(p));
   const pintando = !!this.creacion?.entra, obras = this.piezas.cerca(p, AJUSTES.gente.lejos);
   if (this.obra && !pintando && !obras.some(o => o.id === this.obra!.id)) this.obra = null; // borrada
   const sucesos = x.avanzar(dt, { p, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, obra: this.obra, pintando, obras });
@@ -1287,20 +1323,27 @@ export class Escena {
   const x = this.patrulla;
   if (!x) return false;
   const p = this.calleActual.p;
-  const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello }), e = x.estado;
+  const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello, bici: !!this.bici }), e = x.estado, ahora = performance.now();
   // Pasado el susto, la mochila vuelve a estar llena.
   if (e.fase === 'calma' && this.latas !== AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
   // Lo que no se ve se quita de su camino.
   if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino);
   if (this.coche) {
-   this.coche.grupo.visible = !!e.coche;
-   if (e.coche) this.coche.poner(e.coche, performance.now(), !sinMovimiento());
+   this.coche.grupo.visible = !!e.coche && !e.motos;
+   if (e.coche && !e.motos) this.coche.poner(e.coche, ahora, !sinMovimiento(), !e.agentes.length);
   }
+  this.motos.forEach((q, k) => {
+   const a = e.motos?.[k];
+   q.grupo.visible = !!a;
+   if (a) q.poner(a, a.sola, ahora, !sinMovimiento(), dt);
+  });
   this.policias.forEach((q, k) => {
-   const a = e.secreta ? undefined : e.agentes[k];
+   const w = e.motos?.[k], va = w && !w.sola ? this.motos[k].balanceo : null;
+   // De camino, los dos van en sus motos.
+   const a: Agente | undefined = e.secreta ? undefined : e.agentes[k] ?? (w && { ...crearJugador(this.mundo(), w.p, w.rumbo), v: [Math.sin(w.rumbo) * w.velocidad, Math.cos(w.rumbo) * w.velocidad], porra: 0, golpe: 0, moto: { p: w.p, rumbo: w.rumbo, montada: true } });
    q.grupo.visible = !!a && this.visor.ve(this.mundo(), -1 - k, a, dt);
    if (!a || !q.grupo.visible) return;
-   q.poner(a, dt);
+   q.poner(a, dt, va);
    q.opacidad(this.opacidadEn(a));
   });
   const secreto = e.secreta && this.secreta !== null ? this.peatones.get(this.secreta) : undefined;
@@ -1309,12 +1352,13 @@ export class Escena {
   if (e.detenido !== null) this.encoger(e.detenido, e.agentes);
   if (sucesos.includes('pillado')) this.reaparicion = { g: pasosReaparicion(this.mundo(), e.coche?.p ?? p, [p[0], p[1]]), t: 0, p: null };
   this.alPatrulla?.(e, sucesos);
-  return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.vigilada || !!this.reaparicion;
+  return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.motos || !!e.vigilada || !!this.reaparicion;
  }
 
  /** Te han cogido: la cámara baja y se pone donde ni ellos ni una pared la tapen, para que se vea a todos. */
  private tumbar(puestos: Punto[]) {
   this.soltarReja();
+  this.dejarBici(true);
   this.ponerAgachado(false);
   this.dejarDePegar();
   this.crear(null);
@@ -1338,7 +1382,7 @@ export class Escena {
  get perseguido(): boolean { return this.vigilantes.some(x => x.v.teSigue); }
 
  agacharse(): void {
-  if (this.modo !== 'calle' || this.trepada || this.atropello || this.caida || this.creacion || this.cojera) return;
+  if (this.modo !== 'calle' || this.trepada || this.bici || this.atropello || this.caida || this.creacion || this.cojera) return;
   this.ponerAgachado(!this.agachado);
   this.despertar();
  }
@@ -1352,14 +1396,85 @@ export class Escena {
  /** Lo que pide el jugador, pasado por el sigilo: junto a una reja, saltar la trepa, y agachado se anda despacio. */
  private sigilo(o: Orden): Orden {
   const m = this.mundo(), j = this.jugador, anda = !!(o.dir[0] || o.dir[1]);
-  if (this.trepada) return QUIETO;
+  if (this.trepada || this.paso) return QUIETO;
   const puede = this.modo === 'calle' && !this.atropello && !this.cojera && !this.caida && !this.creacion && !this.pegado && !this.reaparicion && j.estado === 'suelo';
   // Vale tanto la reja hacia la que va como la que tiene delante de la cámara.
   const x = puede ? vallaDelante(m, j.p, j.rumbo) ?? vallaDelante(m, j.p, this.calleActual.rumbo) : null;
   if (!!x !== this.juntoAValla) { this.juntoAValla = !!x; this.alValla?.(!!x); }
   if (o.saltar || (anda && o.corre) || this.atropello) this.ponerAgachado(false);
-  if (x && o.saltar) { this.trepada = x; return QUIETO; }
+  if (x && o.saltar) { this.dejarBici(); this.trepada = x; return QUIETO; }
+  if (o.saltar && this.bici) { this.usarBici(); return QUIETO; }
   return this.agachado && anda ? { ...o, velocidad: AJUSTES.sigilo.agachado } : o;
+ }
+
+ // ---------- las bicis ----------
+
+ private alto = (p: Punto) => alturaSuelo(this.mundo(), p);
+
+ /** Coge la bici que tiene a mano o se baja de la que lleva. */
+ usarBici(): void {
+  if (this.modo !== 'calle' || this.volando || this.trepada || this.paso || this.atropello || this.caida || this.creacion || this.pegando || this.reaparicion) return;
+  const m = this.mundo(), j = this.jugador, de: Punto = [j.p[0], j.p[1]];
+  if (this.bici) {
+   this.dejarBici();
+   this.paso = { de, a: alLado(m, de, j.rumbo), t: 0 };
+   this.despertar();
+   return;
+  }
+  const cual = biciCerca(this.bicis, j.p);
+  if (cual === null || j.estado !== 'suelo' || cruzaValla(m, j.p, this.bicis[cual].p)) return;
+  const b = this.bicis[cual];
+  this.ponerAgachado(false);
+  // Se sube mirando hacia el lado de la calle al que mira la cámara.
+  const rumbo = Math.cos(b.rumbo - this.calleActual.rumbo) < 0 ? b.rumbo + Math.PI : b.rumbo;
+  b.tirada = false; b.rumbo = rumbo;
+  this.bici = { cual, pedal: 0, aprieta: 0, balanceo: new Balanceo() };
+  this.jugador = { ...j, v: [0, 0], rumbo };
+  this.paso = { de, a: sitioDePie(m, b.p), t: 0 };
+  this.despertar();
+ }
+
+ /** Suelta la bici donde está; `tirada`: por un golpe, y cae a un lado. */
+ private dejarBici(tirada = false) {
+  this.paso = null;
+  if (!this.bici) return;
+  const b = this.bicis[this.bici.cual], { p, rumbo } = this.jugador;
+  b.p = tirada ? alLado(this.mundo(), p, rumbo, 0.8) : [p[0], p[1]];
+  b.rumbo = rumbo; b.tirada = tirada;
+  this.bici = null;
+ }
+
+ private avanzarPaso(x: { de: Punto; a: Punto; t: number }, dt: number) {
+  x.t = Math.min(1, x.t + dt / 0.28);
+  const s = suave(x.t), p: Punto = [x.de[0] + (x.a[0] - x.de[0]) * s, x.de[1] + (x.a[1] - x.de[1]) * s];
+  this.jugador = { ...this.jugador, p, y: this.alto(p), v: [0, 0], vy: 0, t: 0 };
+  if (x.t >= 1) this.paso = null;
+ }
+
+ private pedalear(b: NonNullable<Escena['bici']>, o: Orden, dt: number) {
+  const { velocidad, esprinta } = AJUSTES.bici, anda = !!(o.dir[0] || o.dir[1]), corre = o.velocidad === ESPRINTAR;
+  const j = this.jugador = pasoRodar(this.mundo(), this.jugador, o.dir, corre ? esprinta : velocidad, RODADAS.bici, dt), v = Math.hypot(j.v[0], j.v[1]);
+  // Cada vuelta de pedales son 6 m; sin pedir nada, se deja ir con los pies quietos.
+  if (anda) b.pedal = (b.pedal + (v * dt * 2 * Math.PI) / 6) % (2 * Math.PI);
+  b.aprieta = hacia(b.aprieta, anda && corre ? 1 : 0, 0.2, dt);
+  b.balanceo.avanzar({ p: j.p, rumbo: j.rumbo, velocidad: v }, this.alto, [BICI.delante, BICI.detras], BICI.radio, dt);
+  this.poseEnBici = poseBici(b.pedal, b.aprieta);
+ }
+
+ private colocarMuneco() {
+  this.muneco?.colocar(this.pies(), this.jugador.rumbo, this.caida);
+  if (this.bici && this.muneco && !this.paso) { const r = this.muneco.grupo.rotation, { ladeo, cuesta } = this.bici.balanceo; r.x = ladeo; r.z = cuesta; }
+ }
+
+ /** Dibuja las de alrededor y dice si hay una a mano. */
+ private ponerBicis() {
+  const d = this.dibujoBicis, j = this.jugador, x = this.bici;
+  if (!d) return;
+  if (x && !this.paso) { const b = this.bicis[x.cual]; b.p = [j.p[0], j.p[1]]; b.rumbo = j.rumbo; }
+  d.grupo.visible = true;
+  d.poner(this.bicis, j.p, this.alto, x && !this.paso ? { cual: x.cual, ladeo: x.balanceo.ladeo, cuesta: x.balanceo.cuesta, vueltas: x.balanceo.vueltas, pedal: x.pedal } : null);
+  const dice = x ? 'montado' : biciCerca(this.bicis, j.p) !== null ? 'cerca' : null;
+  if (dice !== this.bicidicha) this.alBici?.(this.bicidicha = dice);
  }
 
  private avanzarTrepada(x: Trepada, dt: number) {
@@ -1518,6 +1633,7 @@ export class Escena {
   this.posteres.pegar(p, firma, anima, va);
   this.pedirDibujo();
   if (!va) return anima ? PEGAR_MS : 0;
+  this.dejarBici();
   const sitio = { tramo: t, s: p.s, y: p.y }, de: Punto = [...this.calleActual.p], pies = puestoParaPegar(this.mundo(), sitio, de);
   const metros = Math.hypot(pies[0] - de[0], pies[1] - de[1]), s = metros < 0.05 ? 0 : Math.max(0.3, metros / 3);
   this.ponerAgachado(false);
@@ -1539,6 +1655,7 @@ export class Escena {
  pegarPegatina(p: Pegatina, sitio: SitioObjeto): number {
   this.dejarDePegar();
   if (sinMovimiento() || this.modo !== 'calle' || this.volando) return 0;
+  this.dejarBici();
   this.pegatinas.ocultar(p.id); // antes de que React la ponga: si no, se vería ya
   const de: Punto = [...this.calleActual.p], pies = puestoParaObjeto(this.mundo(), sitio, de);
   const metros = Math.hypot(pies[0] - de[0], pies[1] - de[1]), s = metros < 0.05 ? 0 : Math.max(0.3, metros / 3);
@@ -1601,6 +1718,8 @@ export class Escena {
    this.dejarDePegar();
    this.reaparicion = null;
    if (this.coche) this.coche.grupo.visible = false;
+   this.dejarBici();
+   for (const x of [...this.motos, this.dibujoBicis]) if (x) x.grupo.visible = false;
    for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.grupo.visible = false;
    if (this.flota) this.flota.grupo.visible = false;
    this.atropello = null;
@@ -1630,7 +1749,7 @@ export class Escena {
  /** Coloca al muñeco y la cámara detrás de él, y actualiza sombras y trozos visibles. No avanza el tiempo. */
  colocarCamaraCalle() {
   const { p, rumbo, cabeceo } = this.calleActual, pies = this.pies(), { posicion } = this.camaraAhora();
-  if (!this.atropello) this.muneco?.colocar(pies, this.jugador.rumbo, this.caida);
+  if (!this.atropello) this.colocarMuneco();
   // De la cámara al eje del cuerpo: muy cerca, el muñeco se desvanece para no tapar la vista.
   this.muneco?.opacidad(opacidad(Math.hypot(posicion[0] - pies[0], posicion[2] - pies[2], Math.max(0, posicion[1] - pies[1] - 1.6))));
   this.camara.position.set(...posicion);
@@ -1781,6 +1900,8 @@ export class Escena {
   this.vida.destruir();
   this.quitarMarco();
   this.coche?.dispose();
+  for (const x of this.motos) x.dispose();
+  this.dibujoBicis?.dispose();
   for (const x of [...this.policias, ...this.peatones.values(), ...this.libres, ...this.vigilantes.map(v => v.figura)]) x.dispose();
   this.flota?.dispose();
   this.lata?.dispose();

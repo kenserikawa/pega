@@ -3,6 +3,7 @@
 //   node --experimental-strip-types herramientas/simular-patrulla.ts huir --cada 40 --reaccion 1 [--parte 0/8]
 // quieto: en cuántas paredes no te cogen aunque te quedes. huir: cuántas huidas salen bien, con una persona que corre por el
 // camino más corto hasta un sitio lejano, elegido entre 6 bien separados. --cada n: una pared de cada n. --parte k/n reparte el trabajo.
+// --motos: vienen siempre en moto. --bici: quien huye va en bici (y entonces también vienen en moto).
 // A los --segundos (45) para y cuenta lo hecho («de» dice cuántas eran).
 import type { Punto } from '../datos/lib/tipos.ts';
 import { AJUSTES } from '../src/calle/ajustes.ts';
@@ -10,6 +11,7 @@ import { crearJugador, ESPRINTAR, type Orden, pasoJugador, QUIETO } from '../src
 import { crearMundo, libre } from '../src/calle/mundo.ts';
 import { tramos } from '../src/calle/pared.ts';
 import { Patrulla, type Suceso } from '../src/calle/patrulla.ts';
+import { pasoRodar, RODADAS } from '../src/calle/rodar.ts';
 import { Stamina } from '../src/calle/stamina.ts';
 import { crearRed, rutaHasta } from '../src/calle/red.ts';
 import { puestoParaPintar, zonaParaPintar } from '../src/calle/zonas.ts';
@@ -19,7 +21,7 @@ const args = process.argv.slice(2), opcion = (n: string, d: string) => { const i
 const Z = zonaReal(), M = crearMundo(Z), RED = crearRed(Z), rutas = new Map<string, ReturnType<typeof rutaHasta>>();
 const rutaDe = (p: Punto) => { const k = p.join(); if (!rutas.has(k)) rutas.set(k, rutaHasta(RED, M, p)); return rutas.get(k)!; };
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const DT = 1 / 30, CELDA = 0.5, LEJOS = 200;
+const MOTOS = args.includes('--motos'), BICI = args.includes('--bici'), DT = 1 / 30, CELDA = 0.5, LEJOS = 200;
 
 /** Un punto delante de cada pared en la que cabe la zona, cada 6 m como mucho. */
 export function delante(): Punto[] {
@@ -76,6 +78,7 @@ function recto(a: Punto, b: Punto): boolean {
 /** Una patrulla desde el aviso. `camino` null: se queda. Devuelve cómo acaba y a los cuántos segundos. */
 export function partida(pies: Punto, azar: number, camino: Punto[] | null, reaccion: number): { fin: Suceso | 'nada'; t: number } {
  const x = new Patrulla(M, rutaDe, () => azar, [0, 0]);
+ if (MOTOS) x.conMotos = 1;
  const stamina = new Stamina();
  let j = crearJugador(M, pies, 0), k = 0, meta = 0, mira = 0, avisado = false;
  for (let t = 0; t < 60; t += avisado ? DT : 0) {
@@ -92,8 +95,8 @@ export function partida(pies: Punto, azar: number, camino: Punto[] | null, reacc
    if (d > 0.5) o = { dir: [(q[0] - j.p[0]) / d, (q[1] - j.p[1]) / d], corre: true, saltar: false };
   }
   if (stamina.avanzar(o.corre, DT)) o = { ...o, velocidad: ESPRINTAR };
-  j = pasoJugador(M, j, o, DT);
-  const s = x.avanzar(DT, { p: j.p, v: j.v, creando: !camino || t < reaccion });
+  j = BICI ? pasoRodar(M, j, o.dir, o.velocidad ? AJUSTES.bici.esprinta : AJUSTES.bici.velocidad, RODADAS.bici, DT) : pasoJugador(M, j, o, DT);
+  const s = x.avanzar(DT, { p: j.p, v: j.v, creando: !camino || t < reaccion, bici: BICI });
   if (!avisado) { if (!s.includes('aviso')) return { fin: 'nada', t: 0 }; avisado = true; }
   const fin = s.find(v => v === 'atrapado' || v === 'escapas');
   if (fin) return { fin, t };
@@ -123,5 +126,5 @@ if (import.meta.main ?? process.argv[1]?.endsWith('simular-patrulla.ts')) {
   c.forEach((h, i) => { const { fin } = partida(p, i % 2 ? 0.3 : 0.7, h, reaccion); r[fin] = (r[fin] ?? 0) + 1; if (fin === 'escapas') sale++; });
   if (c.length) { conHuida++; if (sale) conSalida++; }
  }
- console.log(JSON.stringify({ modo: args[0], reaccion, paredes: hechas, de: suyos.length, patios, ...r, ...(args[0] === 'huir' && { conHuida, conSalida }), malos, max: AJUSTES.policia.maximo }));
+ console.log(JSON.stringify({ modo: args[0], reaccion, ...(MOTOS && { motos: true }), ...(BICI && { bici: true }), paredes: hechas, de: suyos.length, patios, ...r, ...(args[0] === 'huir' && { conHuida, conSalida }), malos, max: AJUSTES.policia.maximo }));
 }

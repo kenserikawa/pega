@@ -2,7 +2,7 @@
 import type { Medidas } from './pared.ts';
 
 export type Momento = 'aire' | 'calle' | 'apuntar' | 'crear';
-export type Accion = 'mapa' | 'pegar' | 'pintar' | 'quitar' | 'pegar-aqui' | 'firma' | 'cancelar' | 'color-antes' | 'color-despues' | 'fino' | 'grueso' | 'agacharse' | 'lanzar' | { color: number };
+export type Accion = 'mapa' | 'pegar' | 'pintar' | 'quitar' | 'pegar-aqui' | 'firma' | 'cancelar' | 'color-antes' | 'color-despues' | 'fino' | 'grueso' | 'agacharse' | 'lanzar' | 'bici' | { color: number };
 
 /**
  * Desde la calle, ¿se puede subir a la vista aérea (botón «Vista aérea» y tecla M)? Quitado por ahora mientras se
@@ -13,7 +13,7 @@ export const AEREA_DESDE_LA_CALLE = false;
 const COLORES = 7;
 const TECLAS: Record<Momento, Record<string, Accion>> = {
  aire: { m: 'mapa' },
- calle: { e: 'pegar', f: 'pintar', c: 'agacharse', q: 'lanzar', ...(AEREA_DESDE_LA_CALLE ? { m: 'mapa' as const } : {}), Delete: 'quitar', Escape: 'cancelar' },
+ calle: { e: 'pegar', f: 'pintar', c: 'agacharse', q: 'lanzar', b: 'bici', ...(AEREA_DESDE_LA_CALLE ? { m: 'mapa' as const } : {}), Delete: 'quitar', Escape: 'cancelar' },
  apuntar: { e: 'pegar-aqui', Enter: 'pegar-aqui', r: 'firma', Escape: 'cancelar' },
  crear: { q: 'color-antes', e: 'color-despues', z: 'fino', x: 'grueso', f: 'cancelar', Escape: 'cancelar' },
 };
