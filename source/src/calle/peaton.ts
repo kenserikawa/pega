@@ -15,6 +15,7 @@ type Como = Omit<Transeunte, 'id' | 'animo' | 'nota' | 'telefono'> & Partial<Tra
 
 export class Peaton {
  readonly muneco: Muneco;
+ readonly numero: number;
  private animador = new Animador();
  private materiales: THREE.Material[] = [];
  private cosas: THREE.Object3D[] = [];
@@ -27,6 +28,7 @@ export class Peaton {
  private porra: THREE.Group;
 
  constructor(jugador: Muneco, numero: number, tinta: string) {
+  this.numero = numero;
   const toon = (color: string) => { const m = new THREE.MeshToonMaterial({ color, gradientMap: dosTonos() }); this.materiales.push(m); return m; };
   this.muneco = jugador.gemelo(toon(TONOS[numero % TONOS.length]));
   this.muneco.grupo.name = 'peaton';

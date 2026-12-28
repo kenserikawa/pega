@@ -1,5 +1,5 @@
 // Las teclas de cada momento y el pincel que se lleva con ellas. Andar, correr, saltar y girar van en entrada.ts.
-import { AJUSTES } from './ajustes.ts';
+import type { Medidas } from './pared.ts';
 
 export type Momento = 'aire' | 'calle' | 'apuntar' | 'crear';
 export type Accion = 'mapa' | 'pegar' | 'pintar' | 'quitar' | 'pegar-aqui' | 'firma' | 'cancelar' | 'color-antes' | 'color-despues' | 'fino' | 'grueso' | { color: number };
@@ -12,7 +12,7 @@ const TECLAS: Record<Momento, Record<string, Accion>> = {
  crear: { q: 'color-antes', e: 'color-despues', z: 'fino', x: 'grueso', f: 'cancelar', Escape: 'cancelar' },
 };
 
-const normal = (k: string) => (k.length === 1 ? k.toLowerCase() : k);
+export const normal = (k: string) => (k.length === 1 ? k.toLowerCase() : k);
 
 export function accionDe(tecla: string, momento: Momento): Accion | null {
  const k = normal(tecla);
@@ -20,8 +20,21 @@ export function accionDe(tecla: string, momento: Momento): Accion | null {
  return TECLAS[momento][k] ?? null;
 }
 
+/** Las teclas que se dibujan encendidas: las pulsadas y las que hacen lo mismo que ellas. Andando, ← y → giran la cámara: no son A y D. */
+export function encendidas(pulsadas: Iterable<string>, momento: Momento): Set<string> {
+ const r = new Set<string>();
+ for (const k of pulsadas) {
+  r.add(k);
+  if (k === 'ArrowUp') r.add('w');
+  if (k === 'ArrowDown') r.add('s');
+  if (momento === 'crear' && k === 'ArrowLeft') r.add('a');
+  if (momento === 'crear' && k === 'ArrowRight') r.add('d');
+  if (momento === 'apuntar' && k === 'Enter') r.add('e');
+ }
+ return r;
+}
+
 const VELOCIDAD = 800;      // mm/s; con Mayúsculas, el doble
-const X_MAX = AJUSTES.zona.ancho * 500 - 1, Y_MAX = AJUSTES.zona.alto * 500 - 1;
 const HACIA: Record<string, [number, number]> = {
  w: [0, 1], ArrowUp: [0, 1], s: [0, -1], ArrowDown: [0, -1], a: [-1, 0], ArrowLeft: [-1, 0], d: [1, 0], ArrowRight: [1, 0],
 };
@@ -46,15 +59,15 @@ export class Pincel {
 
  soltar(): void { this.pulsadas.clear(); this.pinta = this.deprisa = false; }
 
- /** Devuelve si se ha movido. */
- avanzar(dt: number): boolean {
+ /** Se mueve sin salirse de la zona. Devuelve si se ha movido. */
+ avanzar(dt: number, zona: Medidas): boolean {
   let dx = 0, dy = 0;
   for (const k of this.pulsadas) { dx += HACIA[k][0]; dy += HACIA[k][1]; }
   const l = Math.hypot(dx, dy);
   if (!l) return false;
-  const paso = (VELOCIDAD * (this.deprisa ? 2 : 1) * dt) / l, { x, y } = this;
-  this.x = Math.max(-X_MAX, Math.min(X_MAX, x + dx * paso));
-  this.y = Math.max(-Y_MAX, Math.min(Y_MAX, y + dy * paso));
+  const paso = (VELOCIDAD * (this.deprisa ? 2 : 1) * dt) / l, { x, y } = this, xMax = zona.ancho * 500 - 1, yMax = zona.alto * 500 - 1;
+  this.x = Math.max(-xMax, Math.min(xMax, x + dx * paso));
+  this.y = Math.max(-yMax, Math.min(yMax, y + dy * paso));
   return this.x !== x || this.y !== y;
  }
 }

@@ -6,8 +6,7 @@ import type { Pieza } from '../calle/graffiti.ts';
 import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
 import { crearMundo, libre, poseCruce, puntoDeAcera } from '../calle/mundo.ts';
 import { ALCANCE, enMundo, sitioTocado, type Sitio, tramos } from '../calle/pared.ts';
-import { type Ruta, rutaPatrulla } from '../calle/patrulla.ts';
-import { conParedAMano, paredParaPoster, puestoParaPegar, zonaParaPintar } from '../calle/zonas.ts';
+import { conParedAMano, paredParaPoster, puestoParaPegar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const ZONA: Zona = {
@@ -20,7 +19,6 @@ const ZONA: Zona = {
  calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [],
 };
 const M = crearMundo(ZONA);
-const NORTE: Ruta = { puntos: [[0, 45], [200, 45]], largo: 200, cruce: 55 }; // pasa por delante de la fachada z = 50
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const pie = (s: Sitio): Punto => { const c = enMundo(s.tramo, s.s, s.y, 0).centro; return [c[0], c[2]]; };
 const pieza = (s: number): Pieza => ({ id: 'g1', edificio: 'e', tramo: 0, s, y: 1.25, fecha: '2026-12-27T10:00:00.000Z', trazos: [] });
@@ -61,34 +59,84 @@ test('póster: en la esquina real, lo propuesto a mano se puede pegar tal cual',
  }
  assert.ok(mirados > 30, String(mirados));
 });
-test('pintar: los cuatro motivos para no poder', () => {
- const c: Punto = [55, 45];
- assert.equal(zonaParaPintar(M, NORTE, c, [55, 5], []), 'fuera');
- assert.equal(zonaParaPintar(M, NORTE, c, [55, 40], []), 'lejos');
- assert.equal(zonaParaPintar(M, NORTE, [100, 100], [100.75, 98.5], []), 'no-cabe');
- assert.equal(zonaParaPintar(M, { puntos: [[54, 45], [56, 45]], largo: 2, cruce: 1 }, c, [55, 61], []), 'sin-patrulla');
+test('pintar: los dos motivos para no poder', () => {
+ assert.equal(zonaParaPintar(M, [55, 40], []), 'lejos');
+ assert.equal(zonaParaPintar(M, [100.75, 98.5], []), 'no-cabe');
+});
+const callejon = (ancho: number) => crearMundo({ ...ZONA, edificios: [ZONA.edificios[0], { ...ZONA.edificios[0], id: 'enfrente', planta: [[50, 40 - ancho], [60, 40 - ancho], [60, 50 - ancho], [50, 50 - ancho], [50, 40 - ancho]] }] });
+test('pintar: si la cámara no cabe a su distancia, se acerca; solo se niega si no cabe ni a 1,2 m', () => {
+ const m = callejon(3), r = zonaParaPintar(m, [55, 48.5], [], () => 3.77);
+ assert.ok(typeof r === 'object', String(r));
+ const c = puestoParaPintar(m, r.sitio, [55, 48.5], 3.77).camara, d = Math.abs(c[2] - pie(r.sitio)[1]);
+ assert.ok(d > 2.5 && d <= 2.8, String(d));
+ assert.equal(zonaParaPintar(callejon(1.3), [55, 49.35], [], () => 3.77), 'sin-hueco');
+});
+test('pintar: la zona no crece más de lo que la cámara ve entero', () => {
+ const pide = (z: { ancho: number }) => z.ancho * 1.9; // como un móvil: 3,8 m para 2 m de zona y 5,7 para 3
+ const ancho = (calle: number) => { const r = zonaParaPintar(callejon(calle), [55, 48.5], [], pide); assert.ok(typeof r === 'object'); return r.sitio.ancho!; };
+ assert.equal(ancho(8), 3);
+ assert.ok(ancho(5) > 2.3 && ancho(5) * 1.9 <= 4.8, String(ancho(5)));
+ assert.equal(ancho(3), 2, 'nunca menos de la mínima');
+});
+test('pintar: manda la pared a la que se mira, aunque otra esté más cerca', () => {
+ const m = callejon(5); // «e» al sur, en z = 50; «enfrente», en z = 45
+ for (const [rumbo, id] of [[0, 'e'], [0.6, 'e'], [Math.PI, 'enfrente'], [Math.PI - 0.6, 'enfrente']] as const) for (const z of [46.5, 48.5]) {
+  const r = zonaParaPintar(m, [55, z], [], () => 2, rumbo);
+  assert.ok(typeof r === 'object' && r.sitio.tramo.edificio === id, `${rumbo} ${z}`);
+ }
+ // De lado, sin pared enfrente: la más cercana.
+ const r = zonaParaPintar(M, [55, 48], [], () => 2, Math.PI);
+ assert.ok(typeof r === 'object' && r.sitio.tramo.edificio === 'e');
+});
+test('pintar: se puede lejos de San Bernardo, en calles de todo el barrio y en peatonales', () => {
+ for (const peatonal of [false, true]) {
+  const sitios = REAL.calles.filter(c => c.peatonal === peatonal && lejos(c.eje[0], CRUCE) > 200)
+   .flatMap(c => { const p = puntoDeAcera(MR, c.eje[c.eje.length >> 1]); return p && typeof zonaParaPintar(MR, p, []) === 'object' ? [c.nombre] : []; });
+  assert.ok(new Set(sitios).size >= 5, String([...new Set(sitios)]));
+ }
 });
 test('pintar: la zona cabe entera en la pared, aunque se esté en la esquina', () => {
- const r = zonaParaPintar(M, NORTE, [55, 45], [50.2, 48], []);
+ const r = zonaParaPintar(M, [50.2, 48], []);
  assert.ok(typeof r === 'object');
  assert.equal(r.pieza, null);
- assert.ok(r.sitio.s >= 1.05 - 1e-9 && r.sitio.s < 1.35, String(r.sitio.s));
- assert.equal(r.sitio.y, 1.25);
+ assert.ok(Math.abs(r.sitio.s - 1.55) < 1e-6, String(r.sitio.s));
+ assert.deepEqual([r.sitio.ancho, r.sitio.alto, r.sitio.y], [3, 1.9, 1.45]);
+});
+test('pintar: la zona crece hasta 3 × 1,9 m si la pared da para tanto; si no, lo que quepa', () => {
+ for (const [largo, altura, ancho, alto] of [[10, 9.6, 3, 1.9], [2.6, 9.6, 2.5, 1.9], [2.1, 9.6, 2, 1.9], [10, 2.2, 3, 1.7], [10, 2, 3, 1.5]]) {
+  const x = 50 + largo, m = crearMundo({ ...ZONA, edificios: [{ id: 'e', planta: [[50, 50], [x, 50], [x, 60], [50, 60], [50, 50]], plantas: 1, altura }] });
+  const r = zonaParaPintar(m, [50 + largo / 2, 48], []);
+  assert.ok(typeof r === 'object', `${largo} ${altura}`);
+  const { s, y } = r.sitio;
+  assert.ok(Math.abs(r.sitio.ancho! - ancho) < 0.011 && Math.abs(r.sitio.alto! - alto) < 0.011, `${largo} × ${altura}: ${r.sitio.ancho} × ${r.sitio.alto}`);
+  assert.ok(s - r.sitio.ancho! / 2 >= 0.05 - 1e-6 && s + r.sitio.ancho! / 2 <= largo - 0.05 + 1e-6 && Math.abs(y - r.sitio.alto! / 2 - 0.5) < 1e-9);
+ }
+});
+test('pintar: entre dos piezas crece solo hasta tocarlas, y una ya pintada conserva su tamaño', () => {
+ const a = pieza(2.8), b = { ...pieza(7.5), id: 'g2', ancho: 2.6, alto: 1.9 }; // libre de 3,8 a 6,2
+ const r = zonaParaPintar(M, [55, 48], [a, b]);
+ assert.ok(typeof r === 'object' && !r.pieza);
+ assert.ok(Math.abs(r.sitio.ancho! - 2.4) < 0.011 && Math.abs(r.sitio.s - 5) < 0.011, `${r.sitio.ancho} ${r.sitio.s}`);
+ for (const [x, mide] of [[52.8, [2, 1.5]], [57.5, [2.6, 1.9]]] as const) {
+  const q = zonaParaPintar(M, [x, 48], [a, b]);
+  assert.ok(typeof q === 'object' && q.pieza);
+  assert.deepEqual([q.sitio.ancho, q.sitio.alto], mide);
+ }
 });
 test('pintar: si pisaría una pieza, se retoma esa; si no, zona nueva', () => {
- const g = pieza(6), r = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [g]);
+ const g = pieza(6), r = zonaParaPintar(M, [55, 48], [g]);
  assert.ok(typeof r === 'object');
  assert.equal(r.pieza, g);
  assert.equal(r.sitio.s, 6);
- const n = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [pieza(8)]);
+ const n = zonaParaPintar(M, [55, 48], [pieza(8)]);
  assert.ok(typeof n === 'object');
  assert.equal(n.pieza, null);
  assert.ok(Math.abs(n.sitio.s - 8) >= 2);
- const otra = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [{ ...g, tramo: 2 }]);
+ const otra = zonaParaPintar(M, [55, 48], [{ ...g, tramo: 2 }]);
  assert.ok(typeof otra === 'object' && otra.pieza === null);
 });
 test('pintar: en la esquina real hay sitio', () => {
- const r = zonaParaPintar(MR, rutaPatrulla(REAL), CRUCE, [81.7, 225.3], []);
+ const r = zonaParaPintar(MR, [81.7, 225.3], []);
  assert.ok(typeof r === 'object', String(r));
 });
 test('llegada a San Bernardo con Luna: hay una pared a mano, en escritorio y en móvil', () => {
@@ -103,7 +151,7 @@ test('llegada a San Bernardo con Luna: hay una pared a mano, en escritorio y en 
 });
 test('pintar: entre dos piezas que pisaría, se retoma la más cercana, no la más antigua', () => {
  const lejana = { ...pieza(3.4), id: 'gl' }, cercana = { ...pieza(5.6), id: 'gc' };
- const r = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [lejana, cercana]);
+ const r = zonaParaPintar(M, [55, 48], [lejana, cercana]);
  assert.ok(typeof r === 'object');
  assert.equal(r.pieza?.id, 'gc');
 });

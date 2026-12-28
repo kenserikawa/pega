@@ -3,19 +3,18 @@ import assert from 'node:assert/strict';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearJugador } from '../calle/fisica.ts';
-import { anchoCalle, crearMundo, libre, sobreCalzada } from '../calle/mundo.ts';
+import { anchoCalle, crearMundo, libre, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { cuantosEn, decidir, type SucesoGente, Transeuntes } from '../calle/transeuntes.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const Z = zonaReal(), M = crearMundo(Z), PARED: Punto = [81.7, 225.3], OCULTO: Punto = [120, 262], DT = 1 / 30;
-const CRUCE = Z.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
 /** Azar repetible. */
 const azar = (s = 1) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 const dist = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const quien = (delinque: boolean, atento = true, p = PARED) => ({ p, delinque, atento });
 /** Uno solo, a `d` metros por la acera, mirando hacia el jugador (o de espaldas), que decidirá según `suerte`. */
 function uno(suerte: number, d = 6, deEspaldas = false) {
- const x = new Transeuntes(M, CRUCE, () => suerte, 0), p: Punto = [PARED[0], PARED[1] - d];
+ const x = new Transeuntes(M, () => suerte, 0), p: Punto = [PARED[0], PARED[1] - d];
  assert.ok(libre(M, p), 'sitio de la prueba');
  x.meter(crearJugador(M, p, Math.atan2(PARED[0] - p[0], PARED[1] - p[1]) + (deEspaldas ? Math.PI : 0)));
  return x;
@@ -32,7 +31,7 @@ test('decidir: el 80 % pasa, el 19 % llama y el 1 % es policía secreta', () => 
  assert.deepEqual(n, { pasa: 8000, llama: 1900, secreta: 100 });
 });
 test('gente: pasean por la acera sin pisar la calzada ni atravesar nada, y no se quedan atascados', () => {
- const x = new Transeuntes(M, CRUCE, azar(7)), antes = new Map<number, Punto>(), andado = new Map<number, number>();
+ const x = new Transeuntes(M, azar(7)), antes = new Map<number, Punto>(), andado = new Map<number, number>();
  let pasos = 0, fuera = 0;
  for (let t = 0; t < 60; t += DT) {
   x.avanzar(DT, quien(false));
@@ -94,4 +93,21 @@ test('gente: avisa de quien puede verte antes de que se dé cuenta', () => {
  correr(x, 0.1, quien(false));
  assert.ok(x.testigo(PARED)); assert.equal(x.testigo(PARED)!.nota, 0);
  assert.equal(uno(0.5, 6, true).testigo(PARED), null);
+});
+/** Aceras de calles repartidas por el barrio. */
+const ACERAS = Z.calles.filter((_, i) => i % 40 === 7).map(c => puntoDeAcera(M, c.eje[c.eje.length >> 1])).filter(p => p !== null);
+test('gente: la hay en cualquier parte del barrio, según lo ancha que sea la calle', () => {
+ assert.ok(ACERAS.length >= 10, String(ACERAS.length));
+ for (const p of ACERAS) {
+  const x = new Transeuntes(M, azar(3));
+  correr(x, 20, quien(false, true, p));
+  assert.ok(x.gente.length >= 1 && x.gente.length <= cuantosEn(M, p), `${p}: ${x.gente.length} de ${cuantosEn(M, p)}`);
+ }
+});
+test('gente: al aparecer en otra parte del barrio ya hay gente a la vista, no llega poco a poco', () => {
+ const x = new Transeuntes(M, azar(5)), aqui = ACERAS.find(p => dist(p, PARED) > 300)!;
+ correr(x, 5, quien(false));
+ correr(x, 0.5, quien(false, true, aqui));
+ assert.ok(x.gente.some(g => dist(g.p, aqui) < 30), 'alguien cerca');
+ assert.ok(x.gente.every(g => dist(g.p, aqui) < 80), 'los de antes ya no están');
 });

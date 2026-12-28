@@ -15,7 +15,7 @@ test('coche: sobre la calzada y mirando hacia su rumbo', () => {
  assert.ok(Math.abs(caja.min.y + 0.14) < 0.01, 'las ruedas tocan el suelo');
  assert.ok(caja.max.x - caja.min.x > 3.5 && caja.max.x - caja.min.x < 5, 'largo de coche');
 });
-test('coche: las luces se alternan, y con parpadea: false están fijas', () => {
+test('coche: las luces se alternan, y con parpadea: false están encendidas y fijas', () => {
  const c = new Coche('#1f3fae'), pose = { p: [0, 0] as [number, number], rumbo: 0 };
  c.poner(pose, 0, true); const a = luces(c);
  c.poner(pose, 250, true); const b = luces(c);
@@ -24,5 +24,12 @@ test('coche: las luces se alternan, y con parpadea: false están fijas', () => {
  c.poner(pose, 0, false); const f = luces(c);
  c.poner(pose, 250, false);
  assert.deepEqual(luces(c), f);
- assert.equal(f[0], f[1]);
+ assert.deepEqual(f, ['d3122c', '1a3fd6'], 'las dos encendidas');
+});
+
+test('coche: una luz es roja y la otra azul, y se turnan', () => {
+ const c = new Coche('#1f3fae'), pose = { p: [0, 0] as [number, number], rumbo: 0 };
+ c.poner(pose, 0, true); const a = luces(c);
+ c.poner(pose, 250, true); const b = luces(c);
+ assert.deepEqual([a[0], b[1]].sort(), ['1a3fd6', 'd3122c']);
 });

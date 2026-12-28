@@ -4,6 +4,7 @@ import { doblar, type Vec3 } from './brazo.ts';
 import { ABIERTOS, HUESOS, pasosCuerpo, PUNTA } from './cuerpo.ts';
 import type { Pose } from './poses.ts';
 import { COLOR_REFLEJO, Reflejo } from './reflejos.ts';
+import { ejes, type Puntos } from './trapo.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -21,6 +22,15 @@ function girar(q: THREE.Quaternion, ...giros: (THREE.Vector3 | number)[]) {
  q.identity();
  for (let i = 0; i < giros.length; i += 2) q.multiply(paso.setFromAxisAngle(giros[i] as THREE.Vector3, giros[i + 1] as number));
 }
+
+/** Los puntos del trapo que no son el origen de un hueso: de qué hueso cuelgan y dónde. */
+const SUELTOS = { cabeza: ['cabeza', [0.01, 0.14, 0]], cuello: ['pecho', [0, 0.23, 0]], vientre: ['lumbar', [0.12, 0.11, 0]] } as const;
+const DE_LADO = { hombro: 'brazo', codo: 'ante', mano: 'mano', cadera: 'muslo', rodilla: 'pierna', pie: 'pie' } as const;
+/** El giro que lleva los ejes (u, w) en que se modela un hueso a la dirección y la bisagra que se quieren. */
+const base = (u: THREE.Vector3, w: THREE.Vector3) => { const e = w.clone().addScaledVector(u, -w.dot(u)).normalize(); return new THREE.Matrix4().makeBasis(u, e, u.clone().cross(e)); };
+const llevar = (u0: THREE.Vector3, w0: THREE.Vector3, u: THREE.Vector3, w: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(base(u, w).multiply(base(u0, w0).transpose()));
+/** Cómo está el cuerpo en un momento: el giro de cada hueso, y la pelvis en el mundo. */
+export type Foto = { giros: Map<string, THREE.Quaternion>; p: THREE.Vector3; q: THREE.Quaternion };
 
 export class Muneco {
  readonly grupo = new THREE.Group();
@@ -62,7 +72,7 @@ export class Muneco {
 
  poner(p: Pose): void {
   const q = (n: string) => this.hueso(n).quaternion;
-  this.hueso('pelvis').position.y = p.cadera;
+  this.hueso('pelvis').position.set(0, p.cadera, 0);
   // La inclinación hacia delante y los giros se reparten por la espalda; la cabeza los deshace para mirar al frente.
   girar(q('pelvis'), Y, p.pelvis, X, p.ladeo, Z, -p.tronco * 0.25);
   girar(q('lumbar'), Y, (p.torso - p.pelvis) * 0.45, X, -p.ladeo * 0.6, Z, -p.tronco * 0.35);
@@ -110,6 +120,58 @@ export class Muneco {
   // Al volcarse, la cadera se queda sobre los pies y el costado encima del suelo.
   this.grupo.position.set(pies[0] - Math.sin(y) * cadera, pies[1] + GROSOR * Math.sin(vuelco), pies[2] - Math.cos(y) * cadera);
   this.grupo.rotation.set(vuelco, y, 0, 'YXZ');
+ }
+
+ /** Dónde está ahora, en el mundo, cada punto con el que el cuerpo cae. */
+ puntos(): Puntos {
+  this.grupo.updateMatrixWorld(true);
+  const r = {} as Puntos, en = (h: string, x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(this.hueso(h).matrixWorld).toArray();
+  for (const [n, [h, p]] of Object.entries(SUELTOS)) r[n as keyof typeof SUELTOS] = en(h, ...(p as unknown as Vec3));
+  for (const [n, h] of Object.entries(DE_LADO)) for (const l of ['I', 'D'] as const) r[`${n as keyof typeof DE_LADO}${l}`] = en(h + l, 0, 0, 0);
+  return r;
+ }
+
+ /** Pone los huesos por donde van los puntos del cuerpo caído. */
+ trapo(p: Puntos): void {
+  const v = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2]), e = ejes(p), derecha = v(e.derecha), arriba = v(e.arriba), giros = new Map<string, THREE.Quaternion>();
+  const tronco = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(v(e.frente), arriba, derecha));
+  for (const n of ['pelvis', 'lumbar', 'pecho']) giros.set(n, tronco);
+  giros.set('cabeza', llevar(Y, Z, v(p.cabeza).sub(v(p.cuello)).normalize(), derecha));
+  const abajo = Y.clone().negate();
+  for (const [l, s] of LADOS) {
+   const tramo = (a: keyof Puntos, b: keyof Puntos) => v(p[b]).sub(v(p[a])).normalize();
+   const muslo = tramo(`cadera${l}`, `rodilla${l}`), pierna = tramo(`rodilla${l}`, `pie${l}`), brazo = tramo(`hombro${l}`, `codo${l}`), ante = tramo(`codo${l}`, `mano${l}`);
+   // La bisagra sale de cómo está doblado el miembro; casi recto, del tronco.
+   const bisagra = (a: THREE.Vector3, b: THREE.Vector3) => { const c = a.clone().cross(b), k = c.length(); return c.multiplyScalar(k > 1e-6 ? 1 / k : 0).multiplyScalar(Math.min(1, k * 3)).addScaledVector(derecha, 1.001 - Math.min(1, k * 3)); };
+   const rodilla = bisagra(pierna, muslo), codo = bisagra(brazo, ante);
+   giros.set('muslo' + l, llevar(abajo, Z, muslo, rodilla));
+   giros.set('pierna' + l, llevar(abajo, Z, pierna, rodilla));
+   giros.set('pie' + l, giros.get('pierna' + l)!.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Z, -0.6)));
+   const u0 = new THREE.Vector3(0, -Math.cos(ABIERTOS), s * Math.sin(ABIERTOS)), w0 = new THREE.Vector3(0, s * Math.sin(ABIERTOS), Math.cos(ABIERTOS));
+   giros.set('brazo' + l, llevar(u0, w0, brazo, codo));
+   giros.set('ante' + l, llevar(u0, w0, ante, codo));
+   giros.set('mano' + l, giros.get('ante' + l)!);
+  }
+  const cadera = v(p.caderaI).add(v(p.caderaD)).multiplyScalar(0.5);
+  this.grupo.position.copy(cadera);
+  this.grupo.quaternion.identity();
+  this.hueso('pelvis').position.set(0, 0, 0);
+  for (const { nombre, padre } of HUESOS) this.hueso(nombre).quaternion.copy(padre ? giros.get(padre)!.clone().invert().multiply(giros.get(nombre)!) : giros.get(nombre)!);
+ }
+
+ foto(): Foto {
+  this.grupo.updateMatrixWorld(true);
+  const pelvis = this.hueso('pelvis');
+  return { giros: new Map([...this.huesos].map(([n, h]) => [n, h.quaternion.clone()])), p: pelvis.getWorldPosition(new THREE.Vector3()), q: pelvis.getWorldQuaternion(new THREE.Quaternion()) };
+ }
+
+ /** Entre cómo estaba en `f` (k = 0) y cómo está puesto ahora (k = 1). Después de poner y colocar. */
+ mezclar(f: Foto, k: number): void {
+  if (k >= 1) return;
+  const a = this.foto(), pelvis = this.hueso('pelvis');
+  for (const [n, h] of this.huesos) if (n !== 'pelvis') h.quaternion.slerpQuaternions(f.giros.get(n)!, a.giros.get(n)!, k);
+  pelvis.position.copy(this.grupo.worldToLocal(f.p.clone().lerp(a.p, k)));
+  pelvis.quaternion.copy(this.grupo.quaternion.clone().invert().multiply(f.q.clone().slerp(a.q, k)));
  }
 
  /** De 1 (entero) a 0 (no se dibuja). A medias va en la capa de los trazos, que no entra en la pasada de contornos; con `silueta`, el contorno se queda. */

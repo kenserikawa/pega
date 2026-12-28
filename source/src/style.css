@@ -8,7 +8,6 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-barra>*{pointer-events:auto}
 .calle-boton{min-height:44px;padding:0 14px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:uppercase;letter-spacing:.06em;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
 .calle-boton{box-shadow:3px 3px 0 var(--tinta)}
-.calle-tecla{margin-left:8px;padding:1px 5px;border:1px solid currentColor;border-radius:3px;font:inherit;font-size:.8em;letter-spacing:0;opacity:.75}
 .calle-mensaje{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88vw,420px);margin:0;padding:16px 18px;background:#fff;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta);text-align:center}
 .calle-mensaje p{margin:0 0 12px}.calle-mensaje a{color:inherit}
 .calle-aviso{position:absolute;pointer-events:none;z-index:11;left:12px;right:12px;top:120px;margin:0 auto;max-width:420px;padding:10px 12px;background:#fff;border:2px solid var(--tinta);text-align:center}
@@ -22,15 +21,48 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-mandos>*{pointer-events:auto;touch-action:none}
 .calle-joystick{box-sizing:border-box;width:120px;height:120px;display:flex;align-items:center;justify-content:center;border:2px solid var(--tinta);border-radius:50%;background:rgba(255,255,255,.6)}
 .calle-joystick span{box-sizing:border-box;width:52px;height:52px;border:2px solid var(--tinta);border-radius:50%;background:#fff;box-shadow:3px 3px 0 var(--tinta)}
+/* Saltar en la esquina, graffiti encima y sticker a su izquierda: los tres al alcance del pulgar. */
+.calle-mandos-derecha{display:grid;grid-template-columns:72px 72px;gap:12px}
+.calle-saltar{grid-area:2/2}.calle-graffiti{grid-area:1/2}.calle-sticker{grid-area:2/1}
+.calle-redondo{width:72px;height:72px;padding:0;flex-direction:column;justify-content:center;gap:2px;border-radius:50%;font-size:10px;letter-spacing:0;transition:opacity .2s}
+.calle-redondo:active{background:var(--tinta);color:#fff}
+.calle .calle-redondo[aria-disabled=true]{opacity:.15;background:#fff;color:var(--tinta);border-color:var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
 .calle-saltar{width:72px;height:72px;padding:0;justify-content:center;border-radius:50%}
 .calle-saltar:active{background:var(--tinta);color:#fff}
-@media (orientation:portrait){.calle-con-mandos .calle-pista{bottom:calc(190px + env(safe-area-inset-bottom))}}
-@media (orientation:landscape){.calle-con-mandos .calle-pista{left:160px;right:120px}}
+@media (orientation:portrait){.calle-con-mandos .calle-pista{bottom:calc(228px + env(safe-area-inset-bottom))}}
+@media (orientation:landscape){.calle-con-mandos .calle-pista{left:160px;right:190px}}
 .calle-principal{background:var(--tinta);color:#fff}
 .calle-flecha{display:inline-block;font-size:22px;line-height:1;vertical-align:-3px}
 .calle-boton:disabled{opacity:.45;cursor:default}
 .calle-principal:disabled{opacity:1;background:#fff;color:color-mix(in srgb,var(--tinta) 50%,#fff);border-color:currentColor;box-shadow:none}
 .calle-boton[aria-disabled=true]{color:color-mix(in srgb,var(--tinta) 50%,#fff);border-color:currentColor;box-shadow:none}
+
+/* Las teclas de escritorio */
+.calle-teclas{position:absolute;left:12px;right:12px;bottom:36px;margin:0 auto;max-width:1240px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px 24px;pointer-events:none}
+.calle-teclas-grupo{display:flex;align-items:flex-end;gap:14px}
+.calle-tecla{display:flex;flex-direction:column;align-items:center;gap:7px;padding:0;border:0;background:none;color:var(--tinta);font:inherit;font-size:11px;white-space:nowrap}
+.calle-tecla-nombre{padding:1px 4px;background:rgba(255,255,255,.92)}
+button.calle-tecla{pointer-events:auto;cursor:pointer}
+.calle-cap{box-sizing:border-box;min-width:42px;height:40px;padding:0 9px;display:inline-flex;align-items:center;justify-content:center;border:2px solid currentColor;border-radius:7px;background:#fff;box-shadow:0 4px 0 currentColor;font:inherit;font-size:14px;transition:transform .06s,box-shadow .06s,background-color .06s}
+.calle-wasd{display:grid;grid-template-columns:repeat(3,42px);gap:8px 5px}
+.calle-cap-w{grid-column:2}.calle-cap-a{grid-column:1}
+.calle-cap-mayus{min-width:92px;font-size:12px}
+.calle-cap-espacio{min-width:130px;font-size:12px}
+.calle-raton{display:block;overflow:visible;fill:none;stroke:currentColor;stroke-width:2}
+.calle-tecla-principal .calle-cap{border-width:3px}
+@media (hover:hover){button.calle-tecla:hover:not(:disabled,[aria-disabled=true]) .calle-cap{background:color-mix(in srgb,var(--tinta) 16%,#fff)}}
+button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-mix(in srgb,var(--tinta) 50%,#fff);cursor:default}
+.calle .calle-tecla .calle-pulsada,.calle button.calle-tecla:active:not(:disabled,[aria-disabled=true]) .calle-cap{background:var(--tinta);border-color:var(--tinta);color:#fff;box-shadow:0 0 0 var(--tinta);transform:translateY(4px)}
+.calle button.calle-tecla:disabled .calle-pulsada,.calle button.calle-tecla[aria-disabled=true] .calle-pulsada{background:#fff;border-color:currentColor;color:inherit}
+.calle-numero{padding:0 3px;border-radius:3px;background:#fff;color:var(--tinta);font:inherit;font-size:11px;line-height:14px}
+.calle-escritorio .calle-pista{bottom:174px;max-width:520px}
+.calle-escritorio .calle-crear{bottom:170px}
+.calle.calle-escritorio .calle-pista-crear{bottom:252px}
+.calle-escritorio .calle-alerta{top:16px}
+.calle-escritorio .calle-aviso{top:16px}
+.calle-escritorio:has(.calle-alerta) .calle-aviso{top:90px}
+@media (max-width:839px){.calle-teclas{justify-content:center}.calle-escritorio .calle-pista{bottom:252px}.calle-escritorio .calle-crear{bottom:248px}.calle.calle-escritorio .calle-pista-crear{bottom:330px}}
+@media (prefers-reduced-motion:reduce){.calle-cap{transition:none}}
 
 /* Pintar en la pared y la patrulla */
 .calle-rotulo{padding:0 14px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;border:2px dashed var(--tinta);background:#fff;text-transform:uppercase;letter-spacing:.06em}
@@ -40,21 +72,24 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-crear-boquillas button{box-sizing:border-box;padding:0;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
 .calle-crear-boquillas button[aria-pressed=true]{background:var(--tinta);color:#fff}
 .calle .calle-pista-crear{bottom:calc(140px + env(safe-area-inset-bottom))}
-.calle-borde{position:absolute;inset:0;z-index:9;border:8px solid #ff5a36;pointer-events:none;animation:calle-aviso-borde 1s steps(2,jump-none) infinite}
-.calle-borde-ven{border-width:14px;animation-duration:.4s}
-@keyframes calle-aviso-borde{from{opacity:1}to{opacity:.25}}
-.calle-alerta{position:absolute;z-index:11;left:0;right:0;top:66px;margin:0 auto;width:max-content;max-width:calc(100% - 40px);box-sizing:border-box;padding:8px 14px;background:#ff5a36;color:#16151c;border:2px solid #16151c;font-size:15px;text-align:center;pointer-events:none}
-.calle-testigo{background:#fff}
+@media (max-width:599px){.calle:not(.calle-escritorio) .calle-pista-crear{bottom:calc(190px + env(safe-area-inset-bottom))}}
+.calle-borde{position:absolute;inset:0;z-index:9;border:8px solid #d3122c;pointer-events:none;animation:calle-sirena 1s step-end infinite}
+/* Azul y rojo, como la sirena. Dos cambios de ida y vuelta por segundo como mucho: más de tres pueden provocar crisis a quien tiene epilepsia fotosensible. */
+.calle-borde-ven{border-width:14px}
+.calle-borde-ven,.calle-borde-ven+.calle-alerta{animation-duration:.5s}
+@keyframes calle-sirena{0%{background-color:var(--sirena,transparent);border-color:#d3122c}50%{background-color:var(--sirena-2,transparent);border-color:#1a3fd6}}
+.calle-alerta{position:absolute;z-index:11;left:0;right:0;top:66px;margin:0 auto;width:max-content;max-width:calc(100% - 40px);box-sizing:border-box;padding:8px 14px;--sirena:#d3122c;--sirena-2:#1a3fd6;background:#d3122c;color:#fff;border:2px solid;border-color:#d3122c;font-size:15px;text-align:center;pointer-events:none;animation:calle-sirena 1s step-end infinite}
+.calle-testigo{background:#fff;color:#16151c;border-color:#16151c;animation:none}
 .calle-testigo .calle-viendo{background:rgba(22,21,28,.15)}
 .calle-visto{background:#ffd23f}
-.calle-viendo{display:block;height:6px;margin-top:6px;background:rgba(255,255,255,.55)}
-.calle-viendo span{display:block;height:100%;background:#16151c;transform-origin:left}
+.calle-viendo{display:block;height:6px;margin-top:6px;background:rgba(255,255,255,.35)}
+.calle-viendo span{display:block;height:100%;background:currentColor;transform-origin:left}
 .calle-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .calle-fundido{position:absolute;inset:0;z-index:8;background:#fcfcfa;pointer-events:none;opacity:0;animation:calle-fundido 1.1s linear}
 @keyframes calle-fundido{0%{opacity:0}35%,60%{opacity:1}100%{opacity:0}}
 .calle-alerta~.calle-aviso,.calle:has(.calle-alerta) .calle-aviso{top:180px}
 @media (max-width:599px){.calle-alerta{top:120px}}
-@media (prefers-reduced-motion:reduce){.calle-borde{animation:none}}
+@media (prefers-reduced-motion:reduce){.calle-borde,.calle-alerta{animation:none}}
 
 /* Paint de la firma: en el móvil, toda la pantalla; desde 600 px, un panel centrado */
 .calle-paint{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(252,252,250,.7)}
