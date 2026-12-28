@@ -49,7 +49,7 @@ function mismoSitio(a: Elegible, b: Elegible): boolean {
 }
 
 export class Controles {
- /** Se llama la primera vez que alguien mira, anda o toca (para ocultar la pista). */
+ /** Se llama la primera vez que alguien mira, anda o toca (para ocultar la pista del aire). */
  alInteractuar: (() => void) | null = null;
  /** Avisos breves para el visitante (por ejemplo, al tocar un sitio sin calle). */
  alAvisar: ((texto: string) => void) | null = null;

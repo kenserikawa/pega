@@ -140,6 +140,7 @@ const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
 
 const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
 const TACTIL = matchMedia('(pointer: coarse)').matches;
+const PISTA_MS = 5000;               // lo que dura la leyenda de la calle desde que se aterriza
 const PISTA = {
  calle: TACTIL ? 'Arrastra para mirar · joystick para andar, al borde para correr' : 'Haz clic para mirar con el ratón',
  aire: TACTIL ? 'Un dedo gira, dos mueven y acercan · toca una calle para bajar' : 'Arrastra para girar · botón central para mover · haz clic en una calle para bajar',
@@ -275,7 +276,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    e.montar().then(() => {
     if (!vivo || !e) return;
     c = new Controles(e, lienzo.current!);
-    c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
+    c.alInteractuar = () => setPista(x => ({ ...x, aire: false }));
     c.alAvisar = setNota;
     c.alCapturar = setCapturado;
     c.alElegirPared = sitio => { elegida.current = { tipo: 'pared', sitio }; proponerYa.current(); };
@@ -367,6 +368,14 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  useEffect(() => { if (momento === 'aire' && escena.current) escena.current.alGirar?.(escena.current.aireActual.giro); });
  // En el aire no se pega: al subir se deja de apuntar y se olvida el póster elegido.
  useEffect(() => { if (modo === 'aire') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); setConfirmar(false); } }, [modo]);
+
+ // La leyenda de la calle sale al aterrizar y se va sola: tocar algo ya se gastó en el aire (`alInteractuar` avisa una sola vez).
+ useEffect(() => {
+  if (modo !== 'calle') return;
+  setPista(x => ({ ...x, calle: true }));
+  const t = setTimeout(() => setPista(x => ({ ...x, calle: false })), PISTA_MS);
+  return () => clearTimeout(t);
+ }, [modo]);
 
  // Al apuntar, dónde pegar se propone solo (apuntar.ts): lo que se tocó mientras siga a mano; si no, un objeto o una pared, con una flecha si hay que andar.
  useEffect(() => {
