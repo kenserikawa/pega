@@ -188,3 +188,24 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-con-mandos .calle-stamina{bottom:calc(142px + env(safe-area-inset-bottom))}
 .calle-con-mandos .calle-pista{bottom:calc(180px + env(safe-area-inset-bottom))}
 }
+/* La pantalla de carga, con la imagen del juego, y el menú (en la calle, la pausa). Sin animación ninguno de los dos. */
+.calle-carga{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;background:var(--tinta)}
+.calle-carga img{display:block;width:min(100%,720px);height:auto;border:2px solid #16151c}
+.calle-carga .calle-mensaje{position:static;transform:none;width:auto;padding:8px 14px}
+.calle-menu{position:absolute;inset:0;z-index:14;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(31,63,174,.45)}
+.calle-menu-caja{position:relative;box-sizing:border-box;width:min(100%,340px);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:26px 22px 22px;background:#fcfcfa;border:3px solid #16151c;box-shadow:6px 6px 0 #16151c;color:#16151c}
+.calle-menu h1{margin:0 0 6px;font:800 34px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.02em;text-transform:uppercase;color:#d3122c}
+.calle-menu h1 i{font-style:normal;color:#16151c}
+.calle-menu-pausa{align-self:flex-start;margin:-6px 0 2px;padding:3px 8px;background:#ffd23f;border:2px solid #16151c;text-transform:uppercase;letter-spacing:.06em}
+.calle-menu .calle-boton{justify-content:space-between;min-height:48px;font-size:14px;border-color:#16151c;color:#16151c;box-shadow:3px 3px 0 #16151c}
+.calle-menu .calle-menu-jugar{background:#ffd23f;font-size:16px}
+.calle-menu .calle-boton:disabled{opacity:.55;box-shadow:none;cursor:default}
+.calle-menu .calle-boton span{padding:1px 6px;border:2px solid currentColor;font-size:10px}
+.calle-menu-cerrar{position:absolute;top:6px;right:6px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:none;color:#16151c;cursor:pointer}
+.calle-menu-boton{width:44px;padding:0;justify-content:center;margin-left:auto;pointer-events:auto}
+.calle-menu-boton+.calle-sonido{margin-left:0}
+.calle-aire .calle-menu-boton{margin-right:76px}
+@media (orientation:portrait) and (max-width:599px){
+.calle-con-mandos:not(.calle-aire,.calle-pintando) .calle-barra .calle-menu-boton{position:absolute;top:max(10px,env(safe-area-inset-top));right:calc(max(16px,env(safe-area-inset-right)) + 48px);margin:0}
+.calle:not(.calle-escritorio) .calle-mapa span{max-width:calc(100vw - 250px);white-space:normal}
+}

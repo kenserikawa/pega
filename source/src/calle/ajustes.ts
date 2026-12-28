@@ -2,6 +2,11 @@
 export const AJUSTES = {
  /** Si el mapa ampliado para el tiempo. Solo vale jugando en local: en el online el tiempo es de todos y no se para. */
  mapa: { paraElTiempo: true },
+ /**
+  * El menú. `cruce`: adonde baja «Jugar» la primera vez (#/3d/<cruce>). `paraElTiempo`: abierto en la calle es la pausa (patrulla, tráfico,
+  * semáforos, gente y sonido parados); como con el mapa, en una partida con más gente no debe pararlo.
+  */
+ menu: { cruce: 1071, paraElTiempo: true },
  /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
  zona: { ancho: 2, alto: 1.5, anchoMax: 3, altoMax: 1.9, abajo: 0.5 },
  /**
