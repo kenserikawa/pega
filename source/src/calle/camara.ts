@@ -163,6 +163,14 @@ export function mirarDesdeDetras(m: Mundo, pies: Vec, meta: Vec, e: Encuadre): {
 /** El encuadre para ver una pared con el muñeco a un lado, sin que la tape. */
 export const encuadrePared = (aspecto: number): Encuadre => ({ distancia: aspecto < 1 ? 3 : 2.6, lado: 0.85, altura: 1.6 });
 
+/**
+ * El encuadre para ver una pegatina a `metros` del muñeco: más cerca que el de una pared, que solo mide 10 cm. Se aparta a un
+ * lado lo que da esa distancia: con más, la cámara tendría que girar hasta verla de canto, o no verla. En vertical, lo que deja
+ * al muñeco dentro de la pantalla.
+ */
+export const encuadreObjeto = (aspecto: number, metros: number): Encuadre =>
+ ({ distancia: aspecto < 1 ? 1.8 : 1.5, lado: Math.min(aspecto < 1 ? 0.45 : 0.85, 0.6 * metros), altura: 1.6 });
+
 /** El encuadre de la detención: bajo, para ver a quien está en el suelo y a los dos de pie. */
 export const encuadreSuelo = (aspecto: number): Encuadre & { cabeceo: number } => ({ distancia: aspecto < 1 ? 4.6 : 3.4, lado: 0, altura: 0.75, cabeceo: -24 * GRADO });
 

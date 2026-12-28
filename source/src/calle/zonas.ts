@@ -3,8 +3,9 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
-import { cabeCamara, cruzaValla, libre, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { cabeCamara, cruzaValla, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
+import { puntoDe, type SitioObjeto } from './superficies.ts';
 import type { Terreno } from './terreno.ts';
 import { buscarAndando } from './patrulla.ts';
 
@@ -204,4 +205,27 @@ export function puestoParaPegar(m: Mundo, sitio: Sitio, desde: Punto): Punto {
   if (libre(m, p) && !cruzaValla(m, desde, p)) return p;
  }
  return [desde[0], desde[1]];
+}
+
+const A_UN_PASO_OBJETO = 0.55, VUELTA = Math.PI / 12;
+const DE_FRENTE = 4; // vueltas: hasta 60° de la normal la mano llega sin rodear el poste
+
+/**
+ * Dónde se planta para pegar en un objeto, a 0,55 m de la superficie: lo más de frente que quepa. Hasta 60° se prefiere la acera
+ * a la calzada; más allá ya da igual (de una placa, sin pasar detrás). Si nada vale, donde está.
+ */
+export function puestoParaObjeto(m: Mundo, s: SitioObjeto, de: Punto): Punto {
+ const { centro, normal } = puntoDe(s, 0), p = s.superficie, r = Math.atan2(normal[0], normal[1]);
+ const eje: Punto = p.tipo === 'cilindro' ? p.eje : [centro[0], centro[2]], d = A_UN_PASO_OBJETO + (p.tipo === 'cilindro' ? p.r : 0);
+ let calzada: Punto | null = null;
+ for (let k = 0; k <= (p.tipo === 'cilindro' ? 12 : 6); k++) {
+  if (k > DE_FRENTE && calzada) return calzada;
+  const lados = [k, -k].map((v): Punto => [eje[0] + Math.sin(r + v * VUELTA) * d, eje[1] + Math.cos(r + v * VUELTA) * d]);
+  for (const q of lados.sort((a, b) => lejos(a, de) - lejos(b, de))) {
+   if (!libre(m, q) || pegadoAPoste(m, q, RADIO_POSTE) || cruzaValla(m, de, q)) continue;
+   if (k > DE_FRENTE || !sobreCalzada(m, q)) return q;
+   calzada ??= q;
+  }
+ }
+ return [de[0], de[1]];
 }

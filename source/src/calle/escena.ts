@@ -1,12 +1,12 @@
 // La escena 3D en el navegador: renderer, luces, cámara aérea o a pie de calle y dibujo bajo demanda.
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import type { Poster } from './guardado.ts';
+import type { Pegatina, Poster } from './guardado.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
 import { contornoMaqueta, Maqueta } from './maqueta.ts';
-import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
@@ -24,14 +24,15 @@ import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { aZona, deZona, obraDe, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
-import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
+import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
+import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
 import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, moverCuerpo, recintoEn, salidaDe, sitioDePie, sobreCalzada } from './mundo.ts';
-import { TIEMPOS } from './pegado.ts';
+import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseLevantarse, poseReposo, poseTrepar } from './poses.ts';
 import { seVe } from './persecucion.ts';
@@ -42,6 +43,7 @@ import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
+import { Pegatinas, atlasDeLienzo } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
@@ -111,6 +113,8 @@ export class Escena {
  readonly materiales: Materiales;
  /** Los pósters pegados: solo se ven a pie de calle, a 150 m o menos. */
  readonly posteres: Posteres;
+ /** Las pegatinas de señales, farolas y semáforos: solo se ven a pie de calle; hasta 40 m, siempre (alguna, hasta 60). */
+ readonly pegatinas: Pegatinas;
  /** Los graffitis: se ven como los pósters, y también mientras se pintan. */
  readonly piezas: Piezas;
  /** La patrulla en cada fotograma, con lo que acaba de pasar. Solo hay patrulla desde la primera vez que se pinta. */
@@ -178,6 +182,8 @@ export class Escena {
  private pincel: THREE.Mesh | null = null;
  /** Pegando un póster: el muñeco va a su puesto (`t` de 0 a 1) y entonces empieza la animación, que sigue con la mano. */
  private pegado: { sitio: Sitio; pies: Punto; de: Punto; t: number; s: number } | null = null;
+ /** Lo mismo con una pegatina, ya guardada pero sin dibujar hasta que la mano llega a `punto`; `ms`, desde que está en su puesto. */
+ private pegada: { punto: Vec3; pies: Punto; de: Punto; t: number; s: number; ms: number } | null = null;
  private red: Red | null = null;
  private patrulla: Patrulla | null = null;
  private coche: Coche | null = null;
@@ -248,7 +254,7 @@ export class Escena {
  private giro: { de: { rumbo: number; cabeceo: number }; a: { rumbo: number; cabeceo: number }; t: number; s: number } | null = null;
  private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
 
- constructor(private lienzo: HTMLCanvasElement, private zona: Zona) {
+ constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona) {
   this.vallas = zona.id === 'malasana' ? VALLAS : [];
   this.contorno = contornoMaqueta(zona);
   this.barrio = { centro: [0, 0], limite: zona.limite };
@@ -286,6 +292,10 @@ export class Escena {
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
   this.posteres = new Posteres(raizPosteres, zona.edificios, TINTA, hojaDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
+  const raizPegatinas = new THREE.Group();
+  raizPegatinas.name = 'pegatinas';
+  this.escena.add(raizPegatinas);
+  this.pegatinas = new Pegatinas(raizPegatinas, zona.pegables, TINTA, atlasDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
   const raizPiezas = new THREE.Group();
   raizPiezas.name = 'graffitis';
   this.escena.add(raizPiezas, this.escupitajos.raiz);
@@ -557,7 +567,7 @@ export class Escena {
   if (this.trepada) this.avanzarTrepada(this.trepada, dt);
   else if (!this.atropello) this.jugador = pasoJugador(m, this.jugador, o, dt);
   this.avanzarTrafico(dt);
-  const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt), j = this.jugador;
+  const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt) || this.avanzarPegatina(dt), j = this.jugador;
   c.p = [j.p[0], j.p[1]];
   const g = this.giro;
   if (g) {
@@ -593,7 +603,7 @@ export class Escena {
   this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente, vigila = this.avanzarVigilantes(dt);
   this.avanzarReaparicion(dt);
-  return ronda || vigila || !!this.trepada || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  return ronda || vigila || !!this.trepada || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- el tráfico y los atropellos ----------
@@ -819,8 +829,9 @@ export class Escena {
   x.opinion = this.opinionFija;
   const libre = this.patrulla?.soltar();
   if (libre && this.secreta !== null) { x.devolver(this.secreta, libre); this.secreta = null; }
-  if (this.piezas.pintando || this.posteres.mano) { this.delito = 1; this.lugarDelito = [p[0], p[1]]; }
-  if (this.posteres.mano) this.obra = null;
+  const pegando = !!this.posteres.mano || this.pegada?.t === 1; // de camino todavía no se le nota
+  if (this.piezas.pintando || pegando) { this.delito = 1; this.lugarDelito = [p[0], p[1]]; }
+  if (pegando) this.obra = null;
   else if (this.piezas.pintando && this.creacion) this.obra = obraDe(this.creacion.sitio);
   this.piezas.pintando = false;
   this.delito = Math.max(0, this.delito - dt);
@@ -907,7 +918,7 @@ export class Escena {
   c.t = Math.max(0, Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1) * (c.entra ? 1 : -1)));
   if (!c.entra) { if (c.t <= 0) this.creacion = null; return 0; }
   if (antes >= 1) return this.seguirTrazada(c.sitio, dt);
-  const velocidad = this.acercarse(c, c.puesto.pies), p = this.jugador.p, n = c.sitio.tramo.normal;
+  const n = c.sitio.tramo.normal, velocidad = this.acercarse(c, c.puesto.pies, Math.atan2(-n[0], -n[1])), p = this.jugador.p;
   // Ya en su sitio, el brazo se levanta hacia el borde de la zona que le queda a mano, listo para pintar.
   if (c.t >= 1) {
    const { centro } = enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, SEPARACION), lado = Math.sign((p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0]);
@@ -928,11 +939,11 @@ export class Escena {
   return Math.hypot(q[0] - p[0], q[1] - p[1]) / dt;
  }
 
- /** Pone al muñeco donde toca de camino a `pies` y, al llegar, de cara a la pared. Devuelve a qué velocidad va. */
- private acercarse(c: { sitio: Sitio; de: Punto; t: number; s: number }, pies: Punto): number {
+ /** Pone al muñeco donde toca de camino a `pies` y, al llegar, mirando hacia `rumbo`. Devuelve a qué velocidad va. */
+ private acercarse(c: { de: Punto; t: number; s: number }, pies: Punto, rumbo: number): number {
   const k = suave(c.t), dx = pies[0] - c.de[0], dz = pies[1] - c.de[1], metros = Math.hypot(dx, dz);
-  const p: Punto = [c.de[0] + dx * k, c.de[1] + dz * k], n = c.sitio.tramo.normal, llega = c.t >= 1 || metros < 0.3;
-  this.jugador = { ...this.jugador, p, y: alturaSuelo(this.mundo(), p), v: [0, 0], rumbo: llega ? Math.atan2(-n[0], -n[1]) : Math.atan2(dx, dz) };
+  const p: Punto = [c.de[0] + dx * k, c.de[1] + dz * k], llega = c.t >= 1 || metros < 0.3;
+  this.jugador = { ...this.jugador, p, y: alturaSuelo(this.mundo(), p), v: [0, 0], rumbo: llega ? rumbo : Math.atan2(dx, dz) };
   return llega ? 0 : metros / c.s;
  }
 
@@ -942,7 +953,7 @@ export class Escena {
   if (!c) return 0;
   if (c.t < 1) {
    c.t = Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1));
-   const velocidad = this.acercarse(c, c.pies);
+   const n = c.sitio.tramo.normal, velocidad = this.acercarse(c, c.pies, Math.atan2(-n[0], -n[1]));
    if (c.t < 1) return velocidad;
    this.posteres.empezar();
    this.mirarA(enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, 0).centro, encuadrePared(this.camara.aspect));
@@ -952,8 +963,28 @@ export class Escena {
   return 0;
  }
 
- /** Deja al muñeco libre; si iba de camino, el póster se pega sin él. */
+ /** El muñeco va al objeto, lleva la mano al sitio y la pegatina aparece bajo ella. */
+ private avanzarPegatina(dt: number): number {
+  const c = this.pegada;
+  if (!c) return 0;
+  if (c.t < 1) {
+   c.t = Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1));
+   const velocidad = this.acercarse(c, c.pies, Math.atan2(c.punto[0] - c.pies[0], c.punto[2] - c.pies[1]));
+   if (c.t < 1) return velocidad;
+   this.mirarA(c.punto, encuadreObjeto(this.camara.aspect, Math.hypot(c.punto[0] - c.pies[0], c.punto[2] - c.pies[1])));
+   this.brazo.apuntar(c.punto);
+   return 0;
+  }
+  const antes = c.ms;
+  c.ms += dt * 1000;
+  if (antes < TIEMPOS_PEGATINA.aparece && c.ms >= TIEMPOS_PEGATINA.aparece) this.pegatinas.mostrar();
+  if (c.ms >= TIEMPOS_PEGATINA.gesto) { this.pegada = null; this.brazo.apuntar(null); }
+  return 0;
+ }
+
+ /** Deja al muñeco libre; si iba de camino, el póster o la pegatina se pegan sin él. */
  private dejarDePegar() {
+  if (this.pegada) { this.pegada = null; this.brazo.apuntar(null); this.pegatinas.mostrar(); }
   if (!this.pegado) return;
   this.pegado = null;
   this.brazo.apuntar(null);
@@ -1150,6 +1181,9 @@ export class Escena {
 
  dejarDeMirar() { this.giro = null; }
 
+ /** Hacia dónde mira la cámara o, si se está girando sola, hacia dónde acabará mirando. */
+ get rumboFinal(): number { return this.giro ? this.giro.de.rumbo + this.giro.a.rumbo : this.calleActual.rumbo; }
+
  private encuadre(): Encuadre {
   const normal = encuadrePara(this.camara.aspect), tr = this.transicion;
   return tr ? mezclarEncuadre(tr.de, tr.a ?? normal, suave(tr.t)) : normal;
@@ -1222,8 +1256,30 @@ export class Escena {
   return s * 1000 + PEGAR_MS;
  }
 
- /** Se está pegando un póster: no se anda ni se pega otro (mirar sí). */
- get pegando(): boolean { return this.posteres.bloquea; }
+ /** El centro de una pegatina en la escena: su altura es sobre el terreno al pie del objeto. */
+ puntoPegatina(s: SitioObjeto): Vec3 {
+  const { centro: [x, y, z] } = puntoDe(s, 0), pie = this.zona.pegables.find(o => o.id === s.superficie.objeto)?.p ?? [x, z];
+  return [x, this.grafico.terreno.cota(pie[0], pie[1]) + y, z];
+ }
+
+ /**
+  * Pega una pegatina, ya guardada: el muñeco se acerca y la pone con la mano (con «reducir movimiento» aparece ya).
+  * Devuelve los ms que tarda hasta quedar pegada.
+  */
+ pegarPegatina(p: Pegatina, sitio: SitioObjeto): number {
+  this.dejarDePegar();
+  if (sinMovimiento() || this.modo !== 'calle' || this.volando) return 0;
+  this.pegatinas.ocultar(p.id); // antes de que React la ponga: si no, se vería ya
+  const de: Punto = [...this.calleActual.p], pies = puestoParaObjeto(this.mundo(), sitio, de);
+  const metros = Math.hypot(pies[0] - de[0], pies[1] - de[1]), s = metros < 0.05 ? 0 : Math.max(0.3, metros / 3);
+  this.ponerAgachado(false);
+  this.pegada = { punto: this.puntoPegatina(sitio), pies, de, t: 0, s, ms: 0 };
+  this.despertar();
+  return s * 1000 + TIEMPOS_PEGATINA.gesto;
+ }
+
+ /** Se está pegando un póster o una pegatina: no se anda ni se pega otro (mirar sí). */
+ get pegando(): boolean { return this.posteres.bloquea || !!this.pegada; }
 
  /** Hay un vuelo en marcha (bajando o subiendo): los controles esperan. */
  get volando(): boolean { return this.animacion !== null || this.bajada !== null; }
@@ -1269,6 +1325,7 @@ export class Escena {
   if (this.muneco) this.muneco.grupo.visible = enCalle;
   if (!enCalle) {
    this.dejarDeCrear();
+   this.dejarDePegar();
    this.reaparicion = null;
    if (this.coche) this.coche.grupo.visible = false;
    for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values(), ...this.vigilantes.map(v => v.figura)]) x.grupo.visible = false;
@@ -1281,6 +1338,7 @@ export class Escena {
    for (const o of this.grafico.objetos) for (const x of o.mallas ?? []) x.visible = false;
    for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
    this.posteres.ver(null);
+   this.pegatinas.ver(null);
    this.carteles?.ver(null);
   }
  }
@@ -1342,6 +1400,7 @@ export class Escena {
    if (t.objeto) t.objeto.visible = ver;
   }
   this.posteres.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.pegatinas.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.piezas.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
@@ -1431,6 +1490,7 @@ export class Escena {
 
  destruir() {
   this.destruida = true;
+  this.dejarDePegar();
   cancelAnimationFrame(this.raf);
   clearTimeout(this.temporizador);
   clearTimeout(this.fondo);
@@ -1438,6 +1498,7 @@ export class Escena {
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();
+  this.pegatinas.destruir();
   this.piezas.destruir();
   this.frases.vaciar();
   this.escupitajos.vaciar();

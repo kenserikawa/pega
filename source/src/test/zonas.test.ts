@@ -4,9 +4,12 @@ import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import type { Pieza } from '../calle/graffiti.ts';
 import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
-import { crearMundo, libre, poseCruce, puntoDeAcera } from '../calle/mundo.ts';
+import { crearMundo, libre, pegadoAPoste, poseCruce, puntoDeAcera, RADIO_POSTE, sobreCalzada } from '../calle/mundo.ts';
 import { ALCANCE, enMundo, sitioTocado, type Sitio, tramos } from '../calle/pared.ts';
-import { conParedAMano, paredParaPoster, puestoParaPegar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { conParedAMano, paredParaPoster, puestoParaObjeto, puestoParaPegar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { FAROLA } from '../calle/objetos.ts';
+import { objetoAMano, puntoDe, type SitioObjeto, superficies } from '../calle/superficies.ts';
+import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const ZONA: Zona = {
@@ -173,4 +176,83 @@ test('pegar: en la esquina real, desde donde se propone una pared hay sitio para
   if (lejos(s, pie(q.sitio)) < 0.9) cerca++;
  }
  assert.ok(n > 30 && cerca / n > 0.9, `${cerca} de ${n}`);
+});
+
+/** En la columna de una farola, por el lado que mira hacia `u`, a 1,5 m. */
+const enColumna = (p: Punto, u: number): SitioObjeto => ({ superficie: superficies(farola(p))[1], u, v: 1.5, giro: 0 });
+const A_UN_PASO = 0.55 + FAROLA.rColumna;
+test('objeto: el muñeco se pone a 0,55 m de la superficie, delante de la pegatina', () => {
+ for (const u of [0, 1, -2.5]) {
+  const p = puestoParaObjeto(M, enColumna([20, 20], u), [25, 25]);
+  assert.ok(lejos(p, [20 + Math.sin(u) * A_UN_PASO, 20 + Math.cos(u) * A_UN_PASO]) < 0.01, `${u}: ${p}`);
+ }
+});
+test('objeto: con un edificio justo delante, alrededor y por el lado del que se viene', () => {
+ const poste: Punto = [55, 49.5], s = enColumna(poste, 0); // la fachada está en z = 50, a medio metro
+ for (const x of [52, 58]) {
+  const p = puestoParaObjeto(M, s, [x, 47]);
+  assert.ok(libre(M, p)); assert.ok(Math.abs(lejos(p, poste) - A_UN_PASO) < 0.01);
+  assert.equal(Math.sign(p[0] - 55), Math.sign(x - 55));
+ }
+});
+test('objeto: encerrado, donde está', () => {
+ assert.deepEqual(puestoParaObjeto(M, enColumna([55, 55], 0), [55, 47]), [55, 47]);
+});
+/** Lo que se aparta de la normal de la pegatina quien está en `p`, en grados. */
+const desvio = (s: SitioObjeto, p: Punto) => {
+ const { centro, normal } = puntoDe(s, 0), eje = s.superficie.tipo === 'cilindro' ? s.superficie.eje : [centro[0], centro[2]];
+ const a = Math.atan2(p[0] - eje[0], p[1] - eje[1]) - Math.atan2(normal[0], normal[1]);
+ return Math.round(Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180 / Math.PI);
+};
+test('objeto: con la acera solo detrás del poste, delante de la pegatina aunque sea la calzada', () => {
+ const m = crearMundo(ZONA_PRUEBA); // la calzada acaba en z = 4
+ for (const z of [2, 3.7, 4.3]) {
+  const s = enColumna([20, z], Math.PI), p = puestoParaObjeto(m, s, [20, 1]);
+  assert.equal(desvio(s, p), 0, `${z}`); assert.ok(sobreCalzada(m, p));
+ }
+});
+test('objeto: con la acera a 45° y la calzada delante, en la acera', () => {
+ const m = crearMundo(ZONA_PRUEBA), s = enColumna([20, 4.5], Math.PI), p = puestoParaObjeto(m, s, [20, 1]);
+ assert.equal(desvio(s, p), 45); assert.ok(!sobreCalzada(m, p) && libre(m, p));
+});
+test('objeto: con todo tapado hasta 60°, lo menos apartado que quede libre, sea acera o calzada', () => {
+ // la fachada está en z = 50; la acera llega hasta z = 49,2 y solo se pisa a partir de 105°
+ const m = crearMundo({ ...ZONA_PRUEBA, aceras: [[[[0, 40], [100, 40], [100, 49.2], [0, 49.2]]], [[[0, 60], [100, 60], [100, 70], [0, 70]]]] });
+ const s = enColumna([55, 49.35], 0), p = puestoParaObjeto(m, s, [55, 47]);
+ assert.equal(desvio(s, p), 75); assert.ok(libre(m, p) && sobreCalzada(m, p));
+});
+test('objeto: ante una placa no se pone detrás de ella', () => {
+ // mira a la fachada, a 40 cm: solo hay sitio por detrás
+ const cara = superficies({ id: 'senal:1', tipo: 'senal', p: [55, 49.6], rumbo: 0, placas: [{ codigo: 'R-101', descripcion: '', alta: '' }], soporte: 'poste', posicion: 'real' }).find(x => x.tipo === 'plana' && x.cara === 0)!;
+ assert.deepEqual(puestoParaObjeto(M, { superficie: cara, u: 0, v: 0, giro: 0 }, [55, 47]), [55, 47]);
+});
+test('objeto: en la zona real, desde la calzada, no se aparta más de 60° si a menos hay sitio', () => {
+ let n = 0;
+ for (const o of REAL.pegables.filter((_, i) => i % 20 === 0)) for (let k = 0; k < 8; k++) {
+  const de: Punto = [o.p[0] + Math.sin(k * Math.PI / 4) * 1.6, o.p[1] + Math.cos(k * Math.PI / 4) * 1.6];
+  const s = libre(MR, de) && sobreCalzada(MR, de) && objetoAMano(MR, [o], de, null, 0);
+  if (!s) continue;
+  n++;
+  const { centro, normal } = puntoDe(s, 0), c = s.superficie, r = Math.atan2(normal[0], normal[1]);
+  const [x, z] = c.tipo === 'cilindro' ? c.eje : [centro[0], centro[2]], d = 0.55 + (c.tipo === 'cilindro' ? c.r : 0);
+  const hay = [-60, -45, -30, -15, 0, 15, 30, 45, 60].some(g => {
+   const q: Punto = [x + Math.sin(r + g * Math.PI / 180) * d, z + Math.cos(r + g * Math.PI / 180) * d];
+   return libre(MR, q) && !pegadoAPoste(MR, q, RADIO_POSTE);
+  });
+  if (hay) assert.ok(desvio(s, puestoParaObjeto(MR, s, de)) <= 60, `${o.id} desde ${de}`);
+ }
+ assert.ok(n > 50, `${n}`);
+});
+test('objeto: en la zona real, junto a casi todos hay sitio para pegar sin pisar un poste', () => {
+ let n = 0, junto = 0;
+ for (const o of REAL.pegables.filter((_, i) => i % 40 === 0)) {
+  const de = puntoDeAcera(MR, o.p), s = de && objetoAMano(MR, [o], de, null, 0);
+  if (!s) continue;
+  n++;
+  const p = puestoParaObjeto(MR, s, de), { centro } = puntoDe(s, 0);
+  if (p[0] === de[0] && p[1] === de[1]) continue;
+  assert.ok(libre(MR, p) && !pegadoAPoste(MR, p, RADIO_POSTE), o.id);
+  if (lejos(p, [centro[0], centro[2]]) < 0.8) junto++;
+ }
+ assert.ok(n > 30 && junto / n > 0.9, `${junto} de ${n}`);
 });

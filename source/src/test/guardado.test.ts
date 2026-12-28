@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, esPegado, leer, limpiar, nuevoId, sinPoster, VACIO, type Pegado, type Poster } from '../calle/guardado.ts';
+import { claveLocal, conFirma, conPegatina, conPoster, deOtraPestana, escribir, esPegado, leer, limpiar, nuevoId, sinPegatina, sinPoster, VACIO, type Pegado, type Pegatina, type Poster } from '../calle/guardado.ts';
 
 function falso(inicial: Record<string, string> = {}): Storage {
  const m = new Map(Object.entries(inicial));
@@ -10,7 +10,8 @@ const lanza = (e: unknown) => ({ getItem: () => null, setItem() { throw e; }, re
 const PNG = 'data:image/png;base64,AAAA';
 
 const P: Poster = { id: 'p1', firma: 'f1', edificio: 'e', tramo: 0, s: 5, y: 1.5, giro: 0.01, fecha: '2026-12-27T10:00:00.000Z' };
-const D: Pegado = { version: 1, actual: 'f1', firmas: { f1: PNG }, posters: [P] };
+const D: Pegado = { version: 1, actual: 'f1', firmas: { f1: PNG }, posters: [P], pegatinas: [] };
+const PEG: Pegatina = { id: 's1', firma: 'f1', objeto: 'farola:1', parte: 'columna', cara: 0, u: 1, v: 1.5, giro: 0.1, fecha: '2026-12-28T10:00:00.000Z' };
 test('claveLocal', () => {
  for (const r of ['/pega/', '/pega/index.html', '/pega']) assert.equal(claveLocal(r, 'pegado'), 'estrato.v2:/pega/:pegado');
 });
@@ -64,7 +65,7 @@ test('escribir: guarda limpio; lleno; otro error', () => {
  assert.equal(escribir(lanza(new DOMException('', 'QuotaExceededError')), 'k', D), 'lleno');
  assert.equal(escribir(lanza(new Error('x')), 'k', D), 'error');
 });
-test('nuevoId: válido para esPegado', () => { assert.match(nuevoId('p'), /^p[\w-]{1,40}$/); assert.notEqual(nuevoId('f'), nuevoId('f')); });
+test('nuevoId: válido para esPegado', () => { assert.match(nuevoId('p'), /^p[\w-]{1,40}$/); assert.match(nuevoId('s'), /^s[\w-]{1,40}$/); assert.notEqual(nuevoId('f'), nuevoId('f')); });
 test('deOtraPestana: lo que otra pestaña guardó en esta clave, si se lee bien', () => {
  assert.deepEqual(deOtraPestana('k', falso({ k: JSON.stringify(D) }), 'k'), D);
  assert.equal(deOtraPestana('otra', falso({ k: JSON.stringify(D) }), 'k'), null);
@@ -72,4 +73,32 @@ test('deOtraPestana: lo que otra pestaña guardó en esta clave, si se lee bien'
  assert.equal(deOtraPestana('k', null, 'k'), null);
  // key null: la otra pestaña lo borró todo.
  assert.deepEqual(deOtraPestana(null, falso(), 'k'), VACIO);
+});
+test('leer: lo guardado antes de las pegatinas vale y sale sin ninguna', () => {
+ const { pegatinas: _, ...vieja } = D;
+ const r = leer(falso({ k: JSON.stringify(vieja) }), 'k');
+ assert.equal(r.modo, 'disponible'); assert.deepEqual(r.datos.pegatinas, []); assert.equal(r.datos.posters.length, 1);
+});
+test('leer: una pegatina rota o sin firma se descarta sin perder lo demás', () => {
+ const malas = [{ ...PEG, id: 's2', firma: 'fX' }, { ...PEG, id: 's3', u: 'x' }, { ...PEG, id: 's4', v: 99 }, { ...PEG, id: 's5', giro: 1 }, { ...PEG },
+  null, { ...PEG, id: 'p9' }, { ...PEG, id: 's6', objeto: '' }, { ...PEG, id: 's7', parte: 'lente' }, { ...PEG, id: 's8', cara: 3 },
+  { ...PEG, id: 's9', u: 7 }, { ...PEG, id: 's10', firma: 'constructor' }, { ...PEG, id: 's11', fecha: 'ayer' }];
+ const r = leer(falso({ k: JSON.stringify({ ...D, pegatinas: [PEG, ...malas] }) }), 'k');
+ assert.equal(r.modo, 'disponible'); assert.deepEqual(r.datos.pegatinas, [PEG]); assert.equal(r.datos.posters.length, 1);
+});
+test('conPegatina: con la 41 de un objeto se va la más antigua, y las de otros siguen', () => {
+ let d = conPegatina(D, { ...PEG, id: 'sotra', objeto: 'farola:2' });
+ for (let i = 0; i < 41; i++) d = conPegatina(d, { ...PEG, id: `s${i}` });
+ assert.equal(d.pegatinas.length, 41);
+ assert.ok(!d.pegatinas.some(p => p.id === 's0') && d.pegatinas.some(p => p.id === 's1') && d.pegatinas.some(p => p.id === 'sotra'));
+});
+test('limpiar: una firma que solo usa una pegatina se queda', () => {
+ const d = conPegatina({ ...D, posters: [], actual: '' }, PEG);
+ assert.ok('f1' in d.firmas); assert.ok(!('f1' in sinPegatina(d, 's1').firmas));
+});
+test('las pegatinas siguen al firmar, pegar pósters, guardar y releer', () => {
+ const d = sinPoster(conPoster(conFirma(conPegatina(D, PEG), 'f2', PNG), { ...P, id: 'p2' }), 'p1');
+ const a = falso();
+ assert.equal(escribir(a, 'k', d), 'guardado');
+ assert.deepEqual(deOtraPestana('k', a, 'k')!.pegatinas, [PEG]);
 });

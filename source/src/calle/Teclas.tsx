@@ -48,7 +48,7 @@ function usePulsadas(): ReadonlySet<string> {
  return pulsadas;
 }
 
-const RATON: Record<Momento, string> = { aire: 'Girar', calle: 'Mirar', apuntar: 'Elegir pared', crear: 'Pintar' };
+const RATON: Record<Momento, string> = { aire: 'Girar', calle: 'Mirar', apuntar: 'Elegir sitio', crear: 'Pintar' };
 const LETRAS = [['w', 'W'], ['a', 'A'], ['s', 'S'], ['d', 'D']];
 
 /** `central`: el dibujo señala la rueda, que también es un botón. */

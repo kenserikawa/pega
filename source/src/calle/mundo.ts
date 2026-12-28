@@ -81,12 +81,15 @@ export function crearMundo(zona: Zona, vallas: Valla[] = [], recintos: Recinto[]
 const celdaDe = (m: Mundo, p: Punto) => m.celdas.get(clave(Math.floor(p[0] / CELDA), Math.floor(p[1] / CELDA)));
 
 /** Los edificios de las celdas que tocan la caja de p ± 0,1 m, sin repetir (un punto en el borde de una celda mira las dos). */
-export function edificiosCerca(m: Mundo, p: Punto): Edificio[] {
- const vistos = new Set<Edificio>();
- for (let i = Math.floor((p[0] - 0.1) / CELDA); i <= Math.floor((p[0] + 0.1) / CELDA); i++)
-  for (let j = Math.floor((p[1] - 0.1) / CELDA); j <= Math.floor((p[1] + 0.1) / CELDA); j++)
+export function edificiosCerca(m: Mundo, p: Punto): Edificio[] { return [...edificiosAlrededor(m, p, 0.1)]; }
+
+/** Los edificios de las celdas que tocan el cuadrado de p ± `radio` metros, sin repetir. */
+export function edificiosAlrededor(m: Mundo, p: Punto, radio: number): Set<Edificio> {
+ const vistos = new Set<Edificio>(), celda = (x: number) => Math.floor(x / CELDA);
+ for (let i = celda(p[0] - radio); i <= celda(p[0] + radio); i++)
+  for (let j = celda(p[1] - radio); j <= celda(p[1] + radio); j++)
    for (const e of m.celdas.get(clave(i, j))?.edificios ?? []) vistos.add(e);
- return [...vistos];
+ return vistos;
 }
 
 export function cercaDelLimite(m: Mundo, p: Punto): boolean {
