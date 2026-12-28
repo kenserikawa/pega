@@ -48,7 +48,7 @@ function usePulsadas(): ReadonlySet<string> {
  return pulsadas;
 }
 
-const RATON: Record<Momento, string> = { aire: 'Girar', calle: 'Mirar', apuntar: 'Elegir pared', crear: 'Pintar' };
+const RATON: Record<Momento, string> = { aire: 'Girar', calle: 'Mirar', apuntar: 'Elegir sitio', crear: 'Pintar' };
 const LETRAS = [['w', 'W'], ['a', 'A'], ['s', 'S'], ['d', 'D']];
 
 /** `central`: el dibujo señala la rueda, que también es un botón. */
@@ -62,7 +62,8 @@ function Raton({ clic, rueda, central }: { clic: boolean; rueda: boolean; centra
  </svg>;
 }
 
-export function Teclas({ momento, mandos }: { momento: Momento; mandos: Mando[] }) {
+/** `espacio`: lo que hace ahora esa tecla a pie de calle. */
+export function Teclas({ momento, mandos, espacio }: { momento: Momento; mandos: Mando[]; espacio: string }) {
  const pulsadas = usePulsadas(), luz = encendidas(pulsadas, momento);
  const cap = (k: string, rotulo: string, clase = '') => <kbd key={k} className={`calle-cap ${clase}${luz.has(k) ? ' calle-pulsada' : ''}`}>{rotulo}</kbd>;
  const aPie = momento !== 'aire';
@@ -73,7 +74,7 @@ export function Teclas({ momento, mandos }: { momento: Momento; mandos: Mando[] 
    {aPie && <>
     <span className="calle-tecla"><span className="calle-wasd">{LETRAS.map(([k, r]) => cap(k, r, `calle-cap-${k}`))}</span><span className="calle-tecla-nombre">{momento === 'crear' ? 'Mover' : 'Andar'}</span></span>
     <span className="calle-tecla">{cap('Shift', '⇧ Mayús', 'calle-cap-mayus')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Deprisa' : 'Correr'}</span></span>
-    <span className="calle-tecla">{cap(' ', 'Espacio', 'calle-cap-espacio')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Pintar' : 'Saltar'}</span></span>
+    <span className="calle-tecla">{cap(' ', 'Espacio', 'calle-cap-espacio')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Pintar' : espacio}</span></span>
    </>}
    <span className="calle-tecla"><Raton clic={pulsadas.has('clic')} rueda={pulsadas.has('rueda') && momento === 'crear'} /><span className="calle-tecla-nombre">{RATON[momento]}</span></span>
    {!aPie && <span className="calle-tecla"><Raton clic={false} rueda={pulsadas.has('rueda') || pulsadas.has('central')} central /><span className="calle-tecla-nombre">Mover y acercar</span></span>}

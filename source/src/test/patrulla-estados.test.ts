@@ -324,3 +324,10 @@ function correrLibre(p: Punto, azar: () => number): Punto {
  correr(x, 30, () => en(p, false), () => x.estado.fase === 'persecucion');
  return x.estado.coche!.p;
 }
+test('patrulla: llamar dice si va a venir: no, donde te acaban de coger', () => {
+ const x = nueva();
+ x.retomar({ vigilada: { p: PARED, cuenta: 30 }, espera: null });
+ assert.equal(x.llamar(PARED), false);
+ x.retomar({ vigilada: null, espera: null });
+ assert.equal(x.llamar(PARED), true);
+});

@@ -111,3 +111,8 @@ test('gente: al aparecer en otra parte del barrio ya hay gente a la vista, no ll
  assert.ok(x.gente.some(g => dist(g.p, aqui) < 30), 'alguien cerca');
  assert.ok(x.gente.every(g => dist(g.p, aqui) < 80), 'los de antes ya no están');
 });
+test('gente: agachado, tampoco avisa de quien no puede verte', () => {
+ const x = uno(0.5, 10, false);
+ assert.ok(x.testigo(PARED));
+ assert.equal(x.testigo(PARED, true), null);
+});

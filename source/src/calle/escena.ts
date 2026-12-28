@@ -1,15 +1,20 @@
 // La escena 3D en el navegador: renderer, luces, cámara aérea o a pie de calle y dibujo bajo demanda.
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import type { Poster } from './guardado.ts';
+import type { Pegatina, Poster } from './guardado.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
 import { contornoMaqueta, Maqueta } from './maqueta.ts';
-import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
-import { choque, type EnMarcha, gravedad, PATRULLA, TURISMO } from './atropello.ts';
+import { abrirOjo, loQueSabe } from './ojo.ts';
+import { RECINTOS, VALLAS } from './recintosMalasana.ts';
+import { RONDAS } from './rondas.ts';
+import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
+import { type SucesoVigilante, Vigilante } from './vigilante.ts';
+import { choque, type EnMarcha, gravedad, PATRULLA, FURGONETA, TURISMO } from './atropello.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
 import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
@@ -19,32 +24,38 @@ import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { aZona, deZona, obraDe, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
-import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
+import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
+import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces, SOL } from './estilo.ts';
 import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
+import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, moverCuerpo, recintoEn, salidaDe, sitioDePie, sobreCalzada } from './mundo.ts';
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
-import { TIEMPOS } from './pegado.ts';
+import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
-import { Animador, poseEncogido, poseLevantarse, poseReposo } from './poses.ts';
+import { Animador, poseEncogido, poseLata, poseLevantarse, poseReposo, poseTrepar } from './poses.ts';
+import { Lata } from './lata.ts';
+import { golpeDe, type Sonido } from './sonido.ts';
 import { seVe } from './persecucion.ts';
+import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
-import { Policia } from './policia.ts';
+import { soltarSignos } from './signos.ts';
+import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { sitiosCarteles } from './rotulos.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
+import { Pegatinas, atlasDeLienzo } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { BLANCO, MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
 import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
 import { CAPA_TRAZOS, crearCristales, crearTrazos, trazosDesdeElAire } from './trazos.ts';
 import { Escaparates, REFLEJO } from './reflejos.ts';
-import { Turismo } from './turismo.ts';
+import { Flota, siluetaDe } from './turismo.ts';
 
 /** Lo que pasa en un atropello: te tira, ya estás en pie (y cojo), o has muerto y vas a reaparecer. */
 export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
@@ -62,9 +73,11 @@ export type Modo = 'aire' | 'calle';
 
 const FOV = 65;
 const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
+const TOMA_IMPULSO = 0.12;   // s que el brazo va hacia atrás antes de soltar la lata que se tira
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
+const VIGILANTE_LEJOS = 160;  // m a los que su ronda se queda parada
 const OIR = 9;               // m a los que se lee lo que dice alguien que no sale en pantalla
 const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
@@ -108,6 +121,8 @@ export class Escena {
  readonly materiales: Materiales;
  /** Los pósters pegados: se ven a 150 m o menos, a pie de calle o de lo que se mira desde el aire acercado. */
  readonly posteres: Posteres;
+ /** Las pegatinas de señales, farolas y semáforos: solo se ven a pie de calle; hasta 40 m, siempre (alguna, hasta 60). */
+ readonly pegatinas: Pegatinas;
  /** Los graffitis: se ven como los pósters, y también mientras se pintan. */
  readonly piezas: Piezas;
  /** La patrulla en cada fotograma, con lo que acaba de pasar. Solo hay patrulla desde la primera vez que se pinta. */
@@ -182,8 +197,28 @@ export class Escena {
  private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean } | null = null;
  private marco: THREE.Mesh | null = null;
  private pincel: THREE.Mesh | null = null;
+ /** La lata con la que pinta, que sale de la mochila, y el color y la boquilla elegidos. */
+ private lata: Lata | null = null;
+ private pinta = { color: '#ff5e57', grosor: AJUSTES.boquillas[1].grosor };
+ private pisadas = 0;
+ /** Algo suena: un paso con las latas en la mochila (`fuerza` según lo deprisa que va) o un gesto con la lata. `n`, cuál de la serie. */
+ alSonido: ((s: Sonido, fuerza: number, n: number) => void) | null = null;
+ /** El spray: en cada fotograma a pie de calle, el grosor (mm) de la boquilla con la que se está pintando, o 0. */
+ alSpray: ((grosor: number) => void) | null = null;
+ /** Las latas que quedan para tirar en esta persecución, la que va por el aire y lo que falta para poder tirar otra. */
+ latas = AJUSTES.latas.lleva;
+ alLatas: ((quedan: number) => void) | null = null;
+ /** La lata tirada ha llegado: si le ha dado a un policía o no. */
+ alLatazo: ((da: boolean) => void) | null = null;
+ private tiro: { t: number; s: number; k: number; de: THREE.Vector3 | null; a: THREE.Vector3 } | null = null;
+ private entreTiros = 0;
+ private proyectil: Lata | null = null;
+ /** Con qué boquilla se está pintando ahora mismo (0, con ninguna): lo dicen los controles. */
+ rocia: (() => number) | null = null;
  /** Pegando un póster: el muñeco va a su puesto (`t` de 0 a 1) y entonces empieza la animación, que sigue con la mano. */
  private pegado: { sitio: Sitio; pies: Punto; de: Punto; t: number; s: number } | null = null;
+ /** Lo mismo con una pegatina, ya guardada pero sin dibujar hasta que la mano llega a `punto`; `ms`, desde que está en su puesto. */
+ private pegada: { punto: Vec3; pies: Punto; de: Punto; t: number; s: number; ms: number } | null = null;
  private red: Red | null = null;
  private patrulla: Patrulla | null = null;
  private coche: Coche | null = null;
@@ -219,13 +254,27 @@ export class Escena {
  enPausa = false;
  alAtropello: ((s: SucesoAtropello, kmh: number) => void) | null = null;
  private trafico: Trafico | null = null;
- private turismos = new Map<number, Turismo>();
+ /** Los coches del tráfico, todos en unas pocas mallas: se hace la primera vez que pasa alguno. */
+ private flota: Flota | null = null;
  /** Dónde estaba cada coche en el fotograma anterior (−1, la patrulla). */
  private estaban = new Map<number, { p: Punto; rumbo: number }>();
  private atropello: Atropello | null = null;
  private cojera = 0;
  private stamina = new Stamina();
  private moviendose = false;
+ /** Las vallas y los recintos dibujados a mano: solo los hay en Malasaña. */
+ private readonly vallas: typeof VALLAS;
+ private trepada: Trepada | null = null;
+ private agachado = false;
+ private juntoAValla = false;
+ private vigilantes: { v: Vigilante; figura: Policia }[] = [];
+ /** Lo que se abre el ojo de sigilo, de 0 a 1; null si no hace falta. */
+ alOjo: ((valor: number | null) => void) | null = null;
+ /** Lo que acaba de pasar con un vigilante; `viene`: si ha salido la patrulla a su llamada. */
+ alSigilo: ((s: SucesoVigilante[], viene: boolean) => void) | null = null;
+ /** Hay una reja a mano que se puede trepar, o ya no. */
+ alValla: ((cerca: boolean) => void) | null = null;
+ alAgacharse: ((agachado: boolean) => void) | null = null;
  /** Al cambiar la stamina (de 0 a 1), o al echar a andar o pararse. */
  alStamina: ((valor: number, moviendose: boolean) => void) | null = null;
  /** Segundos que lleva un coche en marcha empujándolo: si no se aparta, acaba en el suelo. */
@@ -241,7 +290,8 @@ export class Escena {
  private giro: { de: { rumbo: number; cabeceo: number }; a: { rumbo: number; cabeceo: number }; t: number; s: number } | null = null;
  private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
 
- constructor(private lienzo: HTMLCanvasElement, private zona: Zona) {
+ constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona) {
+  this.vallas = zona.id === 'malasana' ? VALLAS : [];
   this.contorno = contornoMaqueta(zona);
   this.barrio = { centro: [0, 0], limite: zona.limite };
   this.encuadrarBarrio(1); // aproximado: ajustarTamano lo hace con la forma de la pantalla
@@ -278,6 +328,10 @@ export class Escena {
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
   this.posteres = new Posteres(raizPosteres, zona.edificios, TINTA, hojaDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
+  const raizPegatinas = new THREE.Group();
+  raizPegatinas.name = 'pegatinas';
+  this.escena.add(raizPegatinas);
+  this.pegatinas = new Pegatinas(raizPegatinas, zona.pegables, TINTA, atlasDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
   const raizPiezas = new THREE.Group();
   raizPiezas.name = 'graffitis';
   this.escena.add(raizPiezas, this.escupitajos.raiz);
@@ -300,7 +354,7 @@ export class Escena {
   * Los objetos, los trazos, el mundo y los programas de la calle se preparan después, en segundo plano.
   */
  async montar(): Promise<void> {
-  const pasos = pasosCiudad(this.grafico, this.zona, this.materiales);
+  const pasos = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas);
   const t = performance.now();
   for (let hecho = false; !hecho;) {
    await ceder();
@@ -316,7 +370,7 @@ export class Escena {
 
  /** El mundo de choques y aceras: se crea la primera vez que hace falta (o antes, en segundo plano). */
  mundo(): Mundo {
-  return this.mundoHecho ??= medido('mundo', () => crearMundo(this.zona));
+  return this.mundoHecho ??= medido('mundo', () => crearMundo(this.zona, this.vallas, this.vallas.length ? RECINTOS : []));
  }
 
  /** Un tramo de la creación del muñeco (unos milisegundos). */
@@ -326,6 +380,13 @@ export class Escena {
   if (!r.done) return;
   this.creandoMuneco = null;
   this.muneco = r.value;
+  // La mochila de las latas, con su propio material (se desvanece con él), y la lata, guardada.
+  const f = figurasDe(this.muneco), mochila = new THREE.Mesh(f.complemento(1)!.geometria, Object.assign(f.cosas.clone(), { transparent: true }));
+  mochila.name = 'mochila'; mochila.castShadow = true;
+  this.muneco.llevar('pecho', mochila);
+  this.lata = new Lata(f.cosas);
+  this.lata.alSonar = (s, n) => this.alSonido?.(s, 1, n);
+  this.escena.add(this.lata.grupo);
   void this.muneco.reflejo; // hecho ya: así su programa se compila al calentar la calle, con lo demás
   this.muneco.grupo.visible = false;
   this.escena.add(this.muneco.grupo);
@@ -403,6 +464,8 @@ export class Escena {
   // Lo pintado y pegado, alrededor de lo que se mira (volando, de donde se baja o se sube).
   const mira = this.animacion && foco ? foco : this.centro();
   this.verPegado(conDetalle(!!this.pegadoEn, (y - cota) / DESDE_ALTO, OBJETOS_AIRE) ? mira : null);
+  // Las pegatinas, solo al bajar o subir y ya cerca del suelo: así no aparecen de golpe al aterrizar.
+  this.pegatinas.ver(k < 1 && foco ? foco : null);
   if (this.faltaEnElAire()) this.programarFondo();
  }
 
@@ -498,7 +561,13 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : [])].filter(x => !x.visible);
+  // Los coches también: uno de cada silueta, que no se verá, para que sus programas no se compilen al cruzarse con el primero.
+  if (this.conTrafico && !this.flota) {
+   this.escena.add((this.flota = new Flota(g.terreno, AJUSTES.trafico.coches + 2, this.hondo)).grupo);
+   this.flota.poner([0, 2].map(id => ({ id, p: cerca, rumbo: 0, velocidad: 0, modelo: 0 })), 0);
+   this.flota.grupo.visible = false;
+  }
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : [])].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   this.materiales.blanco.color.copy(this.blanco);
   const sombra = this.renderer.shadowMap.needsUpdate;
@@ -584,6 +653,9 @@ export class Escena {
   this.animador = new Animador();
   this.caida = this.golpe = 0;
   this.atropello = null;
+  this.trepada = null;
+  this.ponerAgachado(false);
+  this.dejarloLosVigilantes();
   this.cojera = this.inmune = this.arrastre = 0;
   this.stamina = new Stamina();
   this.moviendose = false;
@@ -609,14 +681,16 @@ export class Escena {
   this.cojera = Math.max(0, this.cojera - dt);
   this.inmune = Math.max(0, this.inmune - dt);
   if (this.atropello) o = QUIETO; else if (this.cojera) o = cojear(o);
+  o = this.sigilo(o);
   const habia = this.stamina.valor, antes = this.moviendose;
   this.moviendose = !!(o.dir[0] || o.dir[1]);
   if (this.stamina.avanzar(o.corre, dt)) o = { ...o, velocidad: ESPRINTAR };
   if (this.stamina.valor !== habia || this.moviendose !== antes) this.alStamina?.(this.stamina.valor, this.moviendose);
   const m = this.mundo(), c = this.calleActual;
-  if (!this.atropello) this.jugador = pasoJugador(m, this.jugador, o, dt);
+  if (this.trepada) this.avanzarTrepada(this.trepada, dt);
+  else if (!this.atropello) this.jugador = pasoJugador(m, this.jugador, o, dt);
   this.avanzarTrafico(dt);
-  const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt), j = this.jugador;
+  const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt) || this.avanzarPegatina(dt), j = this.jugador;
   c.p = [j.p[0], j.p[1]];
   const g = this.giro;
   if (g) {
@@ -625,16 +699,41 @@ export class Escena {
    c.cabeceo = g.de.cabeceo + g.a.cabeceo * suave(g.t);
    if (g.t >= 1) this.giro = null;
   }
-  const velocidad = andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t, cojera: Math.min(1, this.cojera / 0.6) }, dt);
+  const velocidad = andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t, cojera: Math.min(1, this.cojera / 0.6), agachado: this.agachado }, dt);
   const pintando = !!this.creacion?.entra && this.creacion.t >= 1; // anda de lado sin soltar la mano de la pared
-  const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' }, dt);
+  const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' || !!this.trepada }, dt);
   j.rumbo = b.rumbo;
+  // Las latas de la mochila suenan a cada paso, más cuanto más deprisa; en el aire, tirado o parado, nada.
+  if (this.animador.pisadas !== this.pisadas) {
+   this.pisadas = this.animador.pisadas;
+   if (j.estado === 'suelo' && !this.atropello && !this.caida) this.alSonido?.('paso', golpeDe(velocidad), this.pisadas);
+  }
+  const spray = this.rocia?.() ?? 0, lata = this.lata;
+  this.alSpray?.(spray);
+  if (spray) lata?.apurar();
+  const gesto = lata?.avanzar(dt) ?? null, cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0], tira = this.tiro;
+  // Al tirar una lata el brazo va atrás por encima del hombro y sale hacia delante.
+  const lanza = tira && tira.t < 0.33 ? { peso: tira.t < 0.18 ? 1 : 1 - (tira.t - 0.18) / 0.15, saca: tira.t < 0 ? suave(1 + tira.t / TOMA_IMPULSO) : Math.max(0, 1 - tira.t / 0.14), agita: 0 } : null;
   if (this.atropello) this.avanzarAtropello(this.atropello, dt);
   else {
-   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : b.pose);
+   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : this.trepada ? poseTrepar(b.pose, avance(this.trepada)) : lanza ? poseLata(b.pose, lanza) : gesto ? poseLata(b.pose, gesto) : b.pose);
    this.muneco?.colocar(this.pies(), j.rumbo, this.caida);
   }
-  if (!this.caida && !this.atropello) this.muneco?.alcanzar(b.punto, b.peso, j.rumbo);
+  if (!this.caida && !this.atropello) {
+   // Al cambiar de boquilla la mano trae la lata hacia la cara; al cambiar de color, la baja a por otra.
+   const fuera = gesto ? 0.2 * gesto.sube + 0.12 * gesto.baja : 0, alto = gesto ? 0.1 * gesto.sube - 0.5 * gesto.baja : 0;
+   this.muneco?.alcanzar([b.punto[0] + n[0] * fuera, b.punto[1] + alto, b.punto[2] + n[1] * fuera], b.peso * (1 - (gesto?.peso ?? 0)), j.rumbo);
+  }
+  this.avanzarTiro(dt);
+  if (lata?.fuera && this.muneco && gesto) {
+   if (this.atropello || this.caida) lata.quitar();
+   else {
+    const mano = this.muneco.hueso('manoD');
+    mano.updateWorldMatrix(true, false);
+    // En el puño; echa hacia la pared, y mientras la saca y la agita, hacia donde mira el cuerpo.
+    lata.colocar(new THREE.Vector3(0, -0.07, 0).applyMatrix4(mano.matrixWorld), cr && gesto.peso < 0.5 ? [-n[0], -n[1]] : [Math.sin(j.rumbo), Math.cos(j.rumbo)], gesto.agita * gesto.peso);
+   }
+  }
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
   const cerca = alrededor(m, c.p, RADIO_CAMARA + (this.atropello ? 4 : 0));
@@ -650,9 +749,9 @@ export class Escena {
   this.distancia = acercar(Math.min(this.distancia, e.distancia), libre, dt);
   this.colocarCamaraCalle();
   this.visor.mirar(this.camara);
-  const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
+  const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente, vigila = this.avanzarVigilantes(dt);
   this.avanzarReaparicion(dt);
-  return ronda || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  return ronda || vigila || !!this.trepada || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- el tráfico y los atropellos ----------
@@ -682,7 +781,7 @@ export class Escena {
   if (this.patrulla) this.patrulla.hueco = (q, rumbo) => t.hueco(q, rumbo, caido);
   const coches: (EnMarcha & { id: number })[] = [...t.coches, ...(suya ? [{ ...suya, id: -1 }] : [])];
   let empuja = false;
-  if (!caido && !this.reaparicion) for (const c of coches) empuja = this.chocar(c, dt) || empuja;
+  if (!caido && !this.reaparicion && !this.trepada) for (const c of coches) empuja = this.chocar(c, dt) || empuja;
   if (!empuja) this.arrastre = 0;
   if (this.atropello && !this.atropello.levanta) this.atropello.trapo.avanzar(dt, {
    suelo: (x, z) => this.grafico.terreno.cota(x, z) - (sobreCalzada(m, [x, z]) ? BORDILLO : 0),
@@ -690,18 +789,17 @@ export class Escena {
    coches: coches.filter(c => Math.hypot(c.p[0] - p[0], c.p[1] - p[1]) < 12).map(c => this.enElSuelo(c)),
   });
   this.estaban = new Map(coches.map(c => [c.id, { p: [c.p[0], c.p[1]], rumbo: c.rumbo }]));
-  for (const c of t.coches) {
-   let x = this.turismos.get(c.id);
-   if (!x) { x = new Turismo(c.modelo, TINTA, this.grafico.terreno); this.turismos.set(c.id, x); this.escena.add(x.grupo); }
-   x.grupo.visible = this.visor.ve(m, -100 - c.id, { p: c.p, y: this.grafico.terreno.cota(...c.p) }, dt);
-   x.poner(c);
-  }
-  for (const [id, x] of this.turismos) if (!t.coches.some(c => c.id === id)) { this.escena.remove(x.grupo); x.dispose(); this.turismos.delete(id); }
+  if (!this.flota) this.escena.add((this.flota = new Flota(this.grafico.terreno, AJUSTES.trafico.coches + 2, this.hondo)).grupo);
+  this.flota.grupo.visible = true;
+  this.flota.poner(t.coches.filter(c => this.visor.ve(m, -100 - c.id, { p: c.p, y: this.grafico.terreno.cota(...c.p) }, dt)), dt);
  }
 
+ /** Los coches van 14 cm bajo la acera solo en la calzada: en las calles peatonales el suelo está a ras. */
+ private hondo = (p: Punto) => hondoEn(this.mundo(), p);
+
  private enElSuelo(c: EnMarcha & { id: number }): EnElSuelo {
-  const s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), alto = (f: number) => this.grafico.terreno.cota(c.p[0] + s * f, c.p[1] + k * f), a = alto(1.35), b = alto(-1.35);
-  return { ...c, casco: c.id < 0 ? PATRULLA : TURISMO, y: (a + b) / 2 - BORDILLO, sube: (a - b) / 2.7 };
+  const s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), alto = (f: number) => alturaSuelo(this.mundo(), [c.p[0] + s * f, c.p[1] + k * f]), a = alto(1.35), b = alto(-1.35);
+  return { ...c, casco: c.id < 0 ? PATRULLA : siluetaDe(c.id) ? FURGONETA : TURISMO, y: (a + b) / 2, sube: (a - b) / 2.7 };
  }
 
  /** Devuelve si lo empuja un coche que va deprisa. */
@@ -729,7 +827,7 @@ export class Escena {
   this.giro = null;
   this.brazo = new Brazo();
   if (c.id >= 0) this.trafico!.golpeado(c.id);
-  if (muere) this.patrulla?.abandonar();
+  if (muere) { this.patrulla?.abandonar(); this.dejarloLosVigilantes(); }
   this.encuadrar(encuadreCaida(this.camara.aspect), 500);
   this.alAtropello?.('cae', kmh);
  }
@@ -826,6 +924,7 @@ export class Escena {
    this.creacion.entra = false;
    this.quitarMarco();
    this.apuntarMano(null);
+   this.lata?.guardar(sinMovimiento());
    // Con la patrulla encima, mirando a la pared no se podría echar a correr.
    const x = this.patrulla?.alerta ? this.patrulla.estado : null, viene = x && (x.agentes[0]?.p ?? x.coche?.p);
    c.rumbo = viene ? rumboDeHuida(this.mundo(), c.p, this.creacion.puesto.rumbo, viene) : this.creacion.puesto.rumbo;
@@ -835,6 +934,7 @@ export class Escena {
   }
   this.dejarDeCrear();
   this.dejarDePegar();
+  this.ponerAgachado(false);
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
@@ -842,6 +942,7 @@ export class Escena {
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
+  this.lata?.sacar(this.pinta.color, this.pinta.grosor, sinMovimiento());
   this.prepararPatrulla();
   this.despertar();
  }
@@ -854,10 +955,10 @@ export class Escena {
  }
 
  private prepararPatrulla(): Patrulla {
-  this.patrulla ??= new Patrulla(this.mundo(), p => rutaHasta(this.red ??= crearRed(this.zona), this.mundo(), p), Math.random, this.primeraPatrulla);
-  if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
+  this.patrulla ??= new Patrulla(this.mundo(), p => rutaHasta(this.red ??= crearRed(this.zona, this.mundo()), this.mundo(), salidaDe(this.mundo(), p) ?? p), Math.random, this.primeraPatrulla);
+  if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno, this.hondo); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
   for (let k = this.policias.length; k < 2 && this.muneco; k++) {
-   const x = new Policia(this.muneco, TINTA);
+   const x = new Policia(this.muneco);
    x.grupo.visible = false;
    this.escena.add(x.grupo);
    this.policias.push(x);
@@ -874,17 +975,20 @@ export class Escena {
   x.opinion = this.opinionFija;
   const libre = this.patrulla?.soltar();
   if (libre && this.secreta !== null) { x.devolver(this.secreta, libre); this.secreta = null; }
-  if (this.piezas.pintando || this.posteres.mano) { this.delito = 1; this.lugarDelito = [p[0], p[1]]; }
-  if (this.posteres.mano) this.obra = null;
+  const pegando = !!this.posteres.mano || this.pegada?.t === 1; // de camino todavía no se le nota
+  if (this.piezas.pintando || pegando) { this.delito = 1; this.lugarDelito = [p[0], p[1]]; }
+  if (pegando) this.obra = null;
   else if (this.piezas.pintando && this.creacion) this.obra = obraDe(this.creacion.sitio);
   this.piezas.pintando = false;
   this.delito = Math.max(0, this.delito - dt);
+  const colado = this.colado && !this.caida;
+  if (colado) this.lugarDelito = [p[0], p[1]];
   const e = this.patrulla?.estado, atento = !e || (e.fase === 'calma' && !e.coche && !this.patrulla!.vetado(p));
   const pintando = !!this.creacion?.entra, obras = this.piezas.cerca(p, AJUSTES.gente.lejos);
   if (this.obra && !pintando && !obras.some(o => o.id === this.obra!.id)) this.obra = null; // borrada
-  const sucesos = x.avanzar(dt, { p, delinque: this.delito > 0, atento, obra: this.obra, pintando, obras });
+  const sucesos = x.avanzar(dt, { p, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, obra: this.obra, pintando, obras });
   for (const s of sucesos) {
-   if (s.tipo === 'avisa') this.prepararPatrulla().llamar(this.lugarDelito);
+   if (s.tipo === 'avisa') this.prepararPatrulla().llamar(salidaDe(this.mundo(), this.lugarDelito) ?? this.lugarDelito);
    if (s.tipo === 'escupe') { const { p: q, y, rumbo } = s.quien; this.escupitajos.lanzar([q[0] + Math.sin(rumbo) * 0.3, y + 1.5, q[1] + Math.cos(rumbo) * 0.3], s.blanco!); }
    if (s.tipo === 'secreta') { this.secreta = s.quien.id; this.prepararPatrulla().secreta(s.quien, [p[0], p[1]]); }
   }
@@ -894,7 +998,7 @@ export class Escena {
   for (const a of gente) {
    if (!this.peatones.has(a.id)) {
     if (nuevos-- <= 0) continue;
-    const q = new Peaton(this.muneco, a.id, TINTA);
+    const q = new Peaton(this.muneco, a.id);
     this.peatones.set(a.id, q);
     this.escena.add(q.grupo);
    }
@@ -902,7 +1006,7 @@ export class Escena {
   }
   this.escupitajos.avanzar(dt);
   this.frases.poner(gente.flatMap(a => (a.dicho && this.seOye(a, p) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : [])), AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
-  this.alTestigo?.(atento ? x.testigo(p) : null, sucesos);
+  this.alTestigo?.(atento ? x.testigo(p, this.agachado) : null, sucesos);
   return true;
  }
 
@@ -929,6 +1033,8 @@ export class Escena {
 
  private dejarDeCrear() {
   if (this.creacion) this.brazo.apuntar(null);
+  // Si se iba ya de la pared, la lata acaba de guardarse sola; si no (se sube al mapa, lo atropellan), desaparece.
+  if (this.creacion?.entra) this.lata?.quitar();
   this.creacion = null;
   this.quitarMarco();
  }
@@ -960,7 +1066,7 @@ export class Escena {
   c.t = Math.max(0, Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1) * (c.entra ? 1 : -1)));
   if (!c.entra) { if (c.t <= 0) this.creacion = null; return 0; }
   if (antes >= 1) return this.seguirTrazada(c.sitio, dt);
-  const velocidad = this.acercarse(c, c.puesto.pies), p = this.jugador.p, n = c.sitio.tramo.normal;
+  const n = c.sitio.tramo.normal, velocidad = this.acercarse(c, c.puesto.pies, Math.atan2(-n[0], -n[1])), p = this.jugador.p;
   // Ya en su sitio, el brazo se levanta hacia el borde de la zona que le queda a mano, listo para pintar.
   if (c.t >= 1) {
    const { centro } = enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, SEPARACION), lado = Math.sign((p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0]);
@@ -981,11 +1087,11 @@ export class Escena {
   return Math.hypot(q[0] - p[0], q[1] - p[1]) / dt;
  }
 
- /** Pone al muñeco donde toca de camino a `pies` y, al llegar, de cara a la pared. Devuelve a qué velocidad va. */
- private acercarse(c: { sitio: Sitio; de: Punto; t: number; s: number }, pies: Punto): number {
+ /** Pone al muñeco donde toca de camino a `pies` y, al llegar, mirando hacia `rumbo`. Devuelve a qué velocidad va. */
+ private acercarse(c: { de: Punto; t: number; s: number }, pies: Punto, rumbo: number): number {
   const k = suave(c.t), dx = pies[0] - c.de[0], dz = pies[1] - c.de[1], metros = Math.hypot(dx, dz);
-  const p: Punto = [c.de[0] + dx * k, c.de[1] + dz * k], n = c.sitio.tramo.normal, llega = c.t >= 1 || metros < 0.3;
-  this.jugador = { ...this.jugador, p, y: alturaSuelo(this.mundo(), p), v: [0, 0], rumbo: llega ? Math.atan2(-n[0], -n[1]) : Math.atan2(dx, dz) };
+  const p: Punto = [c.de[0] + dx * k, c.de[1] + dz * k], llega = c.t >= 1 || metros < 0.3;
+  this.jugador = { ...this.jugador, p, y: alturaSuelo(this.mundo(), p), v: [0, 0], rumbo: llega ? rumbo : Math.atan2(dx, dz) };
   return llega ? 0 : metros / c.s;
  }
 
@@ -995,7 +1101,7 @@ export class Escena {
   if (!c) return 0;
   if (c.t < 1) {
    c.t = Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1));
-   const velocidad = this.acercarse(c, c.pies);
+   const n = c.sitio.tramo.normal, velocidad = this.acercarse(c, c.pies, Math.atan2(-n[0], -n[1]));
    if (c.t < 1) return velocidad;
    this.posteres.empezar();
    this.mirarA(enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, 0).centro, encuadrePared(this.camara.aspect));
@@ -1005,12 +1111,85 @@ export class Escena {
   return 0;
  }
 
- /** Deja al muñeco libre; si iba de camino, el póster se pega sin él. */
+ /** El muñeco va al objeto, lleva la mano al sitio y la pegatina aparece bajo ella. */
+ private avanzarPegatina(dt: number): number {
+  const c = this.pegada;
+  if (!c) return 0;
+  if (c.t < 1) {
+   c.t = Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1));
+   const velocidad = this.acercarse(c, c.pies, Math.atan2(c.punto[0] - c.pies[0], c.punto[2] - c.pies[1]));
+   if (c.t < 1) return velocidad;
+   this.mirarA(c.punto, encuadreObjeto(this.camara.aspect, Math.hypot(c.punto[0] - c.pies[0], c.punto[2] - c.pies[1])));
+   this.brazo.apuntar(c.punto);
+   return 0;
+  }
+  const antes = c.ms;
+  c.ms += dt * 1000;
+  if (antes < TIEMPOS_PEGATINA.aparece && c.ms >= TIEMPOS_PEGATINA.aparece) this.pegatinas.mostrar();
+  if (c.ms >= TIEMPOS_PEGATINA.gesto) { this.pegada = null; this.brazo.apuntar(null); }
+  return 0;
+ }
+
+ /** Deja al muñeco libre; si iba de camino, el póster o la pegatina se pegan sin él. */
  private dejarDePegar() {
+  if (this.pegada) { this.pegada = null; this.brazo.apuntar(null); this.pegatinas.mostrar(); }
   if (!this.pegado) return;
   this.pegado = null;
   this.brazo.apuntar(null);
   this.posteres.empezar();
+ }
+
+ /**
+  * Tira una lata al policía más cercano de los que te persiguen a pie, si lo ves y está a tiro: si le da, lo deja aturdido un rato.
+  * Dice qué ha pasado: lanzada, que no hay nadie a tiro, que no quedan latas o que ahora no se puede.
+  */
+ lanzarLata(): 'lanzada' | 'nadie' | 'sin-latas' | 'no' {
+  const x = this.patrulla, e = x?.estado, l = AJUSTES.latas, p = this.jugador.p;
+  if (!e || e.fase !== 'persecucion' || !this.muneco || this.atropello || this.trepada || this.caida > 0 || this.creacion || this.tiro || this.entreTiros > 0) return 'no';
+  if (this.latas <= 0) return 'sin-latas';
+  let k = -1, cerca = Infinity;
+  e.agentes.forEach((a, i) => { const d = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]); if (!a.aturdido && d < cerca && seVe(this.mundo(), p, a.p, l.alcance)) { k = i; cerca = d; } });
+  if (k < 0) return 'nadie';
+  const a = e.agentes[k], s = Math.max(0.25, cerca / l.velocidad);
+  this.tiro = { t: -TOMA_IMPULSO, s, k, de: null, a: new THREE.Vector3(a.p[0], a.y + 1.3, a.p[1]) };
+  this.entreTiros = l.entre;
+  this.alLatas?.(--this.latas);
+  this.alSonido?.('lanza', 1, 0);
+  if (!this.proyectil) { this.proyectil = new Lata(figurasDe(this.muneco).cosas); this.escena.add(this.proyectil.grupo); }
+  this.proyectil.sacar(this.pinta.color, this.pinta.grosor, true);
+  this.despertar();
+  return 'lanzada';
+ }
+
+ /** La lata tirada: sale de la mano, vuela dando vueltas y, al llegar, da o no da. */
+ private avanzarTiro(dt: number) {
+  this.entreTiros = Math.max(0, this.entreTiros - dt);
+  const t = this.tiro, lata = this.proyectil?.grupo;
+  if (!t || !lata) return;
+  t.t += dt;
+  if (t.t < 0) return;
+  if (!t.de) { const mano = this.muneco!.hueso('manoD'); mano.updateWorldMatrix(true, false); t.de = new THREE.Vector3().setFromMatrixPosition(mano.matrixWorld); }
+  // Va a por él aunque se mueva: lo que cuesta es verlo, tenerlo a tiro y que queden latas.
+  const va = this.patrulla?.estado.agentes[t.k];
+  if (va) t.a.set(va.p[0], va.y + 1.3, va.p[1]);
+  const u = Math.min(1, t.t / t.s), largo = t.de.distanceTo(t.a);
+  lata.position.lerpVectors(t.de, t.a, u);
+  lata.position.y += 4 * (0.3 + 0.05 * largo) * u * (1 - u);
+  lata.rotation.set(t.t * 16, Math.atan2(t.a.x - t.de.x, t.a.z - t.de.z), 0, 'YXZ');
+  lata.visible = u < 1;
+  if (u < 1) return;
+  const a = this.patrulla?.estado.agentes[t.k], l = AJUSTES.latas;
+  const da = !!a && Math.hypot(a.p[0] - t.a.x, a.p[1] - t.a.z) < l.radio && this.patrulla!.aturdir(t.k, l.aturde);
+  this.alSonido?.(da ? 'golpe' : 'rueda', 1, 0);
+  this.alLatazo?.(da);
+  this.tiro = null;
+ }
+
+ /** El color y la boquilla elegidos: la lata que lleva (o que sacará) es esa. */
+ ponerLata(color: string, grosor: number) {
+  this.pinta = { color, grosor };
+  this.lata?.poner(color, grosor, sinMovimiento());
+  this.despertar();
  }
 
  /** Dónde está el pincel que se mueve con el teclado, con su grosor en mm; null lo quita. */
@@ -1042,6 +1221,8 @@ export class Escena {
   if (!x) return false;
   const p = this.calleActual.p;
   const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello }), e = x.estado;
+  // Pasado el susto, la mochila vuelve a estar llena.
+  if (e.fase === 'calma' && this.latas !== AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
   // Lo que no se ve se quita de su camino.
   if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino);
   if (this.coche) {
@@ -1057,22 +1238,117 @@ export class Escena {
   });
   const secreto = e.secreta && this.secreta !== null ? this.peatones.get(this.secreta) : undefined;
   if (secreto && e.agentes[0]) this.ponerPeaton(secreto, e.agentes[0], dt);
-  if (sucesos.includes('atrapado')) {
-   this.dejarDePegar();
-   this.crear(null);
-   // La cámara baja y se pone donde ni los policías ni una pared la tapen, para que se vea a los tres.
-   const en = encuadreSuelo(this.camara.aspect), c = this.calleActual;
-   const r = rumboDespejado(this.mundo(), this.pies(), c.rumbo, e.puestos, en, en.cabeceo);
-   this.encuadrar(en, 600);
-   this.giro = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: r - c.rumbo, cabeceo: en.cabeceo - c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : 0.6 };
-  }
-  if (e.detenido !== null) {
-   this.caida = Math.min(1, e.detenido / 0.45);
-   this.golpe = Math.max(0, ...e.agentes.map(a => a.golpe));
-  }
+  if (sucesos.includes('atrapado')) { this.dejarloLosVigilantes(); this.tumbar(e.puestos); }
+  if (e.detenido !== null) this.encoger(e.detenido, e.agentes);
   if (sucesos.includes('pillado')) this.reaparicion = { g: pasosReaparicion(this.mundo(), e.coche?.p ?? p, [p[0], p[1]]), t: 0, p: null };
   this.alPatrulla?.(e, sucesos);
   return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.vigilada || !!this.reaparicion;
+ }
+
+ /** Te han cogido: la cámara baja y se pone donde ni ellos ni una pared la tapen, para que se vea a todos. */
+ private tumbar(puestos: Punto[]) {
+  this.soltarReja();
+  this.ponerAgachado(false);
+  this.dejarDePegar();
+  this.crear(null);
+  const en = encuadreSuelo(this.camara.aspect), c = this.calleActual;
+  const r = rumboDespejado(this.mundo(), this.pies(), c.rumbo, puestos, en, en.cabeceo);
+  this.encuadrar(en, 600);
+  this.giro = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: r - c.rumbo, cabeceo: en.cabeceo - c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : 0.6 };
+ }
+
+ private encoger(detenido: number, agentes: { golpe: number }[]) {
+  this.caida = Math.min(1, detenido / 0.45);
+  this.golpe = Math.max(0, ...agentes.map(a => a.golpe));
+ }
+
+ // ---------- colarse ----------
+
+ /** Trepando una reja o dentro de un recinto. */
+ private get colado(): boolean { return !!this.trepada || recintoEn(this.mundo(), this.jugador.p) !== null; }
+ get trepando(): boolean { return !!this.trepada; }
+ /** Te persigue o te tiene un vigilante. */
+ get perseguido(): boolean { return this.vigilantes.some(x => x.v.teSigue); }
+
+ agacharse(): void {
+  if (this.modo !== 'calle' || this.trepada || this.atropello || this.caida || this.creacion || this.cojera) return;
+  this.ponerAgachado(!this.agachado);
+  this.despertar();
+ }
+
+ private ponerAgachado(si: boolean) {
+  if (this.agachado === si) return;
+  this.agachado = si;
+  this.alAgacharse?.(si);
+ }
+
+ /** Lo que pide el jugador, pasado por el sigilo: junto a una reja, saltar la trepa, y agachado se anda despacio. */
+ private sigilo(o: Orden): Orden {
+  const m = this.mundo(), j = this.jugador, anda = !!(o.dir[0] || o.dir[1]);
+  if (this.trepada) return QUIETO;
+  const puede = this.modo === 'calle' && !this.atropello && !this.cojera && !this.caida && !this.creacion && !this.pegado && !this.reaparicion && j.estado === 'suelo';
+  // Vale tanto la reja hacia la que va como la que tiene delante de la cámara.
+  const x = puede ? vallaDelante(m, j.p, j.rumbo) ?? vallaDelante(m, j.p, this.calleActual.rumbo) : null;
+  if (!!x !== this.juntoAValla) { this.juntoAValla = !!x; this.alValla?.(!!x); }
+  if (o.saltar || (anda && o.corre) || this.atropello) this.ponerAgachado(false);
+  if (x && o.saltar) { this.trepada = x; return QUIETO; }
+  return this.agachado && anda ? { ...o, velocidad: AJUSTES.sigilo.agachado } : o;
+ }
+
+ private avanzarTrepada(x: Trepada, dt: number) {
+  const { p, y, acaba } = pasoTrepar(this.mundo(), x, dt), j = this.jugador, d = Math.atan2(Math.sin(x.rumbo - j.rumbo), Math.cos(x.rumbo - j.rumbo));
+  this.jugador = { ...j, p: [p[0], p[1]], y, v: [0, 0], vy: 0, estado: 'suelo', t: 0, bufer: 0, rumbo: j.rumbo + d * (1 - Math.exp(-dt / 0.06)) };
+  if (acaba) this.trepada = null;
+ }
+
+ /** A medio trepar, vuelve al suelo por el lado en que está. */
+ private soltarReja() {
+  const x = this.trepada;
+  if (!x) return;
+  this.trepada = null;
+  const m = this.mundo(), p = cruzaValla(m, this.jugador.p, x.de) ? x.a : x.de;
+  this.jugador = { ...this.jugador, p: [p[0], p[1]], y: alturaSuelo(m, p) };
+  this.calleActual.p = [p[0], p[1]];
+ }
+
+ private dejarloLosVigilantes() { for (const { v } of this.vigilantes) v.abandonar(); }
+
+ /** Un fotograma de los vigilantes y del ojo. Devuelve si hace falta otro. */
+ private avanzarVigilantes(dt: number): boolean {
+  const m = this.mundo(), j = this.jugador, t = this.trepada;
+  if (!this.muneco) return false;
+  if (!this.vigilantes.length && m.recintos.length) for (const ronda of RONDAS) {
+   const figura = new Policia(this.muneco, UNIFORME_VIGILANTE);
+   figura.grupo.visible = false;
+   this.escena.add(figura.grupo);
+   this.vigilantes.push({ v: new Vigilante(m, ronda), figura });
+  }
+  // Trepando cuenta el recinto al que se entra o del que se sale.
+  const recinto = this.reaparicion ? null : t ? recintoEn(m, t.a) ?? recintoEn(m, t.de) : recintoEn(m, j.p);
+  let cerca = false;
+  this.vigilantes.forEach(({ v, figura }, k) => {
+   if (!v.teSigue && Math.hypot(v.agente.p[0] - j.p[0], v.agente.p[1] - j.p[1]) > VIGILANTE_LEJOS) { figura.grupo.visible = false; return; }
+   cerca = true;
+   const s = v.avanzar(dt, { p: j.p, v: j.v, recinto, agachado: this.agachado, caido: !!this.atropello });
+   if (s.includes('atrapado')) { this.patrulla?.abandonar(); this.tumbar(v.puestos); }
+   if (v.detenido !== null) this.encoger(v.detenido, [v.agente]);
+   if (s.includes('echado')) {
+    this.reaparicion = { g: pasosReaparicion(m, j.p, j.p), t: 0, p: null };
+    this.prepararPatrulla().retomar({ vigilada: { p: [j.p[0], j.p[1]], cuenta: AJUSTES.vigilante.vigilado }, espera: null });
+   }
+   const viene = s.includes('escapa') && this.prepararPatrulla().llamar(salidaDe(m, j.p) ?? j.p);
+   if (s.length) this.alSigilo?.(s, viene);
+   figura.grupo.visible = this.visor.ve(m, -50 - k, v.agente, dt);
+   if (!figura.grupo.visible) return;
+   figura.poner(v.agente, dt);
+   figura.opacidad(this.opacidadEn(v.agente));
+  });
+  const colado = this.colado && !this.caida && !this.reaparicion, gente = loQueSabe(this.transeuntes?.gente ?? []);
+  this.alOjo?.(this.caida || this.reaparicion || this.atropello ? null : abrirOjo({
+   colado, notas: [...gente.notas, ...this.vigilantes.map(x => x.v.nota)],
+   descubierto: this.perseguido || gente.descubierto || (colado && !!this.patrulla?.alerta),
+  }));
+  return cerca;
  }
 
  /** Pone al jugador en p, mirando hacia donde estaba. */
@@ -1107,6 +1383,9 @@ export class Escena {
  }
 
  dejarDeMirar() { this.giro = null; }
+
+ /** Hacia dónde mira la cámara o, si se está girando sola, hacia dónde acabará mirando. */
+ get rumboFinal(): number { return this.giro ? this.giro.de.rumbo + this.giro.a.rumbo : this.calleActual.rumbo; }
 
  private encuadre(): Encuadre {
   const normal = encuadrePara(this.camara.aspect), tr = this.transicion;
@@ -1147,6 +1426,7 @@ export class Escena {
 
  /** Sube volando a la vista aérea. */
  subir(ms = 1500) {
+  if (this.trepada) return;
   this.bajada = null;
   if (this.modo === 'calle') this.ultimaCalle = { p: [...this.calleActual.p] as Punto, rumbo: this.calleActual.rumbo };
   // Con la vista acercada, sube encima de donde estás; sin acercar, a la vista de todo el barrio.
@@ -1173,13 +1453,36 @@ export class Escena {
   if (!va) return anima ? PEGAR_MS : 0;
   const sitio = { tramo: t, s: p.s, y: p.y }, de: Punto = [...this.calleActual.p], pies = puestoParaPegar(this.mundo(), sitio, de);
   const metros = Math.hypot(pies[0] - de[0], pies[1] - de[1]), s = metros < 0.05 ? 0 : Math.max(0.3, metros / 3);
+  this.ponerAgachado(false);
   this.pegado = { sitio, pies, de, t: 0, s };
   this.despertar();
   return s * 1000 + PEGAR_MS;
  }
 
- /** Se está pegando un póster: no se anda ni se pega otro (mirar sí). */
- get pegando(): boolean { return this.posteres.bloquea; }
+ /** El centro de una pegatina en la escena: su altura es sobre el terreno al pie del objeto. */
+ puntoPegatina(s: SitioObjeto): Vec3 {
+  const { centro: [x, y, z] } = puntoDe(s, 0), pie = this.zona.pegables.find(o => o.id === s.superficie.objeto)?.p ?? [x, z];
+  return [x, this.grafico.terreno.cota(pie[0], pie[1]) + y, z];
+ }
+
+ /**
+  * Pega una pegatina, ya guardada: el muñeco se acerca y la pone con la mano (con «reducir movimiento» aparece ya).
+  * Devuelve los ms que tarda hasta quedar pegada.
+  */
+ pegarPegatina(p: Pegatina, sitio: SitioObjeto): number {
+  this.dejarDePegar();
+  if (sinMovimiento() || this.modo !== 'calle' || this.volando) return 0;
+  this.pegatinas.ocultar(p.id); // antes de que React la ponga: si no, se vería ya
+  const de: Punto = [...this.calleActual.p], pies = puestoParaObjeto(this.mundo(), sitio, de);
+  const metros = Math.hypot(pies[0] - de[0], pies[1] - de[1]), s = metros < 0.05 ? 0 : Math.max(0.3, metros / 3);
+  this.ponerAgachado(false);
+  this.pegada = { punto: this.puntoPegatina(sitio), pies, de, t: 0, s, ms: 0 };
+  this.despertar();
+  return s * 1000 + TIEMPOS_PEGATINA.gesto;
+ }
+
+ /** Se está pegando un póster o una pegatina: no se anda ni se pega otro (mirar sí). */
+ get pegando(): boolean { return this.posteres.bloquea || !!this.pegada; }
 
  /** Hay un vuelo en marcha (bajando o subiendo): los controles esperan. */
  get volando(): boolean { return this.animacion !== null || this.bajada !== null; }
@@ -1228,15 +1531,18 @@ export class Escena {
   if (this.muneco) this.muneco.grupo.visible = enCalle;
   if (!enCalle) {
    this.dejarDeCrear();
+   this.dejarDePegar();
    this.reaparicion = null;
    if (this.coche) this.coche.grupo.visible = false;
-   for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values()]) x.grupo.visible = false;
+   for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.grupo.visible = false;
+   if (this.flota) this.flota.grupo.visible = false;
    this.atropello = null;
    this.frases.vaciar();
    this.escupitajos.vaciar();
   }
   if (!enCalle) {
    if (cambia) this.verPegado(null); // al subir, el póster a medias queda pegado; lo de cerca lo vuelve a enseñar verDesdeElAire
+   this.pegatinas.ver(null);
    this.carteles?.ver(null);
   }
  }
@@ -1299,6 +1605,7 @@ export class Escena {
    this.verTrazos(t, ver);
   }
   this.verPegado(this.calleActual.p);
+  this.pegatinas.ver(this.calleActual.p);
   this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
  }
@@ -1387,6 +1694,7 @@ export class Escena {
 
  destruir() {
   this.destruida = true;
+  this.dejarDePegar();
   cancelAnimationFrame(this.raf);
   clearTimeout(this.temporizador);
   clearTimeout(this.fondo);
@@ -1395,13 +1703,20 @@ export class Escena {
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();
+  this.pegatinas.destruir();
   this.piezas.destruir();
   this.frases.vaciar();
   this.escupitajos.vaciar();
   this.carteles?.destruir();
   this.quitarMarco();
   this.coche?.dispose();
-  for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values()]) x.dispose();
+  for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.dispose();
+  this.flota?.dispose();
+  this.lata?.dispose();
+  this.proyectil?.dispose();
+  ((this.muneco?.grupo.getObjectByName('mochila') as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose(); // la forma es de todos (Figuras)
+  if (this.muneco) figurasDe(this.muneco).dispose();
+  soltarSignos();
   this.muneco?.dispose();
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();

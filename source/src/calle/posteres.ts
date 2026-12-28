@@ -21,7 +21,7 @@ const TOLERANCIA = 0.01;     // un póster que habría que correr más de 1 cm y
 const LIENZO = 512, FIRMA_DESDE = 32, FIRMA_HASTA = 480, FILO = 8;
 export const PAPEL_POSTER = '#f4eedf';
 /** El papel, algo más oscuro que la pared: al sol la luz de viñeta satura a blanco, y así el crema se sigue leyendo. */
-const TONO_PAPEL = new THREE.Color('#dcdcdc');
+export const TONO_PAPEL = new THREE.Color('#dcdcdc');
 const MOJADO = new THREE.Color('#cfc8b8').multiply(TONO_PAPEL), SECO = TONO_PAPEL;
 const COLA = '#c9d0dc';
 /** La vista previa: algo transparente y con un marco de tinta más ancho que el filo del póster. */

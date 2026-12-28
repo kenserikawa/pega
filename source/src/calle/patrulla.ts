@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import { libre, type Mundo, sobreCalzada } from './mundo.ts';
+import { libre, type Mundo, salidaDe, sobreCalzada } from './mundo.ts';
 import type { Jugador } from './fisica.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
 
@@ -97,6 +97,8 @@ export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Pu
  * del coche (en un tramo recto y sin esquinas cerca no se puede). También cede el turno.
  */
 export function* pasosReaparicion(m: Mundo, coche: Punto, desde: Punto): Generator<void, Punto> {
+ // De un recinto no se sale andando: se empieza a buscar al otro lado de la valla.
+ desde = salidaDe(m, desde) ?? desde;
  const [min, max] = AJUSTES.reaparecer;
  let reserva: Punto | null = null;
  const vale = (p: Punto) => {
@@ -200,6 +202,13 @@ export class Patrulla {
  }
 
  /** Viene o te persigue: ni se sube a la vista aérea ni se vuelve a pintar. */
+ /** Una lata le da al agente `k` mientras te persiguen a pie: lo deja aturdido. Devuelve si le ha hecho efecto. */
+ aturdir(k: number, s: number): boolean {
+  if (this.fase !== 'persecucion' || !this.caza?.agentes[k] || this.caza.agentes[k].aturdido) return false;
+  this.caza.aturdir(k, s);
+  return true;
+ }
+
  get alerta(): boolean { return this.fase === 'aviso' || this.fase === 'detenido' || this.fase === 'persecucion'; }
 
  /** Te cogieron cerca de `p` hace poco: ahí no se pinta, y nadie más se mete. */
@@ -219,8 +228,12 @@ export class Patrulla {
   if (x.espera !== null) this.espera = x.espera;
  }
 
- /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio. */
- llamar(p: Punto): void { if (this.fase === 'calma' && !this.vetado(p)) this.llamada = [p[0], p[1]]; }
+ /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio. Devuelve si va a ir. */
+ llamar(p: Punto): boolean {
+  if (this.fase !== 'calma' || this.vetado(p)) return false;
+  this.llamada = [p[0], p[1]];
+  return true;
+ }
 
  /** Un transeúnte resulta ser policía y va a por ti, sin coche ni aviso. */
  secreta(j: Jugador, p: Punto): void {

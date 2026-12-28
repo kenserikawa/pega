@@ -10,15 +10,15 @@ import { crearJugador, pasoJugador } from '../calle/fisica.ts';
 import * as G from '../calle/geometria.ts';
 import { alturaSuelo, crearMundo, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { enMundo, sitioTocado, tramos } from '../calle/pared.ts';
-import { ALTURA_PLANTA, crearTerreno, hundido, LLANO, partir, tender, terrenoDe } from '../calle/terreno.ts';
+import { ALTURA_PLANTA, crearTerreno, hundido, LLANO, partir, REALCE, tender, terrenoDe } from '../calle/terreno.ts';
 import { fachadasACalle, trazosFachada } from '../calle/trazos.ts';
 import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
 
-/** Una rejilla de 20 m que cubre de −200 a 400 con la altura dada (m). */
+/** Una rejilla de 20 m que cubre de −200 a 400 y que en el juego queda con la altura dada (m), sea cual sea el realce. */
 function relieve(h: (x: number, z: number) => number): Relieve {
  const cotas: number[] = [];
- for (let j = 0; j <= 30; j++) for (let i = 0; i <= 30; i++) cotas.push(Math.round(h(-200 + i * 20, -200 + j * 20) * 100));
+ for (let j = 0; j <= 30; j++) for (let i = 0; i <= 30; i++) cotas.push((h(-200 + i * 20, -200 + j * 20) * 100) / REALCE);
  return { x0: -200, z0: -200, paso: 20, columnas: 31, nivel: 650, cotas };
 }
 const CUESTA = relieve((x, z) => 0.1 * x - 0.05 * z);           // 10 % hacia el este y 5 % hacia el norte
@@ -58,6 +58,33 @@ test('una cuesta recta sale exacta, y fuera de la rejilla se queda en el borde',
  const t = crearTerreno(CUESTA);
  for (const [x, z] of [[0, 0], [13.7, 42.1], [111, -87], [250.5, 250.2]]) cerca(t.cota(x, z), 0.1 * x - 0.05 * z);
  assert.ok(Number.isFinite(t.cota(1e4, -1e4)));
+});
+
+test('con un punto por cara, el terreno pasa justo por las alturas del fichero; el realce las multiplica', () => {
+ const cotas = Array.from({ length: 25 }, (_, k) => ((k * 37) % 11) * 40), r: Relieve = { x0: -20, z0: 30, paso: 10, columnas: 5, nivel: 650, cotas };
+ const t = crearTerreno(r, [], 1), doble = crearTerreno(r, [], 2);
+ cotas.forEach((c, k) => { const x = -20 + (k % 5) * 10, z = 30 + Math.floor(k / 5) * 10; cerca(t.cota(x, z), c / 100, 1e-9); cerca(doble.cota(x + 3, z + 2), 2 * t.cota(x + 3, z + 2), 1e-9); });
+});
+
+test('Malasaña: las calles con más cuesta conservan su pendiente', () => {
+ // Medida en el modelo de 1 m del Ayuntamiento. Con el relieve anterior: 5,9 %, 9,1 % y 2,7 %.
+ for (const [nombre, minima] of [['Calle del Dos de Mayo', 0.09], ['Calle de El Escorial', 0.1], ['Calle de Colón', 0.065]] as const) {
+  const p: number[] = [];
+  for (const c of real.calles) if (c.nombre === nombre) for (let i = 0; i + 1 < c.eje.length; i++) {
+   const [a, b] = [c.eje[i], c.eje[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), en = (s: number) => tReal.cota(a[0] + ((b[0] - a[0]) * s) / l, a[1] + ((b[1] - a[1]) * s) / l);
+   for (let s = 2; s < l; s += 5) p.push(Math.abs(en(s + 10) - en(s - 10)) / 20);
+  }
+  p.sort((a, b) => a - b);
+  assert.ok(p[Math.floor(0.9 * p.length)] > minima, `${nombre}: ${p[Math.floor(0.9 * p.length)]}`);
+ }
+});
+
+test('Malasaña: el suelo no asoma por ningún tejado', () => {
+ for (const e of real.edificios) {
+  const alto = tReal.base(e) + e.altura, xs = e.planta.map(p => p[0]), zs = e.planta.map(p => p[1]);
+  for (let x = Math.ceil(Math.min(...xs) / 2) * 2; x <= Math.max(...xs); x += 2) for (let z = Math.ceil(Math.min(...zs) / 2) * 2; z <= Math.max(...zs); z += 2)
+   if (dentro([x, z], e.planta) && tReal.cota(x, z) > alto) assert.fail(`${e.id} en ${x}, ${z}`);
+ }
 });
 
 test('el terreno no tiene saltos', () => {

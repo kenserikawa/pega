@@ -37,14 +37,20 @@ export class Muneco {
  private malla: THREE.SkinnedMesh;
  private huesos = new Map<string, THREE.Bone>();
  private espejo: Reflejo | null = null;
+ /** La malla es de otro (un gemelo): al soltarlo no se suelta. */
+ private prestada: boolean;
 
  /** La malla se genera en tareas cortas. El material es suyo: se vuelve transparente cuando la cámara se le acerca. */
  static *crear(material: THREE.MeshToonMaterial): Generator<void, Muneco> {
-  return new Muneco(yield* pasosCuerpo(), material);
+  return new Muneco(yield* pasosCuerpo(), material, false);
  }
 
- private constructor(geometria: THREE.BufferGeometry, material: THREE.MeshToonMaterial) {
+ private constructor(geometria: THREE.BufferGeometry, material: THREE.MeshToonMaterial, prestada: boolean) {
   this.grupo.name = 'muneco';
+  this.prestada = prestada;
+  // Todos los cuerpos llevan el color en los vértices (la ropa de la gente): el del muñeco, blanco, deja el de su material. Así comparten programa.
+  if (!geometria.getAttribute('color')) geometria.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(geometria.getAttribute('position').count * 3).fill(255), 3, true));
+  material.vertexColors = true;
   // Siempre «transparente»: así desvanecerlo no obliga a compilar otro programa en ese momento.
   material.transparent = true;
   this.malla = new THREE.SkinnedMesh(geometria, material);
@@ -61,8 +67,20 @@ export class Muneco {
   this.grupo.add(this.malla);
  }
 
- /** Otro con la misma malla, pero con sus propios huesos y su material. */
- gemelo(material: THREE.MeshToonMaterial): Muneco { return new Muneco(this.malla.geometry, material); }
+ /** Otro con la misma malla (o `vestida`, la misma con otros colores), pero con sus propios huesos y su material. */
+ gemelo(material: THREE.MeshToonMaterial, vestida: THREE.BufferGeometry = this.malla.geometry): Muneco { return new Muneco(vestida, material, true); }
+
+ /** La malla de todos: de ella salen las vestidas. */
+ get geometria(): THREE.BufferGeometry { return this.malla.geometry; }
+
+ /** Más alto o más bajo (`talla`) y más o menos corpulento (`ancho`) que el muñeco de 1,75 m. Lo que cuelga de sus huesos crece con él. */
+ medir(talla: number, ancho = 1): void { this.malla.scale.set(talla * ancho, talla, talla * ancho); }
+ /** Cuánto mide de alto respecto al muñeco, y de largo (hacia delante): a su medida van el paso y lo que lleva sobre la cabeza. */
+ get talla(): number { return this.malla.scale.y; }
+ get fondo(): number { return this.malla.scale.x; }
+
+ /** El material del cuerpo: el de todos mientras está entero, y uno suyo mientras se desvanece. */
+ vestir(material: THREE.MeshToonMaterial): void { this.malla.material = material; }
 
  hueso(nombre: string): THREE.Bone {
   const h = this.huesos.get(nombre);
@@ -116,7 +134,7 @@ export class Muneco {
 
  /** Con los pies en `pies`, mirando a `rumbo` (el cuerpo se modela mirando a +x). `tumbado`: de 0 (de pie) a 1 (echado sobre el lado derecho). */
  colocar(pies: [number, number, number], rumbo: number, tumbado = 0): void {
-  const y = rumbo - Math.PI / 2, vuelco = (tumbado * Math.PI) / 2, cadera = this.hueso('pelvis').position.y * Math.sin(vuelco);
+  const y = rumbo - Math.PI / 2, vuelco = (tumbado * Math.PI) / 2, cadera = this.hueso('pelvis').position.y * this.malla.scale.y * Math.sin(vuelco);
   // Al volcarse, la cadera se queda sobre los pies y el costado encima del suelo.
   this.grupo.position.set(pies[0] - Math.sin(y) * cadera, pies[1] + GROSOR * Math.sin(vuelco), pies[2] - Math.cos(y) * cadera);
   this.grupo.rotation.set(vuelco, y, 0, 'YXZ');
@@ -174,15 +192,20 @@ export class Muneco {
   pelvis.quaternion.copy(this.grupo.quaternion.clone().invert().multiply(f.q.clone().slerp(a.q, k)));
  }
 
+ private puesto: THREE.Mesh[] = [];
+ /** Algo que lleva encima y se desvanece con él (su material, que ha de ser solo suyo, tiene que ser transparente). */
+ llevar(hueso: string, m: THREE.Mesh): void { this.hueso(hueso).add(m); this.puesto.push(m); }
+
  /** De 1 (entero) a 0 (no se dibuja). A medias va en la capa de los trazos, que no entra en la pasada de contornos; con `silueta`, el contorno se queda. */
  opacidad(o: number, silueta = false): void {
   this.grupo.visible = o > 0;
   (this.malla.material as THREE.MeshToonMaterial).opacity = o;
   this.malla.layers.set(o < 1 && !silueta ? CAPA_TRAZOS : 0);
+  for (const m of this.puesto) { (m.material as THREE.MeshToonMaterial).opacity = o; m.layers.mask = this.malla.layers.mask; }
  }
 
  /** Su reflejo en los escaparates. Se hace la primera vez que se pide, con lo que lleve encima en ese momento. */
  get reflejo(): Reflejo { return this.espejo ??= new Reflejo(this.malla, COLOR_REFLEJO); }
 
- dispose(): void { this.espejo?.dispose(); this.malla.geometry.dispose(); this.malla.skeleton.dispose(); }
+ dispose(): void { this.espejo?.dispose(); if (!this.prestada) this.malla.geometry.dispose(); this.malla.skeleton.dispose(); }
 }

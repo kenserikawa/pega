@@ -1,6 +1,7 @@
 // Por dónde se puede andar: no dentro de los edificios, ni pegado a sus paredes, ni lejos del barrio.
 import type { Edificio, Poligono, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { BORDILLO, angulo, caja, dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
+import { cruzan, type Recinto, recintoDe, type Valla } from '../../datos/lib/recintos.ts';
 import { type Terreno, terrenoDe } from './terreno.ts';
 
 const CELDA = 20;
@@ -12,6 +13,7 @@ const FUERA_LIMITE = 25;     // se puede salir hasta 25 m del límite
 const PASO = 0.5;            // los movimientos largos se parten en pasos de 0,5 m
 const ACERA = { anillo: 0.5, maximo: 40, angulos: 24 };
 const JUNTO_A_CALLE = 6;      // para bajar, a 6 m o menos del borde de una calle y con paso libre hasta ella
+const JUNTO_A_VALLA = 1;      // para trepar, se miran las que quedan a 1 m
 const POSTE = 2;              // la pose de un cruce queda a 2 m o más de cualquier poste
 const JUNTO_A_POSTE = 1;      // al bajar, a 1 m o más de un poste (las islas pequeñas solo tienen sitio para él)
 const PISADA = { radio: 0.35, puntos: 24 }; // la altura de los ojos es la media de este círculo: el bordillo se sube en 0,7 m
@@ -19,10 +21,11 @@ const VISTA = { paso: 0.5, maximo: 60, minimo: 8, rMin: 6, rMax: 25 }; // minimo
 
 type Segmento = { a: Punto; b: Punto; r: number };
 type Pared = Segmento & { alto: number };
-type Celda = { edificios: Edificio[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[] };
+/** `vallas`: paran el cuerpo como una pared, pero se ve a través. */
+type Celda = { edificios: Edificio[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[]; vallas: Segmento[] };
 /** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de FRANJA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
-export type Mundo = { celdas: Map<string, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno };
+export type Mundo = { celdas: Map<string, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[] };
 
 const clave = (x: number, z: number) => `${x},${z}`;
 
@@ -31,7 +34,7 @@ function enCeldas(m: Map<string, Celda>, [x0, z0]: Punto, [x1, z1]: Punto, poner
   for (let j = Math.floor(z0 / CELDA); j <= Math.floor(z1 / CELDA); j++) {
    const k = clave(i, j);
    let c = m.get(k);
-   if (!c) { c = { edificios: [], paredes: [], calles: [], postes: [] }; m.set(k, c); }
+   if (!c) { c = { edificios: [], paredes: [], calles: [], postes: [], vallas: [] }; m.set(k, c); }
    poner(c);
   }
 }
@@ -53,7 +56,7 @@ function crearSuelo(aceras: Poligono[]): Suelo | null {
  return { caja: caja(aceras.flatMap(p => p[0]), 0), franjas };
 }
 
-export function crearMundo(zona: Zona): Mundo {
+export function crearMundo(zona: Zona, vallas: Valla[] = [], recintos: Recinto[] = []): Mundo {
  const celdas = new Map<string, Celda>(), terreno = terrenoDe(zona);
  for (const e of zona.edificios) {
   const alto = terreno.base(e) + e.altura;
@@ -71,18 +74,22 @@ export function crearMundo(zona: Zona): Mundo {
    enCeldas(celdas, ...cajaSegmento(s.a, s.b, s.r + JUNTO_A_CALLE), x => x.calles.push(s));
   }
  for (const x of zona.pegables) enCeldas(celdas, ...cajaSegmento(x.p, x.p, POSTE), c => c.postes.push(x.p));
- return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras), terreno };
+ for (const [a, b] of vallas) enCeldas(celdas, ...cajaSegmento(a, b, JUNTO_A_VALLA), c => c.vallas.push({ a, b, r: RADIO }));
+ return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras), terreno, recintos };
 }
 
 const celdaDe = (m: Mundo, p: Punto) => m.celdas.get(clave(Math.floor(p[0] / CELDA), Math.floor(p[1] / CELDA)));
 
 /** Los edificios de las celdas que tocan la caja de p ± 0,1 m, sin repetir (un punto en el borde de una celda mira las dos). */
-export function edificiosCerca(m: Mundo, p: Punto): Edificio[] {
- const vistos = new Set<Edificio>();
- for (let i = Math.floor((p[0] - 0.1) / CELDA); i <= Math.floor((p[0] + 0.1) / CELDA); i++)
-  for (let j = Math.floor((p[1] - 0.1) / CELDA); j <= Math.floor((p[1] + 0.1) / CELDA); j++)
+export function edificiosCerca(m: Mundo, p: Punto): Edificio[] { return [...edificiosAlrededor(m, p, 0.1)]; }
+
+/** Los edificios de las celdas que tocan el cuadrado de p ± `radio` metros, sin repetir. */
+export function edificiosAlrededor(m: Mundo, p: Punto, radio: number): Set<Edificio> {
+ const vistos = new Set<Edificio>(), celda = (x: number) => Math.floor(x / CELDA);
+ for (let i = celda(p[0] - radio); i <= celda(p[0] + radio); i++)
+  for (let j = celda(p[1] - radio); j <= celda(p[1] + radio); j++)
    for (const e of m.celdas.get(clave(i, j))?.edificios ?? []) vistos.add(e);
- return [...vistos];
+ return vistos;
 }
 
 export function cercaDelLimite(m: Mundo, p: Punto): boolean {
@@ -97,8 +104,32 @@ export function libre(m: Mundo, p: Punto): boolean {
  if (c) {
   for (const e of c.edificios) if (dentro(p, e.planta)) return false;
   for (const s of c.paredes) if (distanciaASegmento(p, s.a, s.b) < RADIO) return false;
+  for (const s of c.vallas) if (distanciaASegmento(p, s.a, s.b) < RADIO) return false;
  }
  return cercaDelLimite(m, p);
+}
+
+/** ¿Hay una valla entre a y b? Para distancias cortas: mira las celdas de la caja que forman. */
+export function cruzaValla(m: Mundo, a: Punto, b: Punto): boolean {
+ const [[x0, z0], [x1, z1]] = cajaSegmento(a, b, 0);
+ for (let i = Math.floor(x0 / CELDA); i <= Math.floor(x1 / CELDA); i++)
+  for (let j = Math.floor(z0 / CELDA); j <= Math.floor(z1 / CELDA); j++)
+   if (m.celdas.get(clave(i, j))?.vallas.some(v => cruzan(a, b, v.a, v.b))) return true;
+ return false;
+}
+
+/** Las vallas a 1 m o menos de p, y alguna más. */
+export const vallasCerca = (m: Mundo, p: Punto): readonly { a: Punto; b: Punto }[] => celdaDe(m, p)?.vallas ?? [];
+
+/** El recinto cerrado con vallas en que está p; null si está en la calle. */
+export const recintoEn = (m: Mundo, p: Punto): number | null => recintoDe(m.recintos, p);
+
+/** Dentro de un recinto, el sitio de fuera más cercano de los que tiene al otro lado de sus vallas; null si p no está en ninguno. */
+export function salidaDe(m: Mundo, p: Punto): Punto | null {
+ const k = recintoEn(m, p);
+ if (k === null) return null;
+ const d = (q: Punto) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+ return m.recintos[k].salidas.reduce((a, b) => (d(b) < d(a) ? b : a));
 }
 
 /** El mismo mundo, solo con los edificios y paredes a `radio` m o menos de p (en caja): para preguntar muchas veces por un sitio pequeño. */
@@ -133,16 +164,18 @@ export function sobreCalzada(m: Mundo, [x, z]: Punto): boolean {
  return !acera;
 }
 
-/** Altura del suelo bajo los pies: la del terreno en la acera, 0,14 m menos en la calzada y una rampa corta al cruzar el bordillo. */
-export function alturaSuelo(m: Mundo, p: Punto): number {
+/** Cuánto queda el suelo por debajo de la acera: 0,14 m en la calzada, nada en aceras y peatonales, y una rampa corta al cruzar el bordillo. */
+export function hondoEn(m: Mundo, p: Punto): number {
  let n = 0;
  for (let k = 0; k < PISADA.puntos; k++) {
   const a = ((k + 0.5) / PISADA.puntos) * 2 * Math.PI;
   if (sobreCalzada(m, [p[0] + Math.cos(a) * PISADA.radio, p[1] + Math.sin(a) * PISADA.radio])) n++;
  }
- const h = m.terreno.cota(p[0], p[1]);
- return n ? h + (-BORDILLO * n) / PISADA.puntos : h;
+ return (BORDILLO * n) / PISADA.puntos;
 }
+
+/** Altura del suelo bajo los pies. */
+export const alturaSuelo = (m: Mundo, p: Punto): number => m.terreno.cota(p[0], p[1]) - hondoEn(m, p);
 
 /** Avanza en pasos de 0,5 m como mucho; si choca, prueba solo en x y luego solo en z (se desliza por la pared). */
 export function mover(m: Mundo, desde: Punto, delta: Punto): Punto {
@@ -179,6 +212,7 @@ function empujar(m: Mundo, p: Punto, pared = RADIO, poste = RADIO_POSTE): Punto 
    q = d > 1e-9 ? [de[0] + (dx / d) * r, de[1] + (dz / d) * r] : [de[0] + r, de[1]];
   };
   for (const s of c?.paredes ?? []) fuera(proyectar(q, s.a, s.b), pared);
+  for (const s of c?.vallas ?? []) fuera(proyectar(q, s.a, s.b), pared);
   for (const x of c?.postes ?? []) fuera(x, poste);
   if (!tocado) break;
  }
@@ -192,7 +226,7 @@ export function apartar(m: Mundo, antes: Punto, p: Punto, radio: number): Punto 
 }
 /** El sitio más cercano a p donde cabe de pie el jugador. */
 export function sitioDePie(m: Mundo, p: Punto): Punto {
- const vale = (q: Punto) => libre(m, q) && !pegadoAPoste(m, q, RADIO_POSTE), cerca = empujar(m, p);
+ const vale = (q: Punto) => libre(m, q) && !pegadoAPoste(m, q, RADIO_POSTE) && !cruzaValla(m, p, q), cerca = empujar(m, p);
  if (vale(cerca)) return cerca;
  for (let r = 0.25; r <= 6; r += 0.25) for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, q: Punto = [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r]; if (vale(q)) return q; }
  return p;
@@ -242,7 +276,7 @@ export function puntoDeAcera(m: Mundo, p: Punto): Punto | null {
 
 /** Los puntos de acera como los de puntoDeAcera hasta `maximo` metros, del más cercano al más lejano. */
 export function* puntosDeAcera(m: Mundo, p: Punto, maximo: number): Generator<Punto> {
- const vale = (q: Punto) => libre(m, q) && !sobreCalzada(m, q) && !pegadoAPoste(m, q, JUNTO_A_POSTE) && juntoACalle(m, q);
+ const vale = (q: Punto) => libre(m, q) && !sobreCalzada(m, q) && !pegadoAPoste(m, q, JUNTO_A_POSTE) && juntoACalle(m, q) && recintoEn(m, q) === null;
  if (vale(p)) yield [p[0], p[1]];
  for (let r = ACERA.anillo; r <= maximo + 1e-9; r += ACERA.anillo)
   for (let k = 0; k < ACERA.angulos; k++) {
@@ -308,7 +342,7 @@ export function poseCruce(m: Mundo, cruce: Punto, focos: Punto[] = [], semi = Ma
   for (let k = 0; k < ACERA.angulos; k++) {
    const a = (k / ACERA.angulos) * 2 * Math.PI;
    const p: Punto = [cruce[0] + Math.cos(a) * r, cruce[1] + Math.sin(a) * r];
-   if (!libre(m, p) || sobreCalzada(m, p) || pegadoAPoste(m, p)) continue;
+   if (!libre(m, p) || sobreCalzada(m, p) || pegadoAPoste(m, p) || recintoEn(m, p) !== null) continue;
    const mas = vistaLibre(m, p, cruce, r + VISTA.maximo) - r;
    if (mas < 0) continue; // el cruce queda tapado
    const o = ojo(p, rumboHacia(p, cruce));

@@ -15,14 +15,14 @@ export type TrozoObjetos = {
 };
 
 // Medidas (maqueta v2)
-const SEGMENTOS = 12;
-const PLACA = { arriba: 2.45, hueco: 0.05, grueso: 0.03, separacion: 0.02, cara: 0.052, sueloMinimo: 0.9 };
-const POSTE_SENAL = 0.038;
-const FAROLA = { rBase: 0.15, base: 0.55, rColumna: 0.07, columna: 3.7, farol: [0.3, 0.45, 0.3], yFarol: 3.95, rRemate: 0.3, remate: 0.28, yRemate: 4.31 };
-const SEMAFORO = { r: 0.055, alto: 3.45 };
-const COCHES = { caja: [0.3, 0.92, 0.24], y: 2.95, fuera: 0.17, brazo: [0.06, 0.06, 0.14], rLente: 0.095, lente: 0.122, visera: [0.25, 0.025, 0.13], fueraVisera: 0.18, subeVisera: 0.115 };
-const PEATONES = { caja: [0.3, 0.62, 0.2], y: 2.15, fuera: 0.14, muneco: 0.22, dy: 0.14, delante: 0.102 };
-const PULSADOR = { caja: [0.13, 0.22, 0.1], y: 1.1, fuera: 0.1 };
+export const SEGMENTOS = 12;
+export const PLACA = { arriba: 2.45, hueco: 0.05, grueso: 0.03, separacion: 0.02, cara: 0.052, sueloMinimo: 0.9 };
+export const POSTE_SENAL = 0.038;
+export const FAROLA = { rBase: 0.15, base: 0.55, rColumna: 0.07, columna: 3.7, farol: [0.3, 0.45, 0.3], yFarol: 3.95, rRemate: 0.3, remate: 0.28, yRemate: 4.31 };
+export const SEMAFORO = { r: 0.055, alto: 3.45 };
+export const COCHES = { caja: [0.3, 0.92, 0.24], y: 2.95, fuera: 0.17, brazo: [0.06, 0.06, 0.14], rLente: 0.095, lente: 0.122, visera: [0.25, 0.025, 0.13], fueraVisera: 0.18, subeVisera: 0.115 };
+export const PEATONES = { caja: [0.3, 0.62, 0.2], y: 2.15, fuera: 0.14, muneco: 0.22, dy: 0.14, delante: 0.102 };
+export const PULSADOR = { caja: [0.13, 0.22, 0.1], y: 1.1, fuera: 0.1 };
 // Canales de luz: 0 rojo, 1 ámbar, 2 verde (coches) · 3 muñeco rojo, 4 muñeco verde (peatones)
 const LUCES_COCHES: [dy: number, canal: number][] = [[0.28, 0], [0, 1], [-0.28, 2]];
 const LUCES_PEATONES: [dy: number, canal: number][] = [[PEATONES.dy, 3], [-PEATONES.dy, 4]];
@@ -149,14 +149,17 @@ function unir(piezas: Pieza[], canal = false): THREE.BufferGeometry {
  return g;
 }
 
+/** En cuesta, lo que los postes siguen por debajo del suelo de su centro, para que no se vea un hueco en su lado bajo. */
+const ENTERRADO = 0.12;
+
 type Destino = { blanco: Pieza[]; tinta: Pieza[]; caras: Pieza[]; luces: Pieza[] };
 
-function senal(s: Senal, atlas: Atlas, d: Destino, h: number) {
+function senal(s: Senal, atlas: Atlas, d: Destino, h: number, pie: number) {
  const [x, z] = s.p, f = dir(s.rumbo);
  const placas = disponerPlacas(s);
  if (s.soporte === 'poste' && placas.length) {
   const alto = placas[0].y + placas[0].diseno.alto / 2 + PLACA.hueco;
-  d.blanco.push({ partes: cilindro(POSTE_SENAL, alto, x, h, z), id: s.id, parte: 'poste' });
+  d.blanco.push({ partes: cilindro(POSTE_SENAL, alto + pie, x, h - pie, z), id: s.id, parte: 'poste' });
  }
  placas.forEach(({ y: sobreSuelo, diseno }, i) => {
   const y = h + sobreSuelo;
@@ -168,9 +171,9 @@ function senal(s: Senal, atlas: Atlas, d: Destino, h: number) {
  });
 }
 
-function farola(o: Farola, d: Destino, h: number) {
+function farola(o: Farola, d: Destino, h: number, pie: number) {
  const [x, z] = o.p;
- d.blanco.push({ partes: cilindro(FAROLA.rBase, FAROLA.base, x, h, z), id: o.id, parte: 'base' });
+ d.blanco.push({ partes: cilindro(FAROLA.rBase, FAROLA.base + pie, x, h - pie, z), id: o.id, parte: 'base' });
  d.blanco.push({ partes: cilindro(FAROLA.rColumna, FAROLA.columna - FAROLA.base, x, h + FAROLA.base, z), id: o.id, parte: 'columna' });
  d.blanco.push(caja(FAROLA.farol, x, h + FAROLA.yFarol, z, Math.PI / 4));
  const remate = plantilla(`cono:${FAROLA.rRemate}:${FAROLA.remate}`, () => new THREE.ConeGeometry(FAROLA.rRemate, FAROLA.remate, 4));
@@ -184,9 +187,9 @@ function luz(forma: 'lente' | 'muneco', canal: number, x: number, y: number, z: 
  return una(plantilla(`${forma}:${canal}`, crear, canal), matriz(x, y, z, r));
 }
 
-function semaforo(s: Semaforo, d: Destino, h: number) {
+function semaforo(s: Semaforo, d: Destino, h: number, pie: number) {
  const [x, z] = s.p;
- d.blanco.push({ partes: cilindro(SEMAFORO.r, SEMAFORO.alto, x, h, z), id: s.id, parte: 'poste' });
+ d.blanco.push({ partes: cilindro(SEMAFORO.r, SEMAFORO.alto + pie, x, h - pie, z), id: s.id, parte: 'poste' });
  if (s.coches !== null) {
   const r = s.coches, f = dir(r), cx = x + f[0] * COCHES.fuera, cz = z + f[1] * COCHES.fuera;
   d.tinta.push(caja(COCHES.caja, cx, h + COCHES.y, cz, r, s.id, 'coches'));
@@ -210,12 +213,12 @@ function semaforo(s: Semaforo, d: Destino, h: number) {
 
 /** Todas las piezas de los objetos dados, unidas en cuerpo (blanco + tinta), caras y luces. */
 export function construirObjetos(pegables: Pegable[], atlas: Atlas, t: Terreno = LLANO): TrozoObjetos {
- const d: Destino = { blanco: [], tinta: [], caras: [], luces: [] };
+ const d: Destino = { blanco: [], tinta: [], caras: [], luces: [] }, pie = t.llano ? 0 : ENTERRADO;
  for (const o of pegables) {
   const h = t.cota(o.p[0], o.p[1]);
-  if (o.tipo === 'senal') senal(o, atlas, d, h);
-  else if (o.tipo === 'farola') farola(o, d, h);
-  else semaforo(o, d, h);
+  if (o.tipo === 'senal') senal(o, atlas, d, h, pie);
+  else if (o.tipo === 'farola') farola(o, d, h, pie);
+  else semaforo(o, d, h, pie);
  }
  const blanco = tramosDe(d.blanco), tinta = tramosDe(d.tinta);
  const cuerpo = unir([...d.blanco, ...d.tinta]);

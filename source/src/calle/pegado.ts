@@ -2,6 +2,8 @@
 // y el brillo de mojado se va apagando. Lo que pasa a cada milisegundo, como cuenta pura.
 
 export const TIEMPOS = { cola: 700, papel: 700, alisado: 600, brillo: 4000 };
+/** Una pegatina: la mano va al sitio y vuelve (`gesto`), y a los `aparece` ya está pegada. */
+export const TIEMPOS_PEGATINA = { gesto: 600, aparece: 300 };
 
 /**
  * cola[k]: lo hecho de la banda k (de arriba abajo). papel: lo desenrollado. brocha: [u, v] en fracciones

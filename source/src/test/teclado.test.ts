@@ -64,3 +64,4 @@ test('deZona es la vuelta de aZona, en las cuatro paredes', () => {
   assert.ok(Math.abs(r[0] - x) < 1e-6 && Math.abs(r[1] - y) < 1e-6, String(r));
  }
 });
+test('teclado: C agacha en la calle y en ningún otro momento', () => assert.deepEqual((['calle', 'aire', 'apuntar', 'crear'] as const).map(m => accionDe('c', m)), ['agacharse', null, null, null]));

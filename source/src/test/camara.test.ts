@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { mirarDesdeDetras, acercar, alcance, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, rumboDeHuida, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
+import { mirarDesdeDetras, acercar, alcance, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreObjeto, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, rumboDeHuida, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
 import { alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { zonaReal } from './zonaReal.ts';
 import { crearJugador, pasoJugador } from '../calle/fisica.ts';
@@ -147,6 +147,15 @@ test('mirarDesdeDetras: lo que se quiere ver queda en el centro de la cámara', 
   const l = Math.hypot(meta[0] - c[0], meta[1] - c[1], meta[2] - c[2]);
   const ve = [c[0] + Math.sin(r.rumbo) * Math.cos(r.cabeceo) * l, c[1] + Math.sin(r.cabeceo) * l, c[2] + Math.cos(r.rumbo) * Math.cos(r.cabeceo) * l];
   assert.ok(Math.hypot(ve[0] - meta[0], ve[1] - meta[1], ve[2] - meta[2]) < 0.05, `${ve} ${meta}`);
+ }
+});
+test('encuadreObjeto: la pegatina que el muñeco acaba de pegar queda en el centro y se ve casi de frente', () => {
+ const pies: [number, number, number] = [20, 0, 20];
+ for (const v of [0.3, 1.5, 2.5]) for (const metros of [0.55, 0.8, 2, 4]) for (const aspecto of [0.46, 1.6]) {
+  const meta: [number, number, number] = [20, v, 20 + metros], e = encuadreObjeto(aspecto, metros), r = mirarDesdeDetras(m, pies, meta, e);
+  const { posicion: c } = camaraDetras(m, pies, r.rumbo, r.cabeceo, e);
+  cerca([Math.atan2(meta[0] - c[0], meta[2] - c[2]), Math.atan2(meta[1] - c[1], Math.hypot(meta[0] - c[0], meta[2] - c[2]))], [r.rumbo, r.cabeceo], 2 * Math.PI / 180); // a 0,55 m, las de 0,3 y 2,5 m de alto topan con CABECEO y quedan a menos de 2° del centro
+  assert.ok(Math.abs(r.rumbo) < 40 * Math.PI / 180, `a ${metros} m y ${v} de alto la ve a ${r.rumbo} rad`);
  }
 });
 test('rumboDespejado: ni los policías ni la pared quedan entre la cámara y quien está en el suelo', () => {
