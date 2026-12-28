@@ -7,8 +7,9 @@ export const RELOJ: Reloj = { ahora: () => Date.now(), poner: (f, ms) => setTime
 
 const ESPERA_MAX = 60;                      // segundos
 const RITMO = { mensajes: 40, ms: 10_000 }; // el servidor echa a quien pasa de 60
-/** Si en este rato no contesta a lo que siempre contesta, la conexión está muerta: el navegador puede tardar minutos en notarlo. */
+/** Si en este rato no se abre, o no contesta a lo que siempre contesta, está muerta: el navegador puede tardar minutos en notarlo. */
 const RESPUESTA_MS = 20_000;
+/** Cada uno, una respuesta. A «ver» contesta con varios «cuadro», y va aparte. */
 const CON_RESPUESTA = ['hola', 'firma', 'marca', 'quitar'], RESPUESTAS = ['hola', 'hecho', 'cupo', 'no'];
 
 export class Conexion {
@@ -28,6 +29,7 @@ export class Conexion {
  private reintento: unknown = null;
  private vigia: unknown = null;
  private sinRespuesta = 0;
+ private esperaCuadros = false;
  private envios: number[] = [];
 
  constructor(url: string, hola: () => DelNavegador, { crear = u => new WebSocket(u), reloj = RELOJ, azar = Math.random }:
@@ -81,9 +83,13 @@ export class Conexion {
   this.cambiar('conectando');
   try {
    const ws = this.ws = this.crear(this.url);
-   ws.onopen = () => this.mandar(this.hola());
+   ws.onopen = () => {
+    this.mandar(this.hola());
+    this.vigilar();
+   };
    ws.onmessage = e => this.recibir(e.data);
    ws.onclose = () => this.reintentar();
+   this.vigia = this.reloj.poner(() => this.reintentar(), RESPUESTA_MS);
   } catch { this.reintentar(); }
  }
 
@@ -91,16 +97,15 @@ export class Conexion {
   if (this.ws?.readyState !== 1) return false;
   try { this.ws.send(JSON.stringify(m)); } catch { return false; }
   this.envios.push(this.reloj.ahora());
-  if (CON_RESPUESTA.includes(m.t)) {
-   this.sinRespuesta++;
-   if (this.vigia === null) this.vigilar();
-  }
+  if (CON_RESPUESTA.includes(m.t)) this.sinRespuesta++;
+  if (m.t === 'ver') this.esperaCuadros = true;
+  if (this.vigia === null) this.vigilar();
   return true;
  }
 
  private vigilar() {
   this.reloj.quitar(this.vigia);
-  this.vigia = this.sinRespuesta > 0 ? this.reloj.poner(() => this.reintentar(), RESPUESTA_MS) : null;
+  this.vigia = this.sinRespuesta > 0 || this.esperaCuadros ? this.reloj.poner(() => this.reintentar(), RESPUESTA_MS) : null;
  }
 
  private recibir(datos: unknown) {
@@ -115,6 +120,7 @@ export class Conexion {
    return this.reintentar();
   }
   if (RESPUESTAS.includes(m.t)) this.sinRespuesta = Math.max(0, this.sinRespuesta - 1);
+  if (m.t === 'cuadro') this.esperaCuadros = false;
   this.vigilar();
   if (m.t === 'hola') {
    this.intentos = this.proximo = 0;
@@ -135,6 +141,7 @@ export class Conexion {
   this.reloj.quitar(this.vigia);
   this.reintento = this.vigia = null;
   this.sinRespuesta = 0;
+  this.esperaCuadros = false;
   const { ws } = this;
   this.ws = null;
   if (!ws) return;

@@ -16,10 +16,14 @@ export interface Almacen {
  /** Por orden. */
  pendientes(): Promise<Pendiente[]>;
  ponerPendiente(p: Pendiente): Promise<void>;
- quitarPendiente(id: string): Promise<void>;
+ /** Si sigue pendiente (otra pestaña puede haberlo enviado o borrado); de paso, apunta si ha salido. En un solo paso. */
+ sigue(id: string, enviada?: boolean): Promise<boolean>;
+ /** True si estaba y es seguro que no ha salido de ninguna pestaña. */
+ quitarPendiente(id: string): Promise<boolean>;
  /** Ids de lo que es de uno: las marcas (las de `idEnCalle`) y las firmas que ya están en el servidor. */
  mias(): Promise<Set<string>>;
  ponerMia(id: string): Promise<void>;
+ quitarMia(id: string): Promise<void>;
 }
 
 const MAX_FIRMAS = 20 * 2 ** 20;
@@ -71,9 +75,19 @@ class EnMemoria implements Almacen {
  }
  async pendientes() { return porOrden(this.porEnviar.values()).map(p => ({ ...p })); }
  async ponerPendiente(p: Pendiente) { this.porEnviar.set(p.id, { ...p }); }
- async quitarPendiente(id: string) { this.porEnviar.delete(id); }
+ async sigue(id: string, enviada?: boolean) {
+  const p = this.porEnviar.get(id);
+  if (p && enviada !== undefined) this.porEnviar.set(id, { ...p, enviada });
+  return !!p;
+ }
+ async quitarPendiente(id: string) {
+  const p = this.porEnviar.get(id);
+  this.porEnviar.delete(id);
+  return !!p && !p.enviada;
+ }
  async mias() { return new Set(this.propias); }
  async ponerMia(id: string) { this.propias.add(id); }
+ async quitarMia(id: string) { this.propias.delete(id); }
 }
 
 export function almacenEnMemoria(): Almacen { return new EnMemoria(); }
@@ -83,6 +97,8 @@ export function conRespaldo(disco: Almacen): Almacen {
  const memoria = new EnMemoria();
  /** Pendientes que en el disco no están como deberían: sin guardar, o sin borrar. */
  const sinGuardar = new Set<string>(), sinBorrar = new Set<string>();
+ /** Las que ya no son mías y en el disco no se han podido quitar. */
+ const ajenas = new Set<string>();
  const cabe = (f: () => Promise<void>) => f().then(() => true, () => false);
  return {
   cuadro: async k => await memoria.cuadro(k) ?? disco.cuadro(k).catch(() => null),
@@ -111,18 +127,30 @@ export function conRespaldo(disco: Almacen): Almacen {
    if (await cabe(() => disco.ponerPendiente(p))) sinGuardar.delete(p.id);
    else sinGuardar.add(p.id);
   },
+  sigue: async (id, enviada) => {
+   if (sinBorrar.has(id)) return false;
+   const enDisco = sinGuardar.has(id) ? null : await disco.sigue(id, enviada).catch(() => null);
+   if (enDisco === false) await memoria.quitarPendiente(id);
+   return await memoria.sigue(id, enviada) || enDisco === true;
+  },
   quitarPendiente: async id => {
-   await memoria.quitarPendiente(id);
-   sinGuardar.delete(id);
-   if (!await cabe(() => disco.quitarPendiente(id))) sinBorrar.add(id);
+   const soloAqui = sinGuardar.delete(id), enMemoria = await memoria.quitarPendiente(id);
+   const enDisco = await disco.quitarPendiente(id).catch(() => null);
+   if (enDisco === null) sinBorrar.add(id);
+   return soloAqui ? enMemoria : enDisco ?? enMemoria;
   },
   mias: async () => {
-   for (const id of await disco.mias().catch(() => [])) memoria.propias.add(id);
+   for (const id of await disco.mias().catch(() => [])) if (!ajenas.has(id)) memoria.propias.add(id);
    return memoria.mias();
   },
   ponerMia: async id => {
    await memoria.ponerMia(id);
+   ajenas.delete(id);
    await cabe(() => disco.ponerMia(id));
+  },
+  quitarMia: async id => {
+   await memoria.quitarMia(id);
+   if (!await cabe(() => disco.quitarMia(id))) ajenas.add(id);
   },
  };
 }
@@ -175,9 +203,23 @@ class EnDisco implements Almacen {
  }
  pendientes() { return this.en(['pendientes'], 'readonly', async t => porOrden(await pedir<Pendiente[]>(t('pendientes').getAll()))); }
  ponerPendiente(p: Pendiente) { return this.en(['pendientes'], 'readwrite', async t => { await pedir(t('pendientes').put(p)); }); }
- quitarPendiente(id: string) { return this.en(['pendientes'], 'readwrite', async t => { await pedir(t('pendientes').delete(id)); }); }
+ sigue(id: string, enviada?: boolean) {
+  return this.en(['pendientes'], 'readwrite', async t => {
+   const p: Pendiente | undefined = await pedir(t('pendientes').get(id));
+   if (p && enviada !== undefined) await pedir(t('pendientes').put({ ...p, enviada }));
+   return !!p;
+  });
+ }
+ quitarPendiente(id: string) {
+  return this.en(['pendientes'], 'readwrite', async t => {
+   const p: Pendiente | undefined = await pedir(t('pendientes').get(id));
+   await pedir(t('pendientes').delete(id));
+   return !!p && !p.enviada;
+  });
+ }
  mias() { return this.en(['mias'], 'readonly', async t => new Set((await pedir(t('mias').getAllKeys())).map(String))); }
  ponerMia(id: string) { return this.en(['mias'], 'readwrite', async t => { await pedir(t('mias').put(true, id)); }); }
+ quitarMia(id: string) { return this.en(['mias'], 'readwrite', async t => { await pedir(t('mias').delete(id)); }); }
 }
 
 /** En memoria si IndexedDB falta, falla, está bloqueada por otra pestaña o no contesta. */

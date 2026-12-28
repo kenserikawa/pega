@@ -165,15 +165,16 @@ export class Compartido {
   if (!e) return this.alAvisar(TEXTOS.sitio);
   if (this.cola.some(x => x.p.id === m.id)) return;
   const firma = firmaDe(e.p), mia = idEnCalle(e.cuadro, m.id);
-  const nueva = firma && imagen && !this.imagenes.has(firma) ? firma : null;
-  if (nueva) {
-   this.imagenes.set(nueva, imagen!);
-   this.noGuardadas.delete(nueva);
+  // aunque ya se tenga a la vista: del almacén se ha podido ir
+  const suya = firma && (this.imagenes.get(firma) ?? imagen);
+  if (firma && suya) {
+   this.imagenes.set(firma, suya);
+   this.noGuardadas.delete(firma);
   }
   this.mias.add(mia);
   this.cola.push(e);
   const guardada = this.conAlmacen(async a => {
-   if (nueva) await a.ponerFirma(nueva, imagen!);
+   if (firma && suya) await a.ponerFirma(firma, suya);
    await a.ponerMia(mia);
    await a.ponerPendiente(e.p);
   });
@@ -186,18 +187,31 @@ export class Compartido {
  async quitar(id: string): Promise<void> {
   await this.listo;
   const cuadro = id.slice(0, Math.max(0, id.indexOf(':'))), de = idDeMarca(id);
-  // lo que no ha salido de aquí no hace falta que salga
-  for (const e of this.cola.filter(x => x.cuadro === cuadro && x.de === de && 'marca' in x.p && !x.p.enviada)) this.sacar(e);
+  // lo que no ha salido no hace falta que salga
+  const sinSalir = this.cola.filter(x => x.cuadro === cuadro && x.de === de && 'marca' in x.p && !x.p.enviada);
+  for (const e of sinSalir) this.dejar(e);
+  const seguro = this.conAlmacen(async a => {
+   let r = true;
+   for (const e of sinSalir) r = await a.quitarPendiente(e.p.id) && r;
+   return r;
+  });
   this.hechos.delete(cuadro);
-  if (this.propias(this.enCuadro(cuadro).cuadro, cuadro, de).length) {
-   this.orden = Math.max(this.orden + 1, this.reloj.ahora());
-   const e: EnCola = { p: { orden: this.orden, id: 'q' + idMarca('p').slice(1), quitar: de, cuadro }, cuadro, de };
-   this.cola.push(e);
-   void this.conAlmacen(a => a.ponerPendiente(e.p));
-  }
+  const hay = this.propias(this.enCuadro(cuadro).cuadro, cuadro, de).length > 0;
+  if (hay) this.pedirQuitar(cuadro, de);
   this.cambio(cuadro);
   this.enviar();
+  // puede haber salido de otra pestaña, o estar saliendo de esta
+  if (!await seguro && !hay) this.pedirQuitar(cuadro, de);
   await this.fila;
+ }
+
+ private pedirQuitar(cuadro: string, de: string) {
+  this.orden = Math.max(this.orden + 1, this.reloj.ahora());
+  const e: EnCola = { p: { orden: this.orden, id: 'q' + idMarca('p').slice(1), quitar: de, cuadro }, cuadro, de };
+  this.cola.push(e);
+  void this.conAlmacen(a => a.ponerPendiente(e.p));
+  this.cambio(cuadro);
+  this.enviar();
  }
 
  /** `id`: el de la Vista. En una pieza, si tiene algún trazo mío. */
@@ -244,16 +258,19 @@ export class Compartido {
 
  /** Los cuadros cambiados y, después, lo que ya está en ellos y deja de estar pendiente: así nunca falta en los dos sitios. */
  private guardarPronto() {
-  this.guardado ??= this.reloj.poner(() => {
-   this.guardado = null;
-   const cuadros = [...this.porGuardar], ids = this.porSoltar;
-   this.porGuardar = new Map();
-   this.porSoltar = [];
-   void this.conAlmacen(async a => {
-    for (const [k, s] of cuadros) await a.ponerCuadro(k, s.n, s.cuadro);
-    for (const id of ids) await a.quitarPendiente(id);
-   });
-  }, GUARDAR_MS);
+  this.guardado ??= this.reloj.poner(() => this.volcar(), GUARDAR_MS);
+ }
+
+ private volcar() {
+  this.reloj.quitar(this.guardado);
+  this.guardado = null;
+  const cuadros = [...this.porGuardar], ids = this.porSoltar;
+  this.porGuardar = new Map();
+  this.porSoltar = [];
+  void this.conAlmacen(async a => {
+   for (const [k, s] of cuadros) await a.ponerCuadro(k, s.n, s.cuadro);
+   for (const id of ids) await a.quitarPendiente(id);
+  });
  }
 
  // ——— lo que se ve ———
@@ -346,7 +363,7 @@ export class Compartido {
   this.despertador = null;
   if (this.estado !== 'conectada') return;
   if (this.faltaVer && this.nueve.length && this.nueve.every(k => this.cuadros.has(k))) this.ver();
-  if (this.visto && this.repasado) this.enviarCola();
+  if (this.visto && this.repasado && this.conexion.espera() === 0) this.enviarCola();
   this.pedirFirmas();
   const ahora = this.reloj.ahora(), esperas = Object.values(this.cerrado).map(t => t - ahora).concat(this.conexion.espera()).filter(ms => ms > 0);
   if (esperas.length) this.despertador = this.reloj.poner(() => {
@@ -387,26 +404,42 @@ export class Compartido {
     if (this.cerrado[clase] > ahora) continue;
     const firma = this.porSubir(p), imagen = firma && this.imagenes.get(firma);
     if (firma && imagen) {
-     if (!this.enVuelo.has('firmas') && this.cerrado.firmas <= ahora) this.mandar('firmas', firma, { t: 'firma', id: firma, imagen: imagen.slice(imagen.indexOf(',') + 1) });
+     if (!this.enVuelo.has('firmas') && this.cerrado.firmas <= ahora) void this.mandar(e, 'firmas', firma, { t: 'firma', id: firma, imagen: imagen.slice(imagen.indexOf(',') + 1) });
      continue;
     }
     // sin la imagen no se puede subir, pero puede que el servidor ya la tenga
     if (firma && !this.noGuardadas.has(firma)) continue;
    }
-   if (!this.mandar(clase, p.id, 'quitar' in p ? { t: 'quitar', id: p.id, de: p.quitar, cuadro: p.cuadro } : { t: 'marca', marca: p.marca })) continue;
-   if (!p.enviada) this.apuntar(p, true);
+   void this.mandar(e, clase, p.id, 'quitar' in p ? { t: 'quitar', id: p.id, de: p.quitar, cuadro: p.cuadro } : { t: 'marca', marca: p.marca });
   }
  }
 
- private mandar(clase: Clase, id: string, m: DelNavegador): boolean {
-  if (!this.conexion.enviar(m)) return false;
+ /**
+  * Envía `m`, que es `e` o la firma que le falta. Todo pasa por el almacén justo antes de salir: así ya está guardado (y se podrá
+  * borrar), queda apuntado que sale, y no se envía lo que otra pestaña haya borrado mientras esperaba.
+  */
+ private async mandar(e: EnCola, clase: Clase, id: string, m: DelNavegador) {
+  const { turno } = this, entera = clase !== 'firmas';
   this.enVuelo.set(clase, id);
-  return true;
+  // lo ya hecho sale de pendientes antes que su borrado: si no, otra pestaña podría reenviarlo después
+  if (clase === 'quitar' && this.porSoltar.length) this.volcar();
+  const sigue = await this.conAlmacen(a => a.sigue(e.p.id, entera ? true : undefined));
+  if (turno !== this.turno) return;
+  const esta = this.cola.includes(e);
+  if (esta && sigue) {
+   if (entera) e.p.enviada = true;
+   if (this.conexion.enviar(m)) return;
+  }
+  this.enVuelo.delete(clase);
+  if (esta && !sigue) this.confirmar(e, null);
+  // si no ha salido por ir deprisa, `enviar` espera; si la conexión está rota, ya avisará
+  if (!esta || !sigue || this.conexion.espera() > 0) this.enviar();
  }
 
- private apuntar(p: Pendiente, enviada: boolean) {
-  p.enviada = enviada;
-  void this.conAlmacen(a => a.ponerPendiente(p));
+ /** El servidor ha dicho que no la tiene. */
+ private noSalio(p: Pendiente) {
+  p.enviada = false;
+  void this.conAlmacen(a => a.sigue(p.id, false));
  }
 
  /** Una marca que se ha borrado después de enviarla. */
@@ -473,7 +506,7 @@ export class Compartido {
   if (this.condenada(e)) return this.sacar(e);
   if (m.t === 'cupo') {
    this.cerrar(claseDe(p), m.espera);
-   this.apuntar(p, false);
+   this.noSalio(p);
    return this.cambio();
   }
   if ('quitar' in p && m.motivo === 'ajena') return this.confirmar(e, null);
@@ -481,7 +514,8 @@ export class Compartido {
   if (m.motivo === 'firma' && firma && this.imagenes.has(firma) && !this.repetidas.has(p.id)) {
    this.repetidas.add(p.id);
    this.mias.delete(firma);
-   return this.apuntar(p, false);
+   void this.conAlmacen(a => a.quitarMia(firma));
+   return this.noSalio(p);
   }
   this.sacar(e);
   this.alAvisar('quitar' in p ? TEXTOS.quitar : TEXTOS[m.motivo === 'lleno' || m.motivo === 'sitio' || m.motivo === 'firma' ? m.motivo : 'otro']);
@@ -523,6 +557,8 @@ export class Compartido {
   this.dejar(e);
   this.porSoltar.push(e.p.id);
   this.guardarPronto();
+  // borrado, ya no hay que seguir enseñando lo que se confirmó antes
+  if ('quitar' in e.p) this.confirmadas = this.confirmadas.filter(x => x.cuadro !== e.cuadro || x.de !== e.de);
   if (novedad && this.avanza(e.cuadro, novedad)) return this.sabido(e.cuadro);
   if (!this.nueve.includes(e.cuadro)) return;
   const c = this.cuadros.get(e.cuadro)?.cuadro ?? vacio();

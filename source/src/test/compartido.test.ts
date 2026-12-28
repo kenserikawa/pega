@@ -82,6 +82,7 @@ class Enchufe implements DelBarrio {
   queueMicrotask(() => {
    if (this.readyState !== 0) return;
    if (s.caido) return this.cortar();
+   if (s.mudo) return;
    this.readyState = 1;
    s.dentro.push(this);
    this.onopen?.();
@@ -118,6 +119,8 @@ class Servidor {
  dentro: Enchufe[] = [];
  enchufes: Enchufe[] = [];
  caido = false;
+ /** Ni acepta ni rechaza a quien llama. */
+ mudo = false;
  /** Lo que se pierde por el camino, a la vuelta y a la ida. */
  pierde: ((m: DelServidor) => boolean) | null = null;
  traga: ((m: DelNavegador) => boolean) | null = null;
@@ -730,6 +733,207 @@ test('dos pestañas con lo mismo pendiente no lo duplican, y lo borrado en una n
  assert.deepEqual([n, m, tarde].map(x => trazosDe(x.v)), [[u.id], [u.id], [u.id]]);
  assert.equal(tarde.de('marca').length, 0);
  assert.equal(tarde.v.pendientes, 0);
+});
+
+/** Dos pestañas del mismo navegador, conectadas todo el rato y sin cupo, con `p` esperando en las dos. */
+async function dosSinCupo() {
+ const s = new Servidor(), n = await new Navegador(s).entra(), f = await firmaDe(), p = poster(f.id, { s: 40 });
+ for (let i = 0; i < LIMITES.pegar; i++) await n.red.marcar(poster(f.id, { s: 1 + 2 * i }), f.imagen);
+ await n.pasa(5000);
+ await n.red.marcar(p, f.imagen);
+ await n.pasa(1000);
+ const m = await new Navegador(s, { almacen: n.almacen, secreto: n.secreto }).entra();
+ assert.deepEqual([n.v.esperandoCupo, m.v.esperandoCupo, n.v.pendientes, m.v.pendientes], [true, true, 1, 1]);
+ return { s, n, m, p };
+}
+
+test('lo que espera cupo y se borra en una pestaña no lo publica la otra', async () => {
+ const { s, n, m, p } = await dosSinCupo();
+ await n.red.quitar(idEnCalle(A, p.id));
+ await n.pasa(2 * HORA);
+ assert.ok(!s.guardadas().includes(p.id));
+ assert.deepEqual([n, m].map(x => [x.v.posters.length, x.v.pendientes, x.enchufes.length]), [[LIMITES.pegar, 0, 1], [LIMITES.pegar, 0, 1]]);
+});
+
+test('ni se sube la firma de algo borrado en otra pestaña, ni la marca al confirmarse la firma', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), f = await firmaDe(9), p = poster(f.id);
+ for (let i = 0; i < LIMITES.firmas; i++) { const g = await firmaDe(i); await n.red.marcar(poster(g.id, { s: 11 + 2 * i }), g.imagen); }
+ await n.pasa(5000);
+ await n.red.marcar(p, f.imagen);
+ const m = await new Navegador(s, { almacen: n.almacen, secreto: n.secreto }).entra();
+ await n.red.quitar(idEnCalle(A, p.id));
+ m.olvidar();
+ await n.pasa(25 * HORA);
+ assert.deepEqual([m.de('firma').length, m.de('marca').length, m.v.pendientes, m.v.posters.length], [0, 0, 0, LIMITES.firmas]);
+ // y si se borra mientras la firma está subiendo
+ const g = await firmaDe(10), q = poster(g.id);
+ s.pierde = x => x.t === 'hecho' && x.id === g.id;
+ await m.red.marcar(q, g.imagen);
+ await m.pasa();
+ await m.almacen.quitarPendiente(q.id);
+ m.enchufes.at(-1)!.llega(JSON.stringify({ t: 'hecho', id: g.id, cuadro: '', novedad: null }));
+ await m.pasa(1000);
+ assert.ok(!s.guardadas().includes(q.id));
+ assert.deepEqual([m.v.pendientes, m.v.posters.length], [0, LIMITES.firmas]);
+});
+
+test('borrar en una pestaña lo que otra ya ha enviado lo borra también en el servidor', async () => {
+ const s = new Servidor(), n = new Navegador(s), t = trazo(idMarca('g'));
+ n.red.mover(EN_A);
+ await n.red.marcar(t);
+ const m = new Navegador(s, { almacen: n.almacen, secreto: n.secreto });
+ s.pierde = x => x.t === 'hecho' && x.id === t.id;
+ await m.entra();
+ assert.deepEqual(s.guardadas(), [t.id]);
+ s.pierde = null;
+ await n.red.quitar(idEnCalle(A, t.pieza)); // aquí parecía que no había salido
+ await n.entra();
+ await n.pasa(30_000);
+ assert.deepEqual([n, m].map(x => [trazosDe(x.v), x.v.pendientes]), [[[], 0], [[], 0]]);
+});
+
+test('lo enviado y borrado enseguida en una pestaña no lo reenvía otra que lo tenía pendiente', async () => {
+ const s = new Servidor(), n = new Navegador(s), t = trazo(idMarca('g'));
+ n.red.mover(EN_A);
+ await n.red.marcar(t);
+ const m = new Navegador(s, { almacen: n.almacen, secreto: n.secreto });
+ m.red.mover(EN_A);
+ await n.entra();
+ await n.red.quitar(idEnCalle(A, t.pieza));
+ await n.pasa(50);
+ assert.equal(n.v.pendientes, 0);
+ await m.entra();
+ await m.pasa(5000);
+ assert.deepEqual([m.de('marca').length, trazosDe(n.v), trazosDe(m.v)], [0, [], []]);
+});
+
+/** El almacén, con lo que se escribe parado hasta que se suelte. */
+function conFreno(disco: Almacen, metodos: (keyof Almacen)[]) {
+ let soltar = () => {}, puerta: Promise<void> | null = null;
+ const almacen = new Proxy(disco, { get: (o, k) => async (...a: unknown[]) => {
+  if (metodos.includes(k as keyof Almacen)) await puerta;
+  return (o as unknown as Record<PropertyKey, (...a: unknown[]) => unknown>)[k](...a);
+ } });
+ return { almacen, parar: () => { puerta = new Promise(r => { soltar = () => { puerta = null; r(); }; }); }, soltar: () => soltar() };
+}
+
+test('nada se envía antes de estar guardado, aunque se ve ya', async () => {
+ for (const metodo of ['ponerMia', 'ponerPendiente'] as const) {
+  const disco = almacenEnMemoria(), freno = conFreno(disco, [metodo]), s = new Servidor(), t = trazo(idMarca('g'));
+  const n = await new Navegador(s, { almacen: freno.almacen }).entra();
+  freno.parar();
+  const guardada = n.red.marcar(t);
+  await n.pasa(1000);
+  assert.deepEqual([trazosDe(n.v), n.de('marca').length], [[t.id], 0]);
+  // se cierra la pestaña a medias: no ha salido nada que luego no se pueda borrar
+  const m = new Navegador(s, { almacen: disco, secreto: n.secreto });
+  await m.entra();
+  assert.deepEqual([trazosDe(m.v), s.guardadas()], [[], []]);
+  m.cierra();
+  freno.soltar();
+  await guardada;
+  await n.pasa(1000);
+  assert.deepEqual([s.guardadas(), n.v.pendientes], [[t.id], 0]);
+ }
+});
+
+test('al salir una marca ya está apuntado que ha salido, y al recargar se puede borrar', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ let apuntado: Promise<Pendiente[]> | null = null;
+ s.traga = m => { if (m.t === 'marca') apuntado = n.almacen.pendientes(); return false; };
+ s.pierde = m => m.t === 'hecho';
+ await n.red.marcar(t);
+ await n.pasa();
+ assert.deepEqual((await apuntado!).map(p => [p.id, p.enviada]), [[t.id, true]]);
+ s.traga = s.pierde = null;
+ const m = n.recarga();
+ m.red.mover(EN_A);
+ await m.pasa();
+ assert.ok(m.red.esMia(idEnCalle(A, t.pieza)));
+ await m.red.quitar(idEnCalle(A, t.pieza));
+ await m.entra();
+ await m.pasa(5000);
+ assert.deepEqual([trazosDe(m.v), m.v.pendientes, m.de('quitar').length], [[], 0, 1]);
+ const nuevo = await new Navegador(s).entra();
+ assert.deepEqual(trazosDe(nuevo.v), []);
+});
+
+test('una firma que el servidor ya no conoce no vuelve a darse por subida al reconectar', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), f = await firmaDe(), p = poster(f.id, { s: 8 });
+ await n.red.marcar(poster(f.id), f.imagen);
+ await n.pasa();
+ s.db.exec('DELETE FROM firmas');
+ s.traga = m => m.t === 'firma';
+ await n.red.marcar(p, f.imagen);
+ await n.pasa();
+ assert.ok(!(await n.almacen.mias()).has(f.id));
+ s.traga = null;
+ s.cortar();
+ await n.pasa(5000);
+ assert.ok(s.guardadas().includes(p.id));
+ assert.deepEqual([n.v.posters.length, n.v.pendientes, n.avisos], [2, 0, []]);
+});
+
+test('una marca confirmada y borrada antes de que llegue su cuadro no reaparece', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'), { edificio: 'b' });
+ s.traga = m => m.t === 'ver';
+ n.red.mover(EN_B);
+ await n.pasa();
+ await n.red.marcar(t);
+ await n.pasa(1000);
+ await n.red.quitar(idEnCalle(B, t.pieza));
+ await n.pasa(16);
+ n.olvidar();
+ await n.pasa(5000);
+ s.traga = null;
+ s.cortar();
+ await n.pasa(5000);
+ assert.ok(n.vistas.every(v => trazosDe(v).length === 0));
+ assert.equal(n.v.pendientes, 0);
+});
+
+test('la firma de lo pendiente se vuelve a guardar aunque ya se tuviera a la vista', async () => {
+ const f = await firmaDe(), p = poster(f.id, { s: 8 }), disco = almacenEnMemoria();
+ let tirada = false;
+ const almacen = new Proxy(disco, { get: (o, k) => (...a: unknown[]) => {
+  if (k === 'ponerFirma') tirada = false;
+  if (k === 'firma' && tirada) return Promise.resolve(null);
+  return (o as unknown as Record<PropertyKey, (...a: unknown[]) => unknown>)[k](...a);
+ } });
+ const s = new Servidor(), n = new Navegador(s, { almacen });
+ n.red.mover(EN_A);
+ await n.red.marcar(poster(f.id), f.imagen);
+ await n.pasa();
+ tirada = true; // otra pestaña ha hecho sitio
+ await n.red.marcar(p, f.imagen);
+ const m = await n.recarga().entra();
+ await m.pasa(1000);
+ assert.ok(s.guardadas().includes(p.id));
+ assert.deepEqual(m.v.firmas, { [f.id]: f.imagen });
+});
+
+test('abrir y «ver» también tienen un plazo', async () => {
+ const s = new Servidor(), n = new Navegador(s);
+ s.mudo = true;
+ n.red.mover(EN_A);
+ n.conexion.encender();
+ await n.pasa(19_000);
+ assert.deepEqual([n.v.estado, n.enchufes.length], ['conectando', 1]);
+ await n.pasa(2100);
+ assert.equal(n.enchufes.length, 2);
+ assert.equal(n.enchufes[0].readyState, 3);
+ await n.pasa(24_000);
+ assert.equal(n.enchufes.length, 3, 'cada vez más tarde');
+ s.mudo = false;
+ s.traga = m => m.t === 'ver';
+ await n.pasa(27_000);
+ assert.deepEqual([n.v.estado, n.enchufes.length], ['conectada', 4]);
+ s.traga = null;
+ await n.pasa(20_000);
+ assert.equal(n.enchufes.length, 5);
+ assert.equal(n.v.estado, 'conectada');
+ await n.pasa(60_000);
+ assert.equal(n.enchufes.length, 5, 'contestado todo, no se corta');
 });
 
 test('como mucho un cambio por fotograma, y con la pestaña oculta no se pierde el último', async () => {
