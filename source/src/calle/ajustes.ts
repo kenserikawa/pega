@@ -27,6 +27,17 @@ export const AJUSTES = {
   * deciden: `secreta` (tanto por uno) va a por ti, `llaman` tarda `llamar` segundos en avisar y el resto sigue su camino.
   */
  gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 2.5, llaman: 0.19, secreta: 0.01 },
+ /**
+  * El tráfico: como mucho `coches` a la vez, que aparecen entre `aparece` metros de ti (sin que los veas, o a `niebla` metros o más) y se quitan a más de `lejos`. Van a
+  * `estrecha` m/s (30 km/h) o, en calles de `anchoAncha` metros o más, a `ancha` (50 km/h). `acelera` y `frena`, lo normal; `apura`, lo máximo (m/s²).
+  * Al torcer, `haciaTi` es el tanto por uno de veces que eligen la calle que más se te acerca.
+  */
+ trafico: { coches: 8, aparece: [45, 210] as [number, number], niebla: 150, lejos: 230, estrecha: 30 / 3.6, ancha: 50 / 3.6, anchoAncha: 10, acelera: 2.5, frena: 3.5, apura: 8, haciaTi: 0.7 },
+ /**
+  * Los atropellos, en km/h: por debajo de `empujon` solo te aparta y por encima de `muerte` te mata; entre medias cojeas `cojera` segundos a
+  * `cojeando` m/s. De refilón (con la esquina) el golpe cuenta `refilon` veces.
+  */
+ atropello: { empujon: 10, muerte: 40, refilon: 0.6, cojera: 10, cojeando: 1.1 },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */

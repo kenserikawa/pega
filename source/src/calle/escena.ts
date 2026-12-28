@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from './guardado.ts';
-import { caja } from '../../datos/lib/plano.ts';
+import { BORDILLO, caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
 import { entreMedias, acercar, alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
+import { choque, type EnMarcha, gravedad, PATRULLA, TURISMO } from './atropello.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
 import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
@@ -19,21 +20,34 @@ import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
-import { type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
+import { cojear, type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { alrededor, alturaSuelo, type Mundo, crearMundo, moverCuerpo } from './mundo.ts';
+import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
-import { Muneco } from './muneco.ts';
-import { Animador, poseEncogido, poseReposo } from './poses.ts';
+import { type Foto, Muneco } from './muneco.ts';
+import { Animador, poseEncogido, poseLevantarse, poseReposo } from './poses.ts';
 import { Peaton } from './peaton.ts';
 import { Policia } from './policia.ts';
 import { sitiosCarteles } from './rotulos.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
+import { pasosCarriles, Trafico } from './trafico.ts';
+import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
 import { CAPA_TRAZOS, crearTrazos } from './trazos.ts';
+import { Turismo } from './turismo.ts';
 
+/** Lo que pasa en un atropello: te tira, ya estás en pie (y cojo), o has muerto y vas a reaparecer. */
+export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
+/** Tirado por un coche: `t`, segundos en esta fase. Tras parar, `foto` y `de` son cómo y dónde quedó el cuerpo, y `a`, dónde se pone en pie. */
+type Atropello = { trapo: Trapo; muere: boolean; t: number; kmh: number; levanta: { foto: Foto; de: Punto; a: Punto } | null; acabado: boolean };
+const SUELO_S = 0.5, LEVANTAR_S = 2.1;      // s de quedarse en el suelo y de ponerse en pie
+const CAIDA = { minimo: 1, maximo: 4.5, muerto: 2.4, muertoMaximo: 3.5 }; // s
+const ARRASTRE = 0.35;                     // s
+const CORTA = 3;                            // m de la cámara al cuerpo
+const PICADO = -0.36;                       // rad: la cámara baja la vista hacia el cuerpo tirado
+const INMUNE_S = 1.5;                       // recién levantado, otro golpe solo lo aparta
 export type Pose = { p: Punto; rumbo: number };
 export type Modo = 'aire' | 'calle';
 
@@ -160,6 +174,21 @@ export class Escena {
  private golpe = 0;
  private reaparicion: { g: Generator<void, Punto>; t: number; p: Punto | null } | null = null;
  private brazo = new Brazo();
+ /** Sin tráfico, si es false (para probar). */
+ conTrafico = true;
+ /** Con la firma a medio dibujar no hay atropellos: los coches esperan. */
+ enPausa = false;
+ alAtropello: ((s: SucesoAtropello, kmh: number) => void) | null = null;
+ private trafico: Trafico | null = null;
+ private turismos = new Map<number, Turismo>();
+ /** Dónde estaba cada coche en el fotograma anterior (−1, la patrulla). */
+ private estaban = new Map<number, { p: Punto; rumbo: number }>();
+ private atropello: Atropello | null = null;
+ private cojera = 0;
+ /** Segundos que lleva un coche en marcha empujándolo: si no se aparta, acaba en el suelo. */
+ private arrastre = 0;
+ private carriles: ReturnType<typeof pasosCarriles> | null = null;
+ private inmune = 0;
  private despierta = false;     // hay que llamar a alPaso en el próximo fotograma
  private ultimoPaso = 0;
  // La cámara de detrás: a qué distancia y a qué lado va ahora.
@@ -314,6 +343,7 @@ export class Escena {
   }
   if (!this.mundoHecho) { this.mundo(); return true; }
   if (!this.muneco) { this.crearMuneco(); return true; }
+  if (this.conTrafico && !this.trafico) { this.prepararTrafico(); return true; }
   // Con una bajada pedida, los carteles esperan: no hacen falta para llegar.
   if (!this.carteles && !this.bajada) { this.prepararCarteles(); return true; }
   const cerca = foco ?? this.centro();
@@ -440,6 +470,10 @@ export class Escena {
   this.jugador = crearJugador(this.mundo(), pose.p, pose.rumbo);
   this.animador = new Animador();
   this.caida = this.golpe = 0;
+  this.atropello = null;
+  this.cojera = this.inmune = this.arrastre = 0;
+  this.estaban.clear();
+  this.trafico?.vaciar();
   this.brazo = new Brazo();
   this.muneco?.poner(poseReposo(0));
   this.muneco?.colocar([pose.p[0], this.jugador.y, pose.p[1]], pose.rumbo);
@@ -456,8 +490,12 @@ export class Escena {
   */
  avanzarCalle(o: Orden, dt: number): boolean {
   if (this.creacion?.entra || this.reaparicion || this.caida > 0) o = QUIETO;
+  this.cojera = Math.max(0, this.cojera - dt);
+  this.inmune = Math.max(0, this.inmune - dt);
+  if (this.atropello) o = QUIETO; else if (this.cojera) o = cojear(o);
   const m = this.mundo(), c = this.calleActual;
-  this.jugador = pasoJugador(m, this.jugador, o, dt);
+  if (!this.atropello) this.jugador = pasoJugador(m, this.jugador, o, dt);
+  this.avanzarTrafico(dt);
   const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt), j = this.jugador;
   c.p = [j.p[0], j.p[1]];
   const g = this.giro;
@@ -467,13 +505,16 @@ export class Escena {
    c.cabeceo = g.de.cabeceo + g.a.cabeceo * suave(g.t);
    if (g.t >= 1) this.giro = null;
   }
-  const velocidad = andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t }, dt);
+  const velocidad = andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t, cojera: Math.min(1, this.cojera / 0.6) }, dt);
   const pintando = !!this.creacion?.entra && this.creacion.t >= 1; // anda de lado sin soltar la mano de la pared
   const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' }, dt);
   j.rumbo = b.rumbo;
-  this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : b.pose);
-  this.muneco?.colocar(this.pies(), j.rumbo, this.caida);
-  if (!this.caida) this.muneco?.alcanzar(b.punto, b.peso, j.rumbo);
+  if (this.atropello) this.avanzarAtropello(this.atropello, dt);
+  else {
+   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : b.pose);
+   this.muneco?.colocar(this.pies(), j.rumbo, this.caida);
+  }
+  if (!this.caida && !this.atropello) this.muneco?.alcanzar(b.punto, b.peso, j.rumbo);
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
   const e = this.encuadre(), pies = this.pies();
@@ -485,7 +526,150 @@ export class Escena {
   this.colocarCamaraCalle();
   this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
-  return ronda || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  this.avanzarReaparicion(dt);
+  return ronda || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+ }
+
+ // ---------- el tráfico y los atropellos ----------
+
+ /** Tirado o levantándose tras un atropello. */
+ get atropellado(): boolean { return !!this.atropello; }
+
+ /** Un paso de buscar por dónde circulan los coches (entero tarda décimas de segundo). */
+ private prepararTrafico(): Trafico | null {
+  const r = (this.carriles ??= pasosCarriles(this.zona, this.mundo())).next();
+  if (r.done) this.trafico = new Trafico(this.mundo(), r.value);
+  return this.trafico;
+ }
+
+ /** Un fotograma de los coches: circulan, se dibujan y, si tocan al jugador, lo apartan o lo tiran. */
+ private avanzarTrafico(dt: number) {
+  if (!this.conTrafico || !this.muneco) return;
+  const m = this.mundo(), t = this.trafico ?? this.prepararTrafico(), p = this.jugador.p, suya = this.patrulla?.estado.coche ?? null;
+  if (!t) return;
+  // En el suelo, detenido o con el juego en pausa: los coches se paran antes de pisarlo.
+  const caido: Punto | null = this.atropello || this.caida > 0 || this.enPausa ? p : null;
+  t.avanzar(dt, { p, segundos: performance.now() / 1000, patrulla: suya, caido });
+  if (this.patrulla) this.patrulla.hueco = (q, rumbo) => t.hueco(q, rumbo, caido);
+  const coches: (EnMarcha & { id: number })[] = [...t.coches, ...(suya ? [{ ...suya, id: -1 }] : [])];
+  let empuja = false;
+  if (!caido && !this.reaparicion) for (const c of coches) empuja = this.chocar(c, dt) || empuja;
+  if (!empuja) this.arrastre = 0;
+  if (this.atropello && !this.atropello.levanta) this.atropello.trapo.avanzar(dt, {
+   suelo: (x, z) => this.grafico.terreno.cota(x, z) - (sobreCalzada(m, [x, z]) ? BORDILLO : 0),
+   apartar: (antes, q, r) => apartar(m, antes, q, r),
+   coches: coches.filter(c => Math.hypot(c.p[0] - p[0], c.p[1] - p[1]) < 12).map(c => this.enElSuelo(c)),
+  });
+  this.estaban = new Map(coches.map(c => [c.id, { p: [c.p[0], c.p[1]], rumbo: c.rumbo }]));
+  for (const c of t.coches) {
+   let x = this.turismos.get(c.id);
+   if (!x) { x = new Turismo(c.modelo, TINTA, this.grafico.terreno); this.turismos.set(c.id, x); this.escena.add(x.grupo); }
+   x.grupo.visible = this.visor.ve(m, -100 - c.id, { p: c.p, y: this.grafico.terreno.cota(...c.p) }, dt);
+   x.poner(c);
+  }
+  for (const [id, x] of this.turismos) if (!t.coches.some(c => c.id === id)) { this.escena.remove(x.grupo); x.dispose(); this.turismos.delete(id); }
+ }
+
+ private enElSuelo(c: EnMarcha & { id: number }): EnElSuelo {
+  const s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), alto = (f: number) => this.grafico.terreno.cota(c.p[0] + s * f, c.p[1] + k * f), a = alto(1.35), b = alto(-1.35);
+  return { ...c, casco: c.id < 0 ? PATRULLA : TURISMO, y: (a + b) / 2 - BORDILLO, sube: (a - b) / 2.7 };
+ }
+
+ /** Devuelve si lo empuja un coche que va deprisa. */
+ private chocar(c: EnMarcha & { id: number }, dt: number): boolean {
+  const j = this.jugador, antes = this.estaban.get(c.id);
+  if (this.atropello || !antes || Math.hypot(c.p[0] - j.p[0], c.p[1] - j.p[1]) > 5) return false;
+  const g = choque(antes, c, j.p, j.v);
+  if (!g) return false;
+  const que = gravedad(g.kmh), rapido = Math.abs(c.velocidad) * 3.6 >= AJUSTES.atropello.empujon && g.normal[0] * Math.sin(c.rumbo) * c.velocidad + g.normal[1] * Math.cos(c.rumbo) * c.velocidad > 0.5;
+  if (que !== 'empujon' && !this.inmune) { this.atropellar(c, g.kmh, que === 'muerto'); return false; }
+  // Huyendo delante de él, el golpe es flojo, pero no se puede correr así mucho rato.
+  if (rapido && !this.inmune && (this.arrastre += dt) > ARRASTRE) { this.atropellar(c, Math.max(g.kmh, AJUSTES.atropello.empujon), false); return false; }
+  const p = moverCuerpo(this.mundo(), j.p, [g.p[0] - j.p[0], g.p[1] - j.p[1]]), v = c.velocidad;
+  this.jugador = { ...j, p, v: g.kmh > 0 ? [Math.sin(c.rumbo) * v, Math.cos(c.rumbo) * v] : j.v };
+  return rapido;
+ }
+
+ private atropellar(c: EnMarcha & { id: number }, kmh: number, muere: boolean) {
+  this.dejarDePegar();
+  this.crear(null);
+  const j = this.jugador;
+  this.muneco!.opacidad(1);
+  this.atropello = { trapo: new Trapo(this.muneco!.puntos(), [j.v[0], j.estado === 'aire' ? j.vy : 0, j.v[1]]), muere, t: 0, kmh, levanta: null, acabado: false };
+  this.cojera = 0;
+  this.girarCabeceo(PICADO, 0.7);
+  this.brazo = new Brazo();
+  if (c.id >= 0) this.trafico!.golpeado(c.id);
+  if (muere) this.patrulla?.abandonar();
+  this.encuadrar({ ...encuadrePara(this.camara.aspect), distancia: this.camara.aspect < 1 ? 7.5 : 6 }, 500);
+  this.alAtropello?.('cae', kmh);
+ }
+
+ /** Pone al muñeco donde va el cuerpo; ya quieto, se levanta o, si ha muerto, reaparece. */
+ private avanzarAtropello(a: Atropello, dt: number) {
+  const m = this.mundo(), x = this.muneco!;
+  a.t += dt;
+  // Pegada a una fachada, la cámara se queda encima del cuerpo y no lo enseña: se busca un lado con sitio.
+  if (this.distancia < CORTA && !this.giro) {
+   const c = this.calleActual, r = rumboDespejado(m, this.pies(), c.rumbo, [], this.encuadre(), PICADO), falta = Math.atan2(Math.sin(r - c.rumbo), Math.cos(r - c.rumbo));
+   if (Math.abs(falta) > 0.1) this.giro = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: falta, cabeceo: PICADO - c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : 0.6 };
+  }
+  if (!a.levanta) {
+   const [cx, cy, cz] = a.trapo.centro, p: Punto = [cx, cz];
+   x.trapo(a.trapo.puntos);
+   // La cámara sigue al cuerpo, también por el aire.
+   this.jugador = { ...this.jugador, p, y: Math.max(alturaSuelo(m, p), cy - 0.9), v: [0, 0], vy: 0, estado: 'suelo', t: 0 };
+   if (a.muere) {
+    if (!a.acabado && a.t >= CAIDA.muerto && (a.trapo.quieto || a.t >= CAIDA.muertoMaximo)) {
+     a.acabado = true;
+     this.reaparicion = { g: pasosReaparicion(m, p, sitioDePie(m, p)), t: 0, p: null };
+     this.alAtropello?.('muerto', a.kmh);
+    }
+   } else if (a.t >= CAIDA.minimo && (a.trapo.quieto || a.t >= CAIDA.maximo)) {
+    // Echado sobre el lado derecho, la cabeza queda a la derecha de hacia donde mira.
+    const { arriba } = ejes(a.trapo.puntos);
+    this.jugador.rumbo = Math.atan2(arriba[2], -arriba[0]);
+    a.levanta = { foto: x.foto(), de: p, a: sitioDePie(m, p) };
+    a.t = 0;
+   }
+   this.calleActual.p = [p[0], p[1]];
+   return;
+  }
+  const { foto, de, a: fin } = a.levanta, k = Math.max(0, Math.min(1, (a.t - SUELO_S) / LEVANTAR_S)), s = suave(k), p: Punto = [de[0] + (fin[0] - de[0]) * s, de[1] + (fin[1] - de[1]) * s];
+  this.jugador = { ...this.jugador, p, y: alturaSuelo(m, p) };
+  this.calleActual.p = [p[0], p[1]];
+  x.poner(poseLevantarse(this.animador.avanzar({ velocidad: 0, vy: 0, estado: 'suelo', t: 0, cojera: 1 }, dt), k));
+  x.colocar(this.pies(), this.jugador.rumbo, 1 - suave(Math.min(1, k / 0.5)));
+  x.mezclar(foto, suave(Math.min(1, a.t / (SUELO_S + 0.35))));
+  if (k < 1) return;
+  this.atropello = null;
+  this.cojera = AJUSTES.atropello.cojera;
+  this.inmune = INMUNE_S;
+  this.encuadrar(null, 600);
+  this.girarCabeceo(0, 0.6);
+  this.alAtropello?.('cojo', a.kmh);
+ }
+
+ /** Para probar: un coche a `kmh` contra el jugador, desde donde mira la cámara más `giro`, y a `lado` metros de su centro. */
+ lanzarCoche(kmh: number, giro = 0, lado = 0, metros = 25): void {
+  const p = this.jugador.p, r = this.calleActual.rumbo + giro + Math.PI, u: Punto = [Math.sin(r), Math.cos(r)], v = kmh / 3.6, al = (d: number): Punto => [p[0] + u[0] * d - u[1] * lado, p[1] + u[1] * d + u[0] * lado];
+  const a = al(-metros - 6), b = al(150);
+  this.trafico?.poner({ a, b, u, largo: metros + 156, velocidad: v, barreras: [], sigue: [], fuera: true, lado: { a, b, largo: metros + 156, peatonal: false, ancho: 6, unico: true } }, 6);
+  this.despertar();
+ }
+
+ private girarCabeceo(a: number, s: number) {
+  const c = this.calleActual;
+  this.giro = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: 0, cabeceo: a - c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : s };
+ }
+
+ private avanzarReaparicion(dt: number) {
+  const r = this.reaparicion;
+  if (!r) return;
+  r.t += dt;
+  r.p ??= aRatos(r.g)?.valor ?? null;
+  // Se espera a que la pantalla se haya fundido, para que no se vea el salto.
+  if (r.p && r.t >= FUNDIDO_S) { this.reaparicion = null; this.recolocar(r.p); }
  }
 
  // ---------- pintar y la patrulla ----------
@@ -691,7 +875,9 @@ export class Escena {
   const x = this.patrulla;
   if (!x) return false;
   const p = this.calleActual.p;
-  const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra }), e = x.estado;
+  const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello }), e = x.estado;
+  // Lo que no se ve se quita de su camino.
+  if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino);
   if (this.coche) {
    this.coche.grupo.visible = !!e.coche;
    if (e.coche) this.coche.poner(e.coche, performance.now(), !sinMovimiento());
@@ -720,13 +906,6 @@ export class Escena {
   }
   if (sucesos.includes('pillado')) this.reaparicion = { g: pasosReaparicion(this.mundo(), e.coche?.p ?? p, [p[0], p[1]]), t: 0, p: null };
   this.alPatrulla?.(e, sucesos);
-  const r = this.reaparicion;
-  if (r) {
-   r.t += dt;
-   r.p ??= aRatos(r.g)?.valor ?? null;
-   // Se espera a que la pantalla se haya fundido, para que no se vea el salto.
-   if (r.p && r.t >= FUNDIDO_S) { this.reaparicion = null; this.recolocar(r.p); }
-  }
   return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.vigilada || !!this.reaparicion;
  }
 
@@ -882,7 +1061,8 @@ export class Escena {
    this.dejarDeCrear();
    this.reaparicion = null;
    if (this.coche) this.coche.grupo.visible = false;
-   for (const x of [...this.policias, ...this.peatones.values()]) x.grupo.visible = false;
+   for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values()]) x.grupo.visible = false;
+   this.atropello = null;
    this.piezas.ver(null);
   }
   if (!enCalle) {
@@ -904,7 +1084,7 @@ export class Escena {
  /** Coloca al muñeco y la cámara detrás de él, y actualiza sombras y trozos visibles. No avanza el tiempo. */
  colocarCamaraCalle() {
   const { p, rumbo, cabeceo } = this.calleActual, pies = this.pies(), { posicion } = this.camaraAhora();
-  this.muneco?.colocar(pies, this.jugador.rumbo, this.caida);
+  if (!this.atropello) this.muneco?.colocar(pies, this.jugador.rumbo, this.caida);
   // De la cámara al eje del cuerpo: muy cerca, el muñeco se desvanece para no tapar la vista.
   this.muneco?.opacidad(opacidad(Math.hypot(posicion[0] - pies[0], posicion[2] - pies[2], Math.max(0, posicion[1] - pies[1] - 1.6))));
   this.camara.position.set(...posicion);
@@ -1021,7 +1201,7 @@ export class Escena {
   this.carteles?.destruir();
   this.quitarMarco();
   this.coche?.dispose();
-  for (const x of [...this.policias, ...this.peatones.values()]) x.dispose();
+  for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values()]) x.dispose();
   this.muneco?.dispose();
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();

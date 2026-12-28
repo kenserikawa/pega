@@ -160,6 +160,38 @@ export function poseSalto(u: number, enCarrera: boolean, delante: Lado = 'I'): P
  return p;
 }
 
+// ---------- tras un atropello ----------
+
+/**
+ * Cojeando de la derecha: la pisa poco y casi sin doblarla, y al cargar sobre ella el cuerpo se hunde y se vence; la mano va al muslo.
+ * `fase`, la del paso; `anda`, de 0 (parado, con el peso en la buena) a 1; `k`, cuánto cojea.
+ */
+export function poseCojear(p: Pose, fase: number, anda: number, k: number): Pose {
+ if (k <= 0) return p;
+ // La pierna mala apoya hacia la mitad del ciclo.
+ const carga = Math.max(0, Math.cos(VUELTA * (fase - 0.72))) * anda, o: Pose = { ...p };
+ o.cadera = p.cadera - 0.05 * carga - 0.012;
+ o.tronco = p.tronco + (9 + 9 * carga) * G; o.ladeo = p.ladeo - (3 + 7 * carga) * G; o.torso = p.torso + 6 * G * carga;
+ o.musloD = p.musloD * 0.6 + 5 * G; o.rodillaD = p.rodillaD * 0.45 - 9 * G; o.pieD = p.pieD * 0.5 - 6 * G * (1 - carga);
+ const izquierda = pierna(MUSLO * Math.sin(p.musloI) + PIERNA * Math.sin(p.musloI + p.rodillaI), alturaTobillo(p, 'I'), o.cadera);
+ o.musloI = izquierda.muslo; o.rodillaI = izquierda.rodilla;
+ o.brazoD = 20 * G + 0.5 * o.musloD; o.codoD = 26 * G; o.abreD = 4 * G;
+ o.brazoI = p.brazoI * 0.8 - 6 * G * carga; o.abreI = p.abreI + (8 + 14 * carga) * G; o.codoI = p.codoI + 14 * G;
+ return mezclar(p, o, k);
+}
+/** De rodillas, a medio levantarse: una rodilla en el suelo y la mano apoyada en la otra. */
+export function poseRodilla(): Pose {
+ const p = base();
+ p.cadera = 0.47; p.tronco = 34 * G;
+ p.musloI = 82 * G; p.rodillaI = -88 * G; p.pieI = 0;
+ p.musloD = -6 * G; p.rodillaD = -82 * G; p.pieD = -80 * G;
+ p.brazoI = 42 * G; p.codoI = 52 * G; p.abreI = 6 * G; p.brazoD = 18 * G; p.codoD = 22 * G; p.abreD = 14 * G;
+ return p;
+}
+/** Levantándose: de k = 0 (hecho un ovillo) a 1 (en `p`), pasando por una rodilla en el suelo. */
+export const poseLevantarse = (p: Pose, k: number): Pose => (k < 0.5 ? mezclar(poseEncogido(p, 1, 0), poseRodilla(), suave(k * 2)) : mezclar(poseRodilla(), p, suave(k * 2 - 1)));
+const suave = (t: number) => t * t * (3 - 2 * t);
+
 // ---------- la detención ----------
 
 /** Hecho un ovillo: las rodillas al pecho y las manos cubriendo la cabeza. `k`, de 0 (p tal cual) a 1; `golpe`, de 0 a 1, lo encoge más. */
@@ -222,7 +254,7 @@ const FLEXION = 0.25;          // s que dura el flexionar las piernas al aterriz
 const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
 
 /** Lo que necesita saber del cuerpo: su rapidez (m/s) y cómo va el salto. */
-export type Movimiento = { velocidad: number } & Pick<Jugador, 'vy' | 'estado' | 't'>;
+export type Movimiento = { velocidad: number; /** De 0 a 1. */ cojera?: number } & Pick<Jugador, 'vy' | 'estado' | 't'>;
 
 export class Animador {
  private fase = 0;
@@ -264,7 +296,8 @@ export class Animador {
   p = mezclar(p, poseAgachado(0.68, -35, 28), this.impulso);
   if (this.caida < FLEXION) p = mezclar(p, poseAgachado(0.68, 14, 24), this.fuerza * Math.sin((Math.PI * this.caida) / FLEXION));
   p = mezclar(p, poseSalto(enAire ? entre((1 - m.vy / DESPEGUE) / 2) : 1, this.enCarrera, this.delante), this.aire);
-  return this.pisar(p, enAire ? 0 : 1 - moverse);
+  if (m.cojera) p = poseCojear(p, this.fase, moverse, m.cojera * (1 - this.aire));
+  return this.pisar(p, enAire ? 0 : m.cojera ? 1 : 1 - moverse);
  }
 
  /** Al mezclar posturas los pies pueden quedar por debajo del suelo: se sube la cadera. Parado (`firme` = 1), también se baja hasta apoyar. */
