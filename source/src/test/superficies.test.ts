@@ -147,6 +147,16 @@ test('objetoTocado: los lados de la caja de peatones sí se tocan', () => {
  assert.equal(donde(tocar([semaforo()], [2, 1.6, 4.86], [4.85, PEATONES.y, 4.86])), 'semaforo:osm1-p1 peatones/1');
  assert.equal(donde(tocar([semaforo()], [8, 1.6, 4.86], [5.15, PEATONES.y, 4.86])), 'semaforo:osm1-p1 peatones/2');
 });
+test('objetoTocado: al tocar las luces de peatones de lado se propone, como mucho, el lado de la caja', () => {
+ const s = semaforo(), z = 5 - PEATONES.fuera - PEATONES.delante, vistas = new Set<string>();
+ for (let grados = -80; grados <= 80; grados += 5)
+  for (const dy of [-PEATONES.dy, 0, PEATONES.dy]) for (const dx of [-0.1, 0, 0.1]) for (const giro of [-GIRO_PEGATINA, 0, GIRO_PEGATINA]) {
+   const a = grados * Math.PI / 180, ojo: V3 = [5 + Math.sin(a) * 3, 1.6, z - Math.cos(a) * 3];
+   const r = objetoTocado([s], LLANO, hacia(ojo, [5 + dx, PEATONES.y + dy, z]), 0.034, Infinity, [ojo[0], ojo[2]], giro);
+   vistas.add(r && typeof r === 'object' ? donde(r) : String(r));
+  }
+ assert.deepEqual([...vistas].sort(), ['null', `${s.id} peatones/1`, `${s.id} peatones/2`]);
+});
 test('objetoTocado: el pulsador se toca de frente; por el lado tapa lo de detrás', () => {
  const s = semaforo(), z = 5 - PULSADOR.fuera, detras: Farola = { ...farola, p: [7, z] };
  assert.equal(donde(tocar([s], [5, 1.6, 2], [5, PULSADOR.y, z - 0.05])), `${s.id} pulsador/0`);

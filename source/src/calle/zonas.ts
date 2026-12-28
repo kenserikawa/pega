@@ -3,8 +3,9 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
-import { cabeCamara, libre, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { cabeCamara, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
+import { puntoDe, type SitioObjeto } from './superficies.ts';
 import type { Terreno } from './terreno.ts';
 import { buscarAndando } from './patrulla.ts';
 
@@ -198,4 +199,25 @@ export function puestoParaPegar(m: Mundo, sitio: Sitio, desde: Punto): Punto {
   if (libre(m, p)) return p;
  }
  return [desde[0], desde[1]];
+}
+
+const A_UN_PASO_OBJETO = 0.55, VUELTA = Math.PI / 12;
+
+/**
+ * Dónde se planta para pegar en un objeto: a 0,55 m de la superficie, delante de la pegatina; si no cabe, lo más cerca posible
+ * alrededor (de una placa, sin pasar detrás), en la acera si la hay; si nada vale, donde está.
+ */
+export function puestoParaObjeto(m: Mundo, s: SitioObjeto, de: Punto): Punto {
+ const { centro, normal } = puntoDe(s, 0), p = s.superficie, r = Math.atan2(normal[0], normal[1]);
+ const eje: Punto = p.tipo === 'cilindro' ? p.eje : [centro[0], centro[2]], d = A_UN_PASO_OBJETO + (p.tipo === 'cilindro' ? p.r : 0);
+ let calzada: Punto | null = null;
+ for (let k = 0; k <= (p.tipo === 'cilindro' ? 12 : 6); k++) {
+  const lados = [k, -k].map((v): Punto => [eje[0] + Math.sin(r + v * VUELTA) * d, eje[1] + Math.cos(r + v * VUELTA) * d]);
+  for (const q of lados.sort((a, b) => lejos(a, de) - lejos(b, de))) {
+   if (!libre(m, q) || pegadoAPoste(m, q, RADIO_POSTE)) continue;
+   if (!sobreCalzada(m, q)) return q;
+   calzada ??= q;
+  }
+ }
+ return calzada ?? [de[0], de[1]];
 }
