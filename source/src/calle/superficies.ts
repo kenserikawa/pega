@@ -1,9 +1,12 @@
 // Dónde se puede pegar una pegatina en señales, farolas y semáforos. Solo cuentas, sin Three.js:
-// las alturas son sobre el pie del objeto, el terreno lo pone quien dibuja.
+// las alturas son sobre el pie del objeto; el terreno solo hace falta para saber qué se toca.
 import type { Farola, Pegable, Punto, Semaforo, Senal } from '../../datos/lib/tipos.ts';
 import { contorno } from './caras.ts';
 import { GIRO_PEGATINA } from './guardado.ts';
+import { type Mundo, vistaLibre } from './mundo.ts';
 import { COCHES, FAROLA, PEATONES, PLACA, POSTE_SENAL, PULSADOR, SEMAFORO, disponerPlacas } from './objetos.ts';
+import { ALCANCE } from './pared.ts';
+import type { Terreno } from './terreno.ts';
 
 export { GIRO_PEGATINA };
 export const LADO_PEGATINA = 0.1, V_MIN = 0.3, V_MAX = 2.5;
@@ -18,6 +21,9 @@ export type Superficie = Cilindro | Plana;
 export type SitioObjeto = { superficie: Superficie; u: number; v: number; giro: number };
 
 const dir = (r: number): Punto => [Math.sin(r), Math.cos(r)];
+const aFuera = ([x, z]: Punto, r: number, d: number): Punto => [x + dir(r)[0] * d, z + dir(r)[1] * d];
+/** Hacia dónde mira la botonera del pulsador. */
+const botonera = (s: Semaforo) => s.peatones ?? s.coches ?? 0;
 const cilindro = (objeto: string, parte: string, eje: Punto, r: number, y0: number, y1: number, tapas: Cilindro['tapas'] = []): Cilindro =>
  ({ tipo: 'cilindro', objeto, parte, cara: 0, eje, r, y0, y1, tapas });
 const rectangulo = (ancho: number, alto: number): [number, number][] =>
@@ -51,19 +57,17 @@ function caraDeCaja(objeto: string, parte: string, cara: number, [ancho, alto, f
 }
 
 function deSemaforo(s: Semaforo): Superficie[] {
- const [x, z] = s.p, botonera = s.peatones ?? s.coches ?? 0;
- const fuera = (r: number, d: number): Punto => [x + dir(r)[0] * d, z + dir(r)[1] * d];
  const tapa = (rumbo: number, y: number, alto: number) => ({ rumbo, y0: y - alto / 2, y1: y + alto / 2 });
  const tapas: Cilindro['tapas'] = [];
  if (s.coches !== null) tapas.push(tapa(s.coches, COCHES.y, COCHES.caja[1]));
  if (s.peatones !== null) tapas.push(tapa(s.peatones, PEATONES.y, PEATONES.caja[1]));
- if (s.pulsador) tapas.push(tapa(botonera, PULSADOR.y, PULSADOR.caja[1]));
+ if (s.pulsador) tapas.push(tapa(botonera(s), PULSADOR.y, PULSADOR.caja[1]));
  const lista: Superficie[] = [cilindro(s.id, 'poste', s.p, SEMAFORO.r, 0, SEMAFORO.alto, tapas)];
  // la caja de coches no se pega, y la de peatones solo por los lados: delante van las lentes
  if (s.peatones !== null)
-  for (const cara of [1, 2]) lista.push(caraDeCaja(s.id, 'peatones', cara, PEATONES.caja, fuera(s.peatones, PEATONES.fuera), PEATONES.y, s.peatones));
+  for (const cara of [1, 2]) lista.push(caraDeCaja(s.id, 'peatones', cara, PEATONES.caja, aFuera(s.p, s.peatones, PEATONES.fuera), PEATONES.y, s.peatones));
  // los lados del pulsador son más estrechos que la pegatina girada
- if (s.pulsador) lista.push(caraDeCaja(s.id, 'pulsador', 0, PULSADOR.caja, fuera(botonera, PULSADOR.fuera), PULSADOR.y, botonera));
+ if (s.pulsador) lista.push(caraDeCaja(s.id, 'pulsador', 0, PULSADOR.caja, aFuera(s.p, botonera(s), PULSADOR.fuera), PULSADOR.y, botonera(s)));
  return lista;
 }
 
@@ -160,4 +164,168 @@ export function puntoDe(s: SitioObjeto, fuera: number): { centro: [number, numbe
  }
  const [nx, nz] = p.normal, [x, y, z] = p.centro; // la derecha, mirando la cara de frente, es [nz, −nx]
  return { centro: [x + nz * s.u + nx * fuera, y + s.v, z - nx * s.u + nz * fuera], normal: p.normal };
+}
+
+// ---------- tocar ----------
+
+/** `dir`, unitario. */
+export type Rayo = { origen: [number, number, number]; dir: [number, number, number] };
+export type Impacto = { sitio: SitioObjeto; distancia: number };
+/** Lo que se ha tocado, antes de encajar la pegatina. `metros`: en horizontal, desde donde se está. */
+export type Tocada = { superficie: Superficie; u: number; v: number; distancia: number; metros: number };
+type Punteria = { u: number; v: number; distancia: number; angulo: number };
+
+const TOCABLES = 60;        // m: más lejos no se mira
+const RADIO_OBJETO = 0.6;   // nada de un objeto queda más lejos de su eje (la placa más ancha mide 1 m)
+const A_MANO = { metros: 2, angulo: 35 * Math.PI / 180, altura: 1.5 };
+
+/** Lo que no deja tocar lo de detrás: el contorno de `frente`, con `fondo` metros de grueso. */
+type Tapon = { frente: Plana; fondo: number };
+function tapones(o: Pegable): Tapon[] {
+ if (o.tipo === 'farola') return [];
+ if (o.tipo === 'senal') return deSenal(o).flatMap(s => (s.tipo === 'plana' && s.cara === 0 ? [{ frente: s, fondo: PLACA.cara - PLACA.separacion }] : []));
+ const caja = (parte: string, { caja, y, fuera }: { caja: number[]; y: number; fuera: number }, rumbo: number): Tapon =>
+  ({ frente: caraDeCaja(o.id, parte, 0, caja, aFuera(o.p, rumbo, fuera), y, rumbo), fondo: caja[2] });
+ return [
+  ...(o.coches !== null ? [caja('coches', COCHES, o.coches)] : []),
+  ...(o.peatones !== null ? [caja('peatones', PEATONES, o.peatones)] : []),
+  ...(o.pulsador ? [caja('pulsador', PULSADOR, botonera(o))] : []),
+ ];
+}
+
+type V3 = [number, number, number];
+/** El rayo en los ejes de una cara: a su derecha, hacia arriba y hacia fuera, desde su centro. */
+function enCara({ centro: [x, y, z], normal: [nx, nz] }: Plana, { origen: o, dir: d }: Rayo): { o: V3; d: V3 } {
+ const px = o[0] - x, pz = o[2] - z;
+ return { o: [px * nz - pz * nx, o[1] - y, px * nx + pz * nz], d: [d[0] * nz - d[2] * nx, d[1], d[0] * nx + d[2] * nz] };
+}
+
+/** A qué distancia entra el rayo en un sólido convexo, dado por sus lados [a, b]: dentro, a + b · t ≥ 0. null si no entra (o si sale de dentro). */
+function entrada(lados: [a: number, b: number][]): number | null {
+ let t0 = -Infinity, t1 = Infinity;
+ for (const [a, b] of lados) {
+  if (b > 0) t0 = Math.max(t0, -a / b);
+  else if (b < 0) t1 = Math.min(t1, -a / b);
+  else if (a < 0) return null;
+ }
+ return t0 > 0 && t0 <= t1 ? t0 : null;
+}
+
+function entradaTapon({ frente, fondo }: Tapon, rayo: Rayo): number | null {
+ const { o, d } = enCara(frente, rayo), lados: [number, number][] = [[-o[2], -d[2]], [o[2] + fondo, d[2]]];
+ for (const [i, [ax, ay]] of frente.borde.entries()) {
+  const [bx, by] = frente.borde[(i + 1) % frente.borde.length], ex = bx - ax, ey = by - ay;
+  lados.push([ex * (o[1] - ay) - ey * (o[0] - ax), ex * d[1] - ey * d[0]]);
+ }
+ return entrada(lados);
+}
+
+function apuntarCilindro(s: Cilindro, { origen: o, dir: d }: Rayo): Punteria | null {
+ const px = o[0] - s.eje[0], pz = o[2] - s.eje[1];
+ const a = d[0] * d[0] + d[2] * d[2], b = px * d[0] + pz * d[2], c = px * px + pz * pz - s.r * s.r;
+ if (c <= 0) return null; // la cámara está encima del poste
+ const en = (t: number, angulo: number): Punteria => ({ u: Math.atan2(px + d[0] * t, pz + d[2] * t), v: acotar(o[1] + d[1] * t, s.y0, s.y1), distancia: t, angulo });
+ const disc = b * b - a * c;
+ if (disc >= 0 && a > 0) {
+  const raiz = Math.sqrt(disc), t = entrada([[(b + raiz) / a, 1], [(raiz - b) / a, -1], [o[1] - s.y0, d[1]], [s.y1 - o[1], -d[1]]]);
+  if (t !== null) return en(t, 0);
+ }
+ // la distancia a un sólido convexo a lo largo del rayo solo tiene un mínimo
+ const lejos = (t: number) => {
+  const y = o[1] + d[1] * t;
+  return Math.hypot(Math.max(0, Math.hypot(px + d[0] * t, pz + d[2] * t) - s.r), Math.max(0, s.y0 - y, y - s.y1));
+ };
+ let t0 = 0, t1 = 2 * TOCABLES;
+ for (let i = 0; i < 60; i++) {
+  const x = t0 + (t1 - t0) / 3, y = t1 - (t1 - t0) / 3;
+  if (lejos(x) < lejos(y)) t1 = y; else t0 = x;
+ }
+ return en(t0, lejos(t0) / t0);
+}
+
+function apuntarPlana(s: Plana, rayo: Rayo): Punteria | null {
+ const { o, d } = enCara(s, rayo);
+ if (o[2] <= 0) return null; // mira hacia el otro lado
+ const t = -o[2] / d[2], u = o[0] + d[0] * t, v = o[1] + d[1] * t;
+ if (t > 0 && Number.isFinite(t) && dentroDe(s.borde, u, v)) return { u, v, distancia: t, angulo: 0 };
+ let mejor: Punteria | null = null;
+ for (const [i, [ax, ay]] of s.borde.entries()) {
+  // el punto del lado más cercano al rayo
+  const [bx, by] = s.borde[(i + 1) % s.borde.length], ex = bx - ax, ey = by - ay;
+  const wx = ax - o[0], wy = ay - o[1], de = d[0] * ex + d[1] * ey, dw = d[0] * wx + d[1] * wy - d[2] * o[2];
+  const den = ex * ex + ey * ey - de * de, k = den > 1e-12 ? acotar((de * dw - (ex * wx + ey * wy)) / den, 0, 1) : 0;
+  const distancia = dw + de * k;
+  if (distancia <= 0) continue;
+  const x = ax + ex * k, y = ay + ey * k;
+  const angulo = Math.hypot(o[0] + d[0] * distancia - x, o[1] + d[1] * distancia - y, o[2] + d[2] * distancia) / distancia;
+  if (!mejor || angulo < mejor.angulo) mejor = { u: x, v: y, distancia, angulo };
+ }
+ return mejor;
+}
+
+/**
+ * La superficie que se ha tocado: de las acertadas de lleno, la más cercana; si no hay, la que se falla por menos ángulo, hasta
+ * `radianes`. Lo que quede detrás de un edificio (`tope`) o de una caja o una placa acertada de lleno no cuenta.
+ */
+export function superficieTocada(pegables: Pegable[], terreno: Terreno, rayo: Rayo, radianes: number, tope: number, desde: Punto): Tocada | null {
+ const { origen: o, dir: d } = rayo, h = d[0] * d[0] + d[2] * d[2], candidatas: (Punteria & { superficie: Superficie })[] = [];
+ let tapa = tope;
+ for (const x of pegables) {
+  const [px, pz] = x.p;
+  if (Math.hypot(px - desde[0], pz - desde[1]) > TOCABLES) continue;
+  // lo que pasa lejos del rayo, visto desde arriba, se descarta sin mirar sus caras
+  const t = h > 0 ? Math.max(0, ((px - o[0]) * d[0] + (pz - o[2]) * d[2]) / h) : 0;
+  if (Math.hypot(o[0] + d[0] * t - px, o[2] + d[2] * t - pz) > RADIO_OBJETO + radianes * TOCABLES) continue;
+  const suyo: Rayo = { origen: [o[0], o[1] - terreno.cota(px, pz), o[2]], dir: d };
+  for (const s of tapones(x)) tapa = Math.min(tapa, entradaTapon(s, suyo) ?? Infinity);
+  for (const s of superficies(x)) {
+   const p = s.tipo === 'cilindro' ? apuntarCilindro(s, suyo) : apuntarPlana(s, suyo);
+   if (p && p.angulo <= radianes) candidatas.push({ ...p, superficie: s });
+  }
+ }
+ let mejor: (typeof candidatas)[number] | null = null;
+ for (const c of candidatas) {
+  if (c.distancia > tapa + 1e-6) continue; // las caras que se pegan están en sus propias cajas y placas
+  if (!mejor || c.angulo < mejor.angulo || (c.angulo === mejor.angulo && c.distancia < mejor.distancia)) mejor = c;
+ }
+ if (!mejor) return null;
+ const { superficie, u, v, distancia } = mejor, { centro } = puntoDe({ superficie, u, v, giro: 0 }, 0);
+ return { superficie, u, v, distancia, metros: Math.hypot(centro[0] - desde[0], centro[2] - desde[1]) };
+}
+
+/** Dónde queda la pegatina al tocar. `radianes`: lo que ocupan 24 px. `tope`: a qué distancia tapa un edificio (Infinity si no hay). */
+export function objetoTocado(pegables: Pegable[], terreno: Terreno, rayo: Rayo, radianes: number, tope: number, desde: Punto, giro: number): Impacto | 'lejos' | 'no-cabe' | null {
+ const t = superficieTocada(pegables, terreno, rayo, radianes, tope, desde);
+ if (!t) return null;
+ if (t.metros > ALCANCE) return 'lejos';
+ const sitio = encajar(t.superficie, t.u, t.v, giro);
+ return sitio ? { sitio, distancia: t.distancia } : 'no-cabe';
+}
+
+/** El sitio de un objeto que se propone a quien está en `desde`: el poste, del lado de quien mira, o una cara que se vea. */
+function sitioAMano(o: Pegable, desde: Punto, giro: number): SitioObjeto | null {
+ const caras = superficies(o), altura = (s: SitioObjeto) => Math.abs(puntoDe(s, 0).centro[1] - A_MANO.altura);
+ const mejor = (sitios: (SitioObjeto | null)[]) => sitios.reduce((a, b) => (!a || (b && altura(b) < altura(a)) ? b : a), null);
+ const u = Math.atan2(desde[0] - o.p[0], desde[1] - o.p[1]);
+ return mejor(caras.map(s => (s.tipo === 'cilindro' ? encajar(s, u, A_MANO.altura, giro) : null)))
+  ?? mejor(caras.map(s => (s.tipo === 'plana' && (desde[0] - s.centro[0]) * s.normal[0] + (desde[1] - s.centro[2]) * s.normal[1] > 0 ? encajar(s, 0, 0, giro) : null)));
+}
+
+/** Lo que se propone sin tocar nada: un objeto a 2 m o menos y a 35° o menos de donde se mira; sin `rumbo`, el más cercano a ALCANCE o menos. */
+export function objetoAMano(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: number | null, giro: number): SitioObjeto | null {
+ const cercanos: { o: Pegable; metros: number }[] = [];
+ for (const o of pegables) {
+  const dx = o.p[0] - desde[0], dz = o.p[1] - desde[1], metros = Math.hypot(dx, dz);
+  if (metros > (rumbo === null ? ALCANCE : A_MANO.metros)) continue;
+  const giro = rumbo === null ? 0 : Math.atan2(dx, dz) - rumbo;
+  if (Math.abs(Math.atan2(Math.sin(giro), Math.cos(giro))) <= A_MANO.angulo) cercanos.push({ o, metros });
+ }
+ for (const { o } of cercanos.sort((a, b) => a.metros - b.metros)) {
+  const sitio = sitioAMano(o, desde, giro);
+  if (!sitio) continue;
+  // se mira hasta la cara, no hasta el pie: una señal de pared tiene su fachada a 5 cm por detrás
+  const { centro } = puntoDe(sitio, 0), cara: Punto = [centro[0], centro[2]], d = Math.hypot(cara[0] - desde[0], cara[1] - desde[1]);
+  if (vistaLibre(m, desde, cara, d) === d) return sitio;
+ }
+ return null;
 }

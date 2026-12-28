@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Farola, Pegable, Semaforo, Senal } from '../../datos/lib/tipos.ts';
-import { disponerPlacas } from '../calle/objetos.ts';
-import { type Cilindro, GIRO_PEGATINA, type Plana, V_MAX, dentroDe, encajar, esquinas, puntoDe, superficies } from '../calle/superficies.ts';
+import type { Farola, Pegable, Punto, Semaforo, Senal } from '../../datos/lib/tipos.ts';
+import { crearMundo } from '../calle/mundo.ts';
+import { COCHES, PEATONES, PULSADOR, disponerPlacas } from '../calle/objetos.ts';
+import { type Cilindro, GIRO_PEGATINA, type Impacto, type Plana, type Rayo, V_MAX, dentroDe, encajar, esquinas, objetoAMano, objetoTocado, puntoDe, superficies, superficieTocada } from '../calle/superficies.ts';
+import { LLANO, type Terreno } from '../calle/terreno.ts';
+import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
 
 const placa = (codigo: string) => ({ codigo, descripcion: codigo, alta: '2016-10-07' });
 const senal = (soporte: Senal['soporte'] = 'poste'): Senal => ({ id: 'senal:1', tipo: 'senal', p: [10, 0], rumbo: 0, placas: [placa('R-101'), placa('Caj')], soporte, posicion: 'real' });
@@ -72,4 +75,140 @@ test('encajar: detrás de una placa triangular se desliza en altura hasta caber,
    assert.ok(s.u * lado >= detras.poste + 0.05 * (Math.cos(giro) + Math.abs(Math.sin(giro))) - 1e-9, `${caso}: u = ${s.u}`);
   }
  }
+});
+
+type V3 = [number, number, number];
+const R = 0.02;
+const hacia = (o: V3, a: V3): Rayo => {
+ const d = a.map((x, i) => x - o[i]), l = Math.hypot(...d);
+ return { origen: o, dir: d.map(x => x / l) as V3 };
+};
+const tocar = (pegables: Pegable[], o: V3, a: V3, desde: Punto = [o[0], o[2]], tope = Infinity, radianes = R) => objetoTocado(pegables, LLANO, hacia(o, a), radianes, tope, desde, 0);
+const donde = (r: ReturnType<typeof objetoTocado>) => { assert.ok(r && typeof r === 'object', String(r)); return `${r.sitio.superficie.objeto} ${r.sitio.superficie.parte}/${r.sitio.superficie.cara}`; };
+
+test('objetoTocado: en la columna, donde se toca', () => {
+ const x = tocar([farola], [0, 1.6, 13], [0, 1.5, 10.07]) as Impacto;
+ cerca(x.sitio.u, 0); cerca(x.sitio.v, 1.5); assert.equal(x.sitio.superficie.parte, 'columna');
+ cerca(x.distancia, Math.hypot(0.1, 2.93));
+});
+test('objetoTocado: fallar por poco vale; por mucho, no', () => {
+ // a 3 m y 0,02 rad, la tolerancia son 6 cm: la columna (r = 7 cm) se acierta hasta 13 cm del eje
+ const x = tocar([farola], [0, 1.5, 13], [0.11, 1.5, 10]) as Impacto;
+ assert.equal(donde(x), 'farola:1 columna/0');
+ cerca(x.sitio.v, 1.5); assert.ok(x.sitio.u > 1.4 && x.sitio.u < 1.8, `${x.sitio.u}`); // por el lado que se rozó
+ assert.equal(tocar([farola], [0, 1.5, 13], [0.3, 1.5, 10]), null);
+});
+test('objetoTocado: rozar la columna justo por encima de la base es la columna; la base se acierta por su tapa', () => {
+ assert.equal(donde(tocar([farola], [0, 0.65, 13], [0.1, 0.65, 10])), 'farola:1 columna/0');
+ assert.equal(donde(tocar([farola], [0, 1.6, 13], [0.12, 0.55, 10])), 'farola:1 base/0');
+});
+test('objetoTocado: acertar de lleno gana a rozar uno más cercano', () => {
+ const delante: Farola = { ...farola, id: 'farola:2', p: [0.09, 11.5] };
+ assert.equal(donde(tocar([delante, farola], [0, 1.5, 13], [0, 1.5, 10])), 'farola:1 columna/0');
+ assert.equal(donde(tocar([delante], [0, 1.5, 13], [0, 1.5, 10])), 'farola:2 columna/0'); // sola, sí se roza
+});
+test('objetoTocado: de lleno en dos, el más cercano; rozando dos, el de menos ángulo', () => {
+ const otra = (x: number, z: number): Farola => ({ ...farola, id: 'farola:2', p: [x, z] });
+ assert.equal(donde(tocar([farola, otra(0, 11.5)], [0, 1.5, 13], [0, 1.5, 10])), 'farola:2 columna/0');
+ assert.equal(donde(tocar([farola, otra(-0.12, 10)], [0, 1.5, 13], [0.02, 1.5, 10])), 'farola:1 columna/0');
+ assert.equal(donde(tocar([{ ...farola, p: [0.12, 10] }, otra(-0.1, 10)], [0, 1.5, 13], [0, 1.5, 10])), 'farola:2 columna/0');
+});
+test('objetoTocado: detrás de un edificio, nada', () => {
+ assert.equal(tocar([farola], [0, 1.5, 13], [0, 1.5, 10], [0, 13], 2), null);
+ assert.equal(tocar([farola], [0, 1.5, 13], [0.11, 1.5, 10], [0, 13], 2), null); // ni rozándola
+ assert.ok(tocar([farola], [0, 1.5, 13], [0, 1.5, 10], [0, 13], 3.5));
+});
+test('objetoTocado: a más de 4 m, «lejos», y se sabe a cuántos', () => {
+ assert.equal(tocar([farola], [0, 1.6, 13], [0, 1.5, 10.07], [0, 16]), 'lejos');
+ cerca(superficieTocada([farola], LLANO, hacia([0, 1.6, 13], [0, 1.5, 10.07]), R, Infinity, [0, 16])!.metros, 5.93);
+ // se mide desde quien pega, no desde la cámara
+ assert.equal(donde(tocar([farola], [0, 2, 16], [0, 1.5, 10], [0, 13])), 'farola:1 columna/0');
+ assert.equal(tocar([farola], [0, 1.6, 73], [0, 1.5, 10]), null); // a más de 60 m ni se mira
+});
+test('objetoTocado: donde no cabe, «no-cabe»', () => {
+ const alta: Senal = { ...senal(), placas: Array.from({ length: 5 }, () => placa('R-101')) }, y = disponerPlacas(alta)[0].y;
+ assert.equal(tocar([alta], [10, 1.6, 3], [10, y, 0.052]), 'no-cabe');
+});
+test('objetoTocado: la caja de coches y las lentes no se pueden tocar, y no se pega en el poste a través de ellas', () => {
+ const s = semaforo(); // peatones hacia −z y coches hacia −x
+ assert.equal(tocar([s], [5, 1.6, 2], [5, PEATONES.y, 5 - PEATONES.fuera - 0.1]), null);
+ assert.equal(tocar([s], [2, 1.6, 5], [5 - COCHES.fuera - 0.12, COCHES.y, 5]), null);
+ // rozar el poste tampoco vale si el dedo da en la caja
+ assert.equal(tocar([s], [5, 1.6, 2], [5.08, PEATONES.y, 5 - PEATONES.fuera - 0.1]), null);
+ // por detrás no hay caja delante del poste
+ assert.equal(donde(tocar([s], [5, 1.6, 8], [5, PEATONES.y, 5])), `${s.id} poste/0`);
+});
+test('objetoTocado: la caja de peatones tapa también por arriba y por abajo', () => {
+ const s: Semaforo = { ...semaforo(), coches: null, pulsador: false }, z = 5 - PEATONES.fuera;
+ assert.equal(tocar([s], [5, 3.2, z - 0.5], [5, PEATONES.y + 0.31, z]), null);
+ assert.equal(tocar([s], [5, 1, z - 0.5], [5, PEATONES.y - 0.31, z]), null);
+});
+test('objetoTocado: los lados de la caja de peatones sí se tocan', () => {
+ assert.equal(donde(tocar([semaforo()], [2, 1.6, 4.86], [4.85, PEATONES.y, 4.86])), 'semaforo:osm1-p1 peatones/1');
+ assert.equal(donde(tocar([semaforo()], [8, 1.6, 4.86], [5.15, PEATONES.y, 4.86])), 'semaforo:osm1-p1 peatones/2');
+});
+test('objetoTocado: el pulsador se toca de frente; por el lado tapa lo de detrás', () => {
+ const s = semaforo(), z = 5 - PULSADOR.fuera, detras: Farola = { ...farola, p: [7, z] };
+ assert.equal(donde(tocar([s], [5, 1.6, 2], [5, PULSADOR.y, z - 0.05])), `${s.id} pulsador/0`);
+ assert.equal(donde(tocar([detras], [3, PULSADOR.y, z], [5, PULSADOR.y, z])), 'farola:1 columna/0');
+ assert.equal(tocar([s, detras], [3, PULSADOR.y, z], [5, PULSADOR.y, z], undefined, Infinity, 1e-4), null);
+ // y por arriba y por abajo
+ for (const y of [PULSADOR.y + 0.5, PULSADOR.y - 0.5])
+  assert.equal(tocar([s], [5, y, z - 0.01], [5, PULSADOR.y, z - 0.01], undefined, Infinity, 1e-4), null, `${y}`);
+});
+test('objetoTocado: una placa tapa lo de detrás por las dos caras', () => {
+ const pared = senal('pared'), y = disponerPlacas(pared)[0].y, poste = (z: number): Farola => ({ ...farola, p: [10, z] });
+ assert.equal(donde(tocar([pared, poste(-1)], [10, y, 2], [10, y, 0])), 'senal:1 placa:0/0');
+ // la de pared no se pega por detrás, pero tampoco deja tocar a través
+ assert.equal(donde(tocar([poste(1)], [10, y, -2], [10, y, 0])), 'farola:1 columna/0');
+ assert.equal(tocar([pared, poste(1)], [10, y, -2], [10, y, 0]), null);
+ assert.equal(donde(tocar([senal()], [10.1, y, -2], [10.1, y, 0])), 'senal:1 placa:0/1');
+});
+test('objetoTocado: rozar una placa vale, y se pega en el borde rozado', () => {
+ const y = disponerPlacas(senal())[0].y, x = tocar([senal()], [10, y, 3], [10.33, y, 0.052]) as Impacto;
+ assert.equal(donde(x), 'senal:1 placa:0/0');
+ assert.ok(x.sitio.u > 0.15, `${x.sitio.u}`);
+ assert.equal(tocar([senal()], [10, y, 3], [10.45, y, 0.052]), null);
+});
+test('objetoTocado: en cuesta', () => {
+ const cuesta: Terreno = { ...LLANO, llano: false, cota: () => 7 };
+ const x = objetoTocado([farola], cuesta, hacia([0, 8.6, 13], [0, 8.5, 10.07]), R, Infinity, [0, 13], 0) as Impacto;
+ cerca(x.sitio.v, 1.5); assert.equal(x.sitio.superficie.parte, 'columna');
+ assert.equal(objetoTocado([farola], cuesta, hacia([0, 1.6, 13], [0, 1.5, 10.07]), R, Infinity, [0, 13], 0), null);
+});
+
+const VACIO = crearMundo({ ...ZONA_PRUEBA, edificios: [] });
+test('objetoAMano: de cara a la farola se propone a 1,5 m, por el lado de quien mira', () => {
+ const s = objetoAMano(VACIO, [farola], [0, 11.5], Math.PI, 0.1)!;
+ assert.equal(s.superficie.parte, 'columna');
+ cerca(s.u, 0); cerca(s.v, 1.5); assert.equal(s.giro, 0.1);
+});
+test('objetoAMano: de espaldas, solo si no se pide mirar', () => {
+ assert.equal(objetoAMano(VACIO, [farola], [0, 11.5], 0, 0), null);
+ assert.ok(objetoAMano(VACIO, [farola], [0, 11.5], null, 0));
+});
+test('objetoAMano: hasta 35° y 2 m mirando; sin mirar, hasta 4 m', () => {
+ const grados = (g: number) => objetoAMano(VACIO, [farola], [0, 11.5], -Math.PI + g * Math.PI / 180, 0);
+ assert.ok(grados(34) && grados(-34)); assert.equal(grados(36), null); assert.equal(grados(-36), null);
+ assert.equal(objetoAMano(VACIO, [farola], [0, 12.1], Math.PI, 0), null);
+ assert.ok(objetoAMano(VACIO, [farola], [0, 13.9], null, 0)); assert.equal(objetoAMano(VACIO, [farola], [0, 14.1], null, 0), null);
+});
+test('objetoAMano: el más cercano', () => {
+ const otra: Farola = { ...farola, id: 'farola:2', p: [0.3, 10.5] };
+ for (const rumbo of [Math.PI, null]) assert.equal(objetoAMano(VACIO, [farola, otra], [0, 11.5], rumbo, 0)!.superficie.objeto, 'farola:2');
+});
+test('objetoAMano: con un edificio en medio, no', () => {
+ const m = crearMundo({ ...ZONA_PRUEBA, edificios: [edificio('e', caja4(-5, 11, 5, 12))] });
+ assert.equal(objetoAMano(m, [farola], [0, 13], null, 0), null);
+ assert.ok(objetoAMano(VACIO, [farola], [0, 13], null, 0));
+});
+test('objetoAMano: en una señal o un semáforo, el poste; en una de pared, la placa, si se ve de frente', () => {
+ assert.equal(objetoAMano(VACIO, [senal()], [10, 1.5], Math.PI, 0)!.superficie.parte, 'poste');
+ const s = objetoAMano(VACIO, [semaforo()], [5, 3.5], 0, 0)!;
+ assert.equal(s.superficie.parte, 'poste'); cerca(s.v, 1.5); cerca(Math.abs(s.u), Math.PI);
+ // la fachada queda 5 cm por detrás de la señal
+ const m = crearMundo({ ...ZONA_PRUEBA, edificios: [edificio('e', caja4(5, -10, 15, -0.05))] });
+ for (const p of [[10, 1.5], [11.4, 0.6], [10, 1], [8.7, 0.5]] as Punto[])
+  assert.match(objetoAMano(m, [senal('pared')], p, null, 0)?.superficie.parte ?? 'nada', /^placa:/, `${p}`);
+ assert.equal(objetoAMano(VACIO, [senal('pared')], [10, -1.5], null, 0), null); // por detrás no hay cara
 });

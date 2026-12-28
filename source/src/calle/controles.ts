@@ -12,6 +12,7 @@ import { bajadaHacia } from './mundo.ts';
 import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
 import { ALCANCE, enMundo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
 import { aZona, deZona } from './piezas.ts';
+import { objetoTocado, type Rayo, type SitioObjeto, superficieTocada } from './superficies.ts';
 import { Pincel } from './teclado.ts';
 
 const GRADO = Math.PI / 180;
@@ -21,6 +22,8 @@ const MIRAR_CAPTURADO = 0.12 * GRADO; // por píxel con el ratón capturado
 const PICO_PX = 120;
 const GIRAR_TECLA = 90 * GRADO;      // rad/s con ← y →
 const TOQUE = { px: UMBRAL_PX, ms: 300 };
+/** Un poste es más fino que el dedo: vale fallar por esto. */
+const MARGEN_DEDO_PX = 24;
 /** Tras soltar el ratón con Esc, el navegador no deja capturarlo otra vez durante algo más de un segundo: no es una negativa. */
 const RECIEN_SUELTO_MS = 2000;
 /** El trazo que se pinta con el teclado, frente a los de un puntero. */
@@ -36,11 +39,17 @@ export class Controles {
  alAvisar: ((texto: string) => void) | null = null;
  /** Modo pegar: un toque en una pared cercana lleva allí la vista previa del póster (arrastrar, mirar). */
  modoPegar = false;
+ /** El giro con el que se pega la pegatina (rad). */
+ giro = 0;
  /** Con el Paint abierto: ni las teclas ni los punteros hacen nada. */
  pausado = false;
  alElegirPared: ((s: Sitio) => void) | null = null;
+ /** En modo pegar, un toque en una señal, una farola o un semáforo; si nadie lo recoge, solo se pega en las paredes. */
+ alElegirObjeto: ((s: SitioObjeto) => void) | null = null;
  /** Un toque fuera del modo pegar: el id del póster tocado, o null si no se tocó ninguno. */
  alTocarPoster: ((id: string | null) => void) | null = null;
+ /** Un toque en una pegatina fuera del modo pegar: su id. */
+ alTocarPegatina: ((id: string) => void) | null = null;
  /** Un toque en un graffiti fuera del modo pegar: su id. */
  alTocarPieza: ((id: string) => void) | null = null;
  /** Pintando en una pared: arrastrar pinta, y ni la cámara ni el muñeco se mueven. */
@@ -347,11 +356,26 @@ export class Controles {
   return this.rayo.intersectObjects(this.escena.grafico.ciudad, false)[0] ?? null;
  }
 
+ private avisarLejos(metros: number) { this.alAvisar?.(`Estás a ${Math.ceil(metros)} m: acércate a ${ALCANCE} m o menos.`); }
+
+ /** Pega en el objeto que hay bajo el rayo ya lanzado, o dice por qué no; false si no hay ninguno. */
+ private tocarObjeto(tope: number): boolean {
+  if (!this.alElegirObjeto) return false;
+  const { origin: o, direction: d } = this.rayo.ray, rayo: Rayo = { origen: [o.x, o.y, o.z], dir: [d.x, d.y, d.z] };
+  const { zona: { pegables }, grafico: { terreno }, camara, calleActual: { p } } = this.escena;
+  const radianes = (MARGEN_DEDO_PX / this.lienzo.getBoundingClientRect().height) * camara.fov * GRADO;
+  const r = objetoTocado(pegables, terreno, rayo, radianes, tope, p, this.giro);
+  if (r === 'lejos') this.avisarLejos(superficieTocada(pegables, terreno, rayo, radianes, tope, p)!.metros);
+  else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe la pegatina.');
+  else if (r) this.alElegirObjeto(r.sitio);
+  return r !== null;
+ }
+
  private toque(x: number, y: number) {
-  const i = this.impacto(x, y);
-  if (!i) return;
+  const i = this.impacto(x, y); // null: el cielo
+  if (!i && this.escena.modo === 'aire') return;
   this.interaccion();
-  if (this.escena.modo === 'aire') {
+  if (i && this.escena.modo === 'aire') {
    // Desde el aire vale tocar un tejado: se baja a la acera más cercana desde la que se llega a una calle.
    const pose = bajadaHacia(this.escena.mundo(), [i.point.x, i.point.z], this.escena.rumboCamara());
    if (!pose) { this.alAvisar?.('Ahí no hay calle: toca una calle para bajar.'); return; }
@@ -360,22 +384,26 @@ export class Controles {
   }
   // Mientras se pega un póster no se pega otro ni se elige ninguno (mirar sí).
   if (this.escena.pegando) return;
+  const tope = i?.distance ?? Infinity;
   if (this.modoPegar) {
+   if (this.tocarObjeto(tope) || !i) return;
    // Una pared: vertical y por encima de la acera (la cara del bordillo también es vertical, pero queda por debajo).
    const n = i.face?.normal;
    if (!n || Math.abs(n.y) >= 0.1 || i.point.y < this.escena.grafico.terreno.cota(i.point.x, i.point.z) - 1e-4) return;
    const r = sitioTocado(this.escena.mundo(), this.escena.calleActual.p, [i.point.x, i.point.y, i.point.z], [n.x, n.z]);
-   if (r === 'lejos') this.alAvisar?.(`Estás a ${Math.ceil(Math.hypot(i.point.x - this.escena.calleActual.p[0], i.point.z - this.escena.calleActual.p[1]))} m: acércate a ${ALCANCE} m o menos.`);
+   if (r === 'lejos') this.avisarLejos(Math.hypot(i.point.x - this.escena.calleActual.p[0], i.point.z - this.escena.calleActual.p[1]));
    else if (r === 'tapada') this.alAvisar?.('Esa pared la tapa otro edificio.');
    else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe el póster.');
    else if (r) this.alElegirPared?.(r);
    return;
   }
-  // El rayo ya está lanzado: un póster delante de la pared tocada (o casi en ella) se elige.
+  // El rayo ya está lanzado: una pegatina o un póster delante de la pared tocada (o casi en ella) se elige.
+  const pegatina = this.escena.pegatinas.tocada(this.rayo);
+  if (pegatina && pegatina.distancia <= tope + 0.05) { this.alTocarPegatina?.(pegatina.id); return; }
   const tocado = this.escena.posteres.tocado(this.rayo);
-  if (tocado && tocado.distancia <= i.distance + 0.05) { this.alTocarPoster?.(tocado.id); return; }
+  if (tocado && tocado.distancia <= tope + 0.05) { this.alTocarPoster?.(tocado.id); return; }
   const pieza = this.escena.piezas.tocada(this.rayo);
-  if (pieza && pieza.distancia <= i.distance + 0.05) this.alTocarPieza?.(pieza.id);
+  if (pieza && pieza.distancia <= tope + 0.05) this.alTocarPieza?.(pieza.id);
   else this.alTocarPoster?.(null);
  }
 

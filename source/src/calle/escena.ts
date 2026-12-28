@@ -221,7 +221,7 @@ export class Escena {
  private giro: { de: { rumbo: number; cabeceo: number }; a: { rumbo: number; cabeceo: number }; t: number; s: number } | null = null;
  private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
 
- constructor(private lienzo: HTMLCanvasElement, private zona: Zona) {
+ constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona) {
   this.cajaZona = caja(zona.limite, 0);
   this.barrio = { caja: this.cajaZona, limite: zona.limite };
   this.aireActual.centro = centroDeCaja(this.cajaZona);
