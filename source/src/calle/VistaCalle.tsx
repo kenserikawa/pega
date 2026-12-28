@@ -259,6 +259,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
    e.alLatas = setLatas;
    e.alLatazo = da => setNota(da ? `¡Le has dado! Aturdido ${AJUSTES.latas.aturde} s.` : 'Has fallado.');
+   e.alCogerLata = (n, cae) => setNota(cae ? `No cabe otra: se te ha caído una (llevas ${n}).` : `Lata a la mochila: llevas ${n}.`);
+   e.alPerderLata = n => setNota(`Ibas hasta arriba: se te ha caído una lata (llevas ${n}).`);
    e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
    e.alSpray = g => sonidos.current?.rociar(g);
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };

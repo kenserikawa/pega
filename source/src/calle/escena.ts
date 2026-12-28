@@ -41,7 +41,9 @@ import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
 import { Animador, BICI, mezclarPoses, poseBici, poseEncogido, poseLata, poseLevantarse, poseReposo, poseTrepar } from './poses.ts';
 import { Lata } from './lata.ts';
-import { golpeDe, type Sonido } from './sonido.ts';
+import { enMochila, Mochila } from './mochila.ts';
+import { alLlegar, DibujoLatas, LatasCalle } from './latasCalle.ts';
+import { golpeDe, pasoDe, type Sonido } from './sonido.ts';
 import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
@@ -213,15 +215,25 @@ export class Escena {
  private pincel: THREE.Mesh | null = null;
  /** La lata con la que pinta, que sale de la mochila, y el color y la boquilla elegidos. */
  private lata: Lata | null = null;
+ /** Lo que hay dentro de la mochila. */
+ private mochila: Mochila | null = null;
  private pinta = { color: '#ff5e57', grosor: AJUSTES.boquillas[1].grosor };
  private pisadas = 0;
- /** Algo suena: un paso con las latas en la mochila (`fuerza` según lo deprisa que va) o un gesto con la lata. `n`, cuál de la serie. */
+ /** Algo suena: un paso (`fuerza` según lo deprisa que va; cómo, según las latas que lleva) o un gesto con la lata. `n`, cuál de la serie. */
  alSonido: ((s: Sonido, fuerza: number, n: number) => void) | null = null;
  /** El spray: en cada fotograma a pie de calle, el grosor (mm) de la boquilla con la que se está pintando, o 0. */
  alSpray: ((grosor: number) => void) | null = null;
  /** Las latas que quedan para tirar en esta persecución, la que va por el aire y lo que falta para poder tirar otra. */
  latas = AJUSTES.latas.lleva;
  alLatas: ((quedan: number) => void) | null = null;
+ /** Las latas que hay por la calle para coger, y las que se le han caído. */
+ private latasCalle: LatasCalle | null = null;
+ private dibujoLatas: DibujoLatas | null = null;
+ private sobra = false;
+ /** Ha cogido una lata de la calle: cuántas lleva ya, y si no cabía y se ha caído una. */
+ alCogerLata: ((latas: number, cae: boolean) => void) | null = null;
+ /** Se le ha salido una por ir hasta arriba: cuántas le quedan. */
+ alPerderLata: ((latas: number) => void) | null = null;
  /** La lata tirada ha llegado: si le ha dado a un policía o no. */
  alLatazo: ((da: boolean) => void) | null = null;
  private tiro: { t: number; s: number; k: number; de: THREE.Vector3 | null; a: THREE.Vector3 } | null = null;
@@ -426,6 +438,10 @@ export class Escena {
   this.lata.alSonar = (s, n) => this.alSonido?.(s, 1, n);
   this.escena.add(this.lata.grupo);
   void this.muneco.reflejo; // hecho ya: así su programa se compila al calentar la calle, con lo demás
+  // Lo de dentro, después del reflejo: en los escaparates sale la mochila cerrada.
+  this.mochila = new Mochila(mochila, this.muneco, f.cosas);
+  this.dibujoLatas = new DibujoLatas(f.cosas);
+  this.escena.add(this.dibujoLatas.malla);
   this.muneco.grupo.visible = false;
   this.escena.add(this.muneco.grupo);
  }
@@ -611,7 +627,7 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []),
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []),
    ...[this.coche, this.policias[0], this.motos[0], this.dibujoBicis, ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   this.materiales.blanco.color.copy(this.blanco);
@@ -710,10 +726,12 @@ export class Escena {
   this.alStamina?.(1, false);
   this.estaban.clear();
   this.trafico?.vaciar();
+  this.latasCalle?.vaciar();
   this.brazo = new Brazo();
   this.muneco?.poner(poseReposo(0));
   this.muneco?.colocar([pose.p[0], this.jugador.y, pose.p[1]], pose.rumbo);
   this.muneco?.opacidad(1);
+  this.mochila?.llenar(this.latas);
   this.transicion = null;
   this.giro = null;
   this.lado = ladoLibre(this.mundo(), this.pies(), pose.rumbo, cabeceo, this.encuadre());
@@ -755,15 +773,22 @@ export class Escena {
   if (!this.bici) j.rumbo = b.rumbo;
   this.sentado = hacia(this.sentado, this.bici ? 1 : 0, 0.08, dt);
   b.pose = mezclarPoses(b.pose, this.poseEnBici, this.sentado);
-  // Las latas de la mochila suenan a cada paso, más cuanto más deprisa; en el aire, tirado o parado, nada.
-  if (this.animador.pisadas !== this.pisadas) {
-   this.pisadas = this.animador.pisadas;
-   if (j.estado === 'suelo' && !this.atropello && !this.caida) this.alSonido?.('paso', golpeDe(velocidad), this.pisadas);
-  }
+  // Cada paso suena según las latas que lleva, más cuanto más deprisa; en el aire, tirado o parado, nada.
+  const dePie = j.estado === 'suelo' && !this.atropello && !this.caida, pisada = this.animador.pisadas !== this.pisadas;
+  this.pisadas = this.animador.pisadas;
+  if (pisada && dePie) this.alSonido?.(pasoDe(this.mochila?.dentro ?? 0), golpeDe(velocidad), this.pisadas);
   const spray = this.rocia?.() ?? 0, lata = this.lata;
   this.alSpray?.(spray);
   if (spray) lata?.apurar();
-  const gesto = lata?.avanzar(dt) ?? null, cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0], tira = this.tiro;
+  const gesto = lata?.avanzar(dt) ?? null; // aquí sale de la mochila o vuelve
+  if (this.mochila) {
+   const golpe = this.mochila.avanzar({ v: j.v, vy: j.estado === 'aire' ? j.vy : 0, rumbo: j.rumbo, velocidad, aire: j.estado === 'aire', pisada: pisada && dePie, cuantas: enMochila(this.latas, lata), sobra: this.sobra, quieto: sinMovimiento() }, dt);
+   this.sobra = false;
+   if (this.mochila.salta) this.perderLata();
+   // El trote que lo lleva solo hasta la pared no es una carrera.
+   if (golpe && dePie && !this.creacion?.entra && !this.pegado && !this.pegada) this.alSonido?.('asienta', golpe, this.pisadas);
+  }
+  const cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0], tira = this.tiro;
   // Al tirar una lata el brazo va atrás por encima del hombro y sale hacia delante.
   const lanza = tira && tira.t < 0.33 ? { peso: tira.t < 0.18 ? 1 : 1 - (tira.t - 0.18) / 0.15, saca: tira.t < 0 ? suave(1 + tira.t / TOMA_IMPULSO) : Math.max(0, 1 - tira.t / 0.14), agita: 0 } : null;
   if (this.atropello) this.avanzarAtropello(this.atropello, dt);
@@ -804,7 +829,8 @@ export class Escena {
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente, vigila = this.avanzarVigilantes(dt);
   this.avanzarReaparicion(dt);
   this.ponerBicis();
-  return ronda || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  const ruedan = this.avanzarLatasCalle(dt);
+  return ronda || ruedan || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- el tráfico y los atropellos ----------
@@ -1294,6 +1320,32 @@ export class Escena {
   this.tiro = null;
  }
 
+ /** Las latas de la calle: aparecen, se cogen al pasar a pie por encima y, si no caben, se cae una. Devuelve si hace falta otro fotograma. */
+ private avanzarLatasCalle(dt: number): boolean {
+  const m = this.mundo(), j = this.jugador, d = this.dibujoLatas;
+  if (!d) return false;
+  if (!this.latasCalle) { this.latasCalle = new LatasCalle(m, Math.random); this.latasCalle.alSuelo = () => this.alSonido?.('rueda', 0.6, 0); }
+  const x = this.latasCalle, coge = j.estado === 'suelo' && !this.bici && !this.trepada && !this.paso && !this.creacion && !this.pegado && !this.pegada && !this.atropello && !this.caida && !this.reaparicion;
+  if (x.avanzar(dt, j.p, coge, p => Math.hypot(p[0] - j.p[0], p[1] - j.p[1]) < AJUSTES.latasCalle.lejos && seVe(m, j.p, p, AJUSTES.latasCalle.lejos))) {
+   const r = alLlegar(this.latas);
+   this.latas = r.latas;
+   if ((this.sobra = r.cae)) x.caer([j.p[0], j.p[1]], j.rumbo, sinMovimiento());
+   this.alSonido?.('guardar', 0.6, 0);
+   this.alLatas?.(r.latas); this.alCogerLata?.(r.latas, r.cae);
+  }
+  d.poner(x.latas.filter(l => this.visor.ve(m, -200 - l.id, l, dt)));
+  return this.sobra || x.latas.some(l => l.cae);
+ }
+
+ /** Iba con la mochila hasta arriba, y corriendo o saltando se le ha salido una. */
+ private perderLata(): void {
+  const j = this.jugador;
+  if (!this.latasCalle || !this.latas) return;
+  this.latas--;
+  this.latasCalle.caer([j.p[0], j.p[1]], j.rumbo, sinMovimiento());
+  this.alLatas?.(this.latas); this.alPerderLata?.(this.latas);
+ }
+
  /** El color y la boquilla elegidos: la lata que lleva (o que sacará) es esa. */
  ponerLata(color: string, grosor: number) {
   this.pinta = { color, grosor };
@@ -1330,8 +1382,8 @@ export class Escena {
   if (!x) return false;
   const p = this.calleActual.p;
   const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello, bici: !!this.bici }), e = x.estado, ahora = this.reloj;
-  // Pasado el susto, la mochila vuelve a estar llena.
-  if (e.fase === 'calma' && this.latas !== AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
+  // Pasado el susto, vuelve a llevar las de siempre; las que haya cogido de más se quedan.
+  if (e.fase === 'calma' && this.latas < AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
   // Lo que no se ve se quita de su camino.
   if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino);
   if (this.coche) {
@@ -1728,6 +1780,7 @@ export class Escena {
    for (const x of [...this.motos, this.dibujoBicis]) if (x) x.grupo.visible = false;
    for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.grupo.visible = false;
    if (this.flota) this.flota.grupo.visible = false;
+   if (this.dibujoLatas) this.dibujoLatas.malla.visible = false;
    this.atropello = null;
    this.frases.vaciar();
    this.escupitajos.vaciar();
@@ -1940,6 +1993,8 @@ export class Escena {
   for (const x of [...this.policias, ...this.peatones.values(), ...this.libres, ...this.vigilantes.map(v => v.figura)]) x.dispose();
   this.flota?.dispose();
   this.lata?.dispose();
+  this.mochila?.dispose();
+  this.dibujoLatas?.dispose();
   this.proyectil?.dispose();
   ((this.muneco?.grupo.getObjectByName('mochila') as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose(); // la forma es de todos (Figuras)
   if (this.muneco) figurasDe(this.muneco).dispose();
