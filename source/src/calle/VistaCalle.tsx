@@ -18,6 +18,7 @@ import { conParedAMano, distanciaPintar, type NoPintar, paredParaPoster, posterA
 import { AJUSTES } from './ajustes.ts';
 import { Castigo } from './castigo.ts';
 import { encuadrePara, encuadrePared } from './camara.ts';
+import { OPINIONES } from './opiniones.ts';
 import { accionDe, type Momento } from './teclado.ts';
 import { type Mando, Teclas } from './Teclas.tsx';
 import { esFalloDeWebgl } from './webgl.ts';
@@ -99,6 +100,8 @@ const crearCastigo = () => new Castigo(almacenLocal(), claveLocal(location.pathn
 const EN_ALERTA = 'Espera a que pase la patrulla.';
 /** Con ?testigo=pasa, llama o secreta, todo el que te vea hace eso (para probarlo). */
 const SUERTE_TESTIGO = ({ pasa: 0.5, llama: 0.9, secreta: 0.999 } as Record<string, number>)[new URLSearchParams(location.search).get('testigo') ?? ''] ?? null;
+/** Con ?opinion=bien, normal o mal, todos opinan eso y se para todo el que pasa junto a una pintada (para probarlo). */
+const OPINION = OPINIONES.find(o => o === new URLSearchParams(location.search).get('opinion')) ?? null;
 /** Para probar los atropellos: ?trafico=no quita los coches y ?atropello=50 lanza uno a esa velocidad (km/h) a los 2 s de bajar. */
 const SIN_TRAFICO = new URLSearchParams(location.search).get('trafico') === 'no';
 const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) || 0;
@@ -209,6 +212,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
    if (ATROPELLO) (window as unknown as { estrato: Escena }).estrato = e;
    e.suerteTestigo = SUERTE_TESTIGO;
+   e.opinionFija = OPINION;
    e.alTestigo = (t, s) => manejadores.current.alTestigo(t, s);
    e.alPatrulla = (x, s) => manejadores.current.alPatrulla(x, s);
    if (MEDIR) e.alDibujar = medidor(setMedida);

@@ -28,6 +28,12 @@ export const AJUSTES = {
   */
  gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 2.5, llaman: 0.19, secreta: 0.01 },
  /**
+  * El público de un graffiti: quien te ha visto y no llama, y `curiosos` (tanto por uno) de los que pasan a `cerca` metros de uno ya hecho. Como mucho `aLaVez`.
+  * Se quedan `piensa` segundos parados antes de ir, andan hasta `camino` metros, miran `mira` segundos (o hasta `espera`, si sigues pintando) y opinan durante `dura`.
+  * De los que escupen, `aLaPared` (tanto por uno) lo hace en la pared.
+  */
+ publico: { curiosos: 0.25, cerca: 9, aLaVez: 3, piensa: 1, camino: 30, mira: 1.2, espera: 12, dura: 3, aLaPared: 0.5 },
+ /**
   * El tráfico: como mucho `coches` a la vez, que aparecen entre `aparece` metros de ti (sin que los veas, o a `niebla` metros o más) y se quitan a más de `lejos`. Van a
   * `estrecha` m/s (30 km/h) o, en calles de `anchoAncha` metros o más, a `ancha` (50 km/h). `acelera` y `frena`, lo normal; `apura`, lo máximo (m/s²).
   * Al torcer, `haciaTi` es el tanto por uno de veces que eligen la calle que más se te acerca.

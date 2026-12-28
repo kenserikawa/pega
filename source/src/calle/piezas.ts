@@ -2,6 +2,7 @@
 // detrás de los pósters. Solo se ven a pie de calle, a 150 m o menos, como los pósters;
 // las demás no gastan memoria: cada lienzo son de 3 a 6 MB.
 import * as THREE from 'three';
+import type { Obra } from './opiniones.ts';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dosTonos } from './estilo.ts';
 import { medidas, type Pieza, type Trazo } from './graffiti.ts';
@@ -24,6 +25,12 @@ export function aZona(sitio: Sitio, p: THREE.Vector3): [number, number] | null {
  const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  const x = (p.x - centro[0]) * normal[1] - (p.z - centro[2]) * normal[0], y = p.y - centro[1], { ancho, alto } = medidas(sitio);
  return Math.abs(x) <= ancho / 2 && Math.abs(y) <= alto / 2 ? [x * 1000, y * 1000] : null;
+}
+
+/** La pintada de ese sitio, para la gente que la mira. */
+export function obraDe(sitio: Sitio): Obra {
+ const { tramo, s } = sitio, mide = medidas(sitio), { centro, normal } = enMundo(tramo, s, 0, 0);
+ return { id: lugar(tramo.edificio, tramo.indice, s, mide), p: [centro[0], centro[2]], normal, ancho: mide.ancho, pie: centro[1] };
 }
 
 /** Al revés que aZona: el punto de la pared que está a (x, y) mm del centro de la zona. */
@@ -123,6 +130,17 @@ export class Piezas {
   if (!h.base) { h.base = this.nuevoLienzo(h.sitio); this.ctx(h.base).drawImage(h.lienzo, 0, 0); }
   this.componer(h, t);
   this.alCambiar();
+ }
+
+ /** Las pintadas terminadas a `radio` metros o menos de p. */
+ cerca(p: Punto, radio: number): Obra[] {
+  const r: Obra[] = [];
+  for (const s of this.sitios.values()) {
+   if (!s) continue;
+   const o = obraDe(s);
+   if (Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) <= radio) r.push(o);
+  }
+  return r;
  }
 
  ver(desde: Punto | null): void {

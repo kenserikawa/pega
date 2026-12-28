@@ -77,7 +77,7 @@ export class Muneco {
   girar(q('pelvis'), Y, p.pelvis, X, p.ladeo, Z, -p.tronco * 0.25);
   girar(q('lumbar'), Y, (p.torso - p.pelvis) * 0.45, X, -p.ladeo * 0.6, Z, -p.tronco * 0.35);
   girar(q('pecho'), Y, (p.torso - p.pelvis) * 0.55, X, -p.ladeo * 0.4, Z, -p.tronco * 0.4);
-  girar(q('cabeza'), Y, p.cabeza - p.torso, Z, p.tronco * 0.75);
+  girar(q('cabeza'), Y, p.cabeza - p.torso, X, p.oreja, Z, p.tronco * 0.75 + p.nuca);
   for (const [l, s] of LADOS) {
    const muslo = p[`muslo${l}`], rodilla = p[`rodilla${l}`], brazo = p[`brazo${l}`], abre = s * ABIERTOS;
    // Las piernas deshacen el giro de la pelvis: van rectas hacia delante.
@@ -87,7 +87,7 @@ export class Muneco {
    // El brazo se modela abierto: primero se baja (abre) y después se lleva adelante; al adelantarlo se cierra un poco hacia el centro.
    girar(q('brazo' + l), Z, p.tronco + brazo, X, -s * p[`abre${l}`], Y, s * (0.12 + Math.max(0, brazo) * 0.35), X, abre);
    girar(q('ante' + l), X, -abre, Z, p[`codo${l}`], X, abre);
-   girar(q('mano' + l), X, -abre, Z, 0.12, X, abre);
+   girar(q('mano' + l), X, -abre, Y, p[`gira${l}`], X, -s * p[`palma${l}`], Z, 0.12, X, abre);
   }
  }
 

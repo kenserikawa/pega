@@ -1,17 +1,19 @@
 // Las posturas del muñeco: ángulos de cada articulación según lo que hace. Sin animaciones grabadas: los pies siguen un
 // recorrido calculado y las piernas se doblan para alcanzarlo, así que el paso va siempre al ritmo de la velocidad.
 import { CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
+import type { Opinion } from './opiniones.ts';
 import { ANDAR, CORRER, DESPEGUE, type Jugador } from './fisica.ts';
 
 const LADOS = ['I', 'D'] as const;
 type Lado = (typeof LADOS)[number];
-type DeLado = 'muslo' | 'rodilla' | 'pie' | 'brazo' | 'codo' | 'abre';
+type DeLado = 'muslo' | 'rodilla' | 'pie' | 'brazo' | 'codo' | 'abre' | 'gira' | 'palma';
 /**
  * `cadera`: su altura (m). Lo demás, en radianes: `pelvis` y `torso` giran a los lados, `ladeo` inclina la pelvis a un lado,
  * `tronco` inclina hacia delante, `cabeza` gira. De cada lado: `muslo` y `brazo` hacia delante, `rodilla` (negativo) y `codo`
  * doblan, `pie` es su inclinación respecto al suelo (negativo, de puntillas) y `abre` separa el brazo del cuerpo.
+ * `gira` tuerce la muñeca sobre el antebrazo y `palma` la dobla hacia fuera; `nuca` echa la cabeza atrás y `oreja` la vence hacia la derecha.
  */
-export type Articulacion = 'cadera' | 'pelvis' | 'ladeo' | 'tronco' | 'torso' | 'cabeza' | `${DeLado}${Lado}`;
+export type Articulacion = 'cadera' | 'pelvis' | 'ladeo' | 'tronco' | 'torso' | 'cabeza' | 'nuca' | 'oreja' | `${DeLado}${Lado}`;
 export type Pose = Record<Articulacion, number>;
 
 const G = Math.PI / 180, VUELTA = 2 * Math.PI;
@@ -19,8 +21,8 @@ const mezcla = (a: number, b: number, t: number) => a + (b - a) * t;
 const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
 const base = (): Pose => ({
- cadera: CADERA, pelvis: 0, ladeo: 0, tronco: 0, torso: 0, cabeza: 0,
- musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0,
+ cadera: CADERA, pelvis: 0, ladeo: 0, tronco: 0, torso: 0, cabeza: 0, nuca: 0, oreja: 0,
+ musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, giraI: 0, palmaI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0, giraD: 0, palmaD: 0,
 });
 function mezclar(a: Pose, b: Pose, t: number): Pose {
  if (t <= 0) return a;
@@ -221,6 +223,37 @@ export function posePorra(p: Pose, alto: number, golpe: number): Pose {
   }
  }
  return mezclar(p, o, alto);
+}
+
+// ---------- opinar de un graffiti ----------
+
+const PALMAS_S = 0.3;         // lo que tarda cada palmada
+/** Cuándo sale el escupitajo, en segundos desde que empieza el gesto. */
+export const ESCUPE_S = 0.85;
+/** Mirando la obra y, durante `dura` segundos, el gesto de cada opinión a los `t`. */
+export function poseOpina(p: Pose, que: Opinion, t: number, dura: number): Pose {
+ const k = suave(entre(Math.min(t / 0.3, (dura - t) / 0.35))), o: Pose = { ...p };
+ if (que === 'bien') {
+  // Las manos se juntan delante del pecho.
+  const abiertas = Math.abs(Math.sin((Math.PI * t) / PALMAS_S)), bota = 1 - abiertas;
+  for (const l of LADOS) { o[`brazo${l}`] = 38 * G; o[`codo${l}`] = 78 * G; o[`abre${l}`] = mezcla(-8, 16, abiertas) * G; o[`palma${l}`] = 28 * G; }
+  o.tronco = p.tronco + (-3 + 2 * bota) * G; o.nuca = 5 * G * bota;
+ } else if (que === 'normal') {
+  // El peso en la izquierda, la cabeza vencida y la mano, plana, de un lado a otro.
+  const w = Math.sin(2 * Math.PI * 1.5 * t);
+  o.ladeo = 7 * G; o.torso = p.torso - 6 * G; o.oreja = 13 * G; o.nuca = 4 * G; o.tronco = p.tronco - 4 * G; o.cadera = p.cadera - 0.012;
+  o.brazoD = 30 * G; o.codoD = 66 * G; o.abreD = 26 * G; o.giraD = 50 * G * w; o.palmaD = (12 + 30 * w) * G;
+  o.brazoI = -4 * G; o.codoI = 10 * G; o.abreI = 5 * G;
+  const a = pierna(0.17, TOBILLO, o.cadera), b = pierna(-0.02, TOBILLO, o.cadera);
+  o.musloD = a.muslo; o.rodillaD = a.rodilla; o.musloI = b.muslo; o.rodillaI = b.rodilla;
+ } else {
+  // Coge aire hacia atrás, escupe de golpe hacia delante y se queda negando con la cabeza.
+  const x = curva([[0, 0], [0.6, -1], [ESCUPE_S, 1], [1.15, 0.8], [1.6, 0.1], [dura, 0]], t), niega = entre((t - 1.4) / 0.3) * entre((dura - t) / 0.3);
+  o.tronco = p.tronco + (x < 0 ? 13 : 27) * G * x; o.nuca = (x < 0 ? -26 : 4) * G * x;
+  o.cabeza = p.cabeza + 24 * G * niega * Math.sin(2 * Math.PI * 1.4 * (t - 1.4));
+  for (const l of LADOS) { o[`brazo${l}`] = -14 * G * Math.abs(x); o[`codo${l}`] = (18 + 16 * Math.abs(x)) * G; o[`abre${l}`] = 11 * G; }
+ }
+ return mezclar(p, o, k);
 }
 
 // ---------- alcanzar un punto ----------

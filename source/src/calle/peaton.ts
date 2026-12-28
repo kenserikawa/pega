@@ -2,16 +2,17 @@
 import * as THREE from 'three';
 import { dosTonos } from './estilo.ts';
 import type { Muneco } from './muneco.ts';
+import { AJUSTES } from './ajustes.ts';
 import type { Agente } from './persecucion.ts';
 import { crearPorra, girarPorra } from './policia.ts';
-import { Animador, posePorra, poseTelefono } from './poses.ts';
+import { Animador, poseOpina, posePorra, poseTelefono } from './poses.ts';
 import { Marca, type Signo } from './signos.ts';
 import type { Transeunte } from './transeuntes.ts';
 
 const TONOS = ['#f0d6bd', '#cfe6d6', '#e8d3ee', '#f3e6b2', '#f2cfcf', '#d5ecee'];
 const CALLA_S = 1.5, CORRE_S = 2; // lo que duran el «…» de quien pasa de ti y la «!» del secreta
 /** Lo que lleva uno que pasea, o la porra y el golpe si es el secreta. */
-type Como = Omit<Transeunte, 'id' | 'animo' | 'nota' | 'telefono'> & Partial<Transeunte & Agente>;
+type Como = Omit<Transeunte, 'id' | 'animo' | 'nota' | 'telefono' | 'dicho'> & Partial<Transeunte & Agente>;
 
 export class Peaton {
  readonly muneco: Muneco;
@@ -22,6 +23,8 @@ export class Peaton {
  private marca = new Marca();
  private antes: string | undefined;
  private desde = 0;
+ /** Sin «…»: ya dijo lo que pensaba, o no te había visto. */
+ private callado = false;
  /** Lo que se lee sobre su cabeza. */
  signo: Signo | null = null;
  private movil: THREE.Mesh;
@@ -56,16 +59,17 @@ export class Peaton {
  poner(a: Como, dt: number, camara: THREE.Camera, anima = true): void {
   const porra = a.porra ?? 0, golpe = a.golpe ?? 0, telefono = a.telefono ?? 0;
   const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]), vy: a.vy, estado: a.estado, t: a.t }, dt);
-  this.muneco.poner(a.porra === undefined ? poseTelefono(pose, telefono) : posePorra(pose, porra, golpe));
+  this.muneco.poner(a.porra === undefined ? poseTelefono(a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe));
   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);
   girarPorra(this.porra, golpe);
   this.porra.visible = a.porra !== undefined;
   this.movil.visible = telefono > 0.3;
   const ahora = a.porra !== undefined ? 'secreta' : a.animo;
+  if (ahora !== this.antes) this.callado = this.antes === 'va' || this.antes === 'mira' || this.antes === 'opina';
   this.desde = ahora === this.antes ? this.desde + dt : 0;
   this.antes = ahora;
   this.signo = ahora === 'visto' || (ahora === 'secreta' && this.desde < CORRE_S) ? '!' : ahora === 'llama' ? 'telefono'
-   : ahora === 'pasa' && this.desde < CALLA_S ? '…' : ahora === 'pasea' && (a.nota ?? 0) > 0.1 ? '?' : null;
+   : ahora === 'pasa' && !this.callado && this.desde < CALLA_S ? '…' : ahora === 'pasea' && (a.nota ?? 0) > 0.1 ? '?' : null;
   this.marca.poner(this.signo, dt, camara, this.grupo, anima);
  }
 

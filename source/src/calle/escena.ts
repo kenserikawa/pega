@@ -15,7 +15,7 @@ import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './
 import { medidas } from './graffiti.ts';
 import { crearMarco } from './marco.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
-import { aZona, deZona, Piezas } from './piezas.ts';
+import { aZona, deZona, obraDe, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
@@ -27,9 +27,13 @@ import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, s
 import { TIEMPOS } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseLevantarse, poseReposo } from './poses.ts';
+import { seVe } from './persecucion.ts';
 import { Peaton } from './peaton.ts';
 import { Policia } from './policia.ts';
 import { sitiosCarteles } from './rotulos.ts';
+import { Escupitajos } from './escupitajo.ts';
+import { Frases } from './frases.ts';
+import type { Obra, Opinion } from './opiniones.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
@@ -58,6 +62,7 @@ const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
+const OIR = 9;               // m a los que se lee lo que dice alguien que no sale en pantalla
 const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
 /** De dónde viene el sol, respecto al punto que ilumina. */
@@ -169,10 +174,16 @@ export class Escena {
  /** Segundos que aún se te nota lo que acabas de hacer, y dónde fue. */
  private delito = 0;
  private lugarDelito: Punto = [0, 0];
+ /** Lo último que has pintado: a eso se acerca quien te ha visto. */
+ private obra: Obra | null = null;
+ private frases = new Frases();
+ private escupitajos = new Escupitajos();
  /** Quién te puede ver o te ha visto, y lo que acaba de pasar con la gente. */
  alTestigo: ((t: Transeunte | null, s: SucesoGente[]) => void) | null = null;
  /** Para probar: lo que decide quien te ve, de 0 a 1, en vez del azar. */
  suerteTestigo: number | null = null;
+ /** Para probar: lo que opina todo el mundo, y se para todo el que pasa junto a una pintada. */
+ opinionFija: Opinion | null = null;
  /** Te han cogido: de 0 (de pie) a 1 (en el suelo, encogido), y cómo se encoge con cada porrazo. */
  private caida = 0;
  private golpe = 0;
@@ -239,7 +250,7 @@ export class Escena {
   this.posteres = new Posteres(raizPosteres, zona.edificios, TINTA, hojaDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
   const raizPiezas = new THREE.Group();
   raizPiezas.name = 'graffitis';
-  this.escena.add(raizPiezas);
+  this.escena.add(raizPiezas, this.escupitajos.raiz);
   this.piezas = new Piezas(raizPiezas, zona.edificios, () => this.pedirDibujo(), undefined, this.grafico.terreno);
   this.contornos = new Contornos(TINTA);
 
@@ -756,15 +767,21 @@ export class Escena {
   if (!this.muneco) return false;
   const x = this.transeuntes ??= new Transeuntes(this.mundo());
   x.suerte = this.suerteTestigo;
+  x.opinion = this.opinionFija;
   const libre = this.patrulla?.soltar();
   if (libre && this.secreta !== null) { x.devolver(this.secreta, libre); this.secreta = null; }
   if (this.piezas.pintando || this.posteres.mano) { this.delito = 1; this.lugarDelito = [p[0], p[1]]; }
+  if (this.posteres.mano) this.obra = null;
+  else if (this.piezas.pintando && this.creacion) this.obra = obraDe(this.creacion.sitio);
   this.piezas.pintando = false;
   this.delito = Math.max(0, this.delito - dt);
   const e = this.patrulla?.estado, atento = !e || (e.fase === 'calma' && !e.coche && !this.patrulla!.vetado(p));
-  const sucesos = x.avanzar(dt, { p, delinque: this.delito > 0, atento });
+  const pintando = !!this.creacion?.entra, obras = this.piezas.cerca(p, AJUSTES.gente.lejos);
+  if (this.obra && !pintando && !obras.some(o => o.id === this.obra!.id)) this.obra = null; // borrada
+  const sucesos = x.avanzar(dt, { p, delinque: this.delito > 0, atento, obra: this.obra, pintando, obras });
   for (const s of sucesos) {
    if (s.tipo === 'avisa') this.prepararPatrulla().llamar(this.lugarDelito);
+   if (s.tipo === 'escupe') { const { p: q, y, rumbo } = s.quien; this.escupitajos.lanzar([q[0] + Math.sin(rumbo) * 0.3, y + 1.5, q[1] + Math.cos(rumbo) * 0.3], s.blanco!); }
    if (s.tipo === 'secreta') { this.secreta = s.quien.id; this.prepararPatrulla().secreta(s.quien, [p[0], p[1]]); }
   }
   const gente = x.gente;
@@ -779,8 +796,15 @@ export class Escena {
    }
    this.ponerPeaton(this.peatones.get(a.id)!, a, dt);
   }
+  this.escupitajos.avanzar(dt);
+  this.frases.poner(gente.flatMap(a => (a.dicho && this.seOye(a, p) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : [])), AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
   this.alTestigo?.(atento ? x.testigo(p) : null, sucesos);
   return true;
+ }
+
+ /** ¿Sale su frase? Si se le ve o, fuera de la pantalla, si está cerca y sin un edificio en medio. */
+ private seOye(a: Transeunte, yo: Punto): boolean {
+  return this.peatones.get(a.id)?.grupo.visible ? this.opacidadEn(a) > 0.5 : seVe(this.mundo(), yo, a.p, OIR);
  }
 
  private ponerPeaton(q: Peaton, a: Parameters<Peaton['poner']>[0], dt: number) {
@@ -1102,6 +1126,8 @@ export class Escena {
    for (const x of [...this.policias, ...this.peatones.values(), ...this.turismos.values()]) x.grupo.visible = false;
    this.atropello = null;
    this.piezas.ver(null);
+   this.frases.vaciar();
+   this.escupitajos.vaciar();
   }
   if (!enCalle) {
    for (const o of this.grafico.objetos) for (const x of o.mallas ?? []) x.visible = false;
@@ -1223,6 +1249,7 @@ export class Escena {
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';
   if (this.modo === 'calle') this.ponerReflejos();
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
+  this.frases.dibujar(this.renderer);
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
   // El segundo plano empieza un poco después del primer fotograma, para que la página pinte antes sus botones.
   if (!this.dibujada) { this.dibujada = true; this.fondo = setTimeout(() => { this.fondo = undefined; this.programarFondo(); }, ESPERA_FONDO_MS); }
@@ -1250,6 +1277,8 @@ export class Escena {
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();
   this.piezas.destruir();
+  this.frases.vaciar();
+  this.escupitajos.vaciar();
   this.carteles?.destruir();
   this.quitarMarco();
   this.coche?.dispose();

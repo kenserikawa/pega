@@ -40,9 +40,9 @@ export const ve = (m: Mundo, coche: Punto, p: Punto): boolean => seVe(m, coche, 
 /**
  * Busca andando desde `desde`, de cerca a lejos y solo por sitio libre, el primer punto que `vale`, a `max` metros de
  * camino como mucho. Cede el turno cada tanto: se puede repartir en tareas cortas. `falta`: los metros que quedan como
- * poco desde un punto; si se sabe hacia dónde se va, mira muchas menos celdas y el camino es igual de corto.
+ * poco desde un punto; si se sabe hacia dónde se va, mira muchas menos celdas y el camino es igual de corto. `pasa`: por dónde se puede ir.
  */
-export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Punto) => boolean, falta: (p: Punto) => number = () => 0): Generator<void, { camino: Punto[]; metros: number } | null> {
+export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Punto) => boolean, falta: (p: Punto) => number = () => 0, pasa: (p: Punto) => boolean = p => libre(m, p)): Generator<void, { camino: Punto[]; metros: number } | null> {
  type Nodo = { i: number; j: number; metros: number; total: number; antes: Nodo | null };
  const punto = (n: Nodo): Punto => [desde[0] + n.i * CELDA, desde[1] + n.j * CELDA];
  const clave = (i: number, j: number) => i * 4096 + j;
@@ -81,7 +81,7 @@ export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Pu
    const v: Nodo = { i: n.i + a, j: n.j + b, metros: n.metros + CELDA * Math.hypot(a, b), total: 0, antes: n }, k = clave(v.i, v.j);
    if (v.metros > max || v.metros >= (mejor.get(k) ?? Infinity)) continue;
    let ok = pisable.get(k);
-   if (ok === undefined) pisable.set(k, ok = libre(m, punto(v)));
+   if (ok === undefined) pisable.set(k, ok = pasa(punto(v)));
    if (!ok) continue;
    mejor.set(k, v.metros);
    v.total = v.metros + falta(punto(v));
