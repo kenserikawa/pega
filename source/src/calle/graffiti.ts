@@ -63,16 +63,30 @@ export function leerGraffiti(a: Storage | null, clave: string): { datos: Graffit
  return { datos: { version: 1, piezas }, descartadas: x.piezas.length - piezas.length, modo: 'disponible' };
 }
 
+/** Lo último que se guardó desde aquí: si en el almacén sigue ese mismo texto, no hay que volver a leerlo ni a comprobarlo. */
+let ultimo: { clave: string; texto: string; datos: Graffiti } | null = null;
+function loGuardado(a: Storage | null, clave: string): { datos: Graffiti; modo: 'disponible' | 'sin-guardar' } {
+ if (ultimo && ultimo.clave === clave) {
+  try { if (a?.getItem(clave) === ultimo.texto) return { datos: ultimo.datos, modo: 'disponible' }; } catch { /* lo dirá leerGraffiti */ }
+ }
+ return leerGraffiti(a, clave);
+}
+
 /**
  * Aplica `f` a lo que haya ahora en el almacén (otra pestaña pudo cambiarlo) y lo guarda. Con `adelantada`, a la copia en
  * memoria: es la buena cuando un guardado anterior no cupo. Si no se puede guardar, el cambio queda en `datos`.
  */
 export function cambiarGraffiti(a: Storage | null, clave: string, enMemoria: Graffiti, f: (g: Graffiti) => Graffiti, adelantada = false):
 { datos: Graffiti; resultado: 'guardado' | 'lleno' | 'sin-guardar' } {
- const leido = leerGraffiti(a, clave);
+ const leido = loGuardado(a, clave);
  const datos = f(adelantada || leido.modo === 'sin-guardar' ? enMemoria : leido.datos);
  if (!a || leido.modo === 'sin-guardar') return { datos, resultado: 'sin-guardar' };
- try { a.setItem(clave, JSON.stringify(datos)); return { datos, resultado: 'guardado' }; }
+ try {
+  const texto = JSON.stringify(datos);
+  a.setItem(clave, texto);
+  ultimo = { clave, texto, datos };
+  return { datos, resultado: 'guardado' };
+ }
  catch (e) {
   const lleno = e instanceof DOMException && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED');
   return { datos, resultado: lleno ? 'lleno' : 'sin-guardar' };

@@ -1,7 +1,7 @@
 // Reflejos en los escaparates: cada persona que está cerca se dibuja otra vez, como en un espejo, al otro lado del
 // escaparate que tiene al lado, en un tono claro y translúcido. No se vuelve a dibujar la ciudad: solo a la gente.
-// El sombreador busca dónde corta la mirada el plano de la fachada, descarta lo que cae fuera de sus escaparates y se
-// pone a esa profundidad, así que lo que haya delante del cristal (otra persona, una farola) lo tapa.
+// El sombreador busca dónde corta la mirada el plano de la fachada y descarta lo que cae fuera de sus escaparates. Se
+// dibuja a la profundidad de ese plano, así que lo que haya delante del cristal (otra persona, una farola) lo tapa.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { SOMBRA } from './paleta.ts';
@@ -30,6 +30,23 @@ export function matrizEspejo(n: Punto, d: number, m = new THREE.Matrix4()): THRE
   0, 1, 0, 0,
   -2 * x * z, 0, 1 - 2 * z * z, 2 * d * z,
   0, 0, 0, 1);
+}
+
+const enRecorte = new THREE.Vector4(), aRecorte = new THREE.Matrix4();
+/**
+ * La profundidad del plano n·(x, z) = d vista desde esa cámara, en un visor de ancho × alto píxeles: (a, b, c) tales que
+ * z = a·x + b·y + c·w, todo en coordenadas de recorte. En pantalla, la profundidad de un plano cambia siempre lo mismo de un
+ * píxel al siguiente, así que se puede dar en los vértices. Escribirla en cada píxel (gl_FragDepth) quitaba a la tarjeta su
+ * descarte rápido por profundidad y costaba más que todo lo demás del fotograma junto.
+ *
+ * De canto, la profundidad del cristal cambia dentro del píxel (y el antialiasing la mira en varios puntos): se adelanta lo
+ * que cambia de un píxel al siguiente, para quedar siempre por delante de su cristal.
+ */
+export function profundidadPlano(n: Punto, d: number, camara: THREE.Camera, ancho: number, alto: number, v = new THREE.Vector3()): THREE.Vector3 {
+ aRecorte.multiplyMatrices(camara.projectionMatrix, camara.matrixWorldInverse).invert().transpose();
+ const p = enRecorte.set(n[0], 0, n[1], -d).applyMatrix4(aRecorte), z = Math.abs(p.z) < 1e-12 ? 1e-12 : p.z;
+ const a = -p.x / z, b = -p.y / z;
+ return v.set(a, b, -p.w / z - 2 * (Math.abs(a) / ancho + Math.abs(b) / alto));
 }
 
 /** Las fachadas por celdas de 20 m, para buscar deprisa la que tiene alguien al lado. Los escaparates se calculan al pedirlos. */
@@ -85,6 +102,7 @@ const VERTICES = `
  #include <common>
  #include <skinning_pars_vertex>
  uniform mat4 espejo;
+ uniform vec3 profundidad; // la del plano del cristal: ver profundidadPlano
  varying vec3 vMundo;
  void main() {
   #include <skinbase_vertex>
@@ -93,10 +111,10 @@ const VERTICES = `
   vec4 w = espejo * modelMatrix * vec4(transformed, 1.0);
   vMundo = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
+  gl_Position.z = dot(profundidad, gl_Position.xyw);
  }`;
 
 const FRAGMENTOS = `
- uniform mat4 projectionMatrix;
  uniform vec3 plano; // n.x, n.z y d del plano n·X = d donde se pone el reflejo
  uniform vec4 eje;   // a.x, a.z, u.x, u.z de la fachada
  uniform vec4 cristales[${MAX_CRISTALES}]; // s0, s1, y0, y1
@@ -109,11 +127,6 @@ const FRAGMENTOS = `
   float den = dot(n, d);
   float t = (plano.z - dot(n, cameraPosition)) / min(den, -1e-5);
   vec3 p = cameraPosition + t * d;
-  vec4 clip = projectionMatrix * viewMatrix * vec4(p, 1.0);
-  float z = clip.z / clip.w * 0.5 + 0.5;
-  // De canto, la profundidad del cristal cambia dentro del píxel (y el antialiasing la mira en varios puntos):
-  // el reflejo se adelanta lo que cambia de un píxel al siguiente, para quedar siempre por delante de su cristal.
-  float margen = fwidth(z);
   if (den > -1e-5 || t <= 0.0 || t >= 1.0) discard; // la fachada tiene que estar entre la cámara y el reflejo
   float s = dot(p.xz - eje.xy, eje.zw);
   bool dentro = false;
@@ -123,7 +136,6 @@ const FRAGMENTOS = `
    if (s > c.x && s < c.y && p.y > c.z && p.y < c.w) { dentro = true; break; }
   }
   if (!dentro) discard;
-  gl_FragDepth = z - margen;
   gl_FragColor = vec4(color, opacidad);
   #include <colorspace_fragment>
  }`;
@@ -138,6 +150,7 @@ export function materialReflejo(color: string): THREE.ShaderMaterial {
   uniforms: {
    espejo: { value: new THREE.Matrix4() },
    plano: { value: new THREE.Vector3() },
+   profundidad: { value: new THREE.Vector3() },
    eje: { value: new THREE.Vector4() },
    cristales: { value: Array.from({ length: MAX_CRISTALES }, () => new THREE.Vector4()) },
    cuantos: { value: 0 },
@@ -148,6 +161,14 @@ export function materialReflejo(color: string): THREE.ShaderMaterial {
   transparent: true, depthWrite: false, side: THREE.DoubleSide,
   stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp,
  });
+}
+
+const visor = new THREE.Vector4();
+/** Justo antes de dibujar una copia: la profundidad del cristal desde esta cámara. */
+function alDibujar(this: THREE.Mesh, renderer: THREE.WebGLRenderer, _escena: THREE.Scene, camara: THREE.Camera) {
+ const { plano: { value: p }, profundidad } = (this.material as THREE.ShaderMaterial).uniforms;
+ renderer.getCurrentViewport(visor);
+ profundidadPlano([p.x, p.y], p.z, camara, visor.z, visor.w, profundidad.value);
 }
 
 /**
@@ -168,6 +189,7 @@ export class Reflejo {
    c.name = 'reflejo';
    c.layers.set(CAPA_TRAZOS);
    c.frustumCulled = false; // está al otro lado de la fachada, no donde dice su caja
+   c.onBeforeRender = alDibujar as THREE.Mesh['onBeforeRender'];
    c.renderOrder = -1;      // antes que lo demás transparente: si el muñeco se desvanece, el reflejo se ve a través
    m.add(c);
    this.copias.push(c);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
-import { Escaparates, MAX_CRISTALES, matrizEspejo, Reflejo, cristalesCerca } from '../calle/reflejos.ts';
+import { Escaparates, MAX_CRISTALES, matrizEspejo, profundidadPlano, Reflejo, cristalesCerca } from '../calle/reflejos.ts';
 import { CAPA_TRAZOS, cristalesFachada, FUERA_CRISTAL, fachadasACalle } from '../calle/trazos.ts';
 
 const cuadrado = (l: number): Punto[] => [[0, 0], [l, 0], [l, l], [0, l], [0, 0]];
@@ -107,5 +107,27 @@ test('materialReflejo: cada píxel una sola vez (stencil), sin escribir profundi
  assert.ok(m.transparent && !m.depthWrite && m.depthTest);
  assert.ok(m.stencilWrite && m.stencilRef === 0 && m.stencilFunc === THREE.EqualStencilFunc && m.stencilZPass === THREE.IncrementStencilOp);
  assert.equal(m.side, THREE.DoubleSide);
- assert.match(m.fragmentShader, /gl_FragDepth/);
+ assert.doesNotMatch(m.fragmentShader, /gl_FragDepth/, 'escribir la profundidad por píxel cuesta más que todo el fotograma: va en los vértices');
+});
+
+test('profundidadPlano: la del plano en cada píxel, adelantada lo que cambia de un píxel al siguiente; también casi de canto', () => {
+ const n: Punto = [0.6, 0.8], d = 5, ancho = 800, alto = 600;
+ for (const lejos of [0.4, 3, 12]) for (const giro of [0, 0.6, 1.35]) {
+  const cam = new THREE.PerspectiveCamera(60, ancho / alto, 0.1, 500);
+  cam.position.set(n[0] * (d + lejos), 1.6, n[1] * (d + lejos));
+  cam.lookAt(cam.position.clone().add(new THREE.Vector3(-n[0], 0.1, -n[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), giro)));
+  cam.updateMatrixWorld();
+  const v = profundidadPlano(n, d, cam, ancho, alto), pv = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  const z = (x: number, y: number) => { // la del punto del plano que se ve en ese píxel, de 0 a 1
+   const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(x * 2 / ancho - 1, y * 2 / alto - 1), cam);
+   const t = (d - (r.ray.origin.x * n[0] + r.ray.origin.z * n[1])) / (r.ray.direction.x * n[0] + r.ray.direction.z * n[1]);
+   const p = r.ray.at(t, new THREE.Vector3()), q = new THREE.Vector4(p.x, p.y, p.z, 1).applyMatrix4(pv);
+   return q.z / q.w * 0.5 + 0.5;
+  };
+  for (const [x, y] of [[400, 300], [410, 420], [380, 90]]) {
+   const margen = Math.abs(z(x + 1, y) - z(x, y)) + Math.abs(z(x, y + 1) - z(x, y));
+   const sale = (v.x * (x * 2 / ancho - 1) + v.y * (y * 2 / alto - 1) + v.z) * 0.5 + 0.5;
+   assert.ok(Math.abs(sale - (z(x, y) - margen)) < 1e-9, `${[lejos, giro, x, y]}: ${sale} y ${z(x, y) - margen}`);
+  }
+ }
 });

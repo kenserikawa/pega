@@ -75,6 +75,9 @@ export class Marca {
   this.grupo.quaternion.copy(cuerpo.quaternion).invert().multiply(camara.quaternion);
  }
 
+ /** Como recién hecha: el próximo signo aparece con su salto. */
+ olvidar(): void { this.actual = null; this.grupo.visible = false; }
+
  /** Las formas son de todos (soltarSignos): aquí no hay nada suyo que soltar. */
  dispose(): void { this.grupo.removeFromParent(); }
 }

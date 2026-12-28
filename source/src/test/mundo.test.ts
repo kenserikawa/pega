@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import { alturaSuelo, bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, moverCuerpo, RADIO_POSTE, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
-import { angulo } from '../../datos/lib/plano.ts';
+import { alrededor, cabeCamara, alturaSuelo, bajadaALaCalle, bajadaHacia, crearMundo, libre, mover, moverCuerpo, RADIO_POSTE, poseCruce, puntoDeAcera, rumboHacia, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { angulo, dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { zonaReal } from './zonaReal.ts';
 import { ZONA_PRUEBA } from './zonaPrueba.ts';
 
@@ -273,4 +273,20 @@ test('moverCuerpo: en el borde del barrio resbala, como mover', () => {
  while (libre(mm, [p[0] - 0.05, p[1]])) p = [p[0] - 0.05, p[1]];
  const q = moverCuerpo(mm, p, [-0.1, 0.1]);
  assert.ok(libre(mm, q) && q[1] - p[1] > 0.09, `${p} → ${q}`);
+});
+
+test('en la zona real, descartar por cajas da lo mismo que mirar todos los edificios y todas las paredes', () => {
+ const z = zonaReal(), mm = crearMundo(z), c = [100, 230];
+ const cerca = z.edificios.filter(e => e.planta.some(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 200));
+ const cabe = (p: Punto, y: number, margen: number) => cerca.every(e => mm.terreno.base(e) + e.altura <= y
+  || (!dentro(p, e.planta) && e.planta.every((a, i) => !i || distanciaASegmento(p, e.planta[i - 1], a) >= margen)));
+ let caben = 0;
+ for (let k = 0; k < 3000; k++) {
+  const p: Punto = [c[0] + Math.cos(k * 2.4) * (k % 90), c[1] + Math.sin(k * 2.4) * (k % 90)], y = k % 3 ? -Infinity : mm.terreno.cota(...p) + 12, bien = cabe(p, y, 0.22);
+  assert.equal(cabeCamara(mm, p, y, 0.22), bien, `${p}`);
+  assert.equal(cabeCamara(alrededor(mm, p, 6), p, y, 0.22), bien, `alrededor de ${p}`);
+  assert.equal(libre(mm, p), cabe(p, -Infinity, 0.4), `${p}`);
+  if (bien) caben++;
+ }
+ assert.ok(caben > 300 && caben < 2700, String(caben));
 });

@@ -42,6 +42,7 @@ import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
 import { soltarSignos } from './signos.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
+import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
@@ -97,7 +98,8 @@ function medido<T>(nombre: string, f: () => T): T {
 }
 
 const suave = (t: number) => t * t * (3 - 2 * t);
-const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let reducir: MediaQueryList | null = null; // se pregunta varias veces por fotograma: la consulta se hace una vez y su resultado está siempre al día
+const sinMovimiento = () => (reducir ??= matchMedia('(prefers-reduced-motion: reduce)')).matches;
 /** Un valor que se acerca a otro sin tirones: a los `s` segundos ha hecho casi dos tercios. */
 const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
 /** Lo que tarda en fundirse la pantalla cuando te pillan (s); a mitad se cambia de sitio. */
@@ -108,6 +110,8 @@ function aRatos<T>(g: Generator<void, T>): { valor: T } | null {
  do { const r = g.next(); if (r.done) return { valor: r.value }; } while (performance.now() - t0 < 4);
  return null;
 }
+/** Figuras hechas de antemano, para que la primera gente que aparezca no haya que hacerla andando: en casi ninguna calle hay más a la vez. */
+const FIGURAS_PREVIAS = 6;
 const LADO_S = 0.15;           // lo que tarda la cámara en cambiar de lado
 
 export class Escena {
@@ -214,6 +218,9 @@ export class Escena {
  /** La gente de alrededor, con su figura por número. */
  private transeuntes: Transeuntes | null = null;
  private peatones = new Map<number, Peaton>();
+ /** Figuras de gente que ya se ha ido, para la próxima que venga: hacer una cuesta varios milisegundos, y nunca hay más de unas pocas. */
+ private libres: Peaton[] = [];
+ private muestras: THREE.Group | null = null;
  private visor = new Visor();
  private secreta: number | null = null;
  /** Las fachadas con escaparates, para los reflejos: se preparan el primer fotograma a pie de calle. */
@@ -288,6 +295,8 @@ export class Escena {
   this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   this.renderer.outputColorSpace = THREE.SRGBColorSpace;
   this.renderer.toneMapping = THREE.NoToneMapping;
+  // Comprobar cada sombreador obliga a esperar a la tarjeta la primera vez que se usa; si uno falla, el navegador lo avisa igual.
+  this.renderer.debug.checkShaderErrors = false;
   this.renderer.shadowMap.enabled = true;
   this.renderer.shadowMap.type = THREE.PCFShadowMap;
   this.renderer.shadowMap.autoUpdate = false;
@@ -443,6 +452,8 @@ export class Escena {
   if (!this.carteles && !this.bajada) { this.prepararCarteles(); return true; }
   const cerca = foco ?? this.centro();
   if (this.calentado !== 'hecho' && this.pasoDeCalentar(cerca)) return true;
+  // La primera vez que viene la patrulla ya están las calles por las que puede llegar.
+  if (!this.red && this.calentado === 'hecho') { this.red = medido('red', () => crearRed(this.zona, this.mundo())); return true; }
   const o = masCercanoPendiente(g.objetos, cerca, t => !t.mallas);
   if (o) { this.montarTrozo(o); return true; }
   return false; // si aún se está compilando, al acabar se vuelve a programar
@@ -465,6 +476,7 @@ export class Escena {
   const t = masCercanoPendiente(g.trazos, cerca, () => true);
   if (t && !t.objeto) { this.crearTrazosDe(t); return true; }
   if (this.calentado === 'no') {
+   if (medido('figuras', () => this.hacerFiguras(cerca))) return true;
    this.calentado = 'compilando';
    // Si la compilación en paralelo no acaba (o falla), se sigue igual a los 3 s: el ensayo compila lo que falte.
    const listo = () => { if (this.calentado === 'compilando') { this.calentado = 'sombra'; this.programarFondo(); } };
@@ -477,13 +489,8 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  // Los coches también: uno de cada silueta, que no se verá, para que sus programas no se compilen al cruzarse con el primero.
-  if (this.conTrafico && !this.flota) {
-   this.escena.add((this.flota = new Flota(g.terreno, AJUSTES.trafico.coches + 2, this.hondo)).grupo);
-   this.flota.poner([0, 2].map(id => ({ id, p: cerca, rumbo: 0, velocidad: 0, modelo: 0 })), 0);
-   this.flota.grupo.visible = false;
-  }
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : [])].filter(x => !x.visible);
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []),
+   ...[this.coche, this.policias[0], ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : [])].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   const sombra = this.renderer.shadowMap.needsUpdate;
   this.renderer.shadowMap.needsUpdate = pasada === 'sombra';
@@ -702,6 +709,7 @@ export class Escena {
    apartar: (antes, q, r) => apartar(m, antes, q, r),
    coches: coches.filter(c => Math.hypot(c.p[0] - p[0], c.p[1] - p[1]) < 12).map(c => this.enElSuelo(c)),
   });
+  for (const id of this.estaban.keys()) if (id >= 0 && !t.coches.some(c => c.id === id)) this.visor.olvidar(-100 - id);
   this.estaban = new Map(coches.map(c => [c.id, { p: [c.p[0], c.p[1]], rumbo: c.rumbo }]));
   if (!this.flota) this.escena.add((this.flota = new Flota(this.grafico.terreno, AJUSTES.trafico.coches + 2, this.hondo)).grupo);
   this.flota.grupo.visible = true;
@@ -868,15 +876,46 @@ export class Escena {
   this.despertar();
  }
 
+ /** Hace el coche o uno de los policías, escondido. Devuelve false si ya están todos. */
+ private hacerAgentes(): boolean {
+  if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno, this.hondo); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); return true; }
+  if (this.policias.length >= 2 || !this.muneco) return false;
+  const x = new Policia(this.muneco);
+  x.grupo.visible = false;
+  this.escena.add(x.grupo);
+  this.policias.push(x);
+  void x.muneco.reflejo;
+  return true;
+ }
+
+ /**
+  * Un paso de hacer, antes de bajar, todo lo que puede aparecer jugando: la patrulla, las primeras figuras de gente y una muestra
+  * de los demás materiales. Lo que no esté en la escena al compilar se compila al verse, y son décimas de segundo parado.
+  */
+ private hacerFiguras(cerca: Punto): boolean {
+  if (this.hacerAgentes()) return true;
+  // Los coches también: uno de cada silueta, que no se verá, para que sus programas no se compilen al cruzarse con el primero.
+  if (this.conTrafico && !this.flota) {
+   this.escena.add((this.flota = new Flota(this.grafico.terreno, AJUSTES.trafico.coches + 2, this.hondo)).grupo);
+   this.flota.poner([0, 2].map(id => ({ id, p: cerca, rumbo: 0, velocidad: 0, modelo: 0 })), 0);
+   this.flota.grupo.visible = false;
+   return true;
+  }
+  if (this.muneco && this.libres.length + this.peatones.size < FIGURAS_PREVIAS) {
+   const q = this.nuevoPeaton(this.libres.length);
+   void q.muneco.reflejo;
+   this.libres.push(q);
+   return true;
+  }
+  if (this.muestras) return false;
+  this.muestras = crearMuestras();
+  this.escena.add(this.muestras);
+  return true;
+ }
+
  private prepararPatrulla(): Patrulla {
   this.patrulla ??= new Patrulla(this.mundo(), p => rutaHasta(this.red ??= crearRed(this.zona, this.mundo()), this.mundo(), salidaDe(this.mundo(), p) ?? p), Math.random, this.primeraPatrulla);
-  if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno, this.hondo); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
-  for (let k = this.policias.length; k < 2 && this.muneco; k++) {
-   const x = new Policia(this.muneco);
-   x.grupo.visible = false;
-   this.escena.add(x.grupo);
-   this.policias.push(x);
-  }
+  while (this.hacerAgentes());
   return this.patrulla;
  }
 
@@ -907,14 +946,20 @@ export class Escena {
    if (s.tipo === 'secreta') { this.secreta = s.quien.id; this.prepararPatrulla().secreta(s.quien, [p[0], p[1]]); }
   }
   const gente = x.gente;
-  for (const [id, q] of this.peatones) q.grupo.visible = id === this.secreta || gente.some(a => a.id === id);
+  for (const [id, q] of this.peatones) {
+   if (id === this.secreta || gente.some(a => a.id === id)) { q.grupo.visible = true; continue; }
+   q.grupo.visible = false;
+   this.peatones.delete(id);
+   this.visor.olvidar(id);
+   this.libres.push(q);
+  }
   let nuevos = 1; // las figuras se hacen de una en una, para no parar la imagen
   for (const a of gente) {
    if (!this.peatones.has(a.id)) {
-    if (nuevos-- <= 0) continue;
-    const q = new Peaton(this.muneco, a.id);
+    const q = this.libres.pop() ?? (nuevos-- > 0 ? this.nuevoPeaton(a.id) : null);
+    if (!q) continue;
+    q.estrenar(a.id);
     this.peatones.set(a.id, q);
-    this.escena.add(q.grupo);
    }
    this.ponerPeaton(this.peatones.get(a.id)!, a, dt);
   }
@@ -927,6 +972,13 @@ export class Escena {
  /** ¿Sale su frase? Si se le ve o, fuera de la pantalla, si está cerca y sin un edificio en medio. */
  private seOye(a: Transeunte, yo: Punto): boolean {
   return this.peatones.get(a.id)?.grupo.visible ? this.opacidadEn(a) > 0.5 : seVe(this.mundo(), yo, a.p, OIR);
+ }
+
+ private nuevoPeaton(numero: number): Peaton {
+  const q = new Peaton(this.muneco!, numero);
+  q.grupo.visible = false;
+  this.escena.add(q.grupo);
+  return q;
  }
 
  private ponerPeaton(q: Peaton, a: Parameters<Peaton['poner']>[0], dt: number) {
@@ -1583,6 +1635,7 @@ export class Escena {
   if (this.posteres.animar(ahora)) this.pedirDibujo();
   if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();
+  this.piezas.subir(this.renderer);
   this.renderer.info.reset();
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';
   if (this.modo === 'calle') this.ponerReflejos();
@@ -1623,7 +1676,7 @@ export class Escena {
   this.carteles?.destruir();
   this.quitarMarco();
   this.coche?.dispose();
-  for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.dispose();
+  for (const x of [...this.policias, ...this.peatones.values(), ...this.libres, ...this.vigilantes.map(v => v.figura)]) x.dispose();
   this.flota?.dispose();
   this.lata?.dispose();
   this.proyectil?.dispose();
@@ -1631,6 +1684,7 @@ export class Escena {
   if (this.muneco) figurasDe(this.muneco).dispose();
   soltarSignos();
   this.muneco?.dispose();
+  if (this.muestras) soltarMuestras(this.muestras);
   this.escena.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   for (const m of Object.values(this.materiales)) m.dispose();
   this.contornos.dispose();

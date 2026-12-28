@@ -32,6 +32,12 @@ const llevar = (u0: THREE.Vector3, w0: THREE.Vector3, u: THREE.Vector3, w: THREE
 /** Cómo está el cuerpo en un momento: el giro de cada hueso, y la pelvis en el mundo. */
 export type Foto = { giros: Map<string, THREE.Quaternion>; p: THREE.Vector3; q: THREE.Quaternion };
 
+/** Cambia la forma de una malla y la de su reflejo, si ya lo tiene. */
+export function cambiarForma(m: THREE.Mesh, g: THREE.BufferGeometry): void {
+ m.geometry = g;
+ for (const x of m.children) if (x.name === 'reflejo') (x as THREE.Mesh).geometry = g;
+}
+
 export class Muneco {
  readonly grupo = new THREE.Group();
  private malla: THREE.SkinnedMesh;
@@ -51,6 +57,9 @@ export class Muneco {
   // Todos los cuerpos llevan el color en los vértices (la ropa de la gente): el del muñeco, blanco, deja el de su material. Así comparten programa.
   if (!geometria.getAttribute('color')) geometria.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(geometria.getAttribute('position').count * 3).fill(255), 3, true));
   material.vertexColors = true;
+  // Escondido no se calculan sus huesos: hay varias figuras esperando a que aparezca alguien.
+  const g = this.grupo;
+  g.updateMatrixWorld = forzar => { if (g.visible || forzar) THREE.Group.prototype.updateMatrixWorld.call(g, forzar); };
   // Siempre «transparente»: así desvanecerlo no obliga a compilar otro programa en ese momento.
   material.transparent = true;
   this.malla = new THREE.SkinnedMesh(geometria, material);
@@ -69,6 +78,9 @@ export class Muneco {
 
  /** Otro con la misma malla (o `vestida`, la misma con otros colores), pero con sus propios huesos y su material. */
  gemelo(material: THREE.MeshToonMaterial, vestida: THREE.BufferGeometry = this.malla.geometry): Muneco { return new Muneco(vestida, material, true); }
+
+ /** La misma malla con otros colores (solo en un gemelo: la suya no es de nadie más). */
+ cambiarMalla(vestida: THREE.BufferGeometry): void { cambiarForma(this.malla, vestida); }
 
  /** La malla de todos: de ella salen las vestidas. */
  get geometria(): THREE.BufferGeometry { return this.malla.geometry; }

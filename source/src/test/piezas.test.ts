@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import type { Pieza, Trazo } from '../calle/graffiti.ts';
+import { rociar } from '../calle/spray.ts';
 import { enMundo, SEPARACION, tramos, type Sitio } from '../calle/pared.ts';
-import { aZona, Piezas, pintarTrazo } from '../calle/piezas.ts';
+import { aZona, Piezas, pintarTrazo, trozoDe } from '../calle/piezas.ts';
 
 const CUADRADO: Punto[] = [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]];
 const E: Edificio = { id: 'e', planta: CUADRADO, plantas: 3, altura: 9.6 };
@@ -159,4 +160,76 @@ test('pintarTrazo: un solo punto es un círculo; varios, una línea', () => {
  pintarTrazo(b.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [-1000, 750, 1000, -750] }, { width: 1024, height: 768 });
  assert.ok(a.hecho.some(x => x.startsWith('arc(512,384,')) && !a.hecho.includes('stroke()'), a.hecho.join());
  assert.ok(b.hecho.includes('moveTo(0,0)') && b.hecho.includes('lineTo(1024,768)') && b.hecho.includes('stroke()'), b.hecho.join());
+});
+
+test('piezas: una muy pintada se prepara en varios fotogramas, no se ve a medias y acaba con todos sus trazos una sola vez', () => {
+ const { raiz, p, lienzos } = nuevas(), trazos = Array.from({ length: 9 }, (_, k): Trazo => ({ ...T, puntos: [0, 0, 100 + k, -40] }));
+ const reloj = performance.now;
+ let t = 0;
+ performance.now = () => (t += 3); // cada mirada al reloj, 3 ms
+ try {
+  p.poner([{ ...P, trazos }]);
+  p.ver([55, 48]);
+  let veces = 0;
+  while (p.preparar()) { veces++; assert.equal(raiz.children[0].visible, false, 'a medias no se ve'); p.ver([55, 48]); assert.equal(raiz.children[0].visible, false); }
+  assert.ok(veces >= 3, String(veces));
+ } finally { performance.now = reloj; }
+ assert.equal(raiz.children[0].visible, true);
+ const de = (n: number) => { const q = nuevas(); q.p.poner([{ ...P, trazos: trazos.slice(0, n) }]); ver(q.p, [55, 48]); return trazados(q.lienzos[0]); };
+ assert.equal(trazados(lienzos[0]), de(9));
+});
+test('piezas: si se pinta encima o cambia mientras se prepara, no falta ni sobra nada', () => {
+ const trazos = Array.from({ length: 9 }, (_, k): Trazo => ({ ...T, puntos: [0, 0, 100 + k, -40] })), reloj = performance.now, entera = nuevas();
+ entera.p.poner([{ ...P, trazos }]); ver(entera.p, [55, 48]);
+ let t = 0;
+ const a = nuevas(), b = nuevas();
+ performance.now = () => (t += 3);
+ try {
+  for (const x of [a, b]) { x.p.poner([{ ...P, trazos }]); x.p.ver([55, 48]); assert.equal(x.p.preparar(), true); }
+ } finally { performance.now = reloj; }
+ a.p.enCurso({ tramo: tramos(E)[0], s: 5, y: 1.25 }, T);
+ assert.equal(a.raiz.children[0].visible, true);
+ assert.equal(trazados(a.lienzos[0]), trazados(entera.lienzos[0]) * 10 / 9, 'los nueve y el que se está pintando');
+ b.p.poner([{ ...P, trazos: trazos.slice(5) }]);
+ ver(b.p, [55, 48]);
+ assert.equal(b.raiz.children.length, 1);
+ assert.equal(trazados(b.lienzos.at(-1)!), trazados(entera.lienzos[0]) * 4 / 9);
+});
+test('trozoDe: al alargar un trazo solo cambia la punta, y ahí cabe todo lo nuevo', () => {
+ const lienzo = { width: 1536, height: 973 }, puntos: number[] = [], pasos: number[] = [];
+ for (let i = 0; i < 60; i++) puntos.push(-900 + i * 30, Math.round(Math.sin(i / 5) * 200));
+ const de = (n: number) => rociar({ color: '#e0245e', grosor: 50, puntos: puntos.slice(0, 2 * n) });
+ for (let n = 20; n < 60; n++) {
+  const a = de(n), b = de(n + 1), z = trozoDe(b, lienzo, a)!, entero = trozoDe(b, lienzo)!;
+  pasos.push((z[2] - z[0]) * (z[3] - z[1]) / ((entero[2] - entero[0]) * (entero[3] - entero[1])));
+  // Cada mota nueva y cada punto nuevo del recorrido, dentro.
+  const viejas = new Set(a.motas.map(String));
+  for (const [x, y, r] of b.motas.filter(q => !viejas.has(String(q)))) {
+   const X = 768 + x * 0.512, Y = 486.5 - y * 0.512, R = r * 0.512;
+   const en = (v: number, max: number) => Math.max(0, Math.min(max, v));
+   assert.ok(z[0] <= en(X - R, 1536) && z[2] >= en(X + R, 1536) && z[1] <= en(Y - R, 973) && z[3] >= en(Y + R, 973), `${n}: ${[X, Y, R]} fuera de ${z}`);
+  }
+ }
+ assert.ok(pasos.sort((x, y) => x - y)[20] < 0.4, `mediana ${pasos[20]}`);
+ assert.equal(trozoDe(de(30), lienzo, de(30)), null);
+});
+test('piezas: al pintar se sube solo lo que cambia, y nada si la hoja va a subirse entera', () => {
+ const { raiz, p, lienzos } = nuevas(), subidas: number[][] = [], sitio: Sitio = { tramo: tramos(E)[0], s: 5, y: 1.25 };
+ let version = -1;
+ const gl = { texSubImage2D: (_t: number, _n: number, x: number, y: number, _f: number, _k: number, l: { width: number; height: number }) => { subidas.push([x, y, l.width, l.height]); }, generateMipmap() {} };
+ const renderer = { getContext: () => gl, state: { bindTexture() {}, pixelStorei() {}, unbindTexture() {} }, properties: { get: () => (version < 0 ? {} : { __webglTexture: {}, __version: version }) } } as unknown as THREE.WebGLRenderer;
+ p.poner([P]); ver(p, [55, 48]);
+ p.enCurso(sitio, T); p.subir(renderer);
+ assert.equal(subidas.length, 0, 'sin estrenar: la sube Three.js entera');
+ version = (((raiz.children[0] as THREE.Mesh).material as THREE.MeshToonMaterial).map!).version;
+ p.subir(renderer);
+ assert.equal(subidas.length, 0, 'sin cambios no se sube nada');
+ p.enCurso(sitio, { ...T, puntos: [...T.puntos, 200, -40] }); p.subir(renderer);
+ assert.equal(subidas.length, 1);
+ const [x, y, w, h] = subidas[0], { width, height } = lienzos[0];
+ assert.ok(w * h < width * height / 20, `${w} × ${h}`);
+ assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h <= height);
+ // La punta nueva, en (200, −40) mm: en la textura, contando desde abajo.
+ const X = width / 2 + 200 * 0.512, Y = height / 2 - 40 * 0.512;
+ assert.ok(x < X && x + w > X && y < Y && y + h > Y);
 });

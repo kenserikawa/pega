@@ -7,12 +7,14 @@ import { caja, dentroDePoligono } from '../../datos/lib/plano.ts';
 import { crearAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { Materiales } from './estilo.ts';
-import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, pasosPoligonos, pasosSuelo } from './geometria.ts';
+import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, pasosPoligonos, pasosSuelo, trocear } from './geometria.ts';
 import { type Tramo, construirObjetos } from './objetos.ts';
 import { type Terreno, terrenoDe } from './terreno.ts';
 import { CAPA_TRAZOS, type Fachada, fachadasACalle } from './trazos.ts';
 
 export const LADO_TROZO = 200;
+/** El suelo va en celdas más grandes: con 200 m se ahorra poco más a pie de calle y desde el aire serían un centenar de dibujos más. */
+const LADO_SUELO = 400;
 export type Caja = [Punto, Punto];
 
 export type TrozoObjetos = { caja: Caja; pegables: Pegable[]; mallas: THREE.Mesh[] | null; tramosCuerpo: Tramo[]; tramosCaras: Tramo[] };
@@ -67,13 +69,14 @@ export function crearGrafico(zona: Zona): Grafico {
 export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = []): Generator<void, void, void> {
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
  const hay = zona.aceras.length > 0, t = terrenoDe(zona);
- poner(malla(yield* pasosSuelo(zona.limite, t), hay ? m.calzada : m.suelo, { recibe: true, y: hay ? -BORDILLO : 0 }));
- yield;
+ const suelo = function* (partes: THREE.BufferGeometry[], material: THREE.Material, y = 0) {
+  for (const x of yield* trocear(partes, LADO_SUELO)) { poner(malla(x, material, { recibe: true, y })); yield; }
+ };
+ yield* suelo([yield* pasosSuelo(zona.limite, t)], hay ? m.calzada : m.suelo, hay ? -BORDILLO : 0);
  if (hay) {
-  poner(malla(yield* pasosPoligonos(zona.aceras, t), m.suelo, { recibe: true }));
+  const acera = yield* pasosPoligonos(zona.aceras, t);
   yield;
-  poner(malla(geometriaBordillos(zona.aceras, t), m.suelo, { recibe: true }));
-  yield;
+  yield* suelo([acera, geometriaBordillos(zona.aceras, t)], m.suelo);
  }
  for (const grupo of agrupar(zona.edificios, e => e.planta[0], LADO_TROZO).values()) {
   poner(malla(geometriaEdificios(grupo, t), m.edificio, { proyecta: true, recibe: true }));
@@ -84,8 +87,7 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
   yield;
  }
  if (zona.peatonales.length) {
-  poner(malla(yield* pasosPoligonos(zona.peatonales, t), m.peatonal, { recibe: true }));
-  yield;
+  yield* suelo([yield* pasosPoligonos(zona.peatonales, t)], m.peatonal);
  }
  const cebras = geometriaCebras(zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)), t);
  if (!vacia(cebras)) poner(malla(cebras, m.cebra, { recibe: true }));

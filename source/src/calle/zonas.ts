@@ -3,7 +3,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
-import { cabeCamara, cruzaValla, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
+import { cabeCamara, clave, cruzaValla, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
 import type { Terreno } from './terreno.ts';
@@ -37,7 +37,7 @@ function* aMano(m: Mundo, desde: Punto, rumbo?: number): Generator<Toque> {
  const edificios = new Set<Edificio>(), c = (v: number) => Math.floor(v / CELDA_MUNDO);
  for (let i = c(desde[0] - ALCANCE); i <= c(desde[0] + ALCANCE); i++)
   for (let j = c(desde[1] - ALCANCE); j <= c(desde[1] + ALCANCE); j++)
-   for (const e of m.celdas.get(`${i},${j}`)?.edificios ?? []) edificios.add(e);
+   for (const e of m.celdas.get(clave(i, j))?.edificios ?? []) edificios.add(e);
  const toques: Toque[] = [];
  const ve: Punto | null = rumbo === undefined ? null : [Math.sin(rumbo), Math.cos(rumbo)];
  let mirada: { t: Tramo; p: Punto; d: number } | null = null;

@@ -33,6 +33,9 @@ export class Visor {
   return !x.tapado;
  }
 
+ /** Ya no está: no hace falta recordar si lo tapaba algo. */
+ olvidar(quien: number): void { this.tapados.delete(quien); }
+
  private tapado(m: Mundo, p: Punto): boolean {
   const dx = p[0] - this.ojo[0], dz = p[1] - this.ojo[1], l = Math.hypot(dx, dz);
   if (l < HOLGURA) return false;

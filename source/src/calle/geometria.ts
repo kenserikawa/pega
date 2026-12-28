@@ -160,6 +160,88 @@ export function geometriaCanto(contorno: Punto[], fondo: number, t: Terreno = LL
  return m.geometria();
 }
 
+/** Vértices sin repetir (misma posición y misma normal, bit a bit) y los triángulos que los usan. */
+class Indexada {
+ private datos = new Float32Array(6 * 256);
+ private bits = new Uint32Array(this.datos.buffer);
+ private indices = new Uint32Array(3 * 512);
+ private tabla = new Int32Array(1024).fill(-1); // dispersión abierta: siempre a menos de la mitad
+ private vertices = 0;
+ private n = 0;
+ private hueco(k: number): number {
+  const b = this.bits;
+  let h = 0;
+  for (let i = k; i < k + 6; i++) h = Math.imul(h ^ b[i], 0x9e3779b1) ^ (h >>> 15);
+  return (h ^ (h >>> 13)) & (this.tabla.length - 1);
+ }
+ private crecer() {
+  const d = new Float32Array(this.datos.length * 2);
+  d.set(this.datos);
+  this.datos = d; this.bits = new Uint32Array(d.buffer);
+ }
+ vertice(pos: ArrayLike<number>, nor: ArrayLike<number>, i: number) {
+  const k = 6 * this.vertices;
+  if (k + 6 > this.datos.length) this.crecer();
+  const d = this.datos;
+  // «+ 0» convierte −0 en 0: son el mismo punto.
+  for (let c = 0; c < 3; c++) { d[k + c] = pos[i + c] + 0; d[k + 3 + c] = nor[i + c] + 0; }
+  const b = this.bits, m = this.tabla.length - 1;
+  let h = this.hueco(k), v: number;
+  while ((v = this.tabla[h]) >= 0) {
+   const q = 6 * v;
+   if (b[q] === b[k] && b[q + 1] === b[k + 1] && b[q + 2] === b[k + 2] && b[q + 3] === b[k + 3] && b[q + 4] === b[k + 4] && b[q + 5] === b[k + 5]) break;
+   h = (h + 1) & m;
+  }
+  if (v < 0) {
+   this.tabla[h] = v = this.vertices++;
+   if (this.vertices * 2 > this.tabla.length) this.rehacer();
+  }
+  if (this.n === this.indices.length) { const t = new Uint32Array(this.n * 2); t.set(this.indices); this.indices = t; }
+  this.indices[this.n++] = v;
+ }
+ private rehacer() {
+  this.tabla = new Int32Array(this.tabla.length * 2).fill(-1);
+  const m = this.tabla.length - 1;
+  for (let v = 0; v < this.vertices; v++) { let h = this.hueco(6 * v); while (this.tabla[h] >= 0) h = (h + 1) & m; this.tabla[h] = v; }
+ }
+ geometria(): THREE.BufferGeometry {
+  const pos = new Float32Array(3 * this.vertices), nor = new Float32Array(3 * this.vertices), d = this.datos;
+  for (let v = 0; v < this.vertices; v++) for (let c = 0; c < 3; c++) { pos[3 * v + c] = d[6 * v + c]; nor[3 * v + c] = d[6 * v + 3 + c]; }
+  const g = new THREE.BufferGeometry(), usados = this.indices.subarray(0, this.n);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setIndex(new THREE.BufferAttribute(this.vertices <= 65535 ? Uint16Array.from(usados) : usados.slice(), 1));
+  return g;
+ }
+}
+
+/**
+ * Los mismos triángulos, repartidos en celdas de `lado` metros por su centro y sin repetir vértices. El suelo es una rejilla
+ * en la que cada vértice sale en seis triángulos y a pie de calle casi todo queda detrás: así la GPU calcula unas diez veces
+ * menos vértices, y la imagen es la misma. Cede de vez en cuando. Libera las geometrías que recibe.
+ */
+export function* trocear(partes: THREE.BufferGeometry[], lado: number): Generator<void, THREE.BufferGeometry[], void> {
+ const celdas = new Map<string, Indexada>();
+ let n = 0;
+ for (const g of partes) {
+  const pos = g.getAttribute('position').array, nor = g.getAttribute('normal').array;
+  let clave = '', celda: Indexada | undefined, ci = NaN, cj = NaN;
+  for (let i = 0; i < pos.length; i += 9) {
+   const u = Math.floor((pos[i] + pos[i + 3] + pos[i + 6]) / 3 / lado), v = Math.floor((pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3 / lado);
+   if (u !== ci || v !== cj) {
+    ci = u; cj = v; clave = `${u},${v}`;
+    celda = celdas.get(clave);
+    if (!celda) celdas.set(clave, celda = new Indexada());
+   }
+   for (let k = i; k < i + 9; k += 3) celda!.vertice(pos, nor, k);
+   if (++n % 15000 === 0) yield;
+  }
+  g.dispose();
+ }
+ yield;
+ return [...celdas.values()].map(c => c.geometria());
+}
+
 const FRANJA = 0.5, LARGO_FRANJA = 2.6, MARGEN_CEBRA = 0.6;
 
 type Paso = { centro: Punto; u: Punto };

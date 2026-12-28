@@ -82,3 +82,24 @@ test('signos: sobre la cabeza se lee lo que piensa cada uno', () => {
  assert.equal(ver({ animo: 'pasa', nota: 1 }, 2), null, 'y se va');
  assert.equal(ver({ porra: 0.5, golpe: 0 }), '!', 'el secreta');
 });
+
+test('la figura de quien se fue sirve para cualquier otro: se viste de él y empieza de cero', () => {
+ const camara = new THREE.PerspectiveCamera(), a = crearJugador(M, [48, 48], 0), p = new Peaton(jugador, 1);
+ void p.muneco.reflejo;
+ p.poner({ ...a, animo: 'visto' }, 0.1, camara);
+ assert.equal(p.signo, '!');
+ /** Lo que se dibuja: cada malla visible, su forma y de qué hueso cuelga; con su reflejo. */
+ const visto = (x: Peaton) => { const r: string[] = []; x.grupo.traverseVisible(o => { if (o instanceof THREE.Mesh) r.push(`${o.name} ${o.geometry.uuid} ${o.parent!.name}`); }); return r.sort(); };
+ for (let n = 2; n < 60; n++) {
+  p.estrenar(n);
+  const nuevo = new Peaton(jugador, n);
+  void nuevo.muneco.reflejo;
+  assert.equal(p.numero, n);
+  assert.equal(p.signo, null);
+  assert.deepEqual(p.figura, nuevo.figura);
+  assert.equal(p.grupo.getObjectByName('marca')!.visible, false);
+  for (const x of [p, nuevo]) x.poner({ ...a, animo: 'pasea' }, 0.1, camara);
+  assert.deepEqual([p.muneco.talla, p.muneco.fondo], [nuevo.muneco.talla, nuevo.muneco.fondo]);
+  assert.deepEqual(visto(p), visto(nuevo), `la figura ${n}`);
+ }
+});

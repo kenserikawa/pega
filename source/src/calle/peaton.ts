@@ -2,7 +2,7 @@
 // No construye nada suyo. Si es policía secreta, saca la porra.
 import * as THREE from 'three';
 import { ANDARES, type Figura, figuraDe, type Figuras, figurasDe } from './figuras.ts';
-import type { Muneco } from './muneco.ts';
+import { cambiarForma, type Muneco } from './muneco.ts';
 import { AJUSTES } from './ajustes.ts';
 import { CRISTAL } from './paleta.ts';
 import type { Agente } from './persecucion.ts';
@@ -17,8 +17,8 @@ type Como = Omit<Transeunte, 'id' | 'animo' | 'nota' | 'telefono' | 'dicho'> & P
 
 export class Peaton {
  readonly muneco: Muneco;
- readonly numero: number;
- readonly figura: Figura;
+ numero: number;
+ figura: Figura;
  private figuras: Figuras;
  private animador: Animador;
  /** Lo que lleva encima: se quita con él cuando se desvanece. */
@@ -30,6 +30,8 @@ export class Peaton {
  private callado = false;
  /** Lo que se lee sobre su cabeza. */
  signo: Signo | null = null;
+ private pelo: THREE.Mesh;
+ private lleva: THREE.Mesh;
  private movil: THREE.Mesh;
  private porra: THREE.Mesh;
  /** Su material mientras se desvanece pegado a la cámara: se hace la primera vez que pasa. */
@@ -39,7 +41,6 @@ export class Peaton {
   this.numero = numero;
   const f = this.figuras = figurasDe(jugador), x = this.figura = figuraDe(numero);
   this.muneco = jugador.gemelo(f.material, f.vestido(x.atuendo));
-  this.muneco.medir(x.talla, x.ancho);
   this.muneco.grupo.name = 'peaton';
   this.animador = new Animador(ANDARES[x.andar]);
   const poner = (hueso: string, g: THREE.BufferGeometry, sombra = true) => {
@@ -48,16 +49,39 @@ export class Peaton {
    this.muneco.hueso(hueso).add(m); this.cosas.push(m);
    return m;
   };
-  poner('cabeza', f.cabeza(x.cabeza, x.pelo), false);
-  const lleva = f.complemento(x.complemento);
-  if (lleva) poner(lleva.hueso, lleva.geometria);
+  this.pelo = poner('cabeza', f.cabeza(x.cabeza, x.pelo), false);
+  this.lleva = poner('pecho', this.pelo.geometry); // vestirDe le pone la suya, o la esconde si no lleva nada
   this.movil = poner('manoD', f.suelta('movil', () => [[new THREE.BoxGeometry(0.02, 0.14, 0.07).translate(0.03, -0.05, 0.045), CRISTAL]]));
   this.movil.name = 'movil';
   this.porra = poner('manoD', f.suelta('porra', piezasPorra));
   this.porra.name = 'porra';
   this.porra.position.set(...SITIO_PORRA);
-  this.marca = new Marca(1.95 * x.talla);
+  this.marca = new Marca();
   this.muneco.grupo.add(this.marca.grupo);
+  this.vestirDe(x);
+ }
+
+ /** Se pone la talla, la ropa, la cabeza y lo que lleva `x`. Todo es de Figuras: no se hace nada, solo se cambia lo que se usa. */
+ private vestirDe(x: Figura): void {
+  const f = this.figuras, lleva = f.complemento(x.complemento);
+  this.muneco.medir(x.talla, x.ancho);
+  this.muneco.cambiarMalla(f.vestido(x.atuendo));
+  cambiarForma(this.pelo, f.cabeza(x.cabeza, x.pelo));
+  this.lleva.visible = !!lleva;
+  if (lleva) { cambiarForma(this.lleva, lleva.geometria); this.muneco.hueso(lleva.hueso).add(this.lleva); }
+  this.marca.grupo.position.y = 1.95 * x.talla;
+ }
+
+ /** La figura pasa a ser la de otro, sin nada de lo que hacía el anterior. */
+ estrenar(numero: number): void {
+  if (numero !== this.numero) this.vestirDe(this.figura = figuraDe(numero));
+  this.numero = numero;
+  this.animador = new Animador(ANDARES[this.figura.andar]);
+  this.antes = undefined;
+  this.desde = 0;
+  this.callado = false;
+  this.signo = null;
+  this.marca.olvidar();
  }
 
  get grupo(): THREE.Group { return this.muneco.grupo; }
