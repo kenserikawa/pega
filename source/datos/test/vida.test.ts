@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import proj4 from 'proj4';
 import { dentro } from '../lib/plano.ts';
-import type { Punto, Utm, Zona } from '../lib/tipos.ts';
-import { compactarVida, type DatosVida, expandirVida, gradosARumbo, vidaVacia } from '../lib/vida.ts';
-import { type ElementoOsm, montarVida, REGLAS, validarVida } from '../lib/montarVida.ts';
+import type { Pegable, Punto, Utm, Zona } from '../lib/tipos.ts';
+import { compactarVida, type DatosVida, expandirVida, gradosARumbo, TOLDO, vidaVacia } from '../lib/vida.ts';
+import { type ElementoOsm, montarVida, REGLAS, toldosSeTocan, validarVida } from '../lib/montarVida.ts';
+import { casaDe, vanosDe } from '../../src/calle/casas.ts';
+import { fachadasACalle } from '../../src/calle/trazos.ts';
 import { caja4, edificio, farola } from '../../src/test/zonaPrueba.ts';
 import { zonaReal } from '../../src/test/zonaReal.ts';
 
@@ -37,13 +39,14 @@ const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 test('compactarVida y expandirVida: ida y vuelta sin perder nada', () => {
  const v: DatosVida = { ...vidaVacia(), arboles: [[12.3, -4.5], [12.3, 80], [300.1, 0]], tallas: [0, 2, 1], papeleras: [[1, 2]], metros: [[7, 7]], buses: [[0, 0]], fuentes: [[-3.2, 9.9]],
   bancos: [{ p: [10, 20], rumbo: gradosARumbo(0) }, { p: [10.5, 20.1], rumbo: gradosARumbo(271) }], bicis: [{ p: [5, 5], rumbo: gradosARumbo(180) }],
-  locales: [{ p: [40, 10.1], rumbo: gradosARumbo(90), tipo: 'bar', terraza: true }, { p: [44.2, 10.1], rumbo: gradosARumbo(359), tipo: 'peluqueria', terraza: false }],
+  locales: [{ p: [40, 10.1], rumbo: gradosARumbo(90), tipo: 'bar', terraza: true, ancho: 2.4 }, { p: [44.2, 10.1], rumbo: gradosARumbo(359), tipo: 'peluqueria', terraza: false, ancho: 1.8 }],
   mesas: [{ p: [40, 11], rumbo: gradosARumbo(45) }] };
  const c = compactarVida(v);
  assert.deepEqual(expandirVida(JSON.parse(JSON.stringify(c))), v);
  for (const fila of Object.values(c)) if (Array.isArray(fila)) assert.ok(fila.every(Number.isInteger), 'solo enteros: decímetros y grados');
  assert.deepEqual(c.arboles, [123, -45, 0, 845, 2878, -800], 'cada punto, como diferencia con el anterior');
  assert.deepEqual(c.tallas, [0, 2, 1], 'la talla de cada árbol, en su orden');
+ assert.deepEqual(c.locales, [400, 101, 90, 0 + 16 + 32 * 24, 42, 0, 359, 8 + 32 * 18], 'el tipo, más 16 con terraza, más 32 por cada decímetro de toldo');
  assert.deepEqual(expandirVida(compactarVida(vidaVacia())), vidaVacia());
 });
 
@@ -57,7 +60,10 @@ test('expandirVida: lo que no es un fichero de vida no pasa', () => {
  assert.throws(() => expandirVida({ ...bueno, bancos: [1, 2] }), 'un banco sin rumbo');
  assert.throws(() => expandirVida({ ...bueno, arboles: [1, 2.5] }));
  assert.throws(() => expandirVida({ ...bueno, arboles: 'no' }));
- assert.throws(() => expandirVida({ ...bueno, locales: [0, 0, 0, 99] }), 'un tipo de local que no existe');
+ assert.throws(() => expandirVida({ ...bueno, locales: [0, 0, 0, 15 + 32 * 24] }), 'un tipo de local que no existe');
+ assert.throws(() => expandirVida({ ...bueno, locales: [0, 0, 0, 0] }), 'un toldo sin ancho');
+ assert.throws(() => expandirVida({ ...bueno, locales: [0, 0, 0, 32 * 60] }), 'un toldo de seis metros');
+ assert.deepEqual(expandirVida({ ...bueno, locales: [0, 0, 0, 2 + 32 * 20] }).locales, [{ p: [0, 0], rumbo: 0, tipo: 'restaurante', terraza: false, ancho: 2 }]);
  const { mesas: _, ...sinMesas } = bueno;
  assert.throws(() => expandirVida(sinMesas));
  assert.throws(() => expandirVida({ ...bueno, tallas: [] }), 'un árbol sin talla');
@@ -159,6 +165,131 @@ test('validarVida: lo montado no tiene pegas; un árbol en una casa o fuera del 
  assert.ok(validarVida({ ...vida, bancos: [{ p: [30, 8], rumbo: 0.5 }] }, ZONA).length >= 1, 'un rumbo que no es de grados enteros');
 });
 
+// —— Locales y terrazas ——
+
+/** El primer nombre de casa que sale con bajos comerciales (o de viviendas): el estilo de cada casa depende de su nombre. */
+const casaCon = (comercial: boolean) => { for (let i = 0; ; i++) if (casaDe(`casa${i}`).comercial === comercial) return `casa${i}`; };
+const TIENDAS = casaCon(true), VIVIENDAS = casaCon(false);
+/** La calle de la prueba con una sola casa de 20 m de fachada (x de 40 a 60), que da al norte, con la acera de `acera` metros delante. */
+const conCasa = (id: string, acera = 4, pegables: Pegable[] = []): Zona => ({ ...ZONA, edificios: [edificio(id, caja4(40, 4 + acera, 60, 24 + acera))], pegables });
+/** Los vanos comerciales de la zona: su centro en la pared, su ancho y hacia dónde dan. */
+const vanosComerciales = (zona: Zona) => fachadasACalle(zona.edificios, zona.calles).flatMap(f => {
+ const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), u = [(f.b[0] - f.a[0]) / L, (f.b[1] - f.a[1]) / L];
+ return vanosDe(f).filter(v => v.bajo === 'escaparate' || v.bajo === 'persiana').map(v => ({ p: [f.a[0] + u[0] * v.centro, f.a[1] + u[1] * v.centro] as Punto, ancho: v.ancho, normal: f.normal }));
+});
+const bar = (x: number, z: number, mas: Record<string, string> = {}) => nodo(x, z, { amenity: 'bar', ...mas });
+
+test('un local cae en el centro del vano comercial más cercano, mirando a la calle, con el toldo que cabe en su vano', () => {
+ const zona = conCasa(TIENDAS), vanos = vanosComerciales(zona);
+ assert.ok(vanos.length >= 3 && vanos.every(v => Math.abs(v.p[1] - 8) < 1e-9 && v.normal[1] === -1), 'la fachada de la prueba da al norte y tiene vanos comerciales');
+ // El nodo de OSM, tres metros dentro de la casa (como suelen estar).
+ const { vida, quitados } = montarVida({ elements: [bar(50.4, 11)] }, zona);
+ assert.equal(vida.locales.length, 1);
+ const l = vida.locales[0], suyo = vanos.find(v => lejos(v.p, l.p) < 0.08);
+ assert.ok(suyo, `${l.p} no es el centro de ningún vano comercial`);
+ assert.ok(vanos.every(v => lejos(v.p, [50.4, 11]) >= lejos(suyo.p, [50.4, 11]) - 1e-9), 'el más cercano');
+ assert.ok(Math.abs(Math.sin(l.rumbo)) < 1e-9 && Math.abs(Math.cos(l.rumbo) + 1) < 1e-9, 'hacia fuera: al norte');
+ assert.equal(l.tipo, 'bar');
+ assert.equal(l.terraza, false);
+ assert.equal(l.ancho, Math.round(Math.min(TOLDO.ancho, suyo.ancho - TOLDO.holgura) * 10) / 10);
+ assert.equal(quitados.locales, 0);
+ assert.deepEqual(validarVida(vida, zona), []);
+ assert.deepEqual(expandirVida(compactarVida(vida)), vida);
+});
+
+test('dos locales en el mismo sitio ocupan dos vanos distintos, y cada tipo de OSM da el suyo', () => {
+ const zona = conCasa(TIENDAS);
+ const { vida } = montarVida({ elements: [nodo(50, 9, { shop: 'books' }), nodo(50, 9, { amenity: 'pharmacy' })] }, zona);
+ assert.equal(vida.locales.length, 2);
+ assert.ok(lejos(vida.locales[0].p, vida.locales[1].p) > 2, 'dos vanos');
+ assert.deepEqual(vida.locales.map(l => l.tipo).sort(), ['farmacia', 'libros']);
+ assert.ok(vida.locales[0].p[0] <= vida.locales[1].p[0], 'ordenados por sitio');
+ assert.deepEqual(validarVida(vida, zona), []);
+});
+
+test('sin vano comercial a 12 m, el local se quita: ni frente a una casa de viviendas ni lejos de toda fachada', () => {
+ assert.equal(vanosComerciales(conCasa(VIVIENDAS)).length, 0);
+ const viviendas = montarVida({ elements: [bar(50, 9)] }, conCasa(VIVIENDAS));
+ assert.deepEqual([viviendas.vida.locales.length, viviendas.quitados.locales], [0, 1]);
+ const lejano = montarVida({ elements: [bar(50, 9 + REGLAS.vano + 2)] }, conCasa(TIENDAS));
+ assert.deepEqual([lejano.vida.locales.length, lejano.quitados.locales], [0, 1]);
+ const fuera = montarVida({ elements: [bar(500, 9)] }, conCasa(TIENDAS));
+ assert.deepEqual([fuera.vida.locales.length, fuera.quitados.locales, fuera.fuera.locales], [0, 0, 1]);
+});
+
+test('un local vacío no cuenta, y lo que es de otra lista (un banco) no es un local', () => {
+ const { vida, quitados } = montarVida({ elements: [nodo(50, 9, { shop: 'vacant' }), nodo(50, 6, { amenity: 'bench' })] }, conCasa(TIENDAS));
+ assert.deepEqual([vida.locales.length, quitados.locales, vida.bancos.length], [0, 0, 1]);
+});
+
+test('un vano con una señal de pared a menos de 1,2 m se queda sin local: la banderola la taparía', () => {
+ const libre = montarVida({ elements: [bar(50.4, 11)] }, conCasa(TIENDAS)).vida.locales[0];
+ const senal: Pegable = { id: 's', tipo: 'senal', p: [libre.p[0] + 0.6, libre.p[1] - 0.05], rumbo: Math.PI, placas: [], soporte: 'pared', posicion: 'real' };
+ const zona = conCasa(TIENDAS, 4, [senal]), { vida } = montarVida({ elements: [bar(50.4, 11)] }, zona);
+ assert.equal(vida.locales.length, 1);
+ assert.ok(lejos(vida.locales[0].p, libre.p) > 2, 'se va al vano de al lado');
+ assert.ok(lejos(vida.locales[0].p, senal.p) >= REGLAS.cartel);
+ assert.deepEqual(validarVida(vida, zona), []);
+ assert.ok(validarVida({ ...vida, locales: [libre] }, zona).length > 0, 'y validarVida lo sabe');
+});
+
+test('una pared tapada por otra casa, aunque sea un cuerpo de medio metro, no lleva locales', () => {
+ // Delante de la casa de siempre (fachada en z = 8), un cuerpo bajo de 50 cm de fondo: la pared de detrás ya no da a la calle.
+ const zona: Zona = { ...ZONA, edificios: [edificio(TIENDAS, caja4(40, 8, 60, 28)), edificio(VIVIENDAS, caja4(40, 7.5, 60, 8))] };
+ const { vida, quitados } = montarVida({ elements: [bar(50.4, 11)] }, zona);
+ assert.deepEqual([vida.locales.length, quitados.locales], [0, 1]);
+});
+
+test('una casa de una sola planta no lleva locales: la banderola va a la altura del primer piso', () => {
+ const baja: Zona = { ...ZONA, edificios: [{ ...edificio(TIENDAS, caja4(40, 8, 60, 28)), plantas: 1, altura: 3.2 }] };
+ assert.ok(vanosComerciales(baja).length >= 3);
+ const { vida, quitados } = montarVida({ elements: [bar(50.4, 11)] }, baja);
+ assert.deepEqual([vida.locales.length, quitados.locales], [0, 1]);
+});
+
+test('toldosSeTocan: dos en la misma pared no, dos en un rincón sí', () => {
+ const sur = { p: [10, 0] as Punto, rumbo: 0, ancho: 2.4 };
+ assert.equal(toldosSeTocan(sur, { ...sur, p: [12.8, 0] }), false, 'vanos vecinos de 2,8 m');
+ assert.equal(toldosSeTocan(sur, { ...sur, p: [12.3, 0] }), true);
+ // Un rincón en (8.5, 0): la otra pared mira al este y su toldo cruza por delante.
+ assert.equal(toldosSeTocan(sur, { p: [8.5, 1.4], rumbo: gradosARumbo(90), ancho: 2.4 }), true);
+ assert.equal(toldosSeTocan(sur, { p: [8.5, 3.5], rumbo: gradosARumbo(90), ancho: 2.4 }), false);
+ // En una esquina que sale, cada toldo se va hacia su calle.
+ assert.equal(toldosSeTocan(sur, { p: [11.6, -1.6], rumbo: gradosARumbo(90), ancho: 2.4 }), false);
+});
+
+test('una terraza saca hasta tres mesas junto a la pared si la acera es ancha; si es estrecha, ninguna', () => {
+ const zona = conCasa(TIENDAS), { vida } = montarVida({ elements: [bar(50.4, 11, { outdoor_seating: 'yes' })] }, zona);
+ const l = vida.locales[0];
+ assert.equal(l.terraza, true);
+ assert.ok(vida.mesas.length >= 2 && vida.mesas.length <= 3, `${vida.mesas.length} mesas`);
+ for (const m of vida.mesas) {
+  assert.ok(Math.abs(m.p[1] - (8 - 0.8)) < 0.051, `a 0,8 m de la pared: ${m.p}`);
+  assert.ok(Math.abs(m.p[0] - l.p[0]) <= 1.8 + 0.11, 'delante del local o a un lado');
+  assert.equal(m.rumbo, l.rumbo);
+ }
+ const xs = vida.mesas.map(m => m.p[0]);
+ assert.ok(xs.every((x, i) => i === 0 || x - xs[i - 1] >= 1.7), 'cada 1,8 m, ordenadas');
+ assert.deepEqual(validarVida(vida, zona), []);
+ // Sin la etiqueta de terraza, o con «no», ninguna.
+ assert.equal(montarVida({ elements: [bar(50.4, 11)] }, zona).vida.mesas.length, 0);
+ assert.equal(montarVida({ elements: [bar(50.4, 11, { outdoor_seating: 'no' })] }, zona).vida.mesas.length, 0);
+ // Una tienda no saca mesas.
+ assert.equal(montarVida({ elements: [nodo(50.4, 11, { shop: 'books', outdoor_seating: 'yes' })] }, zona).vida.mesas.length, 0);
+ // Con metro y medio de acera, el local se queda sin mesas: a 2,3 m de la pared ya es calzada.
+ const estrecha = montarVida({ elements: [bar(50.4, 8.5, { outdoor_seating: 'yes' })] }, conCasa(TIENDAS, 1.5));
+ assert.deepEqual([estrecha.vida.locales.length, estrecha.vida.mesas.length], [1, 0]);
+});
+
+test('una mesa no se pone encima de un árbol ni de un banco: se pone la vida antes y las mesas, donde quepan', () => {
+ const zona = conCasa(TIENDAS), sola = montarVida({ elements: [bar(50.4, 11, { outdoor_seating: 'yes' })] }, zona).vida;
+ const m = sola.mesas[0];
+ const { vida } = montarVida({ elements: [bar(50.4, 11, { outdoor_seating: 'yes' }), arbol(m.p[0], m.p[1] - 0.4)] }, zona);
+ assert.equal(vida.arboles.length, 1);
+ assert.equal(vida.mesas.length, sola.mesas.length - 1);
+ assert.ok(vida.mesas.every(x => lejos(x.p, vida.arboles[0]) >= REGLAS.junto));
+});
+
 // El fichero publicado (lo escribe `npm run datos:vida`): se comprueba contra la zona de verdad.
 const PUBLICADO = new URL('../../../assets/zonas/malasana-vida.json', import.meta.url);
 test('el fichero de vida publicado es válido para Malasaña y pesa poco', { skip: !existsSync(PUBLICADO) && 'aún no se ha generado' }, async () => {
@@ -174,4 +305,23 @@ test('el fichero de vida publicado es válido para Malasaña y pesa poco', { ski
  const peso = gzipSync(texto, { level: 9 }).length;
  console.log(`# vida: ${vida.arboles.length} árboles, ${vida.bancos.length} bancos, ${vida.papeleras.length} papeleras, ${vida.metros.length} bocas de metro, ${vida.buses.length} paradas, ${vida.bicis.length} aparcabicis, ${vida.fuentes.length} fuentes, ${vida.locales.length} locales y ${vida.mesas.length} mesas; ${peso} bytes con gzip`);
  assert.ok(peso <= 40000, `${peso} bytes con gzip`);
+});
+
+test('el fichero publicado: cada local está en el centro de un vano comercial de las fachadas de hoy, y hay terrazas', { skip: !existsSync(PUBLICADO) && 'aún no se ha generado' }, () => {
+ const vida = expandirVida(JSON.parse(readFileSync(PUBLICADO, 'utf8'))), zona = zonaReal(), vanos = vanosComerciales(zona);
+ // Si alguien cambia las fachadas y no regenera el fichero (npm run datos:vida), los toldos quedarían donde no hay escaparate.
+ const celdas = new Map<string, typeof vanos>();
+ for (const v of vanos) { const k = `${Math.round(v.p[0])},${Math.round(v.p[1])}`; celdas.set(k, [...(celdas.get(k) ?? []), v]); }
+ assert.ok(vida.locales.length > 500, `${vida.locales.length} locales`);
+ for (const l of vida.locales) {
+  let suyo = null;
+  // Una medianera tiene un vano por cada lado, en el mismo sitio: el suyo es el que mira hacia donde mira él.
+  const mira = (v: (typeof vanos)[number]) => Math.abs(Math.sin(l.rumbo) - v.normal[0]) < 0.02 && Math.abs(Math.cos(l.rumbo) - v.normal[1]) < 0.02;
+  for (let i = -1; i <= 1 && !suyo; i++) for (let j = -1; j <= 1 && !suyo; j++) suyo = (celdas.get(`${Math.round(l.p[0]) + i},${Math.round(l.p[1]) + j}`) ?? []).find(v => lejos(v.p, l.p) < 0.08 && mira(v)) ?? null;
+  assert.ok(suyo, `el local de ${l.p} no está en ningún vano comercial que mire hacia donde mira él`);
+  assert.ok(l.ancho <= suyo.ancho - TOLDO.holgura + 0.051 && l.ancho <= TOLDO.ancho, `el toldo de ${l.p} no cabe en su vano`);
+ }
+ const tipos = new Set(vida.locales.map(l => l.tipo));
+ assert.ok(tipos.size >= 8, `tipos: ${[...tipos]}`);
+ assert.ok(vida.mesas.length >= 10 && vida.mesas.length <= 3 * vida.locales.filter(l => l.terraza).length, `${vida.mesas.length} mesas`);
 });

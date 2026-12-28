@@ -1,7 +1,7 @@
-// La vida de la calle en la web: los árboles y el mobiliario de OpenStreetMap, que vienen en un fichero aparte. Se pide después de
-// enseñar el barrio y, si no llega, se juega sin él. Se dibuja solo lo que rodea a quien anda, en dos mallas que se rehacen cada
-// pocos metros: la de cerca, que da sombra, y la de lejos, que no (el mapa de sombras no llega) y lleva solo los árboles, con
-// menos detalle: cinco dibujos por fotograma.
+// La vida de la calle en la web: los árboles, el mobiliario y los locales de OpenStreetMap, que vienen en un fichero aparte. Se pide
+// después de enseñar el barrio y, si no llega, se juega sin él. Se dibuja solo lo que rodea a quien anda, en dos mallas que se
+// rehacen cada pocos metros: la de cerca, que da sombra y lo lleva todo, y la de lejos, que no (el mapa de sombras no llega) y lleva
+// solo los árboles, con menos detalle: cinco dibujos por fotograma.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { type DatosVida, expandirVida } from '../../datos/lib/vida.ts';
@@ -10,6 +10,7 @@ import { dosTonos } from './estilo.ts';
 import { type Grafico, distanciaACaja } from './grafico.ts';
 import { type TrozoVida, filtrarVida, geometriaVida, obstaculosVida, trocearVida, unirVida } from './mobiliario.ts';
 import { type Mundo, ponerObstaculos } from './mundo.ts';
+import { dibujarPictogramas } from './pictogramas.ts';
 
 /** Para buscar lo que hay alrededor de un punto sin recorrer el barrio entero. */
 const CELDA = 50;
@@ -40,7 +41,7 @@ export class Vida {
  readonly raiz = new THREE.Group();
  /** Una malla de un triángulo, oculta, con el material de las de verdad: para estrenar sus programas antes de bajar a la calle. */
  readonly pruebas: THREE.Object3D[];
- private readonly textura: THREE.DataTexture;
+ private readonly textura: THREE.Texture;
  private readonly material: THREE.MeshToonMaterial;
  private readonly cerca: THREE.Mesh;
  private readonly lejos: THREE.Mesh;
@@ -67,8 +68,10 @@ export class Vida {
   this.ahora = o.ahora ?? (() => performance.now() / 1000);
   this.avisar = o.avisar ?? (() => {});
   this.despues = o.despues ?? ((f, ms) => { setTimeout(f, ms); });
-  // Un píxel blanco hasta que haya pictogramas: el programa es ya el definitivo.
-  this.textura = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+  // Los pictogramas de las banderolas y las rayas de los toldos, dibujados aquí mismo; casi todo lo demás apunta a su celda blanca.
+  // Sin navegador (en las pruebas), un píxel blanco.
+  if (typeof document === 'undefined') this.textura = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+  else { this.textura = new THREE.CanvasTexture(dibujarPictogramas()); this.textura.anisotropy = 4; }
   this.textura.colorSpace = THREE.SRGBColorSpace;
   this.textura.needsUpdate = true;
   // Un pelo hacia la cámara: el alcorque va a un dedo de la acera y de lejos parpadearía con ella.

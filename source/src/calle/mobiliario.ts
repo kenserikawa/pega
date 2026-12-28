@@ -1,16 +1,18 @@
-// Las formas de la vida de la calle —árboles, bancos, papeleras, bocas de metro, paradas, aparcabicis y fuentes— unidas en una
-// sola geometría por trozo, con el color en cada vértice: un material y un dibujo por pasada. Sin WebGL (sirve en Node).
+// Las formas de la vida de la calle —árboles, bancos, papeleras, bocas de metro, paradas, aparcabicis, fuentes, y los toldos,
+// banderolas y mesas de los locales— unidas en una sola geometría, con el color en cada vértice: un material y un dibujo por pasada.
+// Sin WebGL (sirve en Node).
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { type DatosVida, type Orientado, type Talla, vidaVacia } from '../../datos/lib/vida.ts';
+import { type DatosVida, type Local, type Orientado, type Talla, type TipoLocal, TOLDO, vidaVacia } from '../../datos/lib/vida.ts';
 import { azar, hash } from './casas.ts';
 import { claveTrozo } from './geometria.ts';
 import type { Obstaculo } from './mundo.ts';
 import { BLANCO, CALZADA, CANTO, SOMBRA, TINTA } from './paleta.ts';
+import { uvPictograma, uvRayas } from './pictogramas.ts';
 import type { Terreno } from './terreno.ts';
 
-/** Donde apunta en la textura todo lo que no lleva pictograma: el centro de su última celda (de 4 × 4), que es blanca. */
-export const UV_BLANCO: [number, number] = [0.875, 0.125];
+/** Donde apunta en la textura todo lo que no lleva dibujo: el centro de su última celda, que es blanca. */
+export const UV_BLANCO: [number, number] = (([u0, v0, u1, v1]) => [(u0 + u1) / 2, (v0 + v1) / 2] as [number, number])(uvPictograma(null));
 
 /**
  * Los árboles, por talla. `tronco`: radio abajo y alto. `bultos` de la copa: a cuánto del tronco, cuánto por encima de él, y sus
@@ -26,7 +28,19 @@ const ESCALA = [0.9, 1.1];
 /** Cuánto del bulto queda por debajo del final del tronco, lo que el tronco y los postes se hunden (por las cuestas) y el alcorque. */
 const SOLAPE = 0.2, HUNDIDO = 0.15, ALCORQUE = { radio: 0.6, sobre: 0.012 };
 /** Los radios con los que choca el cuerpo. El banco y el aparcabicis, que son largos, van en varios círculos en fila. */
-const CHOQUE = { tronco: 0.2, poste: 0.25, banco: { r: 0.35, en: [-0.6, 0, 0.6] }, bicis: { r: 0.3, en: [-0.5, 0.5] } };
+const CHOQUE = { tronco: 0.2, poste: 0.25, banco: { r: 0.35, en: [-0.6, 0, 0.6] }, bicis: { r: 0.3, en: [-0.5, 0.5] }, mesa: { r: 0.35, en: [-0.5, 0, 0.5] } };
+/**
+ * El toldo de un local, sobre la acera de su vano: de `pared` (donde nace, bajo la imposta y un dedo `dentro` de la pared para que
+ * no se vea luz) a `borde`, con un `faldon` que cuelga hasta 2,5 m: lo más alto que llega un póster (ARRIBA, en pared.ts) o una
+ * pintada, para que desde la calle se vean enteros y la cámara pase por debajo. Los que llevan rayas (en la textura, no en la
+ * geometría), y a qué altura se mide la acera: a los lados del vano, como hace la fachada con su escaparate (trazos.ts).
+ */
+const PANO = { pared: 3, borde: 2.68, faldon: 0.18, dentro: 0.06, lado: 1.1 };
+const RAYADOS = new Set<TipoLocal>(['bar', 'cafe', 'restaurante']);
+/** La banderola: una placa de canto a la pared, sobre el toldo (a la altura del primer piso), con el centro a `y` de alto y a `fuera` de la pared, colgada de un brazo. */
+const BANDEROLA = { lado: 0.5, grosor: 0.04, y: 3.5, fuera: 0.45 };
+/** La mesa de una terraza: el tablero y, a cada lado a lo largo de la pared, una silla. */
+const MESA = { radio: 0.3, alto: 0.72, silla: 0.55, asiento: 0.44, respaldo: 0.85 };
 
 type Plantilla = { pos: Float32Array; nor: Float32Array; vertices: number };
 const plantillas = new Map<string, Plantilla>();
@@ -71,6 +85,7 @@ class Obra {
  private pos = new Float32Array(3 * 1024);
  private nor = new Float32Array(3 * 1024);
  private col = new Float32Array(3 * 1024);
+ private uv = new Float32Array(2 * 1024);
  private n = 0;
  private base = new THREE.Matrix4();
 
@@ -79,8 +94,13 @@ class Obra {
   if (hasta > this.pos.length) {
    const crecer = (a: Float32Array) => { const b = new Float32Array(Math.max(hasta, a.length * 2)); b.set(a); return b; };
    this.pos = crecer(this.pos); this.nor = crecer(this.nor); this.col = crecer(this.col);
+   const uv = new Float32Array(this.pos.length / 3 * 2);
+   uv.set(this.uv);
+   this.uv = uv;
   }
   const o = this.n * 3;
+  // Mientras no se diga otra cosa, sin dibujo.
+  for (let i = this.n * 2, fin = i + vertices * 2; i < fin; i += 2) { this.uv[i] = UV_BLANCO[0]; this.uv[i + 1] = UV_BLANCO[1]; }
   this.n += vertices;
   return o;
  }
@@ -122,9 +142,25 @@ class Obra {
   }
  }
 
+ /**
+  * Una cara plana de cuatro esquinas, en las medidas de la base y en el orden en que se ven desde fuera (contra el reloj). Con
+  * `uv`, el trozo de textura que lleva: (u0, v0) en la primera esquina, (u1, v0) en la segunda, (u1, v1) en la tercera.
+  */
+ cara(c: THREE.Color, a: number[], b: number[], d: number[], e: number[], uv?: number[]) {
+  const m = this.base.elements, o = this.sitio(6), u = this.n * 2 - 12, w: number[][] = [];
+  for (const [x, y, z] of [a, b, d, e]) w.push([m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]);
+  const [p, q, , r] = w, ax = q[0] - p[0], ay = q[1] - p[1], az = q[2] - p[2], bx = r[0] - p[0], by = r[1] - p[1], bz = r[2] - p[2];
+  const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = 1 / Math.hypot(nx, ny, nz);
+  [0, 1, 2, 0, 2, 3].forEach((k, i) => {
+   this.pos.set(w[k], o + i * 3);
+   this.nor[o + i * 3] = nx * l; this.nor[o + i * 3 + 1] = ny * l; this.nor[o + i * 3 + 2] = nz * l;
+   this.col[o + i * 3] = c.r; this.col[o + i * 3 + 1] = c.g; this.col[o + i * 3 + 2] = c.b;
+   if (uv) { this.uv[u + i * 2] = k === 1 || k === 2 ? uv[2] : uv[0]; this.uv[u + i * 2 + 1] = k >= 2 ? uv[3] : uv[1]; }
+  });
+ }
+
  geometria(): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry(), n = this.n, uv = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) { uv[2 * i] = UV_BLANCO[0]; uv[2 * i + 1] = UV_BLANCO[1]; }
+  const g = new THREE.BufferGeometry(), n = this.n, uv = this.uv.slice(0, n * 2);
   g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3));
   g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, n * 3), 3));
   g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, n * 3), 3));
@@ -197,9 +233,49 @@ function fuente(o: Obra, [x, z]: Punto, t: Terreno) {
  o.pieza(tapa(6), C.tinta, [0, 1, 0], [0.15, 1, 0.15]);
 }
 
+/** El toldo y la banderola de un local, sobre la acera de su vano. Mira hacia fuera de la pared: su rumbo. */
+function local(o: Obra, l: Local, t: Terreno) {
+ const [x, z] = l.p, ux = Math.cos(l.rumbo) * PANO.lado, uz = -Math.sin(l.rumbo) * PANO.lado;
+ o.en(x, Math.max(t.cota(x - ux, z - uz), t.cota(x + ux, z + uz)), z, l.rumbo);
+ // El paño y el faldón, por arriba y por abajo (cada cara se ve solo de frente). Las rayas, a lo ancho, iguales por las dos caras.
+ const w = l.ancho / 2, f = TOLDO.vuelo, rayas = RAYADOS.has(l.tipo) ? uvRayas(l.ancho) : undefined, c = rayas ? C.blanco : C.sombra;
+ const vuelta = rayas && [rayas[2], rayas[1], rayas[0], rayas[3]], bajo = PANO.borde - PANO.faldon;
+ const A = [-w, PANO.pared, -PANO.dentro], B = [w, PANO.pared, -PANO.dentro], D = [-w, PANO.borde, f], E = [w, PANO.borde, f], F = [-w, bajo, f], G = [w, bajo, f];
+ o.cara(c, D, E, B, A, rayas);
+ o.cara(c, E, D, A, B, vuelta);
+ o.cara(c, F, G, E, D, rayas);
+ o.cara(c, G, F, D, E, vuelta);
+ // La banderola: el dibujo por las dos caras y el canto de tinta; el brazo que la sujeta sale de la pared.
+ const g = BANDEROLA.grosor / 2, y0 = BANDEROLA.y - BANDEROLA.lado / 2, y1 = BANDEROLA.y + BANDEROLA.lado / 2, z0 = BANDEROLA.fuera - BANDEROLA.lado / 2, z1 = BANDEROLA.fuera + BANDEROLA.lado / 2;
+ const dibujo = uvPictograma(l.tipo);
+ o.cara(C.blanco, [g, y0, z1], [g, y0, z0], [g, y1, z0], [g, y1, z1], dibujo);
+ o.cara(C.blanco, [-g, y0, z0], [-g, y0, z1], [-g, y1, z1], [-g, y1, z0], dibujo);
+ o.cara(C.tinta, [-g, y1, z1], [g, y1, z1], [g, y1, z0], [-g, y1, z0]);
+ o.cara(C.tinta, [-g, y0, z0], [g, y0, z0], [g, y0, z1], [-g, y0, z1]);
+ o.cara(C.tinta, [-g, y0, z1], [g, y0, z1], [g, y1, z1], [-g, y1, z1]);
+ o.cara(C.tinta, [g, y0, z0], [-g, y0, z0], [-g, y1, z0], [g, y1, z0]);
+ o.pieza(tubo(3), C.tinta, [0, y1 - 0.08, -PANO.dentro], [0.02, z0 + PANO.dentro + 0.03, 0.02], 0, 0, Math.PI / 2);
+}
+
+/** Una mesa de terraza con sus dos sillas, una a cada lado a lo largo de la pared (su rumbo es el del local: hacia la calle). */
+function mesa(o: Obra, m: Orientado, t: Terreno) {
+ o.en(m.p[0], t.cota(m.p[0], m.p[1]), m.p[1], m.rumbo);
+ o.pieza(tubo(3), C.tinta, [0, -HUNDIDO, 0], [0.035, MESA.alto - 0.03 + HUNDIDO, 0.035]);
+ o.pieza(tubo(6), C.blanco, [0, MESA.alto - 0.03, 0], [MESA.radio, 0.03, MESA.radio]);
+ o.pieza(tapa(6), C.blanco, [0, MESA.alto, 0], [MESA.radio, 1, MESA.radio]);
+ for (const lado of [-1, 1]) {
+  // El asiento; el respaldo, que baja hasta el suelo y hace de patas de atrás; y las de delante, hacia la mesa.
+  const x = lado * MESA.silla;
+  o.pieza(caja(), C.blanco, [x, MESA.asiento, 0], [0.36, 0.03, 0.36]);
+  o.pieza(caja(), C.blanco, [x + lado * 0.18, (MESA.respaldo - HUNDIDO) / 2, 0], [0.03, MESA.respaldo + HUNDIDO, 0.34]);
+  o.pieza(caja(), C.blanco, [x - lado * 0.16, (MESA.asiento - HUNDIDO) / 2, 0], [0.03, MESA.asiento + HUNDIDO, 0.34]);
+ }
+}
+
 /**
- * Todo lo de `d`, en una geometría sin índice con posición, normal, color y UV (hasta que haya pictogramas, todas a UV_BLANCO).
- * Sin `detalle` (lo que queda lejos): solo los árboles, con la misma copa, el tronco de tres caras y sin alcorque.
+ * Todo lo de `d`, en una geometría sin índice con posición, normal, color y UV (casi todas a UV_BLANCO: solo llevan dibujo las
+ * banderolas y los toldos a rayas). Sin `detalle` (lo que queda lejos): solo los árboles, con la misma copa, el tronco de tres
+ * caras y sin alcorque.
  */
 export function geometriaVida(d: DatosVida, t: Terreno, detalle = true): THREE.BufferGeometry {
  const o = new Obra();
@@ -211,16 +287,18 @@ export function geometriaVida(d: DatosVida, t: Terreno, detalle = true): THREE.B
  for (const p of d.buses) parada(o, p, t);
  for (const b of d.bicis) aparcabicis(o, b, t);
  for (const p of d.fuentes) fuente(o, p, t);
+ for (const l of d.locales) local(o, l, t);
+ for (const m of d.mesas) mesa(o, m, t);
  return o.geometria();
 }
 
-/** Aquello con lo que choca el cuerpo, en el orden de las listas: troncos, bancos, papeleras, bocas de metro, paradas, aparcabicis y fuentes. */
+/** Aquello con lo que choca el cuerpo, en el orden de las listas: troncos, bancos, papeleras, bocas de metro, paradas, aparcabicis, fuentes y mesas. */
 export function obstaculosVida(d: DatosVida): Obstaculo[] {
  // Lo largo va a lo ancho de hacia donde mira: en fila sobre su eje x, que con rumbo r es (cos r, −sin r).
  const fila = (o: Orientado, { r, en }: { r: number; en: number[] }) => en.map((x): Obstaculo => ({ p: [o.p[0] + x * Math.cos(o.rumbo), o.p[1] - x * Math.sin(o.rumbo) || 0], r }));
  const uno = (r: number) => (p: Punto): Obstaculo => ({ p, r });
  return [...d.arboles.map(uno(CHOQUE.tronco)), ...d.bancos.flatMap(b => fila(b, CHOQUE.banco)), ...d.papeleras.map(uno(CHOQUE.poste)), ...d.metros.map(uno(CHOQUE.poste)),
-  ...d.buses.map(uno(CHOQUE.poste)), ...d.bicis.flatMap(b => fila(b, CHOQUE.bicis)), ...d.fuentes.map(uno(CHOQUE.poste))];
+  ...d.buses.map(uno(CHOQUE.poste)), ...d.bicis.flatMap(b => fila(b, CHOQUE.bicis)), ...d.fuentes.map(uno(CHOQUE.poste)), ...d.mesas.flatMap(m => fila(m, CHOQUE.mesa))];
 }
 
 export type TrozoVida = { caja: [Punto, Punto]; datos: DatosVida };

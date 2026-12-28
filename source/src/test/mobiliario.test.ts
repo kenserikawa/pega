@@ -4,9 +4,12 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { REGLAS } from '../../datos/lib/montarVida.ts';
-import { type DatosVida, gradosARumbo, type Talla, vidaVacia } from '../../datos/lib/vida.ts';
+import { type DatosVida, gradosARumbo, type Local, type Talla, vidaVacia } from '../../datos/lib/vida.ts';
 import { filtrarVida, geometriaVida, obstaculosVida, trocearVida, unirVida, UV_BLANCO } from '../calle/mobiliario.ts';
 import { BLANCO, CALZADA, CANTO, SOMBRA, TINTA } from '../calle/paleta.ts';
+import { uvPictograma, uvRayas } from '../calle/pictogramas.ts';
+import { ARRIBA } from '../calle/pared.ts';
+import { AJUSTES } from '../calle/ajustes.ts';
 import { LLANO, type Terreno } from '../calle/terreno.ts';
 
 const triangulos = (g: THREE.BufferGeometry) => g.getAttribute('position').count / 3;
@@ -167,4 +170,84 @@ test('geometriaVida de lejos: los mismos árboles con la misma copa, sin alcorqu
  const muebles = con({ bancos: TODO.bancos, papeleras: TODO.papeleras, metros: TODO.metros, buses: TODO.buses, bicis: TODO.bicis, fuentes: TODO.fuentes });
  assert.equal(triangulos(geometriaVida(muebles, LLANO, false)), 0);
  assert.equal(triangulos(geometriaVida(TODO, LLANO, false)), 26 + 46 + 46);
+});
+
+// Un local en una pared que mira al sur (rumbo 0: hacia +z), con la acera delante.
+const BAR: Local = { p: [100, 50], rumbo: 0, tipo: 'bar', terraza: false, ancho: 2.4 };
+const dentroDe = (uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, [u0, v0, u1, v1]: number[]) => uv.getX(i) >= u0 - 1e-6 && uv.getX(i) <= u1 + 1e-6 && uv.getY(i) >= v0 - 1e-6 && uv.getY(i) <= v1 + 1e-6;
+const esColor = (col: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, hex: string) => { const c = new THREE.Color(hex); return Math.abs(c.r - col.getX(i)) < 1e-6 && Math.abs(c.g - col.getY(i)) < 1e-6 && Math.abs(c.b - col.getZ(i)) < 1e-6; };
+const cuenta = (g: THREE.BufferGeometry, celda: number[]) => { const uv = g.getAttribute('uv'); let n = 0; for (let i = 0; i < uv.count; i++) if (dentroDe(uv, i, celda)) n++; return n; };
+
+test('geometriaVida: un local da toldo y banderola: el toldo sale 0,9 m de su pared y no tapa nada de lo que se pega o se pinta; la banderola, por encima', () => {
+ const g = geometriaVida(con({ locales: [BAR] }), LLANO), c = caja(g);
+ assert.ok(triangulos(g) >= 16 && triangulos(g) <= 32, `${triangulos(g)} triángulos`);
+ assert.ok(Math.abs(c.min.x - 98.8) < 1e-4 && Math.abs(c.max.x - 101.2) < 1e-4, `de ${c.min.x} a ${c.max.x}: 2,4 m de ancho`);
+ assert.ok(Math.abs(c.max.z - 50.9) < 1e-4 && c.min.z <= 50 && c.min.z >= 49.9, `de ${c.min.z} a ${c.max.z}: desde la pared (un dedo dentro, para que no se vea luz) hasta 0,9 m`);
+ // Lo más bajo, el faldón: por encima de lo más alto que llega un póster (2,5 m) y una pintada, para que desde la calle se vean enteros.
+ assert.ok(c.min.y >= ARRIBA - 1e-4 && c.min.y >= AJUSTES.zona.abajo + AJUSTES.zona.altoMax && c.min.y <= 2.6, `el faldón, a ${c.min.y}`);
+ assert.ok(Math.abs(c.max.y - 3.75) < 1e-4, `la banderola, de 3,25 a 3,75 m, a la altura del primer piso: ${c.max.y}`);
+ const estrecho = caja(geometriaVida(con({ locales: [{ ...BAR, ancho: 1.8 }] }), LLANO));
+ assert.ok(Math.abs(estrecho.max.x - estrecho.min.x - 1.8) < 1e-4);
+ // Mirando al este, sale hacia +x y va a lo ancho de z.
+ const este = caja(geometriaVida(con({ locales: [{ ...BAR, rumbo: ESTE }] }), LLANO));
+ assert.ok(Math.abs(este.max.x - 100.9) < 1e-4 && Math.abs(este.min.z - 48.8) < 1e-4 && Math.abs(este.max.z - 51.2) < 1e-4);
+ // En cuesta, a la altura de la acera en el lado alto de su vano, como el escaparate de la fachada.
+ const cuesta: Terreno = { llano: false, cota: (x, z) => 3 + 0.06 * x - 0.02 * z, base: () => 0 };
+ const alto = Math.max(cuesta.cota(100 - 1.1, 50), cuesta.cota(100 + 1.1, 50));
+ assert.ok(Math.abs(caja(geometriaVida(con({ locales: [BAR] }), cuesta)).max.y - (alto + 3.75)) < 1e-4);
+});
+
+test('geometriaVida: la banderola lleva el pictograma de su tipo por las dos caras; el toldo de un bar va a rayas y el de una tienda, liso', () => {
+ const bar = geometriaVida(con({ locales: [BAR] }), LLANO), pos = bar.getAttribute('position'), uv = bar.getAttribute('uv'), nor = bar.getAttribute('normal'), col = bar.getAttribute('color');
+ const picto = uvPictograma('bar'), rayas = uvRayas(2.4);
+ const caras = new Set<number>();
+ let dePicto = 0, deRayas = 0;
+ const us = new Set<number>(), vs = new Set<number>();
+ for (let i = 0; i < pos.count; i++) {
+  if (dentroDe(uv, i, picto)) {
+   dePicto++;
+   assert.ok(Math.abs(Math.abs(pos.getX(i) - 100) - 0.02) < 1e-4 && pos.getY(i) >= 3.25 - 1e-4 && pos.getZ(i) >= 50.2 - 1e-4 && pos.getZ(i) <= 50.7 + 1e-4, 'en las dos caras de la placa, que va de canto a la pared');
+   assert.ok(esColor(col, i, BLANCO));
+   caras.add(Math.sign(nor.getX(i)));
+   us.add(Math.round(uv.getX(i) * 1e4)); vs.add(Math.round(uv.getY(i) * 1e4));
+  } else if (dentroDe(uv, i, rayas)) {
+   deRayas++;
+   assert.ok(pos.getY(i) <= 3 + 1e-4 && esColor(col, i, BLANCO), 'el toldo a rayas: blanco, para que se vea el dibujo');
+  } else assert.ok(uv.getX(i) === Math.fround(UV_BLANCO[0]) && uv.getY(i) === Math.fround(UV_BLANCO[1]), `vértice ${i}`);
+ }
+ assert.equal(dePicto, 12, 'dos caras de dos triángulos');
+ assert.deepEqual([...caras].sort(), [-1, 1]);
+ assert.deepEqual([[...us].sort((a, b) => a - b), [...vs].sort((a, b) => a - b)], [[picto[0], picto[2]].map(v => Math.round(v * 1e4)), [picto[1], picto[3]].map(v => Math.round(v * 1e4))], 'el dibujo entero');
+ assert.equal(deRayas, 24, 'el paño y el faldón, por arriba y por abajo');
+ for (const tipo of ['cafe', 'restaurante'] as const) assert.equal(cuenta(geometriaVida(con({ locales: [{ ...BAR, tipo }] }), LLANO), rayas), 24, tipo);
+
+ const tienda = geometriaVida(con({ locales: [{ ...BAR, tipo: 'tienda' }] }), LLANO), p2 = tienda.getAttribute('position'), c2 = tienda.getAttribute('color');
+ assert.equal(cuenta(tienda, rayas), 0);
+ assert.equal(cuenta(tienda, uvPictograma('tienda')), 12);
+ let liso = 0;
+ for (let i = 0; i < p2.count; i++) if (p2.getY(i) <= 3 + 1e-4) { liso++; assert.ok(esColor(c2, i, SOMBRA), 'el toldo liso, del tono de la sombra'); }
+ assert.equal(liso, 24);
+ assert.equal(triangulos(tienda), triangulos(bar), 'las rayas no cuestan triángulos: van en la textura');
+});
+
+test('geometriaVida: una mesa con sus dos sillas, a lo largo de la pared; de lejos no se dibujan ni las mesas ni los locales', () => {
+ const mesas = [{ p: [100, 50] as Punto, rumbo: 0 }], g = geometriaVida(con({ mesas }), LLANO), c = caja(g), pos = g.getAttribute('position');
+ assert.ok(triangulos(g) >= 30 && triangulos(g) <= 100, `${triangulos(g)} triángulos`);
+ assert.ok(c.min.x >= 99.1 && c.max.x <= 100.9 && c.max.x - c.min.x > 1.2, `las sillas, a los lados: de ${c.min.x} a ${c.max.x}`);
+ assert.ok(c.min.z >= 49.6 && c.max.z <= 50.4, `sin salirse hacia la pared ni hacia la calle: de ${c.min.z} a ${c.max.z}`);
+ assert.ok(c.max.y <= 0.95 && c.min.y <= 0.02 && c.min.y >= -0.3);
+ let tablero = 0;
+ for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getY(i) - 0.72) < 1e-4 && Math.hypot(pos.getX(i) - 100, pos.getZ(i) - 50) <= 0.3 + 1e-4) tablero++;
+ assert.ok(tablero >= 12, 'el tablero, redondo, de 60 cm, a 72 cm del suelo');
+ assert.equal(triangulos(geometriaVida(con({ mesas, locales: [BAR] }), LLANO, false)), 0);
+ assert.equal(triangulos(geometriaVida(con({ mesas, locales: [BAR] }), LLANO)), triangulos(g) + triangulos(geometriaVida(con({ locales: [BAR] }), LLANO)));
+});
+
+test('obstaculosVida: cada mesa, con sus sillas, tres círculos en fila a lo largo de la pared, detrás de todo lo demás', () => {
+ const o = obstaculosVida({ ...TODO, mesas: [{ p: [100, 50], rumbo: 0 }] });
+ assert.equal(o.length, 12 + 3);
+ assert.deepEqual(o.slice(0, 12), obstaculosVida(TODO));
+ assert.ok(o.slice(12).every(x => x.r === 0.35 && Math.abs(x.p[1] - 50) < 1e-9));
+ assert.deepEqual(o.slice(12).map(x => Math.round((x.p[0] - 100) * 10) / 10).sort((a, b) => a - b), [-0.5, 0, 0.5]);
+ assert.equal(obstaculosVida(con({ locales: [BAR] })).length, 0, 'un toldo no estorba: queda por encima');
 });

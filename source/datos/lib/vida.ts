@@ -6,20 +6,23 @@ export const TIPOS_LOCAL = ['bar', 'cafe', 'restaurante', 'tienda', 'alimentacio
 export type TipoLocal = (typeof TIPOS_LOCAL)[number];
 /** Algo que mira hacia un lado: `rumbo` en radianes (como en la zona), siempre un número entero de grados. */
 export type Orientado = { p: Punto; rumbo: number };
-/** Un local: el centro de su vano en la pared, hacia dónde da, qué es y si saca mesas a la calle. */
-export type Local = Orientado & { tipo: TipoLocal; terraza: boolean };
+/** El toldo de un local, en metros: lo más ancho que es, lo que le falta para llenar su vano y lo que sale de la pared. */
+export const TOLDO = { ancho: 2.4, holgura: 0.3, vuelo: 0.9 };
+/** Un local: el centro de su vano en la pared, hacia dónde da, qué es, si saca mesas a la calle y lo que mide de ancho su toldo. */
+export type Local = Orientado & { tipo: TipoLocal; terraza: boolean; ancho: number };
 /** La talla de un árbol: 0, pequeño (junto a una fachada); 1, mediano; 2, grande (con sitio alrededor). */
 export type Talla = 0 | 1 | 2;
 /** `tallas`: la de cada árbol, en el orden de `arboles`. */
 export type DatosVida = { version: 1; arboles: Punto[]; tallas: Talla[]; bancos: Orientado[]; papeleras: Punto[]; metros: Punto[]; buses: Punto[]; bicis: Orientado[]; fuentes: Punto[]; locales: Local[]; mesas: Orientado[] };
 /**
  * El fichero: cada lista, una fila de enteros. Los puntos, en decímetros y como diferencia con el anterior (x, z); los orientados
- * añaden el rumbo en grados; los locales, además, el tipo (su número en TIPOS_LOCAL) más 16 si tienen terraza. Las tallas, tal cual.
+ * añaden el rumbo en grados; los locales, además, el tipo (su número en TIPOS_LOCAL) más 16 si tienen terraza y más 32 por cada
+ * decímetro de ancho de su toldo. Las tallas, tal cual.
  */
 export type VidaCompacta = { version: 1; arboles: number[]; tallas: number[]; bancos: number[]; papeleras: number[]; metros: number[]; buses: number[]; bicis: number[]; fuentes: number[]; locales: number[]; mesas: number[] };
 
 const PUNTOS = ['arboles', 'papeleras', 'metros', 'buses', 'fuentes'] as const, ORIENTADOS = ['bancos', 'bicis', 'mesas'] as const;
-const TERRAZA = 16;
+const TERRAZA = 16, ANCHO = 32;
 
 export const gradosARumbo = (g: number): number => (g * Math.PI) / 180;
 export const rumboAGrados = (r: number): number => ((Math.round((r * 180) / Math.PI) % 360) + 360) % 360;
@@ -52,7 +55,7 @@ export function compactarVida(v: DatosVida): VidaCompacta {
  for (const k of PUNTOS) c[k] = compactar(v[k], p => p, () => []);
  c.tallas = [...v.tallas];
  for (const k of ORIENTADOS) c[k] = compactar(v[k], o => o.p, o => [rumboAGrados(o.rumbo)]);
- c.locales = compactar(v.locales, l => l.p, l => [rumboAGrados(l.rumbo), TIPOS_LOCAL.indexOf(l.tipo) + (l.terraza ? TERRAZA : 0)]);
+ c.locales = compactar(v.locales, l => l.p, l => [rumboAGrados(l.rumbo), TIPOS_LOCAL.indexOf(l.tipo) + (l.terraza ? TERRAZA : 0) + ANCHO * Math.round(l.ancho * 10)]);
  return c;
 }
 
@@ -65,9 +68,10 @@ export function expandirVida(x: unknown): DatosVida {
  v.tallas = [...c.tallas] as Talla[];
  for (const k of ORIENTADOS) v[k] = expandir(c[k], 3, k, (p, [g]) => ({ p, rumbo: gradosARumbo(g) }));
  v.locales = expandir(c.locales, 4, 'locales', (p, [g, t]) => {
-  const tipo = TIPOS_LOCAL[t % TERRAZA];
-  if (!tipo || t < 0 || t >= 2 * TERRAZA) throw new Error(`Fichero de vida: tipo de local ${t}`);
-  return { p, rumbo: gradosARumbo(g), tipo, terraza: t >= TERRAZA };
+  const tipo = TIPOS_LOCAL[t % TERRAZA], ancho = Math.floor(t / ANCHO) / 10;
+  if (!tipo || t < 0) throw new Error(`Fichero de vida: tipo de local ${t}`);
+  if (ancho < 0.5 || ancho > TOLDO.ancho) throw new Error(`Fichero de vida: un toldo de ${ancho} m`);
+  return { p, rumbo: gradosARumbo(g), tipo, terraza: t % ANCHO >= TERRAZA, ancho };
  });
  return v;
 }

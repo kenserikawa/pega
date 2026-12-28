@@ -183,3 +183,21 @@ test('Vida: destruida, lo que llegue tarde se ignora', async () => {
  assert.equal(avisos.length, 0);
  assert.equal(vida.trabajar(AQUI, null), false);
 });
+
+test('Vida: en el navegador, la textura son los pictogramas, dibujados al arrancar en un lienzo de 256 × 256 (no se descarga ninguna imagen)', () => {
+ const llamadas = new Set<string>();
+ const lapiz = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? () => { llamadas.add(k); } : undefined), set: () => true });
+ const lienzo = { width: 0, height: 0, getContext: (tipo: string) => (tipo === '2d' ? lapiz : null) };
+ const mundo = globalThis as { document?: unknown };
+ mundo.document = { baseURI: 'http://prueba/', createElement: (que: string) => { assert.equal(que, 'canvas'); return lienzo; } };
+ try {
+  const { vida } = montar(buena);
+  const mapa = ((vida.pruebas[0] as THREE.Mesh).material as THREE.MeshToonMaterial).map as THREE.CanvasTexture;
+  assert.ok(mapa.isCanvasTexture);
+  assert.equal(mapa.image, lienzo);
+  assert.deepEqual([lienzo.width, lienzo.height], [256, 256]);
+  assert.equal(mapa.colorSpace, THREE.SRGBColorSpace, 'los colores del dibujo son los de la paleta');
+  for (const k of ['fillRect', 'strokeRect', 'stroke', 'fill']) assert.ok(llamadas.has(k), k);
+  vida.destruir();
+ } finally { delete mundo.document; }
+});
