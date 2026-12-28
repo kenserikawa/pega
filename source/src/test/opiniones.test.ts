@@ -5,7 +5,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { Escupitajos } from '../calle/escupitajo.ts';
 import { crearJugador } from '../calle/fisica.ts';
-import { COLOR, conFlecha, partir, presencia } from '../calle/frases.ts';
+import { COLOR, conFlecha, partir, presencia, subida } from '../calle/frases.ts';
 import { alturaSuelo, crearMundo, libre, sobreCalzada } from '../calle/mundo.ts';
 import { Muneco } from '../calle/muneco.ts';
 import { blanco, FRASES, type Obra, type Opinion, OPINIONES, puestos, Repertorio } from '../calle/opiniones.ts';
@@ -170,12 +170,15 @@ test('frases: las largas van en dos líneas, y aparecen y se van poco a poco', (
  assert.deepEqual(conFlecha(['a', 'b'], 1), ['a →', 'b']); assert.deepEqual(conFlecha(['a'], -1), ['← a']); assert.deepEqual(conFlecha(['a'], 0), ['a']);
  assert.equal(presencia(0, 3), 0); assert.equal(presencia(1.5, 3), 1); assert.equal(presencia(3, 3), 0);
 });
-test('frases: contrastan con las paredes, y no van ni en azul ni en blanco', () => {
+test('frases: contrastan con las paredes', () => {
  const luz = (c: string) => { const x = new THREE.Color(c); return 0.2126 * x.r + 0.7152 * x.g + 0.0722 * x.b; };
- for (const [q, c] of Object.entries(COLOR)) {
-  assert.ok((luz('#fcfcfa') + 0.05) / (luz(c) + 0.05) >= 4.5, `${q}: ${(luz('#fcfcfa') + 0.05) / (luz(c) + 0.05)}`);
-  const x = new THREE.Color(c); assert.ok(x.b < Math.max(x.r, x.g), q);
- }
+ assert.ok((luz('#fcfcfa') + 0.05) / (luz(COLOR) + 0.05) >= 7);
+});
+test('frases: el fundido arranca y frena despacio, y la frase está quieta mientras se lee', () => {
+ const v = (t: number) => presencia(t + 0.01, 3) - presencia(t, 3);
+ assert.ok(v(0) < v(0.25) / 10 && v(0.48) < v(0.25) / 10, 'al entrar');
+ assert.ok(-v(2.31) < -v(2.65) / 10 && -v(2.99) < -v(2.65) / 10, 'al irse');
+ assert.equal(subida(0.6, 3), subida(2.2, 3));
 });
 test('escupitajo: vuela, deja mancha y a los 20 s se borra', () => {
  const x = new Escupitajos();

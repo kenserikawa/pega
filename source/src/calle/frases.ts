@@ -1,18 +1,19 @@
 // Las frases al aire: texto en 2D, en píxeles de pantalla, sobre la imagen ya terminada. Sigue a la cabeza de quien lo dice;
 // si está fuera de la pantalla, se queda en ese borde con una flecha.
 import * as THREE from 'three';
-import type { Dicho, Opinion } from './opiniones.ts';
+import type { Dicho } from './opiniones.ts';
+import { NEGRO } from './paleta.ts';
 
-/** Tonos medios: se leen sobre las paredes claras y no se pierden del todo sobre un cristal oscuro. Ni azul ni blanco, que son los de la ciudad. */
-export const COLOR: Record<Opinion, string> = { bien: '#0a8040', normal: '#a85400', mal: '#d3122c' };
-/** La letra de la interfaz (`.calle` en style.css), en mayúsculas como sus botones. */
+/** Un solo color para todas: el gesto ya dice si gusta o no. */
+export const COLOR = NEGRO;
+/** La letra de la interfaz (`.calle` en style.css). */
 const TIPO = 'ui-monospace, SFMono-Regular, Consolas, monospace';
-const LETRA = 21, AIRE = 3, LINEA = 1.15;        // px
+const LETRA = 23, AIRE = 3, LINEA = 1.15;        // px
 const CERCA = 6, MENOR = 0.76;                   // desde esos metros mengua con la distancia, hasta ese tanto
 const CABEZA = 1.88;                             // m del suelo al pie del texto
 const ALTURA_BORDE = 0.35;                       // de −1 (abajo) a 1 (arriba): a la que sale la frase de quien está fuera
 const MARGEN = 10;                               // px hasta los bordes de la pantalla
-const ENTRA_S = 0.2, SALE_S = 0.4, SUBE = 14;    // s y px
+const ENTRA_S = 0.5, SALE_S = 0.7, SUBE = 10;    // s, y px que sube al entrar y otra vez al irse
 const POR_LINEA = 15;                            // letras: a partir de ahí, en dos líneas
 
 /** En una línea o, si es larga, en dos lo más parejas posible. */
@@ -26,8 +27,12 @@ export function partir(frase: string): string[] {
  }
  return mejor;
 }
+/** De 0 a 1 arrancando y frenando despacio (ease in-out). */
+const suave = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * t * (t * (6 * t - 15) + 10); };
 /** Lo que se ve a los `t` segundos de los `dura`: aparece y se va fundiéndose. */
-export const presencia = (t: number, dura: number): number => Math.max(0, Math.min(1, t / ENTRA_S, (dura - t) / SALE_S));
+export const presencia = (t: number, dura: number): number => suave(t / ENTRA_S) * suave((dura - t) / SALE_S);
+/** Los px que ha subido: llega a su sitio mientras aparece, se queda quieta para leerla y sigue al irse. */
+export const subida = (t: number, dura: number): number => SUBE * (suave(t / ENTRA_S) + 1 - suave((dura - t) / SALE_S));
 
 type Letrero = { malla: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; ancho: number; alto: number; frase: string; lado: Lado; vivo: boolean };
 /** En qué borde está quien habla: −1, izquierda; 1, derecha; 0, a la vista. */
@@ -42,14 +47,14 @@ export class Frases {
  private tam = new THREE.Vector2();
 
  private crear(d: Dicho, lado: Lado, ppp: number): Letrero {
-  const lienzo = document.createElement('canvas'), g = lienzo.getContext('2d')!, lineas = conFlecha(partir(d.frase), lado).map(l => l.toLocaleUpperCase('es'));
-  const letra = `800 ${LETRA}px ${TIPO}`;
+  const lienzo = document.createElement('canvas'), g = lienzo.getContext('2d')!, lineas = conFlecha(partir(d.frase), lado);
+  const letra = `650 ${LETRA}px ${TIPO}`;
   g.font = letra;
   const ancho = Math.ceil(Math.max(...lineas.map(l => g.measureText(l).width)) + 2 * AIRE), alto = Math.ceil(lineas.length * LETRA * LINEA + 2 * AIRE);
   lienzo.width = ancho * ppp; lienzo.height = alto * ppp;
   g.scale(ppp, ppp);
   g.font = letra; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = COLOR[d.que];
+  g.fillStyle = COLOR;
   const y = (k: number) => AIRE + (k + 0.5) * LETRA * LINEA;
   lineas.forEach((l, k) => g.fillText(l, ancho / 2, y(k)));
   const map = new THREE.CanvasTexture(lienzo);
@@ -76,7 +81,7 @@ export class Frases {
    l.vivo = true;
    const k = Math.max(MENOR, Math.min(1, CERCA / d)), ancho = l.ancho * k, alto = l.alto * k;
    const cabe = (x: number, medio: number, total: number) => Math.max(medio + MARGEN, Math.min(total - medio - MARGEN, x));
-   const sube = anima ? SUBE * Math.min(1, dicho.t / dura) : 0;
+   const sube = anima ? subida(dicho.t, dura) : 0;
    l.malla.position.set(cabe(((v.x + 1) / 2) * W, ancho / 2, W), cabe(((v.y + 1) / 2) * H + alto / 2 + sube, alto / 2, H), 0);
    l.malla.scale.set(k, k, 1);
    l.malla.material.opacity = presencia(dicho.t, dura);
