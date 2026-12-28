@@ -3,15 +3,20 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { tramos } from '../calle/pared.ts';
 import { aZona, deZona } from '../calle/piezas.ts';
-import { accionDe, encendidas, Pincel } from '../calle/teclado.ts';
+import { accionDe, AEREA_DESDE_LA_CALLE, encendidas, Pincel } from '../calle/teclado.ts';
 
 test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y saltar', () => {
- assert.deepEqual(['e', 'f', 'm', 'Delete', 'r', '1'].map(k => accionDe(k, 'calle')), ['pegar', 'pintar', 'mapa', 'quitar', null, null]);
+ assert.deepEqual(['e', 'f', 'Delete', 'r', '1'].map(k => accionDe(k, 'calle')), ['pegar', 'pintar', 'quitar', null, null]);
  assert.deepEqual(['e', 'Enter', 'r', 'Escape', 'f', 'm'].map(k => accionDe(k, 'apuntar')), ['pegar-aqui', 'pegar-aqui', 'firma', 'cancelar', null, null]);
  assert.deepEqual(['q', 'e', 'z', 'x', 'f', 'Escape', 'm'].map(k => accionDe(k, 'crear')), ['color-antes', 'color-despues', 'fino', 'grueso', 'cancelar', 'cancelar', null]);
  assert.deepEqual(['1', '7', '0', '8'].map(k => accionDe(k, 'crear')), [{ color: 0 }, { color: 6 }, null, null]);
  assert.deepEqual(['m', 'e'].map(k => accionDe(k, 'aire')), ['mapa', null]);
  for (const c of ['calle', 'apuntar', 'crear', 'aire'] as const) for (const k of ['w', 'a', 's', 'd', ' ', 'Shift', 'ArrowUp', 'ArrowLeft']) assert.equal(accionDe(k, c), null, `${c} ${k}`);
+});
+test('en la calle, M no sube a la vista aérea mientras esté quitada (la vista aérea sigue: solo se quita el paso)', () => {
+ assert.equal(AEREA_DESDE_LA_CALLE, false);
+ assert.equal(accionDe('m', 'calle'), null);
+ assert.equal(accionDe('m', 'aire'), 'mapa', 'desde el aire se sigue bajando con M');
 });
 test('da igual que estén las mayúsculas puestas', () => assert.equal(accionDe('E', 'calle'), 'pegar'));
 

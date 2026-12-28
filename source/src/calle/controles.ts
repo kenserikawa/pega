@@ -1,4 +1,5 @@
 // Ratón, dedo y teclado: mirar, andar y saltar a pie de calle (y pegar pósters); girar, acercar y bajar desde el aire.
+import { UMBRAL_PX } from './arrastre.ts';
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
@@ -19,7 +20,7 @@ const MIRAR_CAPTURADO = 0.12 * GRADO; // por píxel con el ratón capturado
 /** El navegador a veces manda un salto falso de cientos de píxeles con el ratón capturado: de cada evento no cuenta más que esto. */
 const PICO_PX = 120;
 const GIRAR_TECLA = 90 * GRADO;      // rad/s con ← y →
-const TOQUE = { px: 8, ms: 300 };
+const TOQUE = { px: UMBRAL_PX, ms: 300 };
 /** Tras soltar el ratón con Esc, el navegador no deja capturarlo otra vez durante algo más de un segundo: no es una negativa. */
 const RECIEN_SUELTO_MS = 2000;
 /** El trazo que se pinta con el teclado, frente a los de un puntero. */
@@ -411,6 +412,12 @@ export class Controles {
  }
 
  saltar() { this.entrada.saltar(); this.interaccion(); this.escena.despertar(); }
+
+ /** Un arrastre del dedo que empezó en un botón de los mandos (Graffiti, Sticker): mira igual que arrastrando por el lienzo. */
+ arrastrar(dx: number, dy: number) {
+  if (this.escena.volando || this.pausado || this.modoCrear) return;
+  this.mirar(dx * MIRAR, dy * MIRAR);
+ }
 
  /** Un fotograma a pie de calle. Mientras se pega un póster (o con el Paint abierto) no se anda, pero quien esté en el aire cae. */
  private paso = (dt: number): boolean => {
