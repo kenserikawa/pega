@@ -4,6 +4,7 @@ import { BORDILLO, angulo, caja, dentro, distanciaASegmento } from '../../datos/
 import { type Terreno, terrenoDe } from './terreno.ts';
 
 const CELDA = 20;
+const FRANJA = 2;            // m de z de cada franja de bordillos: finas, porque la altura del suelo se pregunta muchas veces por fotograma
 const RADIO = 0.4;           // distancia mínima a una pared (más que las esquinas del plano cercano de la cámara)
 export const RADIO_POSTE = 0.35; // medio cuerpo y el grosor del poste
 const PASO_CUERPO = 0.25;    // menos que RADIO: nunca se cruza una pared de un paso
@@ -19,7 +20,7 @@ const VISTA = { paso: 0.5, maximo: 60, minimo: 8, rMin: 6, rMax: 25 }; // minimo
 type Segmento = { a: Punto; b: Punto; r: number };
 type Pared = Segmento & { alto: number };
 type Celda = { edificios: Edificio[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[] };
-/** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de CELDA m de z. */
+/** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de FRANJA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
 export type Mundo = { celdas: Map<string, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno };
 
@@ -44,7 +45,7 @@ function crearSuelo(aceras: Poligono[]): Suelo | null {
  for (const r of aceras.flat())
   r.forEach((a, i) => {
    const b = r[(i + 1) % r.length];
-   for (let k = Math.floor(Math.min(a[1], b[1]) / CELDA); k <= Math.floor(Math.max(a[1], b[1]) / CELDA); k++) {
+   for (let k = Math.floor(Math.min(a[1], b[1]) / FRANJA); k <= Math.floor(Math.max(a[1], b[1]) / FRANJA); k++) {
     const f = franjas.get(k);
     if (f) f.push([a, b]); else franjas.set(k, [[a, b]]);
    }
@@ -100,6 +101,18 @@ export function libre(m: Mundo, p: Punto): boolean {
  return cercaDelLimite(m, p);
 }
 
+/** El mismo mundo, solo con los edificios y paredes a `radio` m o menos de p (en caja): para preguntar muchas veces por un sitio pequeño. */
+export function alrededor(m: Mundo, p: Punto, radio: number): Mundo {
+ const x0 = p[0] - radio, z0 = p[1] - radio, x1 = p[0] + radio, z1 = p[1] + radio, celdas: Mundo['celdas'] = new Map();
+ const toca = ([[a0, b0], [a1, b1]]: [Punto, Punto]) => a0 <= x1 && a1 >= x0 && b0 <= z1 && b1 >= z0;
+ for (let i = Math.floor(x0 / CELDA); i <= Math.floor(x1 / CELDA); i++)
+  for (let j = Math.floor(z0 / CELDA); j <= Math.floor(z1 / CELDA); j++) {
+   const k = clave(i, j), c = m.celdas.get(k);
+   if (c) celdas.set(k, { ...c, edificios: c.edificios.filter(e => toca(caja(e.planta, 0))), paredes: c.paredes.filter(s => toca(cajaSegmento(s.a, s.b, 0))) });
+  }
+ return { ...m, celdas };
+}
+
 /** ¿Cabe la cámara en p a la altura y? Fuera de todo edificio más alto que ella y a `margen` m o más de sus paredes. */
 export function cabeCamara(m: Mundo, p: Punto, y: number, margen: number): boolean {
  const c = celdaDe(m, p);
@@ -115,7 +128,7 @@ export function sobreCalzada(m: Mundo, [x, z]: Punto): boolean {
  const [[x0, z0], [x1, z1]] = m.suelo.caja;
  if (x < x0 || x > x1 || z < z0 || z > z1) return false;
  let acera = false;
- for (const [a, b] of m.suelo.franjas.get(Math.floor(z / CELDA)) ?? [])
+ for (const [a, b] of m.suelo.franjas.get(Math.floor(z / FRANJA)) ?? [])
   if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) acera = !acera;
  return !acera;
 }

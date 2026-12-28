@@ -5,7 +5,7 @@ import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { entreMedias, acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
@@ -20,7 +20,7 @@ import { Contornos, type Materiales, crearMateriales, encenderLuces } from './es
 import { type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { alturaSuelo, type Mundo, crearMundo, moverCuerpo } from './mundo.ts';
+import { alrededor, alturaSuelo, type Mundo, crearMundo, moverCuerpo } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
 import { Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseReposo } from './poses.ts';
@@ -444,8 +444,8 @@ export class Escena {
   this.muneco?.opacidad(1);
   this.transicion = null;
   this.giro = null;
-  this.distancia = Infinity;
   this.lado = ladoLibre(this.mundo(), this.pies(), pose.rumbo, cabeceo, this.encuadre());
+  this.distancia = alcance(this.mundo(), this.pies(), pose.rumbo, cabeceo, { ...this.encuadre(), lado: this.lado }).comoda;
  }
 
  /**
@@ -475,14 +475,15 @@ export class Escena {
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
   const e = this.encuadre(), pies = this.pies();
-  const lado = ladoLibre(m, pies, c.rumbo, c.cabeceo, e);
+  const cerca = alrededor(m, c.p, RADIO_CAMARA);
+  const lado = ladoLibre(cerca, pies, c.rumbo, c.cabeceo, e);
   this.lado = hacia(this.lado, lado, LADO_S, dt);
-  const posible = camaraDetras(m, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado }).distancia;
-  this.distancia = acercar(Math.min(this.distancia, e.distancia), posible, dt);
+  const libre = alcance(cerca, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado });
+  this.distancia = acercar(Math.min(this.distancia, e.distancia), libre, dt);
   this.colocarCamaraCalle();
   this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
-  return ronda || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
+  return ronda || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- pintar y la patrulla ----------
