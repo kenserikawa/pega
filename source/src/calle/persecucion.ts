@@ -25,6 +25,7 @@ type Interno = { a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Pu
 
 export class Persecucion {
  private m: Mundo;
+ private ritmo: typeof AJUSTES.policia;
  private dos: Interno[] = [];
  /** Por dónde ha ido el jugador, y hasta qué punto lo saben ellos: cuando dejan de verlo, un poco más allá. */
  private rastro: Punto[];
@@ -40,7 +41,8 @@ export class Persecucion {
  puestos: Punto[] | null = null;
  private detenido = 0;
 
- constructor(m: Mundo, pintaba: Punto) { this.m = m; this.pintaba = [pintaba[0], pintaba[1]]; this.rastro = [this.pintaba]; }
+ /** `ritmo`: cómo corren y cuándo se rinden. */
+ constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia) { this.m = m; this.ritmo = ritmo; this.pintaba = [pintaba[0], pintaba[1]]; this.rastro = [this.pintaba]; }
 
  get agentes(): Agente[] { return this.dos.map(x => x.a); }
  /** Segundos seguidos sin que te vea ninguno. */
@@ -52,7 +54,7 @@ export class Persecucion {
   if (lejos(this.rastro[this.rastro.length - 1], p) >= MIGA) this.rastro.push([p[0], p[1]]);
   this.oculto = visto ? 0 : this.oculto + dt;
   if (visto) { this.yendo = false; this.descuento = 0; }
-  if (this.oculto <= AJUSTES.policia.intuye) this.saben = this.rastro.length - 1;
+  if (this.oculto <= this.ritmo.intuye) this.saben = this.rastro.length - 1;
  }
 
  /**
@@ -77,13 +79,13 @@ export class Persecucion {
  /** Uno solo, a pie desde donde está: tarda un instante en arrancar. */
  desde(j: Jugador): void {
   this.dos = [{ a: { ...j, porra: 0, golpe: 0 }, camino: [j.p], ve: true, mira: 0, meta: this.rastro[0], atasco: 0, rodeo: 0, lado: 1 }];
-  this.t = -AJUSTES.policia.reaccion;
+  this.t = -this.ritmo.reaccion;
   this.oculto = 0;
  }
 
  /** `v`: la velocidad del jugador, para cortarle el paso. */
  avanzar(dt: number, p: Punto, v: Punto): 'atrapado' | 'perdido' | null {
-  const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = AJUSTES.policia;
+  const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = this.ritmo;
   this.t += dt;
   for (const x of this.dos) if ((x.mira -= dt) <= 0) {
    x.mira = MIRAR_S;
@@ -101,7 +103,7 @@ export class Persecucion {
   this.dos.forEach((x, i) => {
    const d = lejos(x.a.p, p);
    if (x.ve) x.meta = this.atajo(x, i, p, v, d);
-   this.correr(x, i, x.ve || lejos(x.a.p, x.meta) > LLEGAR ? x.meta : null, i ? rapidez * AJUSTES.policia.segundo : rapidez, dt);
+   this.correr(x, i, x.ve || lejos(x.a.p, x.meta) > LLEGAR ? x.meta : null, i ? rapidez * this.ritmo.segundo : rapidez, dt);
    const sube = x.ve && d < 3.5 ? 1 : 0;
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });

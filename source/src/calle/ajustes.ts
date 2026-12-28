@@ -46,6 +46,17 @@ export const AJUSTES = {
   * `cojeando` m/s. De refilón (con la esquina) el golpe cuenta `refilon` veces.
   */
  atropello: { empujon: 10, muerte: 40, refilon: 0.6, cojera: 10, cojeando: 1.1 },
+ /**
+  * Colarse: la `reja` mide 2 m y se trepa en `trepar` segundos, desde `alcance` metros. `agachado`, a cuántos m/s se anda así;
+  * te ven a `veAgachado` veces la distancia de siempre.
+  */
+ sigilo: { reja: 2, trepar: 1.5, alcance: 0.9, agachado: 1.2, veAgachado: 0.5 },
+ /**
+  * El vigilante de un recinto: hace la ronda a `ronda` m/s y corre a `corre`. Ve a `ve` metros, hasta `angulo` grados a cada lado; tarda en
+  * notarte `darseCuenta` segundos de lejos y `deCerca` a menos de `cerca` metros. Se rinde tras `sinVerte` segundos. Si te echa, durante
+  * `vigilado` segundos tarda la mitad en darse cuenta.
+  */
+ vigilante: { corre: 6.5, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */

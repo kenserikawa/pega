@@ -195,6 +195,38 @@ export function poseRodilla(): Pose {
 export const poseLevantarse = (p: Pose, k: number): Pose => (k < 0.5 ? mezclar(poseEncogido(p, 1, 0), poseRodilla(), suave(k * 2)) : mezclar(poseRodilla(), p, suave(k * 2 - 1)));
 const suave = (t: number) => t * t * (3 - 2 * t);
 
+// ---------- sigilo ----------
+
+const CADERA_AGACHADO = 0.6;
+/** `p`, pero agachado: los pies hacen lo mismo con la cadera más baja, el tronco se echa adelante y la cabeza mira al frente. `k`, de 0 a 1. */
+export function poseSigilo(p: Pose, k: number): Pose {
+ if (k <= 0) return p;
+ const o: Pose = { ...p, cadera: CADERA_AGACHADO + (p.cadera - CADERA), tronco: p.tronco + 40 * G, nuca: 30 * G, ladeo: p.ladeo * 0.5 };
+ for (const l of LADOS) {
+  const x = MUSLO * Math.sin(p[`muslo${l}`]) + PIERNA * Math.sin(p[`muslo${l}`] + p[`rodilla${l}`]), a = pierna(x + (l === 'I' ? 0.08 : -0.08), alturaTobillo(p, l), o.cadera);
+  o[`muslo${l}`] = a.muslo; o[`rodilla${l}`] = a.rodilla;
+  o[`brazo${l}`] = p[`brazo${l}`] * 0.5 + 34 * G; o[`codo${l}`] = 62 * G; o[`abre${l}`] = 14 * G;
+ }
+ return mezclar(p, o, k);
+}
+/** Trepando una reja: se agarra arriba y sube a pulso, pasa por encima encogido y se deja caer. `k`, de 0 a 1; empieza y acaba en `p`. */
+export function poseTrepar(p: Pose, k: number): Pose {
+ const sube: Pose = { ...base(), tronco: 6 * G, nuca: 18 * G }, w = Math.sin(((k - 0.12) / 0.36) * 2 * Math.PI);
+ for (const l of LADOS) {
+  const s = l === 'D' ? w : -w;
+  sube[`muslo${l}`] = (46 + 34 * s) * G; sube[`rodilla${l}`] = -(78 + 26 * s) * G; sube[`pie${l}`] = -24 * G;
+  sube[`brazo${l}`] = (138 - 22 * s) * G; sube[`codo${l}`] = (38 + 30 * s) * G; sube[`abre${l}`] = 12 * G;
+ }
+ const pasa: Pose = { ...base(), tronco: 52 * G, nuca: 24 * G };
+ for (const l of LADOS) {
+  const d = l === 'D' ? 12 : 0;
+  pasa[`muslo${l}`] = (104 - d) * G; pasa[`rodilla${l}`] = -(112 - d) * G; pasa[`pie${l}`] = -20 * G;
+  pasa[`brazo${l}`] = (34 + d) * G; pasa[`codo${l}`] = 16 * G; pasa[`abre${l}`] = 18 * G;
+ }
+ const cae = poseSalto(entre((k - 0.7) / 0.2), false), t = (a: number, b: number) => suave(entre((k - a) / (b - a)));
+ return mezclar(mezclar(mezclar(mezclar(p, sube, t(0, 0.14)), pasa, t(0.4, 0.52)), cae, t(0.68, 0.8)), p, t(0.88, 1));
+}
+
 // ---------- la detención ----------
 
 /** Hecho un ovillo: las rodillas al pecho y las manos cubriendo la cabeza. `k`, de 0 (p tal cual) a 1; `golpe`, de 0 a 1, lo encoge más. */
@@ -288,7 +320,7 @@ const FLEXION = 0.25;          // s que dura el flexionar las piernas al aterriz
 const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
 
 /** Lo que necesita saber del cuerpo: su rapidez (m/s) y cómo va el salto. */
-export type Movimiento = { velocidad: number; /** De 0 a 1. */ cojera?: number } & Pick<Jugador, 'vy' | 'estado' | 't'>;
+export type Movimiento = { velocidad: number; /** De 0 a 1. */ cojera?: number; agachado?: boolean } & Pick<Jugador, 'vy' | 'estado' | 't'>;
 
 export class Animador {
  private fase = 0;
@@ -300,11 +332,12 @@ export class Animador {
  private caida = Infinity;      // s desde que aterrizó
  private fuerza = 0;            // cuánto se nota la caída
  private enCarrera = false;
+ private agachado = 0;
  private delante: Lado = 'I';
  private anterior: Jugador['estado'] = 'suelo';
 
  /** Más de 3 s parado y ya asentado: la postura no cambia y no hace falta dibujar. */
- get quieto(): boolean { return this.parado >= PARADO_S && this.aire === 0 && this.impulso === 0 && this.moverse === 0 && this.caida > FLEXION; }
+ get quieto(): boolean { return this.parado >= PARADO_S && this.aire === 0 && this.impulso === 0 && this.moverse === 0 && this.caida > FLEXION && (this.agachado === 0 || this.agachado === 1); }
 
  avanzar(m: Movimiento, dt: number): Pose {
   const v = m.velocidad, enAire = m.estado === 'aire';
@@ -327,6 +360,8 @@ export class Animador {
   const moverse = this.moverse = hacia(this.moverse, entre(v / 1.2), 0.06, dt), correr = this.correr = hacia(this.correr, entre((v - 2.2) / 0.8), 0.12, dt);
   if (!enAire) this.fase += (dt / mezcla(MARCHA_ANDAR.ciclo, cicloDe(entre(v, 3, ESPRINTAR)), correr)) * entre(v / ANDAR, moverse > 0 ? 0.4 : 0, 1);
   let p = mezclar(poseReposo(this.parado), mezclar(poseAndar(this.fase), poseCorrer(this.fase, v), correr), moverse);
+  this.agachado = hacia(this.agachado, m.agachado && !enAire ? 1 : 0, 0.09, dt);
+  p = poseSigilo(p, this.agachado);
   p = mezclar(p, poseAgachado(0.68, -35, 28), this.impulso);
   if (this.caida < FLEXION) p = mezclar(p, poseAgachado(0.68, 14, 24), this.fuerza * Math.sin((Math.PI * this.caida) / FLEXION));
   p = mezclar(p, poseSalto(enAire ? entre((1 - m.vy / DESPEGUE) / 2) : 1, this.enCarrera, this.delante), this.aire);

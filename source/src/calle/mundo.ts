@@ -13,6 +13,7 @@ const FUERA_LIMITE = 25;     // se puede salir hasta 25 m del límite
 const PASO = 0.5;            // los movimientos largos se parten en pasos de 0,5 m
 const ACERA = { anillo: 0.5, maximo: 40, angulos: 24 };
 const JUNTO_A_CALLE = 6;      // para bajar, a 6 m o menos del borde de una calle y con paso libre hasta ella
+const JUNTO_A_VALLA = 1;      // para trepar, se miran las que quedan a 1 m
 const POSTE = 2;              // la pose de un cruce queda a 2 m o más de cualquier poste
 const JUNTO_A_POSTE = 1;      // al bajar, a 1 m o más de un poste (las islas pequeñas solo tienen sitio para él)
 const PISADA = { radio: 0.35, puntos: 24 }; // la altura de los ojos es la media de este círculo: el bordillo se sube en 0,7 m
@@ -73,7 +74,7 @@ export function crearMundo(zona: Zona, vallas: Valla[] = [], recintos: Recinto[]
    enCeldas(celdas, ...cajaSegmento(s.a, s.b, s.r + JUNTO_A_CALLE), x => x.calles.push(s));
   }
  for (const x of zona.pegables) enCeldas(celdas, ...cajaSegmento(x.p, x.p, POSTE), c => c.postes.push(x.p));
- for (const [a, b] of vallas) enCeldas(celdas, ...cajaSegmento(a, b, RADIO), c => c.vallas.push({ a, b, r: RADIO }));
+ for (const [a, b] of vallas) enCeldas(celdas, ...cajaSegmento(a, b, JUNTO_A_VALLA), c => c.vallas.push({ a, b, r: RADIO }));
  return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras), terreno, recintos };
 }
 
@@ -113,6 +114,9 @@ export function cruzaValla(m: Mundo, a: Punto, b: Punto): boolean {
    if (m.celdas.get(clave(i, j))?.vallas.some(v => cruzan(a, b, v.a, v.b))) return true;
  return false;
 }
+
+/** Las vallas a 1 m o menos de p, y alguna más. */
+export const vallasCerca = (m: Mundo, p: Punto): readonly { a: Punto; b: Punto }[] => celdaDe(m, p)?.vallas ?? [];
 
 /** El recinto cerrado con vallas en que está p; null si está en la calle. */
 export const recintoEn = (m: Mundo, p: Punto): number | null => recintoDe(m.recintos, p);
