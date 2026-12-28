@@ -84,3 +84,42 @@ test('detención: uno a cada lado, mirándolo, y los dos dan porrazos sin ir a l
   assert.ok(Math.cos(giro) > 0.95);
  }
 });
+
+// ---------- las latas que se les tiran ----------
+
+test('persecución: un policía aturdido no se mueve, ni ve ni coge, y el otro sigue', () => {
+ const x = nueva(), s = AJUSTES.latas.aturde;
+ correr(x, 1.5, () => PARED);
+ x.aturdir(0, s);
+ const quieto = x.agentes[0].p, otro = x.agentes[1].p;
+ // El jugador se le pone encima: aturdido no lo coge.
+ const { r } = correr(x, 0.5, () => quieto);
+ assert.ok(r !== 'atrapado' || dist(x.agentes[1].p, quieto) < AJUSTES.policia.alcance, 'si lo cogen, es el otro');
+ const y = nueva();
+ correr(y, 1.5, () => PARED);
+ y.aturdir(0, s); y.aturdir(1, s);
+ // Venían corriendo: frenan en un par de pasos y ahí se quedan.
+ correr(y, 0.5, () => PARED);
+ const antes = y.agentes.map(a => a.p);
+ const fin = correr(y, s - 1, () => PARED);
+ assert.equal(fin.r, null, 'aunque estén aturdidos, si sigues a su vista no te pierden');
+ y.agentes.forEach((a, i) => assert.ok(dist(a.p, antes[i]) < 0.05, `el ${i} se ha movido ${dist(a.p, antes[i])}`));
+ assert.ok(dist(otro, quieto) > 0);
+});
+test('persecución: pasado el aturdimiento vuelve a correr y a coger', () => {
+ const x = nueva();
+ correr(x, 1, () => PARED);
+ x.aturdir(0, 2); x.aturdir(1, 2);
+ const { r, t } = correr(x, 12, () => PARED);
+ assert.equal(r, 'atrapado');
+ assert.ok(t > 2, `no antes de que se les pase: ${t} s`);
+ assert.ok(x.agentes.every(a => !a.aturdido));
+});
+test('persecución: con los dos aturdidos, quien se quita de su vista los pierde', () => {
+ const x = nueva();
+ correr(x, 1.5, () => PARED);
+ x.aturdir(0, AJUSTES.latas.aturde); x.aturdir(1, AJUSTES.latas.aturde);
+ const { r, t } = correr(x, AJUSTES.latas.aturde, () => OCULTO);
+ assert.equal(r, 'perdido');
+ assert.ok(t < AJUSTES.policia.sinVerte + AJUSTES.policia.intuye + 1.5, `${t} s`);
+});

@@ -11,8 +11,9 @@ import { QUIETO } from './fisica.ts';
 import { Mirada } from './mirada.ts';
 import { bajadaHacia } from './mundo.ts';
 import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
-import { ALCANCE, enMundo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
+import { ALCANCE, enMundo, type Golpe, paredEnRayo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
 import { aZona, deZona } from './piezas.ts';
+import { objetoTocado, type Rayo, type SitioObjeto, superficieTocada } from './superficies.ts';
 import { Pincel } from './teclado.ts';
 
 const GRADO = Math.PI / 180;
@@ -22,6 +23,8 @@ const MIRAR_CAPTURADO = 0.12 * GRADO; // por píxel con el ratón capturado
 const PICO_PX = 120;
 const GIRAR_TECLA = 90 * GRADO;      // rad/s con ← y →
 const TOQUE = { px: UMBRAL_PX, ms: 300 };
+/** Un poste es más fino que el dedo: vale fallar por esto. */
+const MARGEN_DEDO_PX = 24;
 /** Tras soltar el ratón con Esc, el navegador no deja capturarlo otra vez durante algo más de un segundo: no es una negativa. */
 const RECIEN_SUELTO_MS = 2000;
 /** El trazo que se pinta con el teclado, frente a los de un puntero. */
@@ -32,18 +35,39 @@ const PASO_RUEDA = 50;
 type Puntero = { x: number; y: number; x0: number; y0: number; t0: number; mapa: boolean };
 const BOTON_CENTRAL = 1, NORTE_MS = 350;
 
+const SEGUIR_S = 0.03;
+
+type Elegible = { objeto: SitioObjeto; pared?: undefined } | { pared: Sitio; objeto?: undefined };
+/** Si la vista previa quedaría en el mismo sitio, al medio milímetro. */
+function mismoSitio(a: Elegible, b: Elegible): boolean {
+ const cerca = (x: number, y: number) => Math.abs(x - y) < 5e-4;
+ if (a.objeto && b.objeto) {
+  const p = a.objeto.superficie, q = b.objeto.superficie;
+  return p.objeto === q.objeto && p.parte === q.parte && p.cara === q.cara && cerca(a.objeto.u, b.objeto.u) && cerca(a.objeto.v, b.objeto.v);
+ }
+ return !!a.pared && !!b.pared && a.pared.tramo.edificio === b.pared.tramo.edificio && a.pared.tramo.indice === b.pared.tramo.indice && cerca(a.pared.s, b.pared.s) && cerca(a.pared.y, b.pared.y);
+}
+
 export class Controles {
  /** Se llama la primera vez que alguien mira, anda o toca (para ocultar la pista). */
  alInteractuar: (() => void) | null = null;
  /** Avisos breves para el visitante (por ejemplo, al tocar un sitio sin calle). */
  alAvisar: ((texto: string) => void) | null = null;
- /** Modo pegar: un toque en una pared cercana lleva allí la vista previa del póster (arrastrar, mirar). */
- modoPegar = false;
+ private _modoPegar = false;
+ /** Modo pegar: un toque en una pared o un objeto cercano lleva allí la vista previa y, con ratón, la vista previa sigue a la mirada. */
+ get modoPegar() { return this._modoPegar; }
+ set modoPegar(si: boolean) { this._modoPegar = si; this.cursor = this.seguido = null; }
+ /** El giro con el que se pega la pegatina (rad). */
+ giro = 0;
  /** Con el Paint abierto: ni las teclas ni los punteros hacen nada. */
  pausado = false;
  alElegirPared: ((s: Sitio) => void) | null = null;
+ /** En modo pegar, un toque en una señal, una farola o un semáforo; si nadie lo recoge, solo se pega en las paredes. */
+ alElegirObjeto: ((s: SitioObjeto) => void) | null = null;
  /** Un toque fuera del modo pegar: el id del póster tocado, o null si no se tocó ninguno. */
  alTocarPoster: ((id: string | null) => void) | null = null;
+ /** Un toque en una pegatina fuera del modo pegar: su id. */
+ alTocarPegatina: ((id: string) => void) | null = null;
  /** Un toque en un graffiti fuera del modo pegar: su id. */
  alTocarPieza: ((id: string) => void) | null = null;
  /** Pintando en una pared: arrastrar pinta, y ni la cámara ni el muñeco se mueven. */
@@ -51,6 +75,12 @@ export class Controles {
  alTrazo: ((t: Trazo) => void) | null = null;
  /** La rueda al pintar: 1, más grueso; −1, más fino. */
  alBoquilla: ((pasos: number) => void) | null = null;
+ /** En modo pegar, dónde está el ratón desde que se movió por primera vez; con él capturado cuenta el centro. */
+ private cursor: [number, number] | null = null;
+ private seguido: Elegible | null = null; // lo último a lo que se llevó la vista previa
+ private sinSeguir = 0; // s
+ /** Si la vista previa sigue ya al ratón: entonces la cámara no debe girarse sola. */
+ get siguiendo(): boolean { return this.cursor !== null; }
  private trazo: { puntero: number; sitio: Sitio; color: string; grosor: number; puntos: number[] | null } | null = null;
  /** El ratón se ha capturado (true) o soltado (false). */
  alCapturar: ((si: boolean) => void) | null = null;
@@ -72,6 +102,8 @@ export class Controles {
  private lienzo: HTMLCanvasElement;
 
  constructor(escena: Escena, lienzo: HTMLCanvasElement) {
+  // El spray suena y la lata apunta mientras hay un trazo en la pared.
+  escena.rocia = () => (this.trazo?.puntos ? this.trazo.grosor : 0);
   this.escena = escena; this.lienzo = lienzo;
   lienzo.addEventListener('pointerdown', this.abajo);
   lienzo.addEventListener('mousedown', this.sinDesplazar);
@@ -209,6 +241,7 @@ export class Controles {
  private mueve = (e: PointerEvent) => {
   if (this.escena.volando || this.pausado) return;
   if (this.modoCrear) { this.seguirTrazo(e); return; }
+  if (this.modoPegar && e.pointerType === 'mouse' && this.escena.modo === 'calle') { this.cursor = [e.clientX, e.clientY]; this.escena.despertar(); }
   if (this.capturado) { this.mirarConRaton(e.movementX, e.movementY, MIRAR_CAPTURADO); return; }
   const p = this.punteros.get(e.pointerId);
   if (!p) return;
@@ -224,9 +257,8 @@ export class Controles {
    return;
   }
   if (this.punteros.size !== 1 || Math.hypot(p.x - p.x0, p.y - p.y0) < TOQUE.px) return;
-  // Se arrastra el mundo: hacia la derecha la vista gira a la izquierda; hacia abajo, mira arriba.
-  // Con el ratón, no: la vista va hacia donde va él, igual que capturado.
-  if (this.escena.modo === 'calle') { if (e.pointerType === 'mouse') this.mirarConRaton(dx, dy, MIRAR); else this.mirar(dx * MIRAR, dy * MIRAR); }
+  // En la calle la vista va hacia donde va el dedo o el ratón: a la derecha, a la derecha; hacia abajo, abajo.
+  if (this.escena.modo === 'calle') { if (e.pointerType === 'mouse') this.mirarConRaton(dx, dy, MIRAR); else this.mirar(dx, dy); }
   else if (p.mapa) this.moverMapa([p.x - dx, p.y - dy], [p.x, p.y]);
   else {
    this.interaccion();
@@ -245,13 +277,13 @@ export class Controles {
   this.escena.despertar();
  }
 
- /** Gira la cámara alrededor del muñeco. */
- private mirar(rumbo: number, cabeceo: number) {
+ /** Lo que se mueve el dedo (px) gira la cámara alrededor del muñeco, al momento. */
+ private mirar(dx: number, dy: number) {
   if (this.escena.modo !== 'calle') return;
   this.interaccion();
   const c = this.escena.calleActual;
   this.escena.dejarDeMirar();
-  this.girar(c, rumbo, cabeceo);
+  this.girar(c, -dx * MIRAR, -dy * MIRAR);
   this.escena.despertar();
  }
 
@@ -267,10 +299,8 @@ export class Controles {
   this.pellizco = this.distanciaPellizco();
   if (!p || p.mapa || this.punteros.size > 0 || this.escena.volando || this.pausado) return;
   if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) >= TOQUE.px || e.timeStamp - p.t0 >= TOQUE.ms) return;
-  if (this.capturado) {
-   const r = this.lienzo.getBoundingClientRect();
-   this.toque(r.left + r.width / 2, r.top + r.height / 2);
-  } else if (this.escena.modo === 'calle' && queHaceElClic({ tactil: e.pointerType !== 'mouse', capturado: false, capturaNegada: this.capturaNegada, modoPegar: this.modoPegar }) === 'capturar') this.capturar(e.clientX, e.clientY);
+  if (this.capturado) this.toque(...this.centro());
+  else if (this.escena.modo === 'calle' && queHaceElClic({ tactil: e.pointerType !== 'mouse', capturado: false, capturaNegada: this.capturaNegada, modoPegar: this.modoPegar }) === 'capturar') this.capturar(e.clientX, e.clientY);
   else this.toque(e.clientX, e.clientY);
  };
 
@@ -394,11 +424,55 @@ export class Controles {
   return this.rayo.intersectObjects(this.escena.grafico.ciudad, false)[0] ?? null;
  }
 
+ private centro(): [number, number] {
+  const r = this.lienzo.getBoundingClientRect();
+  return [r.left + r.width / 2, r.top + r.height / 2];
+ }
+
+ private elRayo(): Rayo { const { origin: o, direction: d } = this.rayo.ray; return { origen: [o.x, o.y, o.z], dir: [d.x, d.y, d.z] }; }
+
+ /** Dónde se pegaría con el rayo ya lanzado; `pared`, la pared en la que da, y `tope`, a cuántos metros da en algo; un texto si no se puede, y null si ahí no hay nada. */
+ private dondePegar(pared: Golpe | null, tope: number): Elegible | string | null {
+  const { zona: { pegables }, grafico: { terreno }, camara, calleActual: { p } } = this.escena, m = this.escena.mundo();
+  const lejos = (metros: number) => `Estás a ${Math.ceil(metros)} m: acércate a ${ALCANCE} m o menos.`;
+  if (this.alElegirObjeto) {
+   const rayo = this.elRayo();
+   const radianes = (MARGEN_DEDO_PX / this.lienzo.getBoundingClientRect().height) * camara.fov * GRADO;
+   const r = objetoTocado(m, pegables, rayo, radianes, tope, p, this.giro);
+   if (r === 'lejos') return lejos(superficieTocada(pegables, terreno, rayo, radianes, tope, p)!.metros);
+   if (r === 'no-cabe') return 'Aquí no cabe la pegatina.';
+   if (r === 'tapada') return 'Eso lo tapa un edificio.';
+   if (r === 'reja') return 'Hay una reja en medio.';
+   if (r) return { objeto: r.sitio };
+  }
+  // Por encima de la acera: la cara del bordillo también es vertical, pero queda por debajo.
+  if (!pared || pared.punto[1] < terreno.cota(pared.punto[0], pared.punto[2]) - 1e-4) return null;
+  const r = sitioTocado(m, p, pared.punto, pared.normal);
+  if (r === 'lejos') return lejos(Math.hypot(pared.punto[0] - p[0], pared.punto[2] - p[1]));
+  if (r === 'tapada') return 'Esa pared la tapa otro edificio.';
+  if (r === 'reja') return 'Hay una reja en medio.';
+  if (r === 'no-cabe') return 'Aquí no cabe el póster.';
+  return r && { pared: r };
+ }
+
+ private elegir(x: Elegible) {
+  this.seguido = x;
+  if (x.objeto) this.alElegirObjeto?.(x.objeto); else this.alElegirPared?.(x.pared);
+ }
+
+ /** Lleva la vista previa a donde se mira. Donde no se puede pegar se queda como estaba, sin avisar: el aviso lo da el clic. */
+ private seguirMirada() {
+  this.lanzarRayo(...(this.capturado ? this.centro() : this.cursor!));
+  const pared = paredEnRayo(this.escena.mundo(), this.escena.calleActual.p, this.elRayo());
+  const x = this.dondePegar(pared, pared?.distancia ?? Infinity);
+  if (x && typeof x !== 'string' && !(this.seguido && mismoSitio(x, this.seguido))) this.elegir(x);
+ }
+
  private toque(x: number, y: number) {
-  const i = this.impacto(x, y);
-  if (!i) return;
+  const i = this.impacto(x, y); // null: el cielo
+  if (!i && this.escena.modo === 'aire') return;
   this.interaccion();
-  if (this.escena.modo === 'aire') {
+  if (i && this.escena.modo === 'aire') {
    if (!dentro([i.point.x, i.point.z], this.escena.contorno)) return; // la mesa
    // Desde el aire vale tocar un tejado: se baja a la acera más cercana desde la que se llega a una calle.
    const pose = bajadaHacia(this.escena.mundo(), [i.point.x, i.point.z], this.escena.rumboCamara());
@@ -408,22 +482,20 @@ export class Controles {
   }
   // Mientras se pega un póster no se pega otro ni se elige ninguno (mirar sí).
   if (this.escena.pegando) return;
+  const tope = i?.distance ?? Infinity;
   if (this.modoPegar) {
-   // Una pared: vertical y por encima de la acera (la cara del bordillo también es vertical, pero queda por debajo).
-   const n = i.face?.normal;
-   if (!n || Math.abs(n.y) >= 0.1 || i.point.y < this.escena.grafico.terreno.cota(i.point.x, i.point.z) - 1e-4) return;
-   const r = sitioTocado(this.escena.mundo(), this.escena.calleActual.p, [i.point.x, i.point.y, i.point.z], [n.x, n.z]);
-   if (r === 'lejos') this.alAvisar?.(`Estás a ${Math.ceil(Math.hypot(i.point.x - this.escena.calleActual.p[0], i.point.z - this.escena.calleActual.p[1]))} m: acércate a ${ALCANCE} m o menos.`);
-   else if (r === 'tapada') this.alAvisar?.('Esa pared la tapa otro edificio.');
-   else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe el póster.');
-   else if (r) this.alElegirPared?.(r);
+   const n = i?.face?.normal, pared: Golpe | null = i && n && Math.abs(n.y) < 0.1 ? { distancia: i.distance, punto: [i.point.x, i.point.y, i.point.z], normal: [n.x, n.z] } : null;
+   const x = this.dondePegar(pared, tope);
+   if (typeof x === 'string') this.alAvisar?.(x); else if (x) this.elegir(x);
    return;
   }
-  // El rayo ya está lanzado: un póster delante de la pared tocada (o casi en ella) se elige.
+  // El rayo ya está lanzado: una pegatina o un póster delante de la pared tocada (o casi en ella) se elige.
+  const pegatina = this.escena.pegatinas.tocada(this.rayo);
+  if (pegatina && pegatina.distancia <= tope + 0.05) { this.alTocarPegatina?.(pegatina.id); return; }
   const tocado = this.escena.posteres.tocado(this.rayo);
-  if (tocado && tocado.distancia <= i.distance + 0.05) { this.alTocarPoster?.(tocado.id); return; }
+  if (tocado && tocado.distancia <= tope + 0.05) { this.alTocarPoster?.(tocado.id); return; }
   const pieza = this.escena.piezas.tocada(this.rayo);
-  if (pieza && pieza.distancia <= i.distance + 0.05) this.alTocarPieza?.(pieza.id);
+  if (pieza && pieza.distancia <= tope + 0.05) this.alTocarPieza?.(pieza.id);
   else this.alTocarPoster?.(null);
  }
 
@@ -464,7 +536,7 @@ export class Controles {
  /** Un arrastre del dedo que empezó en un botón de los mandos (Graffiti, Sticker): mira igual que arrastrando por el lienzo. */
  arrastrar(dx: number, dy: number) {
   if (this.escena.volando || this.pausado || this.modoCrear) return;
-  this.mirar(dx * MIRAR, dy * MIRAR);
+  this.mirar(dx, dy);
  }
 
  /** Un fotograma a pie de calle. Mientras se pega un póster (o con el Paint abierto) no se anda, pero quien esté en el aire cae. */
@@ -477,6 +549,10 @@ export class Controles {
   if (this.modoCrear) this.avanzarPincel(dt);
   const orden = this.entrada.orden(c.rumbo);
   const sigue = this.escena.avanzarCalle(this.escena.pegando || this.pausado || this.modoCrear ? QUIETO : orden, dt);
-  return sigue || this.entrada.activa || this.mirada.activa;
+  // Ya con la cámara en su sitio, y no en todos los fotogramas: buscar qué se mira cuesta.
+  this.sinSeguir += dt;
+  const sigueMirada = this.siguiendo && !this.pausado && !this.escena.pegando, toca = this.sinSeguir >= SEGUIR_S;
+  if (sigueMirada && toca) { this.sinSeguir = 0; this.seguirMirada(); }
+  return sigue || this.entrada.activa || this.mirada.activa || (sigueMirada && !toca);
  };
 }

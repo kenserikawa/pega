@@ -131,3 +131,8 @@ test('gente: rodean un banco o un árbol en vez de quedarse andando contra él',
   assert.ok(parado < 1, `${parado.toFixed(1)} s sin avanzar`);
  }
 });
+test('gente: agachado, tampoco avisa de quien no puede verte', () => {
+ const x = uno(0.5, 10, false);
+ assert.ok(x.testigo(PARED));
+ assert.equal(x.testigo(PARED, true), null);
+});

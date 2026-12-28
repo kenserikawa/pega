@@ -10,15 +10,20 @@ const RUEDAS = { x: 0.82, z: 1.35 };        // del centro del coche a cada rueda
 const PARPADEO = 250;                       // ms por lado
 const ENCENDIDAS = ['#d3122c', '#1a3fd6'], APAGADA = '#e3e3ea'; // roja y azul
 
-/** Pone un coche en la calzada, inclinado como la cuesta: cada rueda, a la altura del suelo que pisa. */
-export function asentar(grupo: THREE.Group, terreno: Terreno, e: { p: Punto; rumbo: number }): void {
+/** Cuánto queda por debajo de la acera el suelo de un sitio: BORDILLO en la calzada y 0 en una calle peatonal (hondoEn, en mundo.ts). */
+export type Hondo = (p: Punto) => number;
+export const EN_CALZADA: Hondo = () => BORDILLO;
+
+/** Pone un coche en el suelo, inclinado como la cuesta: cada rueda, a la altura del terreno que pisa, y cada eje, a la del suelo de su sitio. */
+export function asentar(grupo: THREE.Group, terreno: Terreno, e: { p: Punto; rumbo: number }, hondo: Hondo = EN_CALZADA): void {
  const s = Math.sin(e.rumbo), c = Math.cos(e.rumbo), { x, z } = RUEDAS;
  const alto = (lado: number, frente: number) => terreno.cota(e.p[0] + c * lado + s * frente, e.p[1] - s * lado + c * frente);
- const [di, dd, ti, td] = [alto(x, z), alto(-x, z), alto(x, -z), alto(-x, -z)];
+ const baja = (frente: number) => hondo([e.p[0] + s * frente, e.p[1] + c * frente]), delante = baja(z), detras = baja(-z);
+ const [di, dd, ti, td] = [alto(x, z) - delante, alto(-x, z) - delante, alto(x, -z) - detras, alto(-x, -z) - detras];
  const frente = new THREE.Vector3(s, (di + dd - ti - td) / (4 * z), c), lado = new THREE.Vector3(c, (di + ti - dd - td) / (4 * x), -s);
  const arriba = frente.clone().cross(lado).normalize();
  frente.normalize();
- grupo.position.set(e.p[0], (di + dd + ti + td) / 4 - BORDILLO, e.p[1]);
+ grupo.position.set(e.p[0], (di + dd + ti + td) / 4, e.p[1]);
  grupo.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lado.crossVectors(arriba, frente), arriba, frente));
 }
 
@@ -29,9 +34,11 @@ export class Coche {
  private blanco = new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: dosTonos() });
 
  private terreno: Terreno;
+ private hondo: Hondo;
 
- constructor(tinta: string, terreno: Terreno = LLANO) {
+ constructor(tinta: string, terreno: Terreno = LLANO, hondo: Hondo = EN_CALZADA) {
   this.terreno = terreno;
+  this.hondo = hondo;
   this.grupo.name = 'patrulla';
   this.tinta = new THREE.MeshBasicMaterial({ color: tinta });
   // Mira hacia +z, con el suelo en y = 0.
@@ -48,9 +55,9 @@ export class Coche {
   }
  }
 
- /** Lo coloca en la calzada, inclinado como la cuesta; `ahora` en ms, para las luces (con `parpadea` a false, las dos encendidas y fijas). */
+ /** Lo coloca en el suelo, inclinado como la cuesta; `ahora` en ms, para las luces (con `parpadea` a false, las dos encendidas y fijas). */
  poner(e: { p: Punto; rumbo: number }, ahora: number, parpadea: boolean): void {
-  asentar(this.grupo, this.terreno, e);
+  asentar(this.grupo, this.terreno, e, this.hondo);
   const cual = Math.floor(ahora / PARPADEO) % 2;
   this.luces.forEach((m, k) => m.color.set(!parpadea || k === cual ? ENCENDIDAS[k] : APAGADA));
  }

@@ -29,9 +29,9 @@ html{background:#fcfcfa;color-scheme:light}
 /* El bloque de la derecha deja pasar el dedo (al hueco y entre botones se mira, como en el lienzo): solo cogen sus botones. */
 .calle-mandos .calle-mandos-derecha{pointer-events:none}
 .calle-mandos-derecha>*{pointer-events:auto;touch-action:none}
-.calle-saltar{grid-area:2/2}.calle-graffiti{grid-area:1/2}.calle-sticker{grid-area:2/1}
+.calle-agacharse{grid-area:1/1}.calle-saltar{grid-area:2/2}.calle-graffiti{grid-area:1/2}.calle-sticker{grid-area:2/1}
 .calle-redondo{width:72px;height:72px;padding:0;flex-direction:column;justify-content:center;gap:2px;border-radius:50%;font-size:10px;letter-spacing:0;transition:opacity .2s}
-.calle-redondo:active{background:var(--tinta);color:#fff}
+.calle-redondo:active,.calle .calle-redondo[aria-pressed=true]{background:var(--tinta);color:#fff}
 .calle .calle-redondo[aria-disabled=true]{opacity:.15;background:#fff;color:var(--tinta);border-color:var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
 .calle-saltar{width:72px;height:72px;padding:0;justify-content:center;border-radius:50%}
 .calle-saltar:active{background:var(--tinta);color:#fff}
@@ -69,6 +69,16 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-escritorio:has(.calle-alerta) .calle-aviso{top:90px}
 @media (max-width:839px){.calle-teclas{justify-content:center}.calle-escritorio .calle-pista{bottom:252px}.calle-escritorio .calle-crear{bottom:248px}.calle.calle-escritorio .calle-pista-crear{bottom:330px}}
 @media (prefers-reduced-motion:reduce){.calle-cap{transition:none}}
+
+/* El ojo de sigilo: por encima del muñeco y por debajo de los avisos. */
+.calle-ojo{position:absolute;z-index:10;left:0;right:0;top:27%;margin:0 auto;width:76px;height:48px;overflow:visible;pointer-events:none;visibility:hidden;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.calle-ojo-visible{visibility:visible}
+.calle-ojo-borde{stroke:#16151c;stroke-width:9}
+.calle-ojo-blanco{fill:rgba(255,255,255,.92);stroke:#ffd23f;stroke-width:4.5}
+.calle-ojo-iris{fill:#16151c}
+.calle-ojo-cerrado .calle-ojo-blanco{fill:none}.calle-ojo-cerrado .calle-ojo-iris{display:none}
+.calle-ojo-descubierto .calle-ojo-blanco{fill:#ffd23f}
+@media (max-height:480px){.calle-ojo{top:auto;bottom:16px}}
 
 /* La stamina: solo se ve andando o corriendo libre. En táctil, encima del joystick y de su ancho; en escritorio, arriba a la derecha. */
 .calle-stamina{position:absolute;z-index:12;left:max(16px,env(safe-area-inset-left));bottom:calc(182px + env(safe-area-inset-bottom));width:120px;display:flex;align-items:center;pointer-events:none;opacity:0;transition:opacity .5s .3s}
@@ -128,3 +138,11 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-paint-grosor{display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.06em}
 .calle-paint-grosor input{flex:1;accent-color:var(--tinta)}
 .calle-paint-acciones{display:flex;justify-content:space-between;gap:8px;margin-top:auto}
+.calle-sonido{pointer-events:auto;gap:6px;padding:0 10px;margin-left:auto}
+.calle-sonido[aria-pressed=false]{background:var(--tinta);color:#fff}
+.calle-sonido kbd{font:inherit;font-size:12px;opacity:.7}
+.calle-crear-lata{align-self:center;margin-right:6px;color:var(--tinta);flex:none;transform-origin:50% 90%;animation:lata-agita .5s ease-in-out}
+.calle-crear-lata g{transform-origin:50% 90%;animation:lata-cambia .3s ease-out}
+@keyframes lata-agita{0%,50%,100%{transform:rotate(0)}25%,75%{transform:rotate(-24deg) translateY(-3px)}}
+@keyframes lata-cambia{0%{transform:translateY(9px)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.calle-crear-lata,.calle-crear-lata g{animation:none}}

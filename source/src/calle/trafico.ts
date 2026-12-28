@@ -59,7 +59,7 @@ export function* pasosCarriles(zona: Zona, m: Mundo): Generator<void, Carriles> 
   const s = salen.get(clave(a));
   if (s) s.push(c); else salen.set(clave(a), [c]);
  };
- const { lados } = crearRed(zona);
+ const { lados } = crearRed(zona, m);
  yield;
  let vistos = 0;
  for (const lado of lados) {
