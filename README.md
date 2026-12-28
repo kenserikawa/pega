@@ -1,4 +1,6 @@
-# Estrato · Malasaña en 3D
+# ¡Agua! · Malasaña en 3D
+
+Antes se llamaba Estrato: los ficheros `assets/estrato*` y las claves `estrato.v2:…` de `localStorage` conservan ese nombre (cambiar las claves borraría lo pintado y pegado).
 
 Malasaña a pie de calle, en 3D. La web ya está compilada en la raíz (`index.html` y `assets/`): no hace falta instalar nada ni compilar para servirla.
 
@@ -18,6 +20,10 @@ npm run serve        # prueba en local: http://localhost:8080
 Solo se publican `index.html`, `assets/` y `third-party/`. Si añades algo en la raíz que no deba publicarse, añádelo a `exclude` en `dirploy.config.json`.
 
 No actives GitHub Pages en este repositorio: su URL sería también `kenserikawa.github.io/pega/` y taparía la versión desplegada con dirploy.
+
+## Instalarla como app
+
+En Android, con Chrome: menú ⋮ → «Instalar aplicación» (o «Añadir a pantalla de inicio»). En iPhone, con Safari: Compartir → «Añadir a pantalla de inicio». Se abre a pantalla propia, sin la barra del navegador, y necesita conexión: no hay service worker. Lo define `assets/agua.webmanifest`. Si cambias `assets/icon.svg`, ejecuta `source/herramientas/iconos.sh` (Chrome e ImageMagick) para regenerar los PNG.
 
 ## Qué hace esta versión
 
@@ -43,7 +49,7 @@ El mapa 2D de toda la ciudad (buscador de cruces, Paint de la firma y pegatinas 
 
 ## Datos y código
 
-**Origen de los datos: Ayuntamiento de Madrid.** [Tráfico. Cruces semaforizados (CSV)](https://datos.madrid.es/dataset/300275-0-cruces-semaforizados/resource/300275-0-cruces-semaforizados-csv). Licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Estrato es un prototipo independiente del Ayuntamiento.
+**Origen de los datos: Ayuntamiento de Madrid.** [Tráfico. Cruces semaforizados (CSV)](https://datos.madrid.es/dataset/300275-0-cruces-semaforizados/resource/300275-0-cruces-semaforizados-csv). Licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ¡Agua! es un prototipo independiente del Ayuntamiento.
 
 ### Zona en 3D: Malasaña
 
