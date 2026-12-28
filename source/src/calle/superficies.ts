@@ -2,9 +2,11 @@
 // las alturas son sobre el pie del objeto, el terreno lo pone quien dibuja.
 import type { Farola, Pegable, Punto, Semaforo, Senal } from '../../datos/lib/tipos.ts';
 import { contorno } from './caras.ts';
+import { GIRO_PEGATINA } from './guardado.ts';
 import { COCHES, FAROLA, PEATONES, PLACA, POSTE_SENAL, PULSADOR, SEMAFORO, disponerPlacas } from './objetos.ts';
 
-export const LADO_PEGATINA = 0.1, GIRO_PEGATINA = 15 * Math.PI / 180, V_MIN = 0.3, V_MAX = 2.5;
+export { GIRO_PEGATINA };
+export const LADO_PEGATINA = 0.1, V_MIN = 0.3, V_MAX = 2.5;
 
 type Comun = { objeto: string; parte: string; cara: number };
 /** `y0`, `y1`: metros sobre el pie. `tapas`: cajas que ocultan un trozo del poste, hacia `rumbo`. */

@@ -1,6 +1,6 @@
 // Lo pegado, guardado en este navegador: las firmas (id → imagen), cuál es la actual, los pósters,
 // cada uno relativo a su pared para que siga en su sitio aunque se regenere la escena, y las pegatinas,
-// cada una relativa a su señal, farola o semáforo. Sin Three.js: este módulo lo usará también un servidor.
+// cada una relativa a su señal, farola o semáforo.
 // Se valida al leer: un dato roto o manipulado no rompe la web, y no se borra hasta el siguiente guardado.
 import { ABAJO, ARRIBA, LADO } from './pared.ts';
 
@@ -19,8 +19,7 @@ export const MAX_IMAGEN = 400_000;
 export const MAX_POR_OBJETO = 40;
 const ID_PEGATINA = /^s[\w-]{1,40}$/;
 const PARTE = /^(poste|base|columna|peatones|pulsador|placa:\d{1,2})$/;
-// El giro de la pegatina: superficies.ts tiene el mismo (GIRO_PEGATINA), pero importa Three.js.
-const GIRO_MAX_PEGATINA = 15 * Math.PI / 180;
+export const GIRO_PEGATINA = 15 * Math.PI / 180;
 const Y_MIN = ABAJO + LADO / 2, Y_MAX = ARRIBA - LADO / 2;
 
 /** estrato.v2:<ruta>:<nombre>, con la ruta acabada en barra y sin index.html (como la clave de la tinta). */
@@ -53,7 +52,7 @@ function esPegatina(p: unknown, firmas: Record<string, unknown>): p is Pegatina 
   && Number.isInteger(p.cara) && numeroEntre(p.cara, 0, 2)
   && numeroEntre(p.u, -2 * Math.PI, 2 * Math.PI)
   && numeroEntre(p.v, -2.5, 2.5)
-  && numeroEntre(p.giro, -GIRO_MAX_PEGATINA - 1e-9, GIRO_MAX_PEGATINA + 1e-9)
+  && numeroEntre(p.giro, -GIRO_PEGATINA - 1e-9, GIRO_PEGATINA + 1e-9)
   && esFecha(p.fecha);
 }
 
@@ -68,7 +67,7 @@ function pegatinasValidas(x: unknown, firmas: Record<string, unknown>): Pegatina
  });
 }
 
-export function esPegado(x: unknown): x is Pegado {
+export function esPegado(x: unknown): x is Omit<Pegado, 'pegatinas'> {
  if (!esObjeto(x) || x.version !== 1 || typeof x.actual !== 'string' || !esObjeto(x.firmas) || !Array.isArray(x.posters)) return false;
  const firmas = x.firmas;
  for (const [k, v] of Object.entries(firmas))
