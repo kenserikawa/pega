@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { AJUSTES } from '../calle/ajustes.ts';
 import { tramos } from '../calle/pared.ts';
 import { aZona, deZona } from '../calle/piezas.ts';
 import { accionDe, Pincel } from '../calle/teclado.ts';
@@ -16,28 +15,29 @@ test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y
 });
 test('da igual que estén las mayúsculas puestas', () => assert.equal(accionDe('E', 'calle'), 'pegar'));
 
+const ZONA = { ancho: 3, alto: 1.9 };
 test('pincel: WASD y flechas lo mueven igual, en diagonal no corre más y no se sale de la zona', () => {
  for (const [der, arr] of [['d', 'w'], ['ArrowRight', 'ArrowUp']]) {
   const p = new Pincel();
   assert.ok(p.tecla(der, true, false));
-  p.avanzar(0.5);
+  p.avanzar(0.5, ZONA);
   assert.ok(Math.abs(p.x - 400) < 1e-6 && p.y === 0, `${p.x}`);
   p.tecla(arr, true, false);
-  p.avanzar(0.1);
+  p.avanzar(0.1, ZONA);
   assert.ok(Math.abs(Math.hypot(p.x - 400, p.y) - 80) < 1e-6);
-  p.avanzar(60);
-  assert.ok(p.x < (AJUSTES.zona.ancho / 2) * 1000 && p.y < (AJUSTES.zona.alto / 2) * 1000 && p.x > 990);
+  p.avanzar(60, ZONA);
+  assert.ok(p.x < 1500 && p.y < 950 && p.x > 1490 && p.y > 940);
  }
 });
 test('pincel: Mayúsculas va al doble, Espacio pinta mientras se mantiene, y soltar lo para todo', () => {
  const p = new Pincel();
- p.tecla('a', true, true); p.avanzar(0.25);
+ p.tecla('a', true, true); p.avanzar(0.25, ZONA);
  assert.ok(Math.abs(p.x + 400) < 1e-6);
  assert.equal(p.tecla(' ', true, false), true); assert.equal(p.pinta, true);
  p.tecla(' ', false, false); assert.equal(p.pinta, false);
  p.tecla(' ', true, false); p.soltar();
  const x = p.x;
- assert.equal(p.avanzar(1), false); assert.deepEqual([p.x, p.pinta], [x, false]);
+ assert.equal(p.avanzar(1, ZONA), false); assert.deepEqual([p.x, p.pinta], [x, false]);
  assert.equal(p.tecla('e', true, false), false);
 });
 test('deZona es la vuelta de aZona, en las cuatro paredes', () => {

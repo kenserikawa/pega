@@ -5,13 +5,15 @@ import type { Poster } from './guardado.ts';
 import { BORDILLO, caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { entreMedias, acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { choque, type EnMarcha, gravedad, PATRULLA, TURISMO } from './atropello.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
 import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
+import { medidas } from './graffiti.ts';
+import { crearMarco } from './marco.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { aZona, deZona, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
@@ -21,7 +23,7 @@ import { Contornos, type Materiales, crearMateriales, encenderLuces } from './es
 import { cojear, type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
+import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseLevantarse, poseReposo } from './poses.ts';
@@ -478,8 +480,8 @@ export class Escena {
   this.muneco?.opacidad(1);
   this.transicion = null;
   this.giro = null;
-  this.distancia = Infinity;
   this.lado = ladoLibre(this.mundo(), this.pies(), pose.rumbo, cabeceo, this.encuadre());
+  this.distancia = alcance(this.mundo(), this.pies(), pose.rumbo, cabeceo, { ...this.encuadre(), lado: this.lado }).comoda;
  }
 
  /**
@@ -516,15 +518,16 @@ export class Escena {
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
   const e = this.encuadre(), pies = this.pies();
-  const lado = ladoLibre(m, pies, c.rumbo, c.cabeceo, e);
+  const cerca = alrededor(m, c.p, RADIO_CAMARA);
+  const lado = ladoLibre(cerca, pies, c.rumbo, c.cabeceo, e);
   this.lado = hacia(this.lado, lado, LADO_S, dt);
-  const posible = camaraDetras(m, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado }).distancia;
-  this.distancia = acercar(Math.min(this.distancia, e.distancia), posible, dt);
+  const libre = alcance(cerca, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado });
+  this.distancia = acercar(Math.min(this.distancia, e.distancia), libre, dt);
   this.colocarCamaraCalle();
   this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
   this.avanzarReaparicion(dt);
-  return ronda || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== posible || (!!this.transicion && this.transicion.t < 1);
+  return ronda || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- el tráfico y los atropellos ----------
@@ -532,7 +535,6 @@ export class Escena {
  /** Tirado o levantándose tras un atropello. */
  get atropellado(): boolean { return !!this.atropello; }
 
- /** Un fotograma de los coches: circulan, se dibujan y, si tocan al jugador, lo apartan o lo tiran. */
  /** Un paso de buscar por dónde circulan los coches (entero tarda décimas de segundo). */
  private prepararTrafico(): Trafico | null {
   const r = (this.carriles ??= pasosCarriles(this.zona, this.mundo())).next();
@@ -540,6 +542,7 @@ export class Escena {
   return this.trafico;
  }
 
+ /** Un fotograma de los coches: circulan, se dibujan y, si tocan al jugador, lo apartan o lo tiran. */
  private avanzarTrafico(dt: number) {
   if (!this.conTrafico || !this.muneco) return;
   const m = this.mundo(), t = this.trafico ?? this.prepararTrafico(), p = this.jugador.p, suya = this.patrulla?.estado.coche ?? null;
@@ -689,7 +692,7 @@ export class Escena {
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
-  const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, sitio, de, distanciaPintar(this.camara.aspect, FOV));
+  const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)));
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
@@ -767,14 +770,10 @@ export class Escena {
  /** El borde de lo que se puede pintar. */
  private ponerMarco(sitio: Sitio) {
   this.quitarMarco();
-  const x = AJUSTES.zona.ancho / 2, y = AJUSTES.zona.alto / 2, { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION);
-  // Un marco de 2 cm por fuera de la zona: una línea suelta de un píxel no se ve.
-  const f = new THREE.Shape([[-x, -y], [x, -y], [x, y], [-x, y]].map(([a, b]) => new THREE.Vector2(a + Math.sign(a) * 0.02, b + Math.sign(b) * 0.02)));
-  f.holes.push(new THREE.Path([[-x, -y], [-x, y], [x, y], [x, -y]].map(([a, b]) => new THREE.Vector2(a, b))));
-  this.marco = new THREE.Mesh(new THREE.ShapeGeometry(f), new THREE.MeshBasicMaterial({ color: TINTA }));
+  const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION);
+  this.marco = crearMarco(medidas(sitio));
   this.marco.position.set(...centro);
   this.marco.rotation.y = Math.atan2(normal[0], normal[1]);
-  this.marco.layers.set(CAPA_TRAZOS);
   this.escena.add(this.marco);
  }
 
@@ -1145,7 +1144,7 @@ export class Escena {
   else if (this.modo === 'calle') {
    // Al girar el móvil mientras se pinta, la zona tiene que seguir cabiendo entera; el muñeco no se mueve.
    const c = this.creacion;
-   if (c) c.puesto = { ...puestoParaPintar(this.mundo(), c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV)), pies: c.puesto.pies };
+   if (c) c.puesto = { ...puestoParaPintar(this.mundo(), c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV, medidas(c.sitio))), pies: c.puesto.pies };
    this.colocarCamaraCalle();
    this.despertar();
   }

@@ -1,7 +1,7 @@
 // Los valores de la POC de la patrulla, juntos para afinar la dificultad jugando. Metros y segundos, salvo que se diga.
 export const AJUSTES = {
- /** Lo que se pinta en una pared; `abajo`, del suelo a su borde inferior. */
- zona: { ancho: 2, alto: 1.5, abajo: 0.5 },
+ /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
+ zona: { ancho: 2, alto: 1.5, anchoMax: 3, altoMax: 1.9, abajo: 0.5 },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */
  esquina: { cruce: 1071 },
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */
