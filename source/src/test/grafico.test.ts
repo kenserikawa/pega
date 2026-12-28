@@ -5,6 +5,8 @@ import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Atlas } from '../calle/caras.ts';
 import { crearMateriales } from '../calle/estilo.ts';
 import { construirGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, crearGrafico, poseAerea, prepararTrazos } from '../calle/grafico.ts';
+import { geometriaBordillos, geometriaPoligonos, trocear } from '../calle/geometria.ts';
+import { terrenoDe } from '../calle/terreno.ts';
 import { trazosFachada } from '../calle/trazos.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -99,17 +101,37 @@ test('masCercanoPendiente: el trozo pendiente más cercano dentro del radio', ()
 const alturaDe = (x: THREE.Object3D) => { x.updateMatrixWorld(); return x.matrixWorld.elements[13]; };
 test('la calzada y sus cebras van 14 cm por debajo de la acera; las calles peatonales, a ras', () => {
  const m = crearMateriales(ATLAS), g = construirGrafico(zona, m);
- const alturas = (mat: THREE.Material) => g.ciudad.filter(x => x.material === mat).map(alturaDe);
+ const alturas = (mat: THREE.Material) => [...new Set(g.ciudad.filter(x => x.material === mat).map(alturaDe))];
  assert.deepEqual(alturas(m.calzada), [-0.14]);
  const cebra = g.ciudad.find(x => x.material === m.cebra)!.geometry.getAttribute('position');
  const ys = Array.from({ length: cebra.count }, (_, i) => Math.round((cebra.getY(i) - g.terreno.cota(cebra.getX(i), cebra.getZ(i))) * 100) / 100 || 0);
  assert.deepEqual([...new Set(ys)].sort(), [-0.14, 0]); // también hay pasos en calles peatonales
  assert.deepEqual(alturas(m.peatonal), [0]);
- assert.deepEqual(alturas(m.suelo), [0, 0]); // la acera y los bordillos
+ assert.deepEqual(alturas(m.suelo), [0]); // la acera y los bordillos
 });
 test('con un fichero sin aceras, el suelo y las cebras siguen a y = 0 y no hay calzada', () => {
  const m = crearMateriales(ATLAS), g = construirGrafico({ ...zona, aceras: [], peatonales: [] }, m);
  assert.equal(g.ciudad.some(x => x.material === m.calzada), false);
- assert.equal(g.ciudad.filter(x => x.material === m.suelo).length, 1);
+ assert.ok(g.ciudad.some(x => x.material === m.suelo));
  assert.ok(g.ciudad.every(x => alturaDe(x) === 0));
+});
+
+/** Los triángulos de unas geometrías, como texto y en orden: sirve para comparar dos formas de guardar lo mismo. */
+const listado = (l: THREE.BufferGeometry[]) => l.flatMap(g => {
+ const p = g.getAttribute('position'), n = g.getAttribute('normal'), ind = g.getIndex(), total = ind?.count ?? p.count, out: string[] = [];
+ const v = (i: number) => { const k = ind ? ind.getX(i) : i; return [p.getX(k), p.getY(k), p.getZ(k), n.getX(k), n.getY(k), n.getZ(k)].map(x => x + 0).join(' '); };
+ for (let i = 0; i < total; i += 3) out.push(`${v(i)} | ${v(i + 1)} | ${v(i + 2)}`);
+ return out;
+}).sort();
+test('trocear: los mismos triángulos, cada uno en su celda y sin vértices repetidos', () => {
+ const t = terrenoDe(zona), partes = () => [geometriaPoligonos(zona.aceras.slice(0, 40), t), geometriaBordillos(zona.aceras.slice(0, 40), t)];
+ const antes = listado(partes()), sueltos = antes.length * 3, pasos = trocear(partes(), 200);
+ let r = pasos.next();
+ while (!r.done) r = pasos.next();
+ const trozos = r.value as THREE.BufferGeometry[];
+ assert.ok(antes.length > 1000 && trozos.length > 1);
+ assert.deepEqual(listado(trozos), antes);
+ const vertices = trozos.reduce((a, g) => a + g.getAttribute('position').count, 0);
+ assert.ok(vertices < sueltos / 2, `${vertices} vértices de ${sueltos}`);
+ for (const g of trozos) { g.computeBoundingBox(); const b = g.boundingBox!; assert.ok(b.max.x - b.min.x < 260 && b.max.z - b.min.z < 260); }
 });
