@@ -5,7 +5,8 @@
     "test": "node --test --experimental-strip-types \"datos/test/*.test.ts\" \"src/test/*.test.ts\"",
     "datos:descargar": "node --experimental-strip-types datos/descargar.ts",
     "datos:zona": "node --experimental-strip-types datos/zona.ts",
-    "datos:recintos": "node --experimental-strip-types datos/recintos.ts"
+    "datos:recintos": "node --experimental-strip-types datos/recintos.ts",
+    "datos:vida": "node --experimental-strip-types datos/vida.ts"
   },
   "private": true,
   "name": "estrato-source",
