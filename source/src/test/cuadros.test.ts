@@ -2,12 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
-import { alrededor, aplicar, type Cuadro, cuadroDe, LADO_CUADRO, type Novedad, piezasDe, vacio } from '../comun/cuadros.ts';
+import { alrededor, aplicar, avanzar, copia, type Cuadro, cuadroDe, LADO_CUADRO, type Novedad, piezasDe, type Seguido, vacio } from '../comun/cuadros.ts';
 import { leerMarca, type Marca, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
 import { indiceDe, posicionDe } from '../comun/sitio.ts';
 import { LADO_TROZO } from '../calle/grafico.ts';
 import { GIRO_MAX, GIRO_PEGATINA } from '../calle/guardado.ts';
+import { crearMundo } from '../calle/mundo.ts';
 import { colocar, tramos } from '../calle/pared.ts';
+import { zonaParaPintar } from '../calle/zonas.ts';
 import { encajar, superficies } from '../calle/superficies.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -121,20 +123,68 @@ test('las listas van por n aunque las marcas lleguen desordenadas', () => {
  for (const lista of [c.posters, c.pegatinas, c.trazos]) assert.deepEqual(lista.map(m => m.n), [2, 7, 9, pendiente, pendiente + 1]);
 });
 
-test('repetir un póster que ya se fue por el tope no echa a otro', () => {
+test('un póster que toca cuatro montones solo echa a uno', () => {
  const c = vacio();
- for (let i = 0; i < 11; i++) poner(c, { ...poster, id: id('p', i) }, i);
- const antes = structuredClone(c);
- assert.deepEqual(poner(c, { ...poster, id: id('p', 0) }, 0), [id('p', 0)]);
+ // cuatro montones de 10 que no se tocan entre sí y, en medio de los cuatro, uno que los toca a todos
+ for (const [k, [s, y]] of [[5, 1], [6, 1], [5, 2], [6, 2]].entries())
+  for (let j = 0; j < 10; j++) assert.deepEqual(poner(c, { ...poster, id: id('p', k * 10 + j), s, y }, k * 10 + j + 1), []);
+ assert.deepEqual(poner(c, { ...poster, id: id('p', 40), s: 5.5, y: 1.5 }, 100), [id('p', 0)]);
+ assert.equal(c.posters.length, 40);
+});
+
+/** Lo sigue desde cero, y devuelve también lo que ha salido por los topes. */
+function seguir(novedades: Novedad[], s: Seguido = { n: 0, cuadro: vacio() }) {
+ const fuera = novedades.flatMap(x => avanzar(s, x));
+ return { s, fuera };
+}
+
+test('repetir lo que salió por un tope o se quitó no lo devuelve', () => {
+ const casos: [string, Novedad[], Novedad][] = [];
+ // un póster que salió por el tope
+ const p0: Novedad = { n: 1, marca: { ...poster, id: id('p', 0) } };
+ casos.push(['póster', [p0, ...Array.from({ length: 9 }, (_, k): Novedad => ({ n: k + 2, marca: { ...poster, id: id('p', k + 1), s: 6 } })),
+  { n: 11, marca: { ...poster, id: id('p', 10), s: 5.5 } }], p0]);
+ // un trazo que salió por el tope, cuando después se quita otro y vuelve a haber hueco
+ const t0: Novedad = { n: 1, marca: { ...trazo, id: id('t', 0) } };
+ casos.push(['trazo', [t0, ...Array.from({ length: 300 }, (_, k): Novedad => ({ n: k + 2, marca: { ...trazo, id: id('t', k + 1) } })),
+  { n: 302, quita: [id('t', 5)] }], t0]);
+ // puesto y quitado
+ const puesta: Novedad = { n: 1, marca: pegatina };
+ casos.push(['quitado', [puesta, { n: 2, quita: [pegatina.id] }], puesta]);
+ for (const [caso, novedades, repetida] of casos) {
+  const { s } = seguir(novedades), antes = structuredClone(s);
+  assert.ok(![...s.cuadro.posters, ...s.cuadro.pegatinas, ...s.cuadro.trazos].some(m => 'marca' in repetida && m.id === repetida.marca.id), caso);
+  assert.deepEqual(avanzar(s, repetida), [], caso);
+  assert.deepEqual(s, antes, caso);
+ }
+});
+
+test('avanzar aplica lo nuevo y apunta su n', () => {
+ const s: Seguido = { n: 5, cuadro: vacio() };
+ assert.deepEqual(avanzar(s, { n: 5, marca: poster }), []);
+ assert.deepEqual(s, { n: 5, cuadro: vacio() });
+ avanzar(s, { n: 8, marca: poster });
+ assert.equal(s.n, 8);
+ assert.deepEqual(ids(s.cuadro.posters), [poster.id]);
+});
+
+test('aplicar sobre una copia no toca el cuadro', () => {
+ const c = vacio();
+ for (const [n, m] of [poster, pegatina, trazo].entries()) poner(c, m, n);
+ const antes = structuredClone(c), otra = copia(c);
+ assert.deepEqual(otra, c);
+ poner(otra, { ...poster, id: id('p', 1) }, 7);
+ poner(otra, { ...pegatina, id: id('s', 1) }, 8);
+ poner(otra, { ...trazo, id: id('t', 1) }, 9);
+ aplicar(otra, { n: 10, quita: [poster.id] });
  assert.deepEqual(c, antes);
 });
 
-test('el resultado no depende de recibirlo de golpe o de una en una', () => {
- const r = azar(7), novedades: Novedad[] = [], puestas: string[] = [];
+test('el resultado no depende de recibirlo de golpe, de una en una o con repeticiones', () => {
+ const r = azar(7), novedades: Novedad[] = [], puestas: string[] = [], alAzar = <T>(lista: T[]) => lista[Math.floor(r() * lista.length)];
  for (let n = 1; n <= 500; n++) {
   const que = r(), de = id(que < 0.75 ? 't' : que < 0.85 ? 's' : 'p', n);
-  if (novedades.length && que >= 0.97) novedades.push({ n, quita: [puestas[Math.floor(r() * puestas.length)]] });
-  else if (novedades.length && que >= 0.94) novedades.push(novedades[Math.floor(r() * novedades.length)]);
+  if (puestas.length && que >= 0.97) novedades.push({ n, quita: [alAzar(puestas)] });
   else {
    const marca: Marca = que < 0.75 ? { ...trazo, id: de, pieza: id('g', r() < 0.95 ? 1 : 2) }
     : que < 0.85 ? { ...pegatina, id: de, objeto: r() < 0.9 ? 'farola' : 'otra' }
@@ -143,16 +193,21 @@ test('el resultado no depende de recibirlo de golpe o de una en una', () => {
    puestas.push(de);
   }
  }
- const deGolpe = vacio(), fuera = novedades.flatMap(x => aplicar(deGolpe, x));
+ const { s: deGolpe, fuera } = seguir(novedades);
  for (const prefijo of ['t', 's', 'p']) assert.ok(fuera.some(x => x.startsWith(prefijo)), `ningún tope de ${prefijo}`);
- let guardado = vacio();
- const fuera2: string[] = [];
- for (const x of novedades) {
-  fuera2.push(...aplicar(guardado, x));
-  guardado = JSON.parse(JSON.stringify(guardado)) as Cuadro;
+
+ // cada una, a veces seguida de otra ya recibida
+ const repetida = novedades.flatMap((x, k) => (r() < 0.3 ? [x, novedades[Math.floor(r() * (k + 1))]] : [x]));
+ assert.ok(repetida.length > novedades.length + 100);
+ assert.deepEqual(seguir(repetida), { s: deGolpe, fuera });
+
+ // guardado a medias y, al volver, llega otra vez un tramo de lo que ya tenía
+ for (const corte of [60, 250, 420]) {
+  const antes = seguir(novedades.slice(0, corte)), guardado = JSON.parse(JSON.stringify(antes.s)) as Seguido;
+  const despues = seguir(novedades.slice(corte - 50), guardado);
+  assert.deepEqual(despues.s, deGolpe, `corte en ${corte}`);
+  assert.deepEqual([...antes.fuera, ...despues.fuera], fuera, `corte en ${corte}`);
  }
- assert.deepEqual(guardado, deGolpe);
- assert.deepEqual(fuera2, fuera);
 });
 
 test('los trazos se reúnen por pieza, en orden', () => {
@@ -232,16 +287,26 @@ test('todo lo que la web deja pegar, el servidor lo acepta', () => {
   }
  }
  assert.ok(pegatinas > 10_000, `${pegatinas} pegatinas`);
- let posters = 0, piezas = 0;
+ let posters = 0;
  for (let k = 0; k < 2000; k++) {
   const e = zona.edificios[Math.floor(r() * zona.edificios.length)];
   for (const t of tramos(e)) {
    const c = colocar(t, entre(0, t.largo), entre(0, 3));
    if (c) { acepta({ ...poster, edificio: e.id, tramo: t.indice, ...c, giro: entre(-GIRO_MAX, GIRO_MAX) }); posters++; }
-   // las zonas de pintar: desde 0,5 m del suelo, entre las esquinas
-   const ancho = 2, alto = 1.5, s = entre(ancho / 2, t.largo - ancho / 2);
-   if (t.largo >= ancho && t.altura >= 0.5 + alto) { acepta({ ...trazo, edificio: e.id, tramo: t.indice, s, y: 0.5 + alto / 2, ancho, alto }); piezas++; }
   }
  }
- assert.ok(posters > 1000 && piezas > 1000, `${posters} pósters, ${piezas} piezas`);
+ assert.ok(posters > 1000, `${posters} pósters`);
+ // las zonas de pintar, las que propone la web a quien va por la calle
+ const mundo = crearMundo(zona);
+ let piezas = 0, mayores = 0;
+ for (let k = 0; k < 5000 && piezas < 300; k++) {
+  const { eje } = zona.calles[Math.floor(r() * zona.calles.length)], [x, z] = eje[Math.floor(r() * eje.length)];
+  const x0 = zonaParaPintar(mundo, [x + entre(-2, 2), z + entre(-2, 2)], [], undefined, entre(-Math.PI, Math.PI));
+  if (typeof x0 === 'string') continue;
+  const { tramo, s, y, ancho, alto } = x0.sitio;
+  acepta({ ...trazo, edificio: tramo.edificio, tramo: tramo.indice, s, y, ancho: ancho!, alto: alto! });
+  piezas++;
+  if (ancho === 3 && alto === 1.9) mayores++;
+ }
+ assert.ok(piezas === 300 && mayores > 50, `${piezas} piezas, ${mayores} de 3 × 1,9`);
 });

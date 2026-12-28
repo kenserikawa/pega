@@ -5,8 +5,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Medidas } from './pared.ts';
 
-/** `puntos`: x0, y0, x1, y1… en mm desde el centro de la zona; x hacia la derecha mirando la pared de frente, y hacia arriba. */
-/** `id`: el de su marca, si es compartido. */
+/** `puntos`: x0, y0, x1, y1… en mm desde el centro de la zona; x hacia la derecha mirando la pared de frente, y hacia arriba. `id`: el de su marca, si es compartido. */
 export type Trazo = { color: string; grosor: number; puntos: number[]; id?: string };
 /** `compartida`: la de todos; las de este navegador no lo llevan. */
 export type Pieza = { id: string; edificio: string; tramo: number; s: number; y: number; fecha: string; trazos: Trazo[] } & Partial<Medidas> & { compartida?: true };

@@ -14,7 +14,13 @@ export type ConN<T> = T & { n: number };
 export type Cuadro = { posters: ConN<MarcaPoster>[]; pegatinas: ConN<MarcaPegatina>[]; trazos: ConN<MarcaTrazo>[] };
 export type Novedad = { n: number; marca: Marca } | { n: number; quita: string[] };
 
+/** Un cuadro tal como lo sigue quien escucha al servidor: hasta la novedad `n`. */
+export type Seguido = { n: number; cuadro: Cuadro };
+
 export const vacio = (): Cuadro => ({ posters: [], pegatinas: [], trazos: [] });
+
+/** Otro cuadro con las mismas marcas, para aplicar encima (las pendientes del navegador) sin tocar este. */
+export const copia = (c: Cuadro): Cuadro => ({ posters: [...c.posters], pegatinas: [...c.pegatinas], trazos: [...c.trazos] });
 
 const indices = ([x, z]: Punto): [number, number] => [Math.floor(x / LADO_CUADRO), Math.floor(z / LADO_CUADRO)];
 
@@ -49,7 +55,10 @@ function recortar<T extends { id: string }>(lista: T[], grupo: T[], tope: number
 const solapan = (p: MarcaPoster, q: MarcaPoster) =>
  p.edificio === q.edificio && p.tramo === q.tramo && Math.abs(p.s - q.s) < ALCANCE_SOLAPE && Math.abs(p.y - q.y) < ALCANCE_SOLAPE;
 
-/** Cambia el cuadro y devuelve los ids que han dejado de estar por un tope. Repetir una novedad no cambia nada. */
+/**
+ * Cambia el cuadro y devuelve los ids que han dejado de estar por un tope. Una marca cuyo id sigue en el cuadro no cambia
+ * nada; la que ya se quitó, o salió por un tope, sí volvería a entrar: lo que llega del servidor va por `avanzar`.
+ */
 export function aplicar(c: Cuadro, x: Novedad): string[] {
  if ('quita' in x) {
   const fuera = new Set(x.quita), quedan = <T extends { id: string }>(lista: T[]) => lista.filter(m => !fuera.has(m.id));
@@ -61,8 +70,12 @@ export function aplicar(c: Cuadro, x: Novedad): string[] {
  const { marca, n } = x;
  if (marca.tipo === 'poster') {
   const p = { ...marca, n };
-  // entre los que tapa el nuevo y él, se va el de menor n: si es uno viejo repetido, él mismo
-  return meter(c.posters, p) ? recortar(c.posters, c.posters.filter(q => solapan(p, q)), LIMITES.solapados) : [];
+  // como mucho se va uno, el más antiguo de los que tapa: un póster que toca varios montones no los vacía
+  if (!meter(c.posters, p)) return [];
+  const tapados = c.posters.filter(q => q !== p && solapan(p, q));
+  if (tapados.length < LIMITES.solapados) return [];
+  c.posters.splice(c.posters.indexOf(tapados[0]), 1);
+  return [tapados[0].id];
  }
  if (marca.tipo === 'pegatina') {
   const p = { ...marca, n };
@@ -70,6 +83,13 @@ export function aplicar(c: Cuadro, x: Novedad): string[] {
  }
  const t = { ...marca, n };
  return meter(c.trazos, t) ? recortar(c.trazos, c.trazos.filter(q => q.pieza === t.pieza), LIMITES.porPieza) : [];
+}
+
+/** Aplica una novedad del servidor; las de n ≤ s.n ya estaban y se ignoran ([]). */
+export function avanzar(s: Seguido, x: Novedad): string[] {
+ if (x.n <= s.n) return [];
+ s.n = x.n;
+ return aplicar(s.cuadro, x);
 }
 
 /** Los trazos reunidos por pieza, en orden, listos para `Piezas.poner`. El sitio es el del primero. */
