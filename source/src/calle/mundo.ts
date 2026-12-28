@@ -208,8 +208,11 @@ export function sitioDePie(m: Mundo, p: Punto): Punto {
  */
 export function moverCuerpo(m: Mundo, desde: Punto, delta: Punto): Punto {
  const n = Math.max(1, Math.ceil(Math.hypot(delta[0], delta[1]) / PASO_CUERPO));
- const vale = (q: Punto) => libre(m, q) && !pegadoAPoste(m, q, RADIO_POSTE);
+ // Un obstáculo junto a una pared (una mesa de terraza): el empujón de uno mete en la otra, y el paso de reserva no puede
+ // entonces colarse a través del obstáculo. Quien ya está dentro (le ha llegado encima) sí puede andar para salir.
+ const dentro = (q: Punto) => estorbo(m, q, RADIO_POSTE - GROSOR_POSTE);
  let p: Punto = [desde[0], desde[1]];
+ const vale = (q: Punto) => libre(m, q) && !pegadoAPoste(m, q, RADIO_POSTE) && (!dentro(q) || dentro(p));
  for (let i = 0; i < n; i++) {
   // En el borde del barrio (o en un rincón) el empujón no basta: como mover, se prueba solo en x y luego solo en z.
   const dx = delta[0] / n, dz = delta[1] / n;

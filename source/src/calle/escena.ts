@@ -1169,7 +1169,6 @@ export class Escena {
    for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
    this.posteres.ver(null);
    this.carteles?.ver(null);
-   this.vida.ver(null);
   }
  }
 

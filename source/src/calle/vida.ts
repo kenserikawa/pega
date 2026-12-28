@@ -117,16 +117,17 @@ export class Vida {
 
  private pedir() {
   this.estado = 'pidiendo';
-  const fin = (d: DatosVida | null) => {
+  const fin = (d: DatosVida | null, fallo?: unknown) => {
    if (this.destruida) return;
+   if (!d) console.warn('No se pudo traer la vida de la calle (árboles, mobiliario y comercios): se juega sin ella', fallo);
    this.datos = d;
    this.trozos = d ? trocearVida(d, CELDA) : [];
    this.estado = d ? 'lista' : 'sin vida';
    this.avisar();
   };
   let pedido: Promise<Response>;
-  try { pedido = this.descargar(); } catch { fin(null); return; }
-  pedido.then(r => { if (!r.ok) throw new Error(`${r.status}`); return r.json(); }).then(expandirVida).then(fin, () => fin(null));
+  try { pedido = this.descargar(); } catch (e) { fin(null, e); return; }
+  pedido.then(r => { if (!r.ok) throw new Error(`${r.status}`); return r.json(); }).then(expandirVida).then(d => fin(d), e => fin(null, e));
  }
 
  private geometria(centro: Punto, desde: number, hasta: number, detalle: boolean): THREE.BufferGeometry {
@@ -182,7 +183,7 @@ export class Vida {
   return this.vencida = this.ahora() - this.preguntada >= AJUSTES.vida.espera;
  }
 
- /** Desde p, a pie de calle, se ve; desde el aire (null), no. */
+ /** Desde p, a pie de calle, se ve; desde el aire (null), no. Al subir no hace falta llamarla: animar sin jugador ya la oculta. */
  ver(p: Punto | null) {
   this.raiz.visible = !!p;
  }
@@ -211,11 +212,12 @@ export class Vida {
 
  /**
   * Mueve lo que se mueve (las palomas) hasta `ahora` (ms) y devuelve si hace falta otro fotograma: solo si alguna está a la vista.
-  * `jugador`: quien anda por la calle (null desde el aire: no hay palomas). Con «reducir movimiento», tampoco.
+  * `jugador`: quien anda por la calle (null desde el aire: no hay palomas, ni se ve lo demás). Con «reducir movimiento», tampoco hay palomas.
   */
  animar(ahora: number, jugador: { p: Punto } | null, camara: THREE.Camera): boolean {
   const dt = this.reloj === null ? 0 : Math.min(0.1, Math.max(0, (ahora - this.reloj) / 1000));
   this.reloj = ahora;
+  if (!jugador) this.raiz.visible = false; // desde el aire no se ve nada de esto
   if (!jugador || this.destruida || this.quieto()) { this.sinPalomas(); this.antes = null; return false; }
   if (!this.palomas) {
    if (!this.datos || !this.mundo) return false;

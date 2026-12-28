@@ -329,6 +329,26 @@ test('obstáculos: sin ninguno, o lejos de todos, el cuerpo se mueve como antes'
  for (let k = 0; k < 80; k++) { a = moverCuerpo(antes, a, [0.07, 0.03]); b = moverCuerpo(mm, b, [0.07, 0.03]); }
  assert.deepEqual(b, a);
 });
+test('obstáculos: junto a una pared, quien no cabe entre los dos no se cuela a través del obstáculo', () => {
+ // Una mesa de terraza a 0,8 m de la fachada: su choque (0,63 m) y el de la pared (0,4 m) se pisan, y entre las dos no hay paso.
+ const MESA: Punto = [49.2, 55], R = 0.35, hasta = R + RADIO_POSTE - 0.07, aLaMesa = (p: Punto) => Math.hypot(p[0] - MESA[0], p[1] - MESA[1]);
+ for (const empuje of [0, 0.03, -0.03]) for (const sentido of [1, -1]) {
+  const mm = crearMundo(ZONA);
+  ponerObstaculos(mm, [{ p: MESA, r: R }]);
+  let p: Punto = [49.55, 55 - 2 * sentido];
+  for (let k = 0; k < 120; k++) {
+   p = moverCuerpo(mm, p, [empuje, 0.05 * sentido]);
+   assert.ok(aLaMesa(p) >= hasta - 1e-6 && libre(mm, p), `empuje ${empuje}, sentido ${sentido}, paso ${k}: ${p}, a ${aLaMesa(p).toFixed(3)} m de la mesa`);
+  }
+ }
+});
+test('obstáculos: si llega con el cuerpo entre él y la pared, el cuerpo sale andando', () => {
+ const mm = crearMundo(ZONA);
+ ponerObstaculos(mm, [{ p: [49.2, 55], r: 0.35 }]);
+ let p: Punto = [49.55, 55];
+ for (let k = 0; k < 40; k++) p = moverCuerpo(mm, p, [0, 0.05]);
+ assert.ok(p[1] > 55.6 && libre(mm, p), `${p}`);
+});
 test('estorbo: lo que hay a menos de la holgura del borde de un obstáculo, para quien elige por dónde andar', () => {
  const mm = conArbol();
  assert.equal(estorbo(mm, [100.7, 100], 0.45), true, 'a 0,7 m del centro de un tronco de 0,3 con 0,45 de holgura');

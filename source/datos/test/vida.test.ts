@@ -1,7 +1,7 @@
 // La vida de la calle: árboles y mobiliario de OpenStreetMap, llevados al plano del barrio sin estorbar el paso.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import proj4 from 'proj4';
 import { dentro } from '../lib/plano.ts';
 import type { Pegable, Punto, Utm, Zona } from '../lib/tipos.ts';
@@ -292,7 +292,7 @@ test('una mesa no se pone encima de un árbol ni de un banco: se pone la vida an
 
 // El fichero publicado (lo escribe `npm run datos:vida`): se comprueba contra la zona de verdad.
 const PUBLICADO = new URL('../../../assets/zonas/malasana-vida.json', import.meta.url);
-test('el fichero de vida publicado es válido para Malasaña y pesa poco', { skip: !existsSync(PUBLICADO) && 'aún no se ha generado' }, async () => {
+test('el fichero de vida publicado es válido para Malasaña y pesa poco', async () => {
  const texto = readFileSync(PUBLICADO, 'utf8'), vida = expandirVida(JSON.parse(texto)), zona = zonaReal();
  assert.deepEqual(validarVida(vida, zona), []);
  assert.ok(vida.arboles.length > 1000, `${vida.arboles.length} árboles`);
@@ -307,7 +307,7 @@ test('el fichero de vida publicado es válido para Malasaña y pesa poco', { ski
  assert.ok(peso <= 40000, `${peso} bytes con gzip`);
 });
 
-test('el fichero publicado: cada local está en el centro de un vano comercial de las fachadas de hoy, y hay terrazas', { skip: !existsSync(PUBLICADO) && 'aún no se ha generado' }, () => {
+test('el fichero publicado: cada local está en el centro de un vano comercial de las fachadas de hoy, y hay terrazas', () => {
  const vida = expandirVida(JSON.parse(readFileSync(PUBLICADO, 'utf8'))), zona = zonaReal(), vanos = vanosComerciales(zona);
  // Si alguien cambia las fachadas y no regenera el fichero (npm run datos:vida), los toldos quedarían donde no hay escaparate.
  const celdas = new Map<string, typeof vanos>();

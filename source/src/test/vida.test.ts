@@ -188,6 +188,38 @@ test('Vida: destruida, lo que llegue tarde se ignora', async () => {
  assert.equal(vida.trabajar(AQUI, null), false);
 });
 
+test('Vida: desde el aire (animar sin jugador) deja de verse, sin que nadie más tenga que ocultarla', () => {
+ const { vida } = montar(buena), camara = new THREE.PerspectiveCamera();
+ vida.ver([100, 97]);
+ assert.equal(vida.raiz.visible, true);
+ vida.animar(0, { p: [100, 97] }, camara);
+ assert.equal(vida.raiz.visible, true, 'a pie de calle no la toca');
+ assert.equal(vida.animar(16, null, camara), false);
+ assert.equal(vida.raiz.visible, false);
+});
+
+test('Vida: si el fichero no llega, lo dice en la consola, una vez; si llega, no dice nada', async () => {
+ const dichos: unknown[][] = [], antes = console.warn;
+ console.warn = (...a: unknown[]) => { dichos.push(a); };
+ try {
+  const malas: (() => Promise<Response>)[] = [
+   () => Promise.resolve(respuesta(null, false)),
+   () => Promise.reject(new Error('sin red')),
+   () => Promise.resolve(respuesta({ ...compactarVida(DATOS), version: 99 })),
+   () => { throw new Error('ni se pudo pedir'); },
+  ];
+  for (const mala of malas) {
+   const { vida } = montar(mala);
+   for (let k = 0; k < 3; k++) { vida.trabajar(null, null); await tic(); }
+  }
+  assert.equal(dichos.length, malas.length, 'una vez por cada descarga fallida');
+  for (const d of dichos) assert.match(String(d[0]), /vida de la calle/);
+  const { vida } = montar(buena);
+  for (let k = 0; k < 3; k++) { vida.trabajar(null, null); await tic(); }
+  assert.equal(dichos.length, malas.length);
+ } finally { console.warn = antes; }
+});
+
 test('Vida: en el navegador, la textura son los pictogramas, dibujados al arrancar en un lienzo de 256 × 256 (no se descarga ninguna imagen)', () => {
  const llamadas = new Set<string>();
  const lapiz = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? () => { llamadas.add(k); } : undefined), set: () => true });
