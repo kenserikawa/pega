@@ -18,11 +18,15 @@ const SOLTAR = 190;         // más lejos se suelta el lienzo (con margen, para 
 const DETRAS = 0.005;       // por detrás de los pósters
 const PX = 0.512;           // píxeles por milímetro: 2 m son 1024
 const PREPARAR_MS = 4;      // de cada fotograma, lo que se dedica a pintar piezas guardadas
+const PREPARAR_COSTE = 1500; // y lo que se le manda a la tarjeta gráfica, que lo pinta después y no sale en el reloj (ver `coste`)
 const ENTERAS = 12, PEQUENAS = 24, PEQUENA = 1 / 4; // cuántas van enteras, cuántas en pequeño y a qué escala de lado
 const REPARTIR = 5;         // metros que hay que andar para volver a repartirlas
 const YA_ENTERA = 0.5, YA_PEQUENA = 0.8; // las que ya tienen hoja cuentan como más cercanas: así ir y venir unos pasos no las rehace
 const MISMA_PARED = 0.001;  // m: dos piezas a la misma distancia, una encima de otra
 const MOTA = 0.8;           // lo opaco de las salpicaduras
+
+/** Lo que le cuesta un trazo a la tarjeta, en puntos de línea repasados (unos 3 µs cada uno en una Intel); una mota es como un cuarto. */
+const coste = (s: Spray) => (s.linea.length / 2) * s.pasadas.length + s.motas.length / 4;
 
 /** El lienzo de una zona, en píxeles. */
 const lienzoDe = ({ ancho, alto }: Medidas, escala: number) => ({ width: Math.round(ancho * 1000 * PX * escala), height: Math.round(alto * 1000 * PX * escala) });
@@ -111,8 +115,8 @@ export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { wid
  }
 }
 
-/** Un lienzo que se está pintando, aparte del que se ve: de `trazos`, los `hechos` primeros. */
-type Taller = { lienzo: HTMLCanvasElement; escala: number; trazos: Trazo[]; hechos: number };
+/** Un lienzo que se está pintando, aparte del que se ve: de `trazos`, los `hechos` primeros. `espera`: el que no cupo en el último fotograma, ya calculado. */
+type Taller = { lienzo: HTMLCanvasElement; escala: number; trazos: Trazo[]; hechos: number; espera?: { trazo: Trazo; spray: Spray } };
 type Hoja = {
  id: string; sitio: Sitio; malla: THREE.Mesh; textura: THREE.CanvasTexture;
  /** Lo que se ve, a qué escala está y los trazos que tiene. */
@@ -195,7 +199,7 @@ export class Piezas {
    h = this.crear(id, sitio, 1);
    h.aMedias = !!p;
   } else if (h.escala !== 1) this.escalar(h, 1);
-  if (h.aMedias && p) this.trabajar(h, p, Infinity);
+  if (h.aMedias && p) this.trabajar(h, p, Infinity, Infinity);
   if (!h.base) {
    h.base = this.nuevoLienzo(h.sitio, 1);
    this.ctx(h.base).drawImage(h.lienzo, 0, 0);
@@ -273,7 +277,7 @@ export class Piezas {
   const { p } = this.lista.get(toca)!;
   let h = this.hojas.get(toca);
   if (!h) { h = this.crear(toca, this.sitios.get(toca)!, this.reparto.get(toca)!); h.aMedias = true; h.malla.visible = false; }
-  if (!this.trabajar(h, p, PREPARAR_MS)) return true;
+  if (!this.trabajar(h, p, PREPARAR_MS, PREPARAR_COSTE)) return true;
   return faltan > 1 || this.falta(h);
  }
 
@@ -380,15 +384,19 @@ export class Piezas {
   this.cambiarLienzo(h, l, escala);
  }
 
- /** Pinta la pieza entera en un lienzo aparte, como mucho `ms` de una vez, y al acabar la enseña. Devuelve si ha acabado. */
- private trabajar(h: Hoja, p: Pieza, ms: number): boolean {
+ /** Pinta la pieza entera en un lienzo aparte, como mucho `ms` y `tope` de coste de una vez (pero siempre algún trazo), y al acabar la enseña. Devuelve si ha acabado. */
+ private trabajar(h: Hoja, p: Pieza, ms: number, tope: number): boolean {
   const t0 = performance.now();
   // La que aún no se ha visto se pinta en su propio lienzo, y la que tiene un trazo en curso no cambia de tamaño: a la escala que ya tienen.
   const escala = h.base || h.aMedias ? h.escala : this.reparto.get(h.id) ?? h.escala;
   const t = h.taller ??= { lienzo: h.aMedias ? h.lienzo : this.nuevoLienzo(h.sitio, escala), escala, trazos: p.trazos, hechos: 0 }, c = this.ctx(t.lienzo);
-  while (t.hechos < t.trazos.length) {
-   const x = t.trazos[t.hechos++];
-   pintarTrazo(c, x, t.lienzo, rociar(x), t.escala);
+  for (let van = 0; t.hechos < t.trazos.length;) {
+   const x = t.trazos[t.hechos], spray = t.espera?.trazo === x ? t.espera.spray : rociar(x), suyo = coste(spray);
+   if (van && van + suyo > tope) { t.espera = { trazo: x, spray }; return false; }
+   van += suyo;
+   t.espera = undefined;
+   t.hechos++;
+   pintarTrazo(c, x, t.lienzo, spray, t.escala);
    if (t.hechos < t.trazos.length && performance.now() - t0 >= ms) return false;
   }
   h.taller = null;

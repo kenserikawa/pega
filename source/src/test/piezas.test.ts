@@ -184,6 +184,31 @@ test('piezas: una muy pintada se prepara en varios fotogramas, no se ve a medias
  const de = (n: number) => { const q = nuevas(); q.p.poner([{ ...P, trazos: trazos.slice(0, n) }]); ver(q.p, [55, 48]); return trazados(q.lienzos[0]); };
  assert.equal(trazados(lienzos[0]), de(9));
 });
+// Lo que cuesta un trazo no se nota en el reloj: lo pinta después la gráfica. Un garabato ancho y largo, y un toque corto.
+const CARO: Trazo = { ...T, grosor: 110, puntos: Array.from({ length: 48 }, (_, i) => Math.round(i % 2 ? Math.sin(i / 3) * 500 : (i / 24 - 1) * 900)) };
+test('piezas: en cada fotograma se pinta un solo trazo de los caros, aunque el reloj no corra', () => conReloj(0, () => {
+ const { raiz, p, lienzos } = nuevas(), uno = trazadosDe(CARO);
+ p.poner([{ ...P, trazos: [CARO, CARO, CARO] }]); p.ver([55, 48]);
+ for (const van of [1, 2, 3]) {
+  assert.equal(p.preparar(), van < 3, 'si queda algo');
+  assert.equal(trazados(lienzos[0]), van * uno);
+  assert.equal(raiz.children[0].visible, van === 3);
+ }
+}));
+test('piezas: los trazos baratos van juntos, pero no todos los que haya; el caro que viene detrás espera', () => conReloj(0, () => {
+ const fotogramas = (trazos: Trazo[]) => { const { p } = nuevas(); let n = 1; p.poner([{ ...P, trazos }]); p.ver([55, 48]); while (p.preparar()) n++; return n; };
+ assert.equal(fotogramas([T, T, T]), 1);
+ assert.equal(fotogramas([T, T, T, CARO]), 2);
+ const muchos = fotogramas(Array.from({ length: 300 }, () => T));
+ assert.ok(muchos >= 3 && muchos <= 30, String(muchos));
+}));
+test('piezas: al ponerse a pintar encima, lo que falta se acaba de una vez, por mucho que sea', () => conReloj(3, () => {
+ const { raiz, p, lienzos } = nuevas(), sitio: Sitio = { tramo: tramos(E)[0], s: 5, y: 1.25 };
+ p.poner([{ ...P, trazos: [CARO, CARO, CARO, CARO] }]); p.ver([55, 48]); p.preparar();
+ p.enCurso('g1', sitio, T);
+ assert.equal(raiz.children[0].visible, true);
+ assert.equal(trazados(lienzos[0]), 4 * trazadosDe(CARO) + trazadosDe(T));
+}));
 test('piezas: si se pinta encima o cambia mientras se prepara, no falta ni sobra nada', () => {
  const trazos = Array.from({ length: 9 }, (_, k): Trazo => ({ ...T, puntos: [0, 0, 100 + k, -40] })), reloj = performance.now, entera = nuevas();
  entera.p.poner([{ ...P, trazos }]); ver(entera.p, [55, 48]);

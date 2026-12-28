@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { Farola, Pegable, Punto, Semaforo, Senal } from '../../datos/lib/tipos.ts';
 import type { Pegatina } from '../calle/guardado.ts';
-import type { FabricaAtlas } from '../calle/atlas.ts';
+import type { FabricaAtlas, Tarjeta } from '../calle/atlas.ts';
 import { Pegatinas, capasPegatinas, hoja } from '../calle/pegatinas.ts';
 import { type SitioObjeto, encajar, puntoDe, superficies } from '../calle/superficies.ts';
 import { LLANO, type Terreno } from '../calle/terreno.ts';
@@ -23,13 +23,13 @@ const ENCIMA: Pegatina = { ...PEG, id: 's2', v: 1.52 };
 const firmas = { f1: PNG };
 const muchasFirmas = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, `${PNG}${i}`]));
 
-type Hecho = { lado: number; pedidas: { casilla: number; firma: string; listo: () => void }[]; libre: boolean; textura: THREE.Texture };
+type Hecho = { lado: number; pedidas: { casilla: number; firma: string; listo: () => void }[]; subidas: unknown[]; libre: boolean; textura: THREE.Texture };
 function nuevo(pegables: Pegable[] = [farola], terreno: Terreno = LLANO) {
  const raiz = new THREE.Group(), lados: number[] = [], atlas: Hecho[] = [], cambios = { n: 0 };
  const fabrica: FabricaAtlas = lado => {
-  const a: Hecho = { lado, pedidas: [], libre: false, textura: new THREE.Texture() };
+  const a: Hecho = { lado, pedidas: [], subidas: [], libre: false, textura: new THREE.Texture() };
   lados.push(lado); atlas.push(a);
-  return { textura: a.textura, pintar(casilla, firma, listo) { a.pedidas.push({ casilla, firma, listo }); }, subir() {}, dispose() { a.libre = true; } };
+  return { textura: a.textura, pintar(casilla, firma, listo) { a.pedidas.push({ casilla, firma, listo }); }, subir(t) { a.subidas.push(t); }, dispose() { a.libre = true; } };
  };
  const p = new Pegatinas(raiz, pegables, '#1f3fae', fabrica, () => { cambios.n++; }, terreno);
  return { raiz, p, lados, atlas, cambios };
@@ -315,6 +315,15 @@ test('previa: una malla aparte, sobre las que tapa ahí y no más, que no se toc
  p.previa({ sitio: sitio(2.2), firma: 'f9', imagen: PNG });
  assert.equal(previas(raiz).length, 1); cerca(extremos(previas(raiz)[0])[0], 0.001); // ahí no tapa ninguna
  p.previa(null); assert.equal(previas(raiz).length, 0);
+});
+test('subir: lo pintado llega a la tarjeta, en el atlas de las puestas y en el de la previa', () => {
+ const { p, atlas } = nuevo(), tarjeta = {} as Tarjeta;
+ p.subir(tarjeta); // sin atlas, nada
+ p.poner([PEG], firmas); p.ver([0, 12]);
+ p.previa({ sitio: { superficie: columna, u: 0, v: 2.2, giro: 0 }, firma: 'f9', imagen: PNG });
+ p.subir(tarjeta);
+ assert.deepEqual(atlas.map(a => a.subidas.length), [1, 1]);
+ assert.ok(atlas.every(a => a.subidas[0] === tarjeta));
 });
 test('previa: al moverla no se vuelve a cargar la firma; al quitarla o subir se libera todo', () => {
  const { raiz, p, atlas } = nuevo([farola], { ...LLANO, cota: () => 7 }), v = { firma: 'f1', imagen: PNG };

@@ -155,6 +155,8 @@ export class Posteres {
  private animado: Animacion | null = null;
  private piezas: Piezas | null = null;
  private vista: { grupo: THREE.Group; firma: string; imagen: string; materiales: THREE.Material[]; marco: THREE.PlaneGeometry } | null = null;
+ /** La firma de la última vista previa: su hoja se guarda aunque se quite. */
+ private ultima: string | null = null;
  private terreno: Terreno;
 
  constructor(raiz: THREE.Group, edificios: Edificio[], tinta: string, fabrica: FabricaHoja, fabricaAtlas: FabricaAtlas, alCambiar: () => void, terreno: Terreno = LLANO) {
@@ -203,6 +205,9 @@ export class Posteres {
  previa(v: { sitio: Sitio; firma: string; imagen: string } | null): void {
   this.quitarPrevia();
   if (v) {
+   const antes = this.ultima;
+   this.ultima = v.firma;
+   if (antes !== null && antes !== v.firma && antes !== this.animado?.p.firma) this.soltarHoja(antes);
    const grupo = new THREE.Group(), marco = new THREE.PlaneGeometry(LADO + 2 * PREVIA.marco, LADO + 2 * PREVIA.marco);
    const { centro, normal } = enMundo(v.sitio.tramo, v.sitio.s, v.sitio.y, SEPARACION + CAPA * (CAPAS_MAX + 1));
    grupo.name = 'previa';
@@ -411,6 +416,11 @@ export class Posteres {
   a.grupo.updateMatrixWorld(true); // para tocarlo antes de que se dibuje
  }
 
+ private soltarHoja(firma: string) {
+  this.hojas.get(firma)?.dispose();
+  this.hojas.delete(firma);
+ }
+
  private hoja(firma: string, imagen: string): Hoja {
   let h = this.hojas.get(firma);
   if (!h) this.hojas.set(firma, h = this.fabrica(imagen, this.tinta, this.alCambiar));
@@ -450,9 +460,8 @@ export class Posteres {
    this.malla.computeBoundingSphere(); // de ella dependen que se dibuje y que se pueda tocar
   }
   this.repartir();
-  // Las hojas que ya no usan ni la vista previa ni la animación se liberan.
-  for (const [firma, h] of this.hojas)
-   if (firma !== this.animado?.p.firma && firma !== this.vista?.firma) { h.dispose(); this.hojas.delete(firma); }
+  // Se liberan las hojas que no son ni de la animación ni de la última vista previa: si vuelve, se ve al momento.
+  for (const firma of this.hojas.keys()) if (firma !== this.animado?.p.firma && firma !== this.ultima) this.soltarHoja(firma);
   this.aplicarVista();
  }
 
@@ -473,11 +482,11 @@ export class Posteres {
   const desde = this.desde ?? this.repartidoEn, { casillas, vista } = this;
   if (!desde) return;
   this.repartidoEn = desde;
+  if (!this.puestos.length && !this.animado) { casillas.soltar(); return; } // la vista previa sola tiene su hoja: no gasta un atlas
   const lejos = new Map<string, number>();
   for (const { firma, centro } of this.puestos)
    lejos.set(firma, Math.min(lejos.get(firma) ?? Infinity, Math.hypot(centro[0] - desde[0], centro[1] - desde[1]) * (casillas.de(firma) === undefined ? 1 : YA_TIENE)));
   for (const firma of [this.animado?.p.firma, vista?.firma]) if (firma) lejos.set(firma, -1);
-  if (!lejos.size) { casillas.soltar(); return; }
   const cercanas = [...lejos].sort((a, b) => a[1] - b[1]).slice(0, casillas.tope).map(([firma]) => firma);
   casillas.repartir(new Set(cercanas), vista ? { ...this.firmas, [vista.firma]: vista.imagen } : this.firmas);
   if (!this.malla) return;

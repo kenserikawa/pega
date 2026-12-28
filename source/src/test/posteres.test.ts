@@ -6,7 +6,7 @@ import type { Poster } from '../calle/guardado.ts';
 import { CAPA, SEPARACION, tramos } from '../calle/pared.ts';
 import { Brazo } from '../calle/brazo.ts';
 import { poseReposo } from '../calle/poses.ts';
-import type { FabricaAtlas } from '../calle/atlas.ts';
+import type { FabricaAtlas, Tarjeta } from '../calle/atlas.ts';
 import { capas, type FabricaHoja, Posteres } from '../calle/posteres.ts';
 
 const ZONA: Zona = {
@@ -20,7 +20,7 @@ const ZONA: Zona = {
 };
 const PNG = 'data:image/png;base64,AAAA';
 
-type Hecho = { lado: number; casilla: number; pedidas: { casilla: number; firma: string; listo: () => void }[]; libre: boolean; textura: THREE.Texture };
+type Hecho = { lado: number; casilla: number; pedidas: { casilla: number; firma: string; listo: () => void }[]; subidas: unknown[]; libre: boolean; textura: THREE.Texture };
 function nuevo(edificios = ZONA.edificios) {
  const raiz = new THREE.Group(), atlas: Hecho[] = [], hojas: { firma: string; libre: boolean }[] = [], cambios = { n: 0 };
  const fabrica: FabricaHoja = firma => {
@@ -29,9 +29,9 @@ function nuevo(edificios = ZONA.edificios) {
   return { textura: new THREE.Texture(), dispose() { h.libre = true; } };
  };
  const fabricaAtlas: FabricaAtlas = (lado, casilla) => {
-  const a: Hecho = { lado, casilla, pedidas: [], libre: false, textura: new THREE.Texture() };
+  const a: Hecho = { lado, casilla, pedidas: [], subidas: [], libre: false, textura: new THREE.Texture() };
   atlas.push(a);
-  return { textura: a.textura, pintar(casilla, firma, listo) { a.pedidas.push({ casilla, firma, listo }); }, subir() {}, dispose() { a.libre = true; } };
+  return { textura: a.textura, pintar(casilla, firma, listo) { a.pedidas.push({ casilla, firma, listo }); }, subir(t) { a.subidas.push(t); }, dispose() { a.libre = true; } };
  };
  const p = new Posteres(raiz, edificios, '#1f3fae', fabrica, fabricaAtlas, () => { cambios.n++; });
  return { raiz, p, atlas, hojas, cambios };
@@ -158,6 +158,41 @@ test('previa: al subir al aire se quita', () => {
  p.previa({ sitio: { tramo: tramos(ZONA.edificios[0])[0], s: 5, y: 1.5 }, firma: 'f1', imagen: PNG });
  p.ver(null);
  assert.equal(raiz.getObjectByName('previa'), undefined);
+});
+
+const previaDe = (firma: string) => ({ sitio: { tramo: tramos(ZONA.edificios[0])[0], s: 8, y: 1.5 }, firma, imagen: `${PNG}${firma}` });
+test('previa: la hoja de la última firma aguanta aunque llegue un póster de otro; se suelta al cambiar de firma y al destruir', () => {
+ const { p, hojas } = nuevo(); p.poner([A], { f1: PNG }); p.ver([55, 48]);
+ p.previa(previaDe('f2')); p.previa(null);
+ p.poner([A, { ...A, id: 'pz', s: 2 }], { f1: PNG });
+ p.previa(previaDe('f2'));
+ assert.deepEqual(hojas.map(h => h.libre), [false], 'la misma, sin cargarla otra vez');
+ p.previa(previaDe('f3'));
+ assert.deepEqual(hojas.map(h => h.libre), [true, false]);
+ p.destruir();
+ assert.deepEqual(hojas.map(h => h.libre), [true, true]);
+});
+test('previa: al cambiar de firma no se suelta la hoja del que se está pegando', () => {
+ const { p, hojas } = nuevo(); p.poner([], {}); p.ver([55, 48]);
+ p.previa(previaDe('f2')); p.previa(null);
+ p.pegar({ ...A, firma: 'f2' }, `${PNG}f2`, true); p.animar(0);
+ p.previa(previaDe('f3'));
+ assert.deepEqual(hojas.map(h => h.libre), [false, false]);
+ p.animar(7000);
+ assert.deepEqual(hojas.map(h => h.libre), [true, false], 'al secarse ya no hace falta');
+});
+test('previa: sin ningún póster puesto no se reserva el atlas; al pegarlo, sí', () => {
+ const { p, atlas } = nuevo(); p.poner([], {}); p.ver([55, 48]);
+ p.previa(previaDe('f2')); p.ver([45, 48]);
+ assert.equal(atlas.length, 0);
+ p.previa(null); p.pegar({ ...A, firma: 'f2' }, `${PNG}f2`, true);
+ assert.deepEqual(atlas.map(a => a.pedidas.length), [1]);
+});
+test('subir: lo pintado en el atlas llega a la tarjeta', () => {
+ const { p, atlas } = nuevo(), tarjeta = {} as Tarjeta;
+ p.subir(tarjeta); // sin atlas, nada
+ p.poner([A], { f1: PNG }); p.ver([55, 48]); p.subir(tarjeta);
+ assert.ok(atlas[0].subidas.length === 1 && atlas[0].subidas[0] === tarjeta);
 });
 
 // ---------- la mano que lo pega ----------
