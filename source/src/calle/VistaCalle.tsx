@@ -14,7 +14,7 @@ import type { EstadoPatrulla, Suceso } from './patrulla.ts';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
 import { COLORES, Paint } from './Paint.tsx';
 import { ALCANCE, enMundo, type Sitio } from './pared.ts';
-import { conParedAMano, type NoPintar, paredParaPoster, zonaParaPintar } from './zonas.ts';
+import { conParedAMano, distanciaPintar, type NoPintar, paredParaPoster, zonaParaPintar } from './zonas.ts';
 import { AJUSTES } from './ajustes.ts';
 import { encuadrePara, encuadrePared } from './camara.ts';
 import { accionDe } from './teclado.ts';
@@ -89,8 +89,8 @@ function useGraffiti() {
 }
 
 const NO_PINTAR: Record<NoPintar, string> = {
- fuera: 'Solo se pinta en San Bernardo con Luna.', lejos: 'Acércate a una pared.',
- 'no-cabe': 'Esta pared es demasiado estrecha.', 'sin-patrulla': 'Por aquí no pasa la patrulla.',
+ lejos: 'Acércate a una pared.',
+ 'no-cabe': 'Esta pared es demasiado estrecha.', 'sin-hueco': 'Aquí no hay sitio para pintar.',
 };
 const EN_ALERTA = 'Espera a que pase la patrulla.';
 /** Con ?testigo=pasa, llama o secreta, todo el que te vea hace eso (para probarlo). */
@@ -127,7 +127,7 @@ const Tecla = ({ k }: { k: string }) => (TACTIL ? null : <kbd className="calle-t
 function poseDeCruce(e: Escena, mundo: Mundo, zona: Zona, c: Cruce) {
  const focos = zona.pegables.flatMap(x => (x.tipo === 'semaforo' && x.cruce === c.id ? [x.p] : []));
  const pose = poseCruce(mundo, c.p, focos, e.semiAnchoVista() * 0.9, (p, rumbo) => e.ojoEn(p, rumbo));
- // En la esquina de la prueba se llega con una pared a mano, para que el primer póster no dependa de saber andar.
+ // A la esquina de San Bernardo con Luna se llega con una pared a mano, para que el primer póster no dependa de saber andar.
  return c.id === AJUSTES.esquina.cruce ? conParedAMano(mundo, pose, encuadrePara(e.camara.aspect)) : pose;
 }
 
@@ -255,11 +255,11 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  // Andando se mira cada poco si aquí se puede pintar, para decirlo en el botón.
  useEffect(() => {
   if (fase !== 'nada' || modo !== 'calle' || !escena.current) return;
-  let antes: readonly [number, number] | null = null;
+  let antes: readonly [number, number, number] | null = null;
   const mirar = () => {
-   const p = escena.current?.calleActual.p;
-   if (!p || (antes && Math.hypot(p[0] - antes[0], p[1] - antes[1]) < 0.3)) return;
-   antes = [p[0], p[1]];
+   const c = escena.current?.calleActual;
+   if (!c || (antes && Math.hypot(c.p[0] - antes[0], c.p[1] - antes[1]) < 0.3 && Math.abs(c.rumbo - antes[2]) < 0.1)) return;
+   antes = [c.p[0], c.p[1], c.rumbo];
    const q = dondePintar();
    setParaPintar(typeof q === 'string' ? q : q.pieza ? 'seguir' : 'nueva');
   };
@@ -341,12 +341,12 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
 
  // ---------- pintar ----------
  const dondePintar = () => {
-  const e = escena.current!, r = e.ruta(), k = zona?.cruces.find(x => x.id === AJUSTES.esquina.cruce);
-  return r && k ? zonaParaPintar(e.mundo(), r, k.p, e.calleActual.p, graffitiActual.current.piezas) : 'fuera' as const;
+  const e = escena.current!;
+  return zonaParaPintar(e.mundo(), e.calleActual.p, graffitiActual.current.piezas, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide), e.calleActual.rumbo);
  };
  const empezarACrear = () => {
   if (alerta) { setNota(EN_ALERTA); return; }
-  if (vigilada) { setNota(`Esquina vigilada: ${vigilada} s`); return; }
+  if (vigilada) { setNota(`Zona vigilada: ${vigilada} s. Aléjate o espera.`); return; }
   const q = dondePintar();
   if (typeof q === 'string') { setNota(NO_PINTAR[q]); return; }
   if (q.pieza && llena(q.pieza)) { setNota('Esta pieza ya está llena.'); return; }
@@ -392,12 +392,12 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
   const p = e.calleActual.p, lejos = (q: readonly [number, number]) => Math.hypot(q[0] - p[0], q[1] - p[1]);
   const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? x.coche?.p ?? x.origen;
-  const nueva: Alerta | null = x.fase !== 'calma' && x.fase !== 'vigilada' && viene ? {
+  const nueva: Alerta | null = x.fase !== 'calma' && viene ? {
    segundos: x.fase === 'aviso' ? Math.max(1, Math.ceil(x.cuenta)) : null, cerca: Math.round(x.cerca ?? 0), perdido: Math.round(x.perdido * 20) / 20,
    flecha: flechaA(viene), detenido: x.fase === 'detenido', secreta: x.secreta,
   } : null;
   setAlerta(a => (JSON.stringify(a) === JSON.stringify(nueva) ? a : nueva));
-  setVigilada(x.fase === 'vigilada' ? Math.ceil(x.cuenta) : 0);
+  setVigilada(x.vigilada && lejos(x.vigilada.p) <= AJUSTES.radioVigilada ? Math.ceil(x.vigilada.cuenta) : 0);
  };
 
  const bajar = () => {

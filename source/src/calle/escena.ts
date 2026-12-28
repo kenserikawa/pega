@@ -10,11 +10,13 @@ import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
-import { enRuta, type EstadoPatrulla, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
+import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
 import { medidas } from './graffiti.ts';
 import { crearMarco } from './marco.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { aZona, deZona, Piezas } from './piezas.ts';
+import { crearRed, type Red, rutaHasta } from './red.ts';
+import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
 import { type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
@@ -137,13 +139,14 @@ export class Escena {
  private pincel: THREE.Mesh | null = null;
  /** Pegando un póster: el muñeco va a su puesto (`t` de 0 a 1) y entonces empieza la animación, que sigue con la mano. */
  private pegado: { sitio: Sitio; pies: Punto; de: Punto; t: number; s: number } | null = null;
- private rutaHecha: Ruta | null | undefined;
+ private red: Red | null = null;
  private patrulla: Patrulla | null = null;
  private coche: Coche | null = null;
  private policias: Policia[] = [];
- /** La gente de la esquina, con su figura por número. */
+ /** La gente de alrededor, con su figura por número. */
  private transeuntes: Transeuntes | null = null;
  private peatones = new Map<number, Peaton>();
+ private visor = new Visor();
  private secreta: number | null = null;
  /** Segundos que aún se te nota lo que acabas de hacer, y dónde fue. */
  private delito = 0;
@@ -480,21 +483,16 @@ export class Escena {
   const libre = alcance(cerca, pies, c.rumbo, c.cabeceo, { ...e, lado: this.lado });
   this.distancia = acercar(Math.min(this.distancia, e.distancia), libre, dt);
   this.colocarCamaraCalle();
+  this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
   return ronda || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- pintar y la patrulla ----------
 
- /** Por dónde pasa la patrulla; null si el cruce de la prueba no está en la zona. */
- ruta(): Ruta | null {
-  if (this.rutaHecha === undefined) this.rutaHecha = this.zona.cruces.some(c => c.id === AJUSTES.esquina.cruce) ? rutaPatrulla(this.zona) : null;
-  return this.rutaHecha;
- }
-
  /** A pintar en esa pared: el muñeco va a su puesto y la cámara se planta delante. null: la cámara vuelve detrás de él. */
  crear(sitio: Sitio | null, ms = 500) {
-  const ruta = this.ruta(), c = this.calleActual;
+  const c = this.calleActual;
   if (!sitio) {
    if (!this.creacion) return;
    this.creacion.entra = false;
@@ -505,22 +503,21 @@ export class Escena {
    this.lado = ladoLibre(this.mundo(), this.pies(), c.rumbo, 0, this.encuadre());
    return;
   }
-  if (!ruta) return;
   this.dejarDeCrear();
   this.dejarDePegar();
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
-  const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, ruta, sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)));
+  const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)));
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
-  this.prepararPatrulla(ruta);
+  this.prepararPatrulla();
   this.despertar();
  }
 
- private prepararPatrulla(ruta: Ruta): Patrulla {
-  this.patrulla ??= new Patrulla(this.mundo(), ruta, Math.random, this.primeraPatrulla);
+ private prepararPatrulla(): Patrulla {
+  this.patrulla ??= new Patrulla(this.mundo(), p => rutaHasta(this.red ??= crearRed(this.zona), this.mundo(), p), Math.random, this.primeraPatrulla);
   if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
   for (let k = this.policias.length; k < 2 && this.muneco; k++) {
    const x = new Policia(this.muneco, TINTA);
@@ -533,24 +530,20 @@ export class Escena {
 
  /** Un fotograma de la gente: anda, te ve y decide. Devuelve si hace falta otro (hay gente cerca). */
  private avanzarGente(dt: number): boolean {
-  const ruta = this.ruta(), p = this.calleActual.p;
-  if (!ruta || !this.muneco) return false;
-  const x = this.transeuntes ??= new Transeuntes(this.mundo(), enRuta(ruta, ruta.cruce).p);
+  const p = this.calleActual.p;
+  if (!this.muneco) return false;
+  const x = this.transeuntes ??= new Transeuntes(this.mundo());
   x.suerte = this.suerteTestigo;
   const libre = this.patrulla?.soltar();
   if (libre && this.secreta !== null) { x.devolver(this.secreta, libre); this.secreta = null; }
-  if (!x.activos(p)) {
-   for (const q of this.peatones.values()) q.grupo.visible = false;
-   return false;
-  }
   if (this.piezas.pintando || this.posteres.mano) { this.delito = 1; this.lugarDelito = [p[0], p[1]]; }
   this.piezas.pintando = false;
   this.delito = Math.max(0, this.delito - dt);
-  const e = this.patrulla?.estado, atento = !e || (e.fase === 'calma' && !e.coche);
+  const e = this.patrulla?.estado, atento = !e || (e.fase === 'calma' && !e.coche && !this.patrulla!.vetado(p));
   const sucesos = x.avanzar(dt, { p, delinque: this.delito > 0, atento });
   for (const s of sucesos) {
-   if (s.tipo === 'avisa') this.prepararPatrulla(ruta).llamar(this.lugarDelito);
-   if (s.tipo === 'secreta') { this.secreta = s.quien.id; this.prepararPatrulla(ruta).secreta(s.quien, [p[0], p[1]]); }
+   if (s.tipo === 'avisa') this.prepararPatrulla().llamar(this.lugarDelito);
+   if (s.tipo === 'secreta') { this.secreta = s.quien.id; this.prepararPatrulla().secreta(s.quien, [p[0], p[1]]); }
   }
   const gente = x.gente;
   for (const [id, q] of this.peatones) q.grupo.visible = id === this.secreta || gente.some(a => a.id === id);
@@ -569,6 +562,8 @@ export class Escena {
  }
 
  private ponerPeaton(q: Peaton, a: Parameters<Peaton['poner']>[0], dt: number) {
+  // Quien no se ve no se dibuja ni mueve la figura; andar y mirar es cosa de Transeuntes.
+  if (!this.visor.ve(this.mundo(), q.numero, a, dt)) { q.grupo.visible = false; return; }
   q.poner(a, dt, this.camara, !sinMovimiento());
   q.opacidad(this.opacidadEn(a));
  }
@@ -703,8 +698,8 @@ export class Escena {
   }
   this.policias.forEach((q, k) => {
    const a = e.secreta ? undefined : e.agentes[k];
-   q.grupo.visible = !!a;
-   if (!a) return;
+   q.grupo.visible = !!a && this.visor.ve(this.mundo(), -1 - k, a, dt);
+   if (!a || !q.grupo.visible) return;
    q.poner(a, dt);
    q.opacidad(this.opacidadEn(a));
   });
@@ -732,7 +727,7 @@ export class Escena {
    // Se espera a que la pantalla se haya fundido, para que no se vea el salto.
    if (r.p && r.t >= FUNDIDO_S) { this.reaparicion = null; this.recolocar(r.p); }
   }
-  return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!this.reaparicion;
+  return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.vigilada || !!this.reaparicion;
  }
 
  /** Pone al jugador en p, mirando hacia donde estaba. */
@@ -969,7 +964,7 @@ export class Escena {
   else if (this.modo === 'calle') {
    // Al girar el móvil mientras se pinta, la zona tiene que seguir cabiendo entera; el muñeco no se mueve.
    const c = this.creacion;
-   if (c) c.puesto = { ...puestoParaPintar(this.mundo(), this.ruta()!, c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV, medidas(c.sitio))), pies: c.puesto.pies };
+   if (c) c.puesto = { ...puestoParaPintar(this.mundo(), c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV, medidas(c.sitio))), pies: c.puesto.pies };
    this.colocarCamaraCalle();
    this.despertar();
   }
@@ -1004,6 +999,7 @@ export class Escena {
    if (this.despierta) this.pedirDibujo();
   }
   if (this.posteres.animar(ahora)) this.pedirDibujo();
+  if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();
   this.renderer.info.reset();
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';

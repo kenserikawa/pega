@@ -7,11 +7,12 @@ import { AJUSTES } from '../calle/ajustes.ts';
 import { Coche } from '../calle/coche.ts';
 import { crearMundo, libre } from '../calle/mundo.ts';
 import { enMundo, pieDe, tramos } from '../calle/pared.ts';
-import { enRuta, type Ruta, rutaPatrulla, ve } from '../calle/patrulla.ts';
+import { enRuta, ve } from '../calle/patrulla.ts';
 import { Piezas } from '../calle/piezas.ts';
 import { crearTerreno, terrenoDe } from '../calle/terreno.ts';
 import { distanciaPintar, paredParaPoster, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
+import { crearRed, rutaHasta } from '../calle/red.ts';
 import { zonaReal } from './zonaReal.ts';
 
 /** 10 % hacia el este y 5 % hacia el norte, a 20 m sobre el cero. */
@@ -22,7 +23,6 @@ const RELIEVE: Relieve = { x0: -200, z0: -200, paso: 20, columnas: 31, nivel: 65
 const E = edificio('e', caja4(50, 50, 60, 60));
 const LLANA: Zona = { ...ZONA_PRUEBA, limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]], edificios: [E], calles: [], pegables: [], aceras: [], peatonales: [] };
 const M = crearMundo({ ...LLANA, relieve: RELIEVE }), PLANO = crearMundo(LLANA);
-const RUTA: Ruta = { puntos: [[0, 45], [200, 45]], largo: 200, cruce: 55 };
 const cerca = (a: number, b: number, e = 1e-3) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
 
 test('coche: las cuatro ruedas tocan la calzada, hacia donde vaya', () => {
@@ -48,6 +48,7 @@ test('graffiti: guardado, sale a su altura sobre la acera', () => {
  const raiz = new THREE.Group(), p = new Piezas(raiz, [E], () => {}, lienzo, M.terreno), t = tramos(E, M.terreno)[0];
  p.ver([55, 48]);
  p.poner([{ id: 'g1', edificio: 'e', tramo: 0, s: 5, y: 1.25, fecha: '2026-12-27T10:00:00.000Z', trazos: [] }]);
+ p.preparar();
  cerca(raiz.children[0].position.y, pieDe(t, 5) + 1.25);
  cerca(raiz.children[0].position.y, cuesta(55, 50) + 1.25, 0.02);
 });
@@ -60,23 +61,23 @@ test('póster propuesto: el mismo sitio que en llano, a su altura sobre la acera
 });
 
 test('zona de pintar: el marco sube con la acera, y la cámara queda a su altura con el mismo puesto que en llano', () => {
- const [z, l] = [M, PLANO].map(m => zonaParaPintar(m, { ...RUTA }, [55, 45], [55, 48], []));
+ const [z, l] = [M, PLANO].map(m => zonaParaPintar(m, [55, 48], []));
  assert.ok(typeof z === 'object' && typeof l === 'object');
  const { centro } = enMundo(z.sitio.tramo, z.sitio.s, z.sitio.y, 0);
  cerca(centro[1], cuesta(centro[0], centro[2]) + 1.45, 0.01);
- const e = distanciaPintar(16 / 10, 65, { ancho: 3, alto: 1.9 }), a = puestoParaPintar(M, RUTA, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, RUTA, l.sitio, [55, 48], e);
+ const e = distanciaPintar(16 / 10, 65, { ancho: 3, alto: 1.9 }), a = puestoParaPintar(M, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, l.sitio, [55, 48], e);
  cerca(a.camara[1], centro[1]);
  assert.deepEqual([a.pies, a.rumbo, a.camara[0], a.camara[2]], [b.pies, b.rumbo, b.camara[0], b.camara[2]]);
 });
 
 test('los tramos guardados en memoria no se mezclan entre un mundo en cuesta y otro llano', () => {
  paredParaPoster(M, [55, 48]);
- assert.equal(zonaParaPintar(PLANO, { ...RUTA }, [55, 45], [55, 48], []) instanceof Object && 'terreno' in (zonaParaPintar(PLANO, { ...RUTA }, [55, 45], [55, 48], []) as { sitio: { tramo: object } }).sitio.tramo, false);
+ assert.equal(zonaParaPintar(PLANO, [55, 48], []) instanceof Object && 'terreno' in (zonaParaPintar(PLANO, [55, 48], []) as { sitio: { tramo: object } }).sitio.tramo, false);
 });
 
 // Por esto `ve` mira solo los edificios. Si cambian los datos o la esquina y esto falla, habrá que mirar también el suelo.
 test('Malasaña: en la esquina, la cuesta no tapa a nadie de la patrulla', () => {
- const zona = zonaReal(), m = crearMundo(zona), t = terrenoDe(zona), r = rutaPatrulla(zona), c = zona.cruces.find(x => x.id === AJUSTES.esquina.cruce)!.p;
+ const zona = zonaReal(), m = crearMundo(zona), t = terrenoDe(zona), c = zona.cruces.find(x => x.id === AJUSTES.esquina.cruce)!.p, r = rutaHasta(crearRed(zona), m, c)!;
  let n = 0;
  for (let x = -60; x <= 60; x += 6) for (let z = -60; z <= 60; z += 6) {
   const p: Punto = [c[0] + x, c[1] + z];

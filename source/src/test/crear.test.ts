@@ -7,7 +7,6 @@ import { medidas, type Trazo } from '../calle/graffiti.ts';
 import { enMundo, type Sitio, tramos } from '../calle/pared.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { cabeCamara, crearMundo, libre } from '../calle/mundo.ts';
-import { ve, enRuta, rutaPatrulla } from '../calle/patrulla.ts';
 import { distanciaPintar, pasoLateral, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -21,28 +20,27 @@ test('distanciaPintar: la zona cabe entera y centrada, sin alejarse más de la c
 });
 
 
-test('puestoParaPintar: en toda la esquina la cámara cabe, el muñeco pisa libre y la patrulla lo ve', () => {
- const z = zonaReal(), m = crearMundo(z), r = rutaPatrulla(z), c = z.cruces.find(k => k.id === AJUSTES.esquina.cruce)!.p;
+test('puestoParaPintar: en San Bernardo y lejos de allí la cámara cabe y el muñeco pisa libre', () => {
+ const z = zonaReal(), m = crearMundo(z);
  let n = 0;
  const vistas = new Set<string>();
- for (let x = -28; x <= 28; x += 4) for (let y = -28; y <= 28; y += 4) {
+ for (const c of [z.cruces.find(k => k.id === AJUSTES.esquina.cruce)!.p, ...z.cruces.map(k => k.p).slice(0, 3)]) for (let x = -28; x <= 28; x += 4) for (let y = -28; y <= 28; y += 4) {
   const p: [number, number] = [c[0] + x, c[1] + y];
   if (!libre(m, p)) continue;
-  const q = zonaParaPintar(m, r, c, p, []);
-  if (typeof q === 'string' || vistas.has(`${q.sitio.tramo.edificio}${q.sitio.tramo.indice}`)) continue;
-  vistas.add(`${q.sitio.tramo.edificio}${q.sitio.tramo.indice}`);
   for (const aspecto of [390 / 844, 1280 / 800]) {
-   const s = puestoParaPintar(m, r, q.sitio, p, distanciaPintar(aspecto, 65, medidas(q.sitio))), t = `${p} ${aspecto.toFixed(2)}`;
+   const q = zonaParaPintar(m, p, [], mide => distanciaPintar(aspecto, 65, mide)), k = typeof q === 'string' ? '' : `${aspecto}${q.sitio.tramo.edificio}${q.sitio.tramo.indice}`;
+   if (typeof q === 'string' || vistas.has(k)) continue;
+   vistas.add(k);
+   const s = puestoParaPintar(m, q.sitio, p, distanciaPintar(aspecto, 65, medidas(q.sitio))), t = `${p} ${aspecto.toFixed(2)}`;
    assert.ok(cabeCamara(m, [s.camara[0], s.camara[2]], s.camara[1], 0.2), `cámara ${t}`);
    assert.ok(libre(m, s.pies), `pies ${t}`);
    // De frente: la cámara está en la perpendicular del centro de la zona y mira hacia él.
    const { centro, normal: w } = enMundo(q.sitio.tramo, q.sitio.s, q.sitio.y, 0), cx = centro[0] - s.camara[0], cz = centro[2] - s.camara[2];
    assert.ok(Math.abs(cx * w[1] - cz * w[0]) < 1e-6 && Math.abs(s.camara[1] - centro[1]) < 1e-9, `centrada ${t}`);
    assert.ok(Math.abs(Math.sin(s.rumbo) + w[0]) < 1e-6 && Math.abs(Math.cos(s.rumbo) + w[1]) < 1e-6, `de frente ${t}`);
-   // Con sitio y a la vista, a la izquierda: la mano derecha queda del lado de la pintura.
+   // Con sitio, a la izquierda: la mano derecha queda del lado de la pintura.
    const l = medidas(q.sitio).ancho / 2 + 0.15, izquierda: [number, number] = [centro[0] - w[1] * l + w[0] * 0.65, centro[2] + w[0] * l + w[1] * 0.65];
-   if (libre(m, izquierda) && Array.from({ length: Math.floor(r.largo) }, (_, d) => d).some(d => ve(m, enRuta(r, d).p, izquierda))) assert.ok((s.pies[0] - centro[0]) * w[1] - (s.pies[1] - centro[2]) * w[0] < -1, `izquierda ${t}`);
-   assert.ok(Array.from({ length: Math.floor(r.largo) }, (_, d) => d).some(d => ve(m, enRuta(r, d).p, s.pies)), `no se ve ${t}`);
+   if (libre(m, izquierda)) assert.ok((s.pies[0] - centro[0]) * w[1] - (s.pies[1] - centro[2]) * w[0] < -1, `izquierda ${t}`);
    n++;
   }
  }

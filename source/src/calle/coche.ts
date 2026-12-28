@@ -8,7 +8,7 @@ import { LLANO, type Terreno } from './terreno.ts';
 const RADIO_RUEDA = 0.32;
 const RUEDAS = { x: 0.82, z: 1.35 };        // del centro del coche a cada rueda
 const PARPADEO = 250;                       // ms por lado
-const ENCENDIDA = '#ff5a36', APAGADA = '#f3d9d2';
+const ENCENDIDAS = ['#d3122c', '#1a3fd6'], APAGADA = '#e3e3ea'; // roja y azul
 
 export class Coche {
  readonly grupo = new THREE.Group();
@@ -47,7 +47,7 @@ export class Coche {
   this.grupo.position.set(e.p[0], (di + dd + ti + td) / 4 - BORDILLO, e.p[1]);
   this.grupo.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lado.crossVectors(arriba, frente), arriba, frente));
   const cual = Math.floor(ahora / PARPADEO) % 2;
-  this.luces.forEach((m, k) => m.color.set(!parpadea || k === cual ? ENCENDIDA : APAGADA));
+  this.luces.forEach((m, k) => m.color.set(!parpadea || k === cual ? ENCENDIDAS[k] : APAGADA));
  }
 
  dispose(): void {

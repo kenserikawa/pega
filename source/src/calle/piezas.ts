@@ -1,5 +1,6 @@
 // Los graffitis en las fachadas: una hoja transparente por pieza, de lo que mida su zona, delante de los trazos de la pared y
-// detrás de los pósters. Solo se ven a pie de calle, a 150 m o menos, como los pósters.
+// detrás de los pósters. Solo se ven a pie de calle, a 150 m o menos, como los pósters;
+// las demás no gastan memoria: cada lienzo son de 3 a 6 MB.
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dosTonos } from './estilo.ts';
@@ -10,6 +11,7 @@ import { LLANO, type Terreno } from './terreno.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 const VISTA = 150;
+const SOLTAR = 190;         // más lejos se suelta el lienzo (con margen, para no soltar y preparar en el borde)
 const DETRAS = 0.005;       // por detrás de los pósters
 const PX = 0.512;           // píxeles por milímetro: 2 m son 1024
 const MOTA = 0.8;           // lo opaco de las salpicaduras
@@ -82,7 +84,8 @@ export class Piezas {
  private lista: Pieza[] = [];
  private hojas = new Map<string, Hoja>();
  private desde: Punto | null = null;
- private montado = false;
+ /** Dónde va cada pieza de la lista, por lugar; null si su pared ya no existe o ahí no cabe. */
+ private sitios = new Map<string, Sitio | null>();
  private terreno: Terreno;
 
  constructor(raiz: THREE.Group, edificios: Edificio[], alCambiar: () => void, lienzo: () => HTMLCanvasElement = lienzoNuevo, terreno: Terreno = LLANO) {
@@ -94,7 +97,7 @@ export class Piezas {
  /** Las piezas que tiene que haber. Las de una pared que ya no existe, o donde ya no caben, no se muestran. */
  poner(lista: Pieza[]): void {
   this.lista = lista.slice();
-  if (this.montado) this.actualizar();
+  this.actualizar();
   this.alCambiar();
  }
 
@@ -112,7 +115,11 @@ export class Piezas {
    this.alCambiar();
    return;
   }
-  if (!h) { h = this.crear(null, sitio); this.hojas.set(k, h); }
+  if (!h) {
+   const suya = this.lista.find(p => lugar(p.edificio, p.tramo, p.s, medidas(p)) === k);
+   h = suya ? this.montar(suya, sitio) : this.crear(null, sitio);
+   this.hojas.set(k, h);
+  }
   if (!h.base) { h.base = this.nuevoLienzo(h.sitio); this.ctx(h.base).drawImage(h.lienzo, 0, 0); }
   this.componer(h, t);
   this.alCambiar();
@@ -120,8 +127,26 @@ export class Piezas {
 
  ver(desde: Punto | null): void {
   this.desde = desde ? [desde[0], desde[1]] : null;
-  if (desde && !this.montado) { this.montado = true; this.actualizar(); }
-  for (const h of this.hojas.values()) h.malla.visible = this.seVe(h);
+  for (const [k, h] of this.hojas) {
+   h.malla.visible = this.seVe(h);
+   if (desde && !h.base && this.aDistancia(h.sitio) > SOLTAR) this.quitar(k, h);
+  }
+ }
+
+ /** Prepara la pieza a la vista más cercana que falte. Devuelve si queda otra. Una por fotograma: cada una cuesta unos milisegundos. */
+ preparar(): boolean {
+  if (!this.desde) return false;
+  let mejor: { k: string; p: Pieza; sitio: Sitio; d: number } | null = null, faltan = 0;
+  for (const p of this.lista) {
+   const k = lugar(p.edificio, p.tramo, p.s, medidas(p)), sitio = this.hojas.has(k) ? null : this.sitios.get(k);
+   if (!sitio) continue;
+   const d = this.aDistancia(sitio);
+   if (d > VISTA) continue;
+   faltan++;
+   if (!mejor || d < mejor.d) mejor = { k, p, sitio, d };
+  }
+  if (mejor) this.hojas.set(mejor.k, this.montar(mejor.p, mejor.sitio));
+  return faltan > 1;
  }
 
  /** La pieza visible más cercana que corta el rayo, de frente. */
@@ -144,8 +169,21 @@ export class Piezas {
  }
 
  private seVe(h: Hoja): boolean {
-  const d = this.desde, p = h.malla.position;
-  return !!d && Math.hypot(p.x - d[0], p.z - d[1]) <= VISTA;
+  return this.aDistancia(h.sitio) <= VISTA;
+ }
+
+ /** Metros desde donde se está; infinito desde el aire. */
+ private aDistancia({ tramo, s, y }: Sitio): number {
+  const d = this.desde;
+  if (!d) return Infinity;
+  const { centro } = enMundo(tramo, s, y, 0);
+  return Math.hypot(centro[0] - d[0], centro[2] - d[1]);
+ }
+
+ private montar(p: Pieza, sitio: Sitio): Hoja {
+  const h = this.crear(p.id, sitio);
+  this.pintar(h, p.trazos);
+  return h;
  }
 
  private ctx(l: HTMLCanvasElement) { return l.getContext('2d')!; }
@@ -193,18 +231,18 @@ export class Piezas {
   const quedan = new Set<string>();
   for (const p of this.lista) {
    const mide = medidas(p), k = lugar(p.edificio, p.tramo, p.s, mide);
-   let h = this.hojas.get(k);
-   if (!h) {
-    const t = tramoDe(this.porId, p.edificio, p.tramo, this.terreno);
-    if (!t || p.s < mide.ancho / 2 || p.s > t.largo - mide.ancho / 2) continue;
-    h = this.crear(p.id, { tramo: t, s: p.s, y: p.y, ...mide });
-    this.hojas.set(k, h);
-   }
-   h.id = p.id;
    quedan.add(k);
+   if (!this.sitios.has(k)) {
+    const t = tramoDe(this.porId, p.edificio, p.tramo, this.terreno);
+    this.sitios.set(k, t && p.s >= mide.ancho / 2 && p.s <= t.largo - mide.ancho / 2 ? { tramo: t, s: p.s, y: p.y, ...mide } : null);
+   }
+   const h = this.hojas.get(k);
+   if (!h) continue; // la prepara preparar() cuando toque
+   h.id = p.id;
    this.pintar(h, p.trazos);
   }
   // La hoja con un trazo en curso y aún sin pieza se queda hasta que se termine o se descarte.
+  for (const k of this.sitios.keys()) if (!quedan.has(k)) this.sitios.delete(k);
   for (const [k, h] of this.hojas) if (!quedan.has(k) && !(h.id === null && h.base)) this.quitar(k, h);
  }
 
