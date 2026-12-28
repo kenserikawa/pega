@@ -206,7 +206,7 @@ test('cada casilla tiene sus UV: la 0, arriba a la izquierda', () => {
  const us = uv.filter((_, i) => i % 2 === 0), vs = uv.filter((_, i) => i % 2 === 1);
  assert.deepEqual([Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)], [0, 0.25, 0.75, 1]);
 });
-test('a más de 40 m y desde el aire no se ven', () => {
+test('a más de 60 m y desde el aire no se ven', () => {
  const { raiz, p } = nuevo(); p.poner([PEG], firmas);
  p.ver([0, 75]); assert.equal(mallas(raiz).length, 0);
  p.ver([0, 12]); assert.equal(mallas(raiz).length, 1);
@@ -220,6 +220,14 @@ test('se rehace al moverse más de 10 m, y lo que está a 40 m está siempre', (
  p.ver([0, 21]); assert.equal(mallas(raiz)[0], primera);
  p.ver([0, 22]); assert.equal(triangulos(mallas(raiz)[0]), suyos(PEG, ENCIMA));
  assert.equal(todas(raiz).length, 1);
+});
+test('las de encima se dibujan después, esté quien esté más cerca', () => {
+ const { raiz, p } = nuevo(), ALTA = { ...ENCIMA, v: 1.58 };
+ for (const [de, desde] of [[PEG, [0, 12]], [ALTA, [0.01, 8]]] as [Pegatina, Punto][]) {
+  p.poner(de === PEG ? [PEG, { ...ALTA, u: 0.3 }] : [{ ...ALTA, id: 's1', u: 0.3 }, { ...PEG, id: 's2' }], firmas); p.ver(desde);
+  const ys = alturas(mallas(raiz)[0]), media = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+  assert.equal(media(ys.slice(0, 4)) < media(ys.slice(-4)), de === PEG);
+ }
 });
 test('lo que se pone estando en el aire se ve al bajar al mismo sitio', () => {
  const { raiz, p } = nuevo(); p.poner([PEG], firmas); p.ver([0, 12]); p.ver(null);

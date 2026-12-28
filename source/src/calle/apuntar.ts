@@ -10,6 +10,8 @@ export type Blanco = { tipo: 'pared'; sitio: Sitio } | { tipo: 'objeto'; sitio: 
 export type Propuesta = { blanco: Blanco; metros: number; camino: Punto[] | null; desde: Punto; rumbo: number };
 
 const MOVERSE = 0.5, GIRARSE = 0.35; // m y rad
+/** Algo más que lo que pide objetoAMano para proponer un objeto (2 m y 35°): así no va y viene en el límite. */
+const SEGUIR = { metros: 2.5, angulo: Math.PI / 3 };
 
 /** A cuántos metros queda, en horizontal. */
 export function metrosA(b: Blanco, p: Punto): number {
@@ -33,7 +35,8 @@ export function elegirBlanco(m: Mundo, pegables: Pegable[], desde: Punto, rumbo:
 /**
  * Lo que se propone ahora, con lo propuesto `antes`. Lo tocado vale mientras siga a ALCANCE. Lo demás solo se vuelve a elegir
  * al andar más de MOVERSE o al quedar fuera de alcance; girarse solo sirve para proponer un objeto al que se mira (si no,
- * al buscar otro sitio con la vista la cámara volvería sola al de antes). Si no cambia, `blanco` es el mismo.
+ * al buscar otro sitio con la vista la cámara volvería sola al de antes). Un objeto no se cambia por una pared mientras siga
+ * delante. Si no cambia, `blanco` es el mismo.
  */
 export function proponer(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: number, giro: number, tocado: Blanco | null, antes: Propuesta | null): Propuesta | null {
  if (tocado && metrosA(tocado, desde) <= ALCANCE) return { blanco: tocado, metros: 0, camino: null, desde: [desde[0], desde[1]], rumbo };
@@ -49,5 +52,11 @@ export function proponer(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: num
  const nueva = elegirBlanco(m, pegables, desde, rumbo, giro);
  // una pared a mano no se corre por andar: se cambia al dejarla atrás
  if (nueva && aMano && antes.blanco.tipo === 'pared' && nueva.blanco.tipo === 'pared') return { ...nueva, blanco: antes.blanco, metros: 0, camino: null };
+ // y al pasar junto a un objeto no se alterna con la pared: se deja cuando queda a más de SEGUIR.metros o a un lado
+ if (nueva?.blanco.tipo === 'pared' && aMano && antes.blanco.tipo === 'objeto') {
+  const { objeto } = antes.blanco.sitio.superficie, o = pegables.find(x => x.id === objeto)!, dx = o.p[0] - desde[0], dz = o.p[1] - desde[1], da = Math.atan2(dx, dz) - rumbo;
+  const sitio = Math.hypot(dx, dz) <= SEGUIR.metros && Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) <= SEGUIR.angulo && objetoAMano(m, [o], desde, null, giro);
+  if (sitio) return { ...nueva, blanco: { tipo: 'objeto', sitio }, metros: 0, camino: null };
+ }
  return nueva;
 }

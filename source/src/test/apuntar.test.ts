@@ -72,3 +72,16 @@ test('proponer: la pared propuesta no se corre al andar mientras siga a mano', (
  const c = proponer(M, [], [55, 40], 0, GIRO, null, null)!, d = proponer(M, [], [55, 46.5], 0, GIRO, null, c)!;
  assert.equal(que(c), 'pared con flecha'); assert.equal(que(d), 'pared'); // con flecha sí: al llegar es la de aquí
 });
+test('proponer: andando junto a una farola y una pared no se alternan; al dejarla a un lado, la pared', () => {
+ const f = farola([55, 47]), vistos: string[] = [];
+ let antes: Propuesta | null = null;
+ // pasa a 0,9 m de la farola, con la fachada siempre a mano
+ for (let x = 52.5; x < 58; x += 0.1) {
+  antes = proponer(M, [f], [x, 47.9], Math.PI / 2, GIRO, null, antes);
+  if (vistos.at(-1) !== que(antes)) vistos.push(que(antes));
+ }
+ assert.deepEqual(vistos, ['pared', 'f', 'pared']);
+ const a = proponer(M, [f], [55, 48.6], ESPALDA, GIRO, null, null)!, b = proponer(M, [f], [55.6, 48.6], ESPALDA + 0.8, GIRO, null, a)!;
+ assert.equal(que(a), 'f'); assert.equal(que(b), 'f'); // a 57° o menos sigue
+ assert.equal(que(proponer(M, [f], [55.6, 48.6], 0, GIRO, null, a)), 'pared'); // de espaldas, no
+});

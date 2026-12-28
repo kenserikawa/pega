@@ -6,7 +6,7 @@ import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
 import { contornoMaqueta, Maqueta } from './maqueta.ts';
-import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { choque, type EnMarcha, gravedad, PATRULLA, TURISMO } from './atropello.ts';
@@ -107,7 +107,7 @@ export class Escena {
  readonly materiales: Materiales;
  /** Los pósters pegados: solo se ven a pie de calle, a 150 m o menos. */
  readonly posteres: Posteres;
- /** Las pegatinas de señales, farolas y semáforos: solo se ven a pie de calle, a 40 m o menos. */
+ /** Las pegatinas de señales, farolas y semáforos: solo se ven a pie de calle; hasta 40 m, siempre (alguna, hasta 60). */
  readonly pegatinas: Pegatinas;
  /** Los graffitis: se ven como los pósters, y también mientras se pintan. */
  readonly piezas: Piezas;
@@ -940,7 +940,7 @@ export class Escena {
    c.t = Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1));
    const velocidad = this.acercarse(c, c.pies, Math.atan2(c.punto[0] - c.pies[0], c.punto[2] - c.pies[1]));
    if (c.t < 1) return velocidad;
-   this.mirarA(c.punto, encuadrePared(this.camara.aspect));
+   this.mirarA(c.punto, encuadreObjeto(this.camara.aspect, Math.hypot(c.punto[0] - c.pies[0], c.punto[2] - c.pies[1])));
    this.brazo.apuntar(c.punto);
    return 0;
   }

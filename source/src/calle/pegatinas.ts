@@ -1,6 +1,7 @@
 // Las pegatinas de señales, farolas y semáforos: 10 × 10 cm de papel blanco con la firma, dobladas sobre su superficie.
 // Todas las cercanas van en una sola malla, con las firmas en las casillas de un atlas. Solo se ven a pie de calle:
-// se funden las que están a CERCA m y se rehace al moverse más de MOVERSE, así que a 40 m están siempre.
+// se funden las que están a CERCA m y se rehace al moverse más de MOVERSE, así que hasta 40 m están
+// siempre y alguna se ve hasta 60.
 import * as THREE from 'three';
 import type { Pegable, Punto } from '../../datos/lib/tipos.ts';
 import { dosTonos } from './estilo.ts';
@@ -244,7 +245,7 @@ export class Pegatinas {
   this.alCambiar();
  }
 
- /** null: desde el aire, todo oculto. Un punto: están todas las que quedan a 40 m o menos. */
+ /** null: desde el aire, todo oculto. Un punto: están todas las que quedan a 40 m o menos, y puede que alguna hasta 60. */
  ver(desde: Punto | null): void {
   this.desde = desde ? [desde[0], desde[1]] : null;
   if (!desde) this.quitarPrevia();
@@ -341,7 +342,8 @@ export class Pegatinas {
   const firmas = new Set<string>();
   for (const { p } of cercanas) if (firmas.size < FIRMAS_MAX) firmas.add(p.firma);
   this.repartir(firmas);
-  const dibujadas = cercanas.filter(x => firmas.has(x.p.firma));
+  // Las de encima, después: a partir de unos 29 m la profundidad ya no distingue dos capas, y a igual profundidad gana la última.
+  const dibujadas = cercanas.filter(x => firmas.has(x.p.firma)).sort((a, b) => a.capa - b.capa);
   const hojas = dibujadas.map(x => hoja(x.sitio, x.pie, SEPARACION + CAPA * x.capa, uvDe(this.casillas.get(x.p.firma)!, this.lado)));
   let hasta = 0;
   this.tramos = dibujadas.map((x, i) => ({ id: x.p.id, hasta: hasta += hojas[i].indices.length / 3 }));

@@ -240,7 +240,10 @@ function apuntarCilindro(s: Cilindro, { origen: o, dir: d }: Rayo): Punteria | n
   const x = t0 + (t1 - t0) / 3, y = t1 - (t1 - t0) / 3;
   if (lejos(x) < lejos(y)) t1 = y; else t0 = x;
  }
- return en(t0, lejos(t0) / t0);
+ // Rozándolo se tocaría justo el canto, y media pegatina quedaría por detrás: se corre hacia quien toca hasta que se ve entera.
+ const r = en(t0, lejos(t0) / t0), frente = Math.atan2(px, pz), falta = Math.atan2(Math.sin(r.u - frente), Math.cos(r.u - frente));
+ const ve = Math.max(0, Math.PI / 2 - LADO_PEGATINA / 2 / s.r);
+ return { ...r, u: frente + acotar(falta, -ve, ve) };
 }
 
 function apuntarPlana(s: Plana, rayo: Rayo): Punteria | null {

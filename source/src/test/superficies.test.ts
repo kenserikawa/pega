@@ -95,7 +95,9 @@ test('objetoTocado: fallar por poco vale; por mucho, no', () => {
  // a 3 m y 0,02 rad, la tolerancia son 6 cm: la columna (r = 7 cm) se acierta hasta 13 cm del eje
  const x = tocar([farola], [0, 1.5, 13], [0.11, 1.5, 10]) as Impacto;
  assert.equal(donde(x), 'farola:1 columna/0');
- cerca(x.sitio.v, 1.5); assert.ok(x.sitio.u > 1.4 && x.sitio.u < 1.8, `${x.sitio.u}`); // por el lado que se rozó
+ cerca(x.sitio.v, 1.5);
+ // por el lado que se rozó, pero sin pasar al otro lado del poste: el canto de la pegatina queda justo donde deja de verse
+ cerca(x.sitio.u + 0.05 / 0.07, Math.PI / 2, 1e-6);
  assert.equal(tocar([farola], [0, 1.5, 13], [0.3, 1.5, 10]), null);
 });
 test('objetoTocado: rozar la columna justo por encima de la base es la columna; la base se acierta por su tapa', () => {

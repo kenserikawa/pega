@@ -16,12 +16,13 @@ import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
 import { COLORES, Paint } from './Paint.tsx';
 import { enMundo, type Sitio } from './pared.ts';
 import { conParedAMano, distanciaPintar, type NoPintar, posterAMano, zonaParaPintar } from './zonas.ts';
-import { type Blanco, proponer, type Propuesta } from './apuntar.ts';
+import { type Blanco, metrosA, proponer, type Propuesta } from './apuntar.ts';
 import { objetoAMano, type SitioObjeto } from './superficies.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Castigo } from './castigo.ts';
-import { encuadrePara, encuadrePared } from './camara.ts';
+import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
+import { pegatinasDePrueba } from './prueba.ts';
 import { accionDe, AEREA_DESDE_LA_CALLE, type Momento } from './teclado.ts';
 import { type Mando, Teclas } from './Teclas.tsx';
 import { esFalloDeWebgl } from './webgl.ts';
@@ -111,6 +112,8 @@ const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) 
 const EN_EL_SUELO = 'Espera a levantarte.';
 /** Con ?patrulla=ya, la primera llega a los 3 s de ponerse a pintar (para probarla). */
 const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') === 'ya';
+/** Con ?pegatinas=2000, esa cantidad repartida por los objetos a menos de 60 m de donde se baja, sin guardarlas (para medir lo que cuestan). */
+const PEGATINAS = Math.min(10_000, Math.floor(Number(new URLSearchParams(location.search).get('pegatinas'))) || 0);
 
 /** Sin crear un contexto de prueba (crear uno cuesta lo suyo): si el navegador tiene WebGL 2 pero no lo da, lo avisa la escena. */
 function hayWebgl2(): boolean {
@@ -166,6 +169,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const recuperado = useRef(actual.current.modo === 'recuperado');
  const [fase, setFase] = useState<Fase>('nada');
  const { graffiti, descartadas, graffitiActual, cambiar } = useGraffiti();
+ const [prueba, setPrueba] = useState<ReturnType<typeof pegatinasDePrueba> | null>(null);
  const [elegido, setElegido] = useState<Elegido | null>(null);
  const [confirmar, setConfirmar] = useState(false);
  const [apuntado, setApuntado] = useState<Apuntado | null>(null);
@@ -258,8 +262,13 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  useEffect(() => {
   if (estado.tipo !== 'lista') return;
   escena.current?.posteres.poner(datos.posters, datos.firmas);
-  escena.current?.pegatinas.poner(datos.pegatinas, datos.firmas);
- }, [datos, estado.tipo]);
+  escena.current?.pegatinas.poner(prueba ? [...prueba.pegatinas, ...datos.pegatinas] : datos.pegatinas, { ...prueba?.firmas, ...datos.firmas });
+ }, [datos, estado.tipo, prueba]);
+ // Solo la primera vez que se baja: al volver a subir y bajar siguen donde estaban.
+ useEffect(() => {
+  const e = escena.current;
+  if (PEGATINAS > 0 && modo === 'calle' && e) setPrueba(p => p ?? pegatinasDePrueba(e.zona.pegables, e.calleActual.p, PEGATINAS));
+ }, [modo]);
  useEffect(() => { if (estado.tipo === 'lista') escena.current?.piezas.poner(graffiti.piezas); }, [graffiti, estado.tipo]);
  useEffect(() => { if (estado.tipo === 'lista' && descartadas) setNota('Algún graffiti guardado estaba estropeado y no se ha podido recuperar.'); }, [estado.tipo, descartadas]);
  useEffect(() => {
@@ -332,7 +341,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     e.posteres.previa(blanco?.tipo === 'pared' ? { sitio: blanco.sitio, ...firma } : null);
     e.pegatinas.previa(blanco?.tipo === 'objeto' ? { sitio: blanco.sitio, ...firma } : null);
     if (blanco && !camino && !elegida.current && quieto) {
-     e.mirarA(blanco.tipo === 'pared' ? enMundo(blanco.sitio.tramo, blanco.sitio.s, blanco.sitio.y, 0).centro : e.puntoPegatina(blanco.sitio), encuadrePared(e.camara.aspect));
+     if (blanco.tipo === 'pared') e.mirarA(enMundo(blanco.sitio.tramo, blanco.sitio.s, blanco.sitio.y, 0).centro, encuadrePared(e.camara.aspect));
+     else e.mirarA(e.puntoPegatina(blanco.sitio), encuadreObjeto(e.camara.aspect, metrosA(blanco, c.p)));
      propuesta!.rumbo = e.rumboFinal; // este giro lo hace la cámara sola: no cuenta como mirar a otro sitio
     }
    }
