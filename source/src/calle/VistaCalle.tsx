@@ -175,6 +175,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [apuntado, setApuntado] = useState<Apuntado | null>(null);
  /** La pared o el objeto que se ha tocado al apuntar. */
  const elegida = useRef<Blanco | null>(null);
+ const proponerYa = useRef(() => {}); // sin esperar al siguiente repaso: la vista previa va pegada a la mirada
  const [capturado, setCapturado] = useState(false);
  const [color, setColor] = useState(COLORES[3]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
  /** La pieza que se está pintando: su pared y su id, también si aún no tiene ningún trazo. */
@@ -233,8 +234,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     c.alInteractuar = () => setPista(x => ({ ...x, [e!.modo]: false }));
     c.alAvisar = setNota;
     c.alCapturar = setCapturado;
-    c.alElegirPared = sitio => { elegida.current = { tipo: 'pared', sitio }; };
-    c.alElegirObjeto = sitio => { elegida.current = { tipo: 'objeto', sitio }; };
+    c.alElegirPared = sitio => { elegida.current = { tipo: 'pared', sitio }; proponerYa.current(); };
+    c.alElegirObjeto = sitio => { elegida.current = { tipo: 'objeto', sitio }; proponerYa.current(); };
     c.alTocarPoster = id => manejadores.current.alTocar(id === null ? null : { tipo: 'poster', id });
     c.alTocarPegatina = id => manejadores.current.alTocar({ tipo: 'pegatina', id });
     c.alTocarPieza = id => manejadores.current.alTocar({ tipo: 'pieza', id });
@@ -340,7 +341,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     const { datos: d } = actual.current, quieto = Math.hypot(...e.jugador.v) < 0.1, firma = { firma: d.actual, imagen: d.firmas[d.actual] };
     e.posteres.previa(blanco?.tipo === 'pared' ? { sitio: blanco.sitio, ...firma } : null);
     e.pegatinas.previa(blanco?.tipo === 'objeto' ? { sitio: blanco.sitio, ...firma } : null);
-    if (blanco && !camino && !elegida.current && quieto) {
+    if (blanco && !camino && !elegida.current && quieto && !controles.current?.siguiendo) {
      if (blanco.tipo === 'pared') e.mirarA(enMundo(blanco.sitio.tramo, blanco.sitio.s, blanco.sitio.y, 0).centro, encuadrePared(e.camara.aspect));
      else e.mirarA(e.puntoPegatina(blanco.sitio), encuadreObjeto(e.camara.aspect, metrosA(blanco, c.p)));
      propuesta!.rumbo = e.rumboFinal; // este giro lo hace la cámara sola: no cuenta como mirar a otro sitio
@@ -351,9 +352,10 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    const nuevo = blanco && { blanco, metros: Math.ceil(propuesta!.metros), flecha };
    setApuntado(v => (v?.blanco === nuevo?.blanco && v?.metros === nuevo?.metros && v?.flecha === nuevo?.flecha ? v : nuevo));
   };
+  proponerYa.current = mirar;
   mirar();
   const t = setInterval(mirar, MIRAR_PARED_MS);
-  return () => { clearInterval(t); e.posteres.previa(null); e.pegatinas.previa(null); };
+  return () => { clearInterval(t); proponerYa.current = () => {}; e.posteres.previa(null); e.pegatinas.previa(null); };
  }, [fase, modo, actual]);
  // Al dejar de apuntar, la cámara vuelve a su sitio (tras pegar, cuando ya se ha visto cómo queda).
  const apuntaba = useRef(false), tarda = useRef(0);
@@ -589,8 +591,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {(nota || aviso) && <p className="calle-aviso" role="status">{nota ?? aviso}</p>}
   {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
    ? <p className="calle-pista" role="status">{!apuntado ? 'Por aquí no hay dónde pegar: acércate a una pared, una farola o una señal.'
-    : apuntado.blanco.tipo === 'objeto' ? 'Tu pegatina quedará así · toca otro sitio para cambiarla'
-    : apuntado.flecha === null ? 'Tu póster quedará así · toca otra pared para cambiarlo de sitio'
+    : apuntado.blanco.tipo === 'objeto' ? `Tu pegatina quedará así · ${TACTIL ? 'toca otro sitio' : 'mueve el ratón'} para cambiarla`
+    : apuntado.flecha === null ? `Tu póster quedará así · ${TACTIL ? 'toca otra pared' : 'mueve el ratón'} para cambiarlo de sitio`
      : <><span className="calle-flecha" aria-hidden="true" style={{ transform: `rotate(${apuntado.flecha}rad)` }}>↑</span> Acércate a la pared marcada: {apuntado.metros} m</>}</p>
    : fase === 'crear'
     ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra por la pared para pintar · la rueda cambia la boquilla'}</p>

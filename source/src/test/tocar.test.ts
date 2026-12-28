@@ -21,7 +21,8 @@ function montar({ z = 47, y = 1.5, pegables = [] as Pegable[], pared = true, peg
  const ciudad = pared ? [new THREE.Mesh(new THREE.BoxGeometry(10, 9.6, 10).translate(55, 4.8, 55))] : [];
  const tocable = (id: string, d: number | null) => () => (d === null ? null : { id, distancia: d });
  const escena = { modo: 'calle', volando: false, pegando: false, camara, zona, mundo: () => mundo, grafico: { ciudad, terreno: mundo.terreno }, calleActual: { p, rumbo: 0, cabeceo: 0 },
-  pegatinas: { tocada: tocable('s1', pegatina) }, posteres: { tocado: tocable('p1', poster) }, piezas: { tocada: () => null } };
+  pegatinas: { tocada: tocable('s1', pegatina) }, posteres: { tocado: tocable('p1', poster) }, piezas: { tocada: () => null },
+  alPaso: null as ((dt: number) => boolean) | null, avanzarCalle: () => false, despertar() {}, dejarDeMirar() {} };
  const lienzo = Object.assign(new EventTarget(), { setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }) });
  const c = new Controles(escena as unknown as Escena, lienzo as unknown as HTMLCanvasElement);
  const paredes: Sitio[] = [], objetos: SitioObjeto[] = [], avisos: string[] = [], tocados: (string | null)[] = [];
@@ -33,7 +34,13 @@ function montar({ z = 47, y = 1.5, pegables = [] as Pegable[], pared = true, peg
  const tocar = (x = 400) => {
   for (const tipo of ['pointerdown', 'pointerup']) lienzo.dispatchEvent(Object.assign(new Event(tipo), { clientX: x, clientY: 400, pointerId: 1, pointerType: 'touch', button: 0 }));
  };
- return { c, tocar, paredes, objetos, avisos, tocados, escena };
+ /** Mueve el ratón (sin pulsar) hasta x y deja pasar un fotograma largo. */
+ const raton = (x: number, tipo = 'mouse') => {
+  lienzo.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: x, clientY: 400, movementX: 5, movementY: 0, pointerId: 1, pointerType: tipo, button: -1 }));
+  escena.alPaso!(0.05);
+ };
+ const capturar = (si: boolean) => { Object.assign(document, { pointerLockElement: si ? lienzo : null }); document.dispatchEvent(new Event('pointerlockchange')); };
+ return { c, tocar, raton, capturar, paredes, objetos, avisos, tocados, escena };
 }
 
 test('pegar: en la farola, con una pared o con el cielo detrás, y con el giro que toca', () => {
@@ -100,4 +107,47 @@ test('elegir: una pegatina detrás de un edificio, no', () => {
 test('tocar el cielo desde el aire no hace nada', () => {
  const a = montar({ pared: false }); a.escena.modo = 'aire'; a.tocar();
  assert.deepEqual([a.tocados, a.avisos], [[], []]);
+});
+test('la vista previa sigue a la mirada: con el ratón capturado, lo que hay en el centro', () => {
+ const a = montar({ pegables: [farola([55, 49])] });
+ a.c.modoPegar = true; a.capturar(true);
+ a.escena.alPaso!(0.05);
+ assert.equal(a.objetos.length, 0); assert.equal(a.c.siguiendo, false); // sin mover el ratón, manda la propuesta
+ a.raton(0); // capturado, dónde esté el cursor da igual
+ assert.equal(a.c.siguiendo, true); assert.equal(a.objetos.length, 1);
+ assert.ok(Math.abs(a.objetos[0].v - 1.5) < 1e-6);
+ a.escena.camara.position.y = 1.2; a.escena.camara.lookAt(55, 1.2, 50); a.escena.alPaso!(0.05); // también al andar
+ assert.equal(a.objetos.length, 2); assert.ok(Math.abs(a.objetos[1].v - 1.2) < 1e-6);
+ a.escena.alPaso!(0.05);
+ assert.equal(a.objetos.length, 2, 'si no cambia, no se repite');
+ a.capturar(false);
+});
+test('la vista previa sigue al cursor con el ratón sin capturar: de la farola a la pared y vuelta', () => {
+ const a = montar({ pegables: [farola([55, 49])] });
+ a.c.modoPegar = true;
+ a.raton(400); a.raton(650); a.raton(400);
+ assert.equal(a.objetos.length, 2); assert.equal(a.paredes.length, 1);
+});
+test('seguir a la mirada no avisa ni quita lo que había al mirar donde no se puede pegar', () => {
+ const lejos = montar({ z: 40, pegables: [farola([55, 45.5])] }), esquina = montar({ pegables: [farola([55, 49])], esquina: true }), cielo = montar();
+ cielo.escena.camara.lookAt(55, 9, 46);
+ for (const a of [lejos, cielo, esquina]) {
+  a.c.modoPegar = true; a.raton(400);
+  assert.deepEqual([a.avisos, a.objetos], [[], []]);
+  if (a !== esquina) assert.deepEqual(a.paredes, []); // la esquina es también una pared, y ahí sí se puede
+ }
+});
+test('con el dedo, sin apuntar o a medio pegar, la vista previa no sigue nada', () => {
+ for (const x of ['dedo', 'sin apuntar', 'pegando', 'pausado'] as const) {
+  const a = montar({ pegables: [farola([55, 49])] });
+  a.c.modoPegar = x !== 'sin apuntar'; a.escena.pegando = x === 'pegando'; a.c.pausado = x === 'pausado';
+  a.raton(400, x === 'dedo' ? 'touch' : 'mouse');
+  assert.equal(a.objetos.length + a.paredes.length, 0, x);
+ }
+});
+test('al volver a apuntar manda otra vez la propuesta hasta que se mueva el ratón', () => {
+ const a = montar({ pegables: [farola([55, 49])] });
+ a.c.modoPegar = true; a.raton(400); assert.equal(a.c.siguiendo, true);
+ a.c.modoPegar = false; a.c.modoPegar = true;
+ assert.equal(a.c.siguiendo, false); a.escena.alPaso!(0.05); assert.equal(a.objetos.length, 1);
 });

@@ -3,7 +3,8 @@
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { abierto, areaConSigno } from './geometria.ts';
-import { edificiosCerca, type Mundo } from './mundo.ts';
+import { edificiosAlrededor, edificiosCerca, type Mundo } from './mundo.ts';
+import type { Rayo } from './superficies.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 
 export const LADO = 0.6;          // póster de 60 × 60 cm
@@ -67,6 +68,30 @@ export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number): [number,
  while (izq > 0 && s - izq < hasta) { const d = Math.max(0, izq - PASO_VISTA); if (tapado(d)) break; izq = d; }
  while (der < t.largo && der - s < hasta) { const d = Math.min(t.largo, der + PASO_VISTA); if (tapado(d)) break; der = d; }
  return [izq, der];
+}
+
+/** Dónde da un rayo: a cuántos metros, el punto y hacia dónde mira la cara. */
+export type Golpe = { distancia: number; punto: [number, number, number]; normal: Punto };
+const PAREDES_CERCA = 12; // m: lo que alcanza a haber entre la cámara y un sitio a ALCANCE del muñeco
+
+/**
+ * La primera pared que da al rayo, solo entre los edificios de alrededor de `desde`: lo mismo que lanzarlo contra la ciudad
+ * entera, pero tan barato que se puede hacer en cada fotograma. Una pared por debajo de la acera es que antes estaba el suelo.
+ */
+export function paredEnRayo(m: Mundo, desde: Punto, { origen: o, dir: d }: Rayo): Golpe | null {
+ let mejor: Golpe | null = null;
+ for (const e of edificiosAlrededor(m, desde, PAREDES_CERCA))
+  for (const { a, b, normal, altura } of tramos(e)) {
+   const baja = d[0] * normal[0] + d[2] * normal[1];
+   if (baja >= 0) continue; // de espaldas o de canto
+   const t = ((a[0] - o[0]) * normal[0] + (a[1] - o[2]) * normal[1]) / baja;
+   if (t <= 0 || (mejor && t >= mejor.distancia)) continue;
+   const x = o[0] + d[0] * t, y = o[1] + d[1] * t, z = o[2] + d[2] * t, dx = b[0] - a[0], dz = b[1] - a[1];
+   const k = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz);
+   if (k < 0 || k > 1 || y > altura + m.terreno.cota(x, z)) continue;
+   mejor = { distancia: t, punto: [x, y, z], normal };
+  }
+ return mejor;
 }
 
 /** Qué pared se ha tocado y dónde queda el póster; 'lejos' a más de ALCANCE; 'no-cabe' si la pared es estrecha; 'tapada' si otro edificio no deja sitio; null si no es una pared. */
