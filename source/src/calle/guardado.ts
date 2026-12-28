@@ -26,20 +26,35 @@ const Y_MIN = ABAJO + LADO / 2, Y_MAX = ARRIBA - LADO / 2;
 export const claveLocal = (pathname: string, nombre: string) =>
  `estrato.v2:${pathname.replace(/\/index\.html$/, '/').replace(/\/?$/, '/')}:${nombre}`;
 
-const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-const propia = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+export const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+export const propia = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const numeroEntre = (x: unknown, a: number, b: number): x is number => typeof x === 'number' && Number.isFinite(x) && x >= a && x <= b;
 const esFecha = (x: unknown) => typeof x === 'string' && x.length <= 40 && !Number.isNaN(Date.parse(x));
+
+/** El sitio de un póster, sin mirar su id, su firma ni su fecha: también lo usan las marcas compartidas. */
+export function esSitioPoster(p: Record<string, unknown>): boolean {
+ return typeof p.edificio === 'string' && p.edificio.length >= 1 && p.edificio.length <= 80
+  && Number.isInteger(p.tramo) && numeroEntre(p.tramo, 0, 10_000)
+  && numeroEntre(p.s, 0, 1000)
+  && numeroEntre(p.y, Y_MIN - 1e-6, Y_MAX + 1e-6)
+  && numeroEntre(p.giro, -GIRO_MAX - 1e-9, GIRO_MAX + 1e-9);
+}
+
+/** Lo mismo para una pegatina. */
+export function esSitioPegatina(p: Record<string, unknown>): boolean {
+ return typeof p.objeto === 'string' && p.objeto.length >= 1 && p.objeto.length <= 80
+  && typeof p.parte === 'string' && PARTE.test(p.parte)
+  && Number.isInteger(p.cara) && numeroEntre(p.cara, 0, 2)
+  && numeroEntre(p.u, -2 * Math.PI, 2 * Math.PI)
+  && numeroEntre(p.v, -2.5, 2.5)
+  && numeroEntre(p.giro, -GIRO_PEGATINA - 1e-9, GIRO_PEGATINA + 1e-9);
+}
 
 function esPoster(p: unknown, firmas: Record<string, unknown>): p is Poster {
  return esObjeto(p)
   && typeof p.id === 'string' && ID_POSTER.test(p.id)
   && typeof p.firma === 'string' && propia(firmas, p.firma)
-  && typeof p.edificio === 'string' && p.edificio.length >= 1 && p.edificio.length <= 80
-  && Number.isInteger(p.tramo) && numeroEntre(p.tramo, 0, 10_000)
-  && numeroEntre(p.s, 0, 1000)
-  && numeroEntre(p.y, Y_MIN - 1e-6, Y_MAX + 1e-6)
-  && numeroEntre(p.giro, -GIRO_MAX - 1e-9, GIRO_MAX + 1e-9)
+  && esSitioPoster(p)
   && esFecha(p.fecha);
 }
 
@@ -47,12 +62,7 @@ function esPegatina(p: unknown, firmas: Record<string, unknown>): p is Pegatina 
  return esObjeto(p)
   && typeof p.id === 'string' && ID_PEGATINA.test(p.id)
   && typeof p.firma === 'string' && propia(firmas, p.firma)
-  && typeof p.objeto === 'string' && p.objeto.length >= 1 && p.objeto.length <= 80
-  && typeof p.parte === 'string' && PARTE.test(p.parte)
-  && Number.isInteger(p.cara) && numeroEntre(p.cara, 0, 2)
-  && numeroEntre(p.u, -2 * Math.PI, 2 * Math.PI)
-  && numeroEntre(p.v, -2.5, 2.5)
-  && numeroEntre(p.giro, -GIRO_PEGATINA - 1e-9, GIRO_PEGATINA + 1e-9)
+  && esSitioPegatina(p)
   && esFecha(p.fecha);
 }
 

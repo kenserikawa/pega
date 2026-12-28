@@ -24,7 +24,7 @@ export const medidas = ({ ancho = AJUSTES.zona.ancho, alto = AJUSTES.zona.alto }
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const entre = (x: unknown, a: number, b: number): x is number => typeof x === 'number' && x >= a && x <= b;
 
-function esTrazo(t: unknown): t is Trazo {
+export function esTrazo(t: unknown): t is Trazo {
  return esObjeto(t)
   && typeof t.color === 'string' && COLOR.test(t.color)
   && entre(t.grosor, 1, LIMITE.grosor)
@@ -32,13 +32,19 @@ function esTrazo(t: unknown): t is Trazo {
   && t.puntos.every(v => Number.isInteger(v) && Math.abs(v) <= LIMITE.punto);
 }
 
+/** Dónde está una pieza, y cuánto mide: también lo usan las marcas compartidas. */
+export function esSitioPieza(p: Record<string, unknown>): boolean {
+ return typeof p.edificio === 'string' && p.edificio.length >= 1 && p.edificio.length <= 80
+  && Number.isInteger(p.tramo) && entre(p.tramo, 0, 10_000)
+  && entre(p.s, 0, 1000) && entre(p.y, 0, 10);
+}
+export const esMedida = (v: unknown): v is number => entre(v, ...LIMITE.medidas);
+
 function esPieza(p: unknown): p is Pieza {
  return esObjeto(p)
   && typeof p.id === 'string' && ID.test(p.id)
-  && typeof p.edificio === 'string' && p.edificio.length >= 1 && p.edificio.length <= 80
-  && Number.isInteger(p.tramo) && entre(p.tramo, 0, 10_000)
-  && entre(p.s, 0, 1000) && entre(p.y, 0, 10)
-  && [p.ancho, p.alto].every(v => v === undefined || entre(v, ...LIMITE.medidas))
+  && esSitioPieza(p)
+  && [p.ancho, p.alto].every(v => v === undefined || esMedida(v))
   && typeof p.fecha === 'string' && p.fecha.length <= 40 && !Number.isNaN(Date.parse(p.fecha))
   && Array.isArray(p.trazos) && p.trazos.length <= LIMITE.trazos && p.trazos.every(esTrazo);
 }

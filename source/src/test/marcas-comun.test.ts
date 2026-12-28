@@ -1,0 +1,112 @@
+// Qué marca se acepta: lo mismo en el navegador y en el servidor, donde lo que llega es hostil.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
+
+const firma = 'f' + 'A'.repeat(43);
+const poster: MarcaPoster = { tipo: 'poster', id: idMarca('p'), firma, edificio: 'e1', tramo: 0, s: 2, y: 1.5, giro: 0 };
+const pegatina: MarcaPegatina = { tipo: 'pegatina', id: idMarca('s'), firma, objeto: 'farola-1', parte: 'columna', cara: 0, u: 1, v: 0.5, giro: 0 };
+const trazo: MarcaTrazo = { tipo: 'trazo', id: idMarca('t'), pieza: idMarca('g'), edificio: 'e1', tramo: 0, s: 2, y: 1.5, ancho: 3, alto: 1.9, color: '#ff00aa', grosor: 40, puntos: [0, 0, 100, 50] };
+
+const texto = (s: string) => [...new TextEncoder().encode(s)];
+const be32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+const le = (n: number, bytes: number) => Array.from({ length: bytes }, (_, i) => (n >>> (8 * i)) & 255);
+/** Solo la cabecera: firma e IHDR hasta el alto. */
+const png = (ancho: number, alto: number) => Uint8Array.from([0x89, ...texto('PNG\r\n\x1a\n'), ...be32(13), ...texto('IHDR'), ...be32(ancho), ...be32(alto)]);
+const webp = (trozo: string, datos: number[]) =>
+ Uint8Array.from([...texto('RIFF'), ...le(datos.length + 12, 4), ...texto('WEBP'), ...texto(trozo), ...le(datos.length, 4), ...datos]);
+const vp8 = (ancho: number, alto: number) => webp('VP8 ', [0, 0, 0, 0x9d, 0x01, 0x2a, ...le(ancho, 2), ...le(alto, 2)]);
+const vp8l = (ancho: number, alto: number) => webp('VP8L', [0x2f, ...le((ancho - 1) | ((alto - 1) << 14), 4)]);
+const vp8x = (ancho: number, alto: number) => webp('VP8X', [0, 0, 0, 0, ...le(ancho - 1, 3), ...le(alto - 1, 3)]);
+
+test('devuelve solo los campos conocidos', () => {
+ for (const m of [poster, pegatina, trazo]) assert.deepEqual(leerMarca({ ...m, autor: 'x', html: '<b>' }), m);
+});
+
+test('la copia no comparte los puntos con lo que llegó', () => {
+ const puntos = [0, 0];
+ const leida = leerMarca({ ...trazo, puntos }) as MarcaTrazo;
+ puntos.push(1);
+ assert.deepEqual(leida.puntos, [0, 0]);
+});
+
+test('rechaza lo que no vale', () => {
+ for (const mala of [null, undefined, 3, 'poster', [], {}, { ...poster, tipo: 'quita' }, { ...poster, y: 9 }, { ...poster, s: NaN },
+  { ...poster, s: Infinity }, { ...poster, s: '2' }, { ...poster, firma: 'f1' }, { ...poster, tramo: 1.5 }, { ...poster, edificio: '' },
+  { ...poster, edificio: 'e'.repeat(81) }, { ...poster, giro: 1 }, { ...poster, id: 'p1' }, { ...poster, id: idMarca('s') },
+  { ...poster, id: poster.id + 'A' }, { ...poster, id: poster.id + '\n' }, { ...pegatina, parte: 'lente' }, { ...pegatina, cara: 3 },
+  { ...pegatina, u: 7 }, { ...pegatina, v: -3 }, { ...pegatina, objeto: 5 }, { ...pegatina, firma: undefined },
+  { ...trazo, color: 'red' }, { ...trazo, grosor: 0 }, { ...trazo, puntos: [1] }, { ...trazo, puntos: [] }, { ...trazo, puntos: [0.5, 1] },
+  { ...trazo, puntos: [0, 5001] }, { ...trazo, puntos: 'xx' }, { ...trazo, puntos: new Array(4) }, { ...trazo, puntos: Array(4000).fill(-5000) },
+  { ...trazo, pieza: 'g1' }, { ...trazo, ancho: 11 }, { ...trazo, alto: undefined }, { ...trazo, y: -1 }])
+  assert.equal(leerMarca(mala), null, JSON.stringify(mala)?.slice(0, 200));
+});
+
+test('no acepta campos heredados ni trucos con __proto__', () => {
+ assert.equal(leerMarca(Object.create(poster)), null);
+ assert.equal(leerMarca(JSON.parse(`{"__proto__":${JSON.stringify(poster)}}`)), null);
+ assert.deepEqual(leerMarca(JSON.parse(`{"__proto__":{"autor":"x"},${JSON.stringify(poster).slice(1)}`)), poster);
+});
+
+test('8 KB como mucho, contados en bytes UTF-8', () => {
+ const bytes = (m: unknown) => new TextEncoder().encode(JSON.stringify(m)).length;
+ const conPuntos = (base: MarcaTrazo, n: number): MarcaTrazo => ({ ...base, puntos: Array(n).fill(-5000) });
+ let n = 2;
+ while (bytes(conPuntos(trazo, n + 2)) <= LIMITES.trazoBytes) n += 2;
+ assert.notEqual(leerMarca(conPuntos(trazo, n)), null);
+ assert.equal(leerMarca(conPuntos(trazo, n + 2)), null);
+ // los mismos caracteres, pero el nombre del edificio ocupa el doble en bytes
+ const largo = { ...trazo, edificio: 'n'.repeat(80) };
+ let k = 2;
+ while (bytes(conPuntos(largo, k + 2)) <= LIMITES.trazoBytes) k += 2;
+ const corto = conPuntos(largo, k);
+ const ancho = { ...corto, edificio: 'ñ'.repeat(80) };
+ assert.ok(JSON.stringify(ancho).length <= LIMITES.trazoBytes && bytes(ancho) > LIMITES.trazoBytes);
+ assert.notEqual(leerMarca(corto), null);
+ assert.equal(leerMarca(ancho), null);
+});
+
+test('los ids no se repiten y pasan la validación', () => {
+ const ids = new Set<string>();
+ for (let i = 0; i < 1000; i++) {
+  const id = idMarca('p');
+  assert.match(id, /^p[\w-]{22}$/);
+  assert.notEqual(leerMarca({ ...poster, id }), null);
+  ids.add(id);
+ }
+ assert.equal(ids.size, 1000);
+});
+
+test('la firma se identifica por su contenido', async () => {
+ const a = await idFirma(png(256, 256));
+ assert.match(a, /^f[\w-]{43}$/);
+ assert.equal(await idFirma(png(256, 256)), a);
+ assert.notEqual(await idFirma(png(256, 255)), a);
+ // SHA-256 de «abc», conocido
+ assert.equal(await idFirma(new TextEncoder().encode('abc')), 'fungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0');
+ assert.notEqual(leerMarca({ ...poster, firma: a }), null);
+});
+
+test('mide la imagen sin abrirla', () => {
+ for (const imagen of [png, vp8, vp8l, vp8x]) {
+  assert.equal(ladoImagen(imagen(256, 256)), 256);
+  assert.equal(ladoImagen(imagen(100, 200)), 200);
+  assert.equal(ladoImagen(imagen(200, 100)), 200);
+ }
+ assert.equal(ladoImagen(png(20000, 20000)), 20000);
+ assert.equal(png(20000, 20000).length, 24);
+ assert.equal(ladoImagen(vp8x(20000, 1)), 20000);
+ assert.equal(ladoImagen(new TextEncoder().encode('<svg/>')), null);
+});
+
+test('una cabecera cortada o falsa no mide nada ni rompe', () => {
+ for (const imagen of [png, vp8, vp8l, vp8x]) {
+  const entera = imagen(256, 256);
+  for (let n = 0; n < entera.length; n++) assert.equal(ladoImagen(entera.subarray(0, n)), null, `${imagen.name} cortada en ${n}`);
+ }
+ assert.equal(ladoImagen(png(0, 256)), null);
+ assert.equal(ladoImagen(vp8(0, 256)), null);
+ assert.equal(ladoImagen(webp('ALPH', Array(20).fill(1))), null);
+ assert.equal(ladoImagen(webp('VP8 ', Array(10).fill(0))), null); // sin código de arranque
+ assert.equal(ladoImagen(webp('VP8L', Array(10).fill(0))), null); // sin la marca 0x2f
+});
