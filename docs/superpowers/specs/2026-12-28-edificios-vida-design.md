@@ -95,13 +95,13 @@ La gente, los coches, las latas, el sonido y la patrulla los lleva otra sesión 
 - Viviendas: ventana con reja y una línea de zócalo.
 
 **Plantas altas**, según la casa:
-- balcón (el de hoy: hueco, barandilla y losa);
+- balcón: el hueco baja hasta la losa, con su barandilla (un trazo menos que el de antes; ver «Cambios al construir»);
 - balcón corrido: los huecos, y la barandilla y la losa de lado a lado de la fachada;
 - ventana con alféizar, más corta;
 - mixto: balcones abajo y ventanas en la última planta;
 - en las partes de 10 plantas o más (se mira la parte del edificio, no la parcela: casi todas las parcelas mezclan alturas): ventanal ancho con parteluz, o franja corrida por planta con un solo cristal, según la casa.
 
-**En toda fachada:** cornisa bajo el borde del tejado y, con dos plantas o más, imposta entre la planta baja y la primera.
+**En toda fachada:** cornisa bajo el borde del tejado y, con dos plantas o más, imposta entre la planta baja y la primera, a 3,0 m de la base.
 
 **Persianas.** En parte de las ventanas, a medio bajar: una línea y el cristal más corto, así que arriba queda blanco. En unas pocas, bajada del todo: sin cristal.
 
@@ -109,7 +109,7 @@ La gente, los coches, las latas, el sonido y la patrulla los lleva otra sesión 
 
 **Lo que se conserva.** `fachadasACalle`, `trazosFachada`, `cristalesFachada`, `crearTrazos` y `crearCristales` siguen llamándose igual y con la misma forma de entrada y de salida. A `Fachada` se le añaden campos (la casa y sus portales); los que tiene no cambian. `bajo: true` sigue siendo solo el escaparate, que es lo que usan los reflejos. El trato de las cuestas (la puerta a la altura de la acera, la primera planta que cabe) no cambia. Todo sale de la semilla: misma zona, mismos trazos.
 
-**Proporciones de partida** (se afinan mirando capturas, sin salirse del presupuesto): casas comerciales, 70 %; en ellas, tres de cada cuatro vanos con escaparate y uno con persiana echada. Plantas altas: balcón 40 %, balcón corrido 22 %, ventana 23 %, mixto 15 %; en partes altas, mitad ventanal y mitad franja. Persiana a medio bajar, 15 % de las ventanas; bajada del todo, 5 %. Macetas 6 %, aire 3 %, toldo de balcón 4 %, ropa tendida 2 %.
+**Proporciones de partida** (se afinan mirando capturas, sin salirse del presupuesto): casas comerciales, 70 %; en ellas, tres de cada cuatro vanos con escaparate y uno con persiana echada. Plantas altas: balcón 40 %, balcón corrido 22 %, ventana 23 %, mixto 15 %; en partes altas, mitad ventanal y mitad franja. Persiana a medio bajar, 15 % de las ventanas; bajada del todo, 5 %. Macetas 6 %, aire 3 %, toldo de balcón 4 %, ropa tendida 2 %. (Construido: bajada del todo, 7 %; macetas 2,5 %, aire 1 %, toldo 3 %, ropa 0,8 %.)
 
 **Presupuesto.** Hoy son 798.866 trazos y 124.533 cristales en el barrio (contados en b2d80ff con la zona real, en llano). Cada trazo son 4 triángulos, y los trazos a la vista son cerca de la mitad de los triángulos de un fotograma: aquí es donde se gana o se pierde rendimiento. El balcón corrido, la ventana con alféizar y la franja gastan menos que el balcón de hoy; con lo ahorrado se pagan cornisas, impostas, persianas y balcones con vida, y debe sobrar. Meta: un 10 % menos de trazos que hoy. Un test cuenta el barrio entero, en llano y con el relieve, y falla si se pasa de la cifra de hoy en trazos o en cristales; las dos cifras van como constantes en el test.
 
@@ -136,7 +136,7 @@ El fichero es una base de datos derivada de OpenStreetMap: se publica bajo ODbL,
 
 **Al bajar a la calle** se espera a que la vida de alrededor esté montada o haya fallado, igual que se espera hoy a los objetos y a los trazos, pero como mucho 2,5 s: con la descarga colgada se baja sin ella. Si llega después, aparece cuando llega.
 
-**Mallas.** Por cada trozo de 200 m, una sola malla con todo (troncos, copas, bancos, papeleras, mesas, sillas, toldos, banderolas con su pictograma…), con un solo material: el sombreado de dos tonos de siempre, con color por vértice y un atlas pequeño dibujado en un lienzo para los pictogramas (el resto de la malla apunta a una celda blanca). Así es un dibujo por trozo y pasada. Da y recibe sombra. Se montan a ratos y se ven a pie de calle a 150 m o menos, como los objetos. Los contornos los pone el postproceso, sin hacer nada.
+**Mallas.** (Construido de otra manera: dos mallas que siguen a quien anda; ver «Cambios al construir».) Por cada trozo de 200 m, una sola malla con todo (troncos, copas, bancos, papeleras, mesas, sillas, toldos, banderolas con su pictograma…), con un solo material: el sombreado de dos tonos de siempre, con color por vértice y un atlas pequeño dibujado en un lienzo para los pictogramas (el resto de la malla apunta a una celda blanca). Así es un dibujo por trozo y pasada. Da y recibe sombra. Se montan a ratos y se ven a pie de calle a 130 m o menos. Los contornos los pone el postproceso, sin hacer nada.
 
 **Programas.** Ese material y el de las palomas son programas nuevos para la tarjeta. Para que no den un tirón al aparecer, una malla de prueba de cada uno (un triángulo, oculta) está en la escena desde el constructor y entra en los ensayos de `pasoDeCalentar`, con el resto.
 
@@ -145,8 +145,8 @@ El fichero es una base de datos derivada de OpenStreetMap: se publica bajo ODbL,
 - banco, papelera, aparcabicis y fuente;
 - boca de metro: poste con rombo;
 - parada: poste con bandera;
-- toldo: paño inclinado con faldón, a rayas en hostelería y liso en tiendas, por encima de 2,2 m;
-- banderola: placa pequeña perpendicular a la fachada, a unos 3 m, con el pictograma por las dos caras (jarra, taza, cubiertos, bolsa, cesta, percha, libro, cruz, tijeras). Es lo que se ve al andar por una calle estrecha; un rótulo plano sobre la pared casi no se vería;
+- toldo: paño inclinado con faldón, a rayas en hostelería y liso en tiendas, por encima de 2,5 m (de 3,0 m en la pared a 2,68 m en el borde, y el faldón hasta 2,5 m);
+- banderola: placa pequeña perpendicular a la fachada, a 3,5 m, sobre el toldo, con el pictograma por las dos caras (jarra, taza, cubiertos, bolsa, cesta, percha, libro, cruz, tijeras). Es lo que se ve al andar por una calle estrecha; un rótulo plano sobre la pared casi no se vería;
 - terraza: mesa redonda y dos sillas por cada sitio del fichero.
 
 **Colores:** solo `BLANCO`, `SOMBRA`, `CANTO`, `CALZADA` y `TINTA`. Los árboles son azules y blancos.
@@ -195,6 +195,46 @@ Cada parte se cierra con tests, build, captura y medida antes de empezar la sigu
 Orden: fachadas; balcones con vida; fichero de vida; árboles y mobiliario; comercios y terrazas; palomas; cierre.
 
 Al acabar: README, este documento con lo que haya cambiado y `docs/superpowers/plans/2026-12-28-edificios-resultado.md` con números y capturas de antes y después, y lo que no se ha podido comprobar (móvil real, Safari).
+
+## Cambios al construir
+
+Lo que se ha hecho distinto de lo escrito arriba, y por qué. Las medidas, en `docs/superpowers/plans/2026-12-28-edificios-resultado.md`.
+
+**Fachadas.**
+- El balcón baja hasta la losa (5 trazos en vez de 6) y la ventana usa el alféizar como lado de abajo (4): sin ese ahorro no salía la tinta para cornisas, persianas y adornos.
+- La imposta va siempre que hay dos plantas o más, a 3,0 m de la base, también en cuesta.
+- Persianas bajadas del todo, 7 % (con 5 % los cristales se pasaban del presupuesto).
+- Un portal más por cada 35 m de fachada a la calle, no cada 30.
+- Adornos más escasos y más baratos: toldo 3 %, macetas 2,5 %, aire 1 %, ropa 0,8 %. El margen de triángulos que dejaron las fachadas se guardó para los árboles.
+- La tinta del barrio queda un 8,5 % por debajo de antes en trazos y un 0,7 % en cristales: la meta del 10 % no se alcanza; el tope (no pasar de antes) sí.
+
+**Fichero de vida.**
+- Además de lo que se quita, el guion cuenta aparte lo que OpenStreetMap trae de fuera del barrio (la caja de la descarga es mayor).
+- Un árbol o un mueble vale si está «a la vista de una calle», no «junto a una calle»: las plazas son más anchas que ese margen.
+- Cada árbol lleva su talla (0, 1 o 2), según el hueco hasta la fachada más cercana: por semilla, las copas de las calles estrechas atravesaban balcones.
+- Locales: la pared tiene que dar de verdad a la calle, sin poste dentro del toldo, y dos toldos no se pisan; el vano con un cartel de calle o una señal de pared a menos de 1,2 m se salta; las casas de una planta no llevan locales; un local vacío (`shop=vacant`) no cuenta. Cada local guarda el ancho de su toldo.
+- Mesas: solo en bares, cafés y restaurantes; ninguna ante un portal ni más allá del final de su pared. Con el paso de 2,3 m hasta el bordillo quedan 35 en todo el barrio.
+- Resultado: 1.526 árboles, 141 bancos, 197 papeleras, 13 bocas de metro, 41 paradas, 46 aparcabicis, 17 fuentes, 1.195 locales y 35 mesas; 14,8 KB comprimido.
+
+**Vida en la web.**
+- El código va dentro del trozo de la calle, no en uno aparte.
+- En vez de una malla por trozo fijo, dos mallas que se rehacen alrededor de quien anda cada 15 m: la de cerca (hasta 75 m, da sombra, lo lleva todo) y la de lejos (de 75 a 130 m, sin sombra, solo árboles y con menos detalle). Con trozos fijos, La Palma y Fuencarral se pasaban de triángulos y cuatro sitios de dibujos; así son cinco dibujos más por fotograma. A cambio, la vida se ve hasta 130 m y no 150, y un banco o un toldo aparecen al acercarse a 75 m.
+- Árboles de 34 triángulos (los pequeños) y 54 (medianos y grandes), con alcorque redondo.
+- Las copas no empiezan todas a 3 m: en los árboles pequeños (los de las calles estrechas), entre 2,3 y 3,0 m; en los medianos, entre 2,5 y 3,3 m; en los grandes, de 2,9 m para arriba. Una copa baja puede tapar desde la cámara la esquina alta de lo que se pinta.
+- Las rayas del toldo van en la textura, no en la geometría (8 triángulos por toldo).
+- El toldo sube: de 3,0 m en la pared a 2,68 m en el borde, con el faldón hasta 2,5 m. Con el del diseño (faldón a 2,12 m), en móvil tapaba la parte alta de lo que se pinta (hasta 2,4 m) y de los pósters (hasta 2,5 m). La banderola va encima, a 3,5 m.
+- Una mesa choca como tres círculos en fila (la mesa y sus dos sillas).
+- Las mesas van a 0,8 m de la pared y su choque y el de la pared se pisan: entre la mesa y la pared no se pasa. Para que nadie se colara a través de ella, `moverCuerpo` (en `mundo.ts`) gana una comprobación, además de la línea de `empujar`: el paso de reserva no entra en un obstáculo. Quien ya está dentro de uno (porque le ha llegado encima) sí puede andar para salir.
+- «1 m libre hasta la pared» y «1,5 m al eje de una calle peatonal» se miden al centro del árbol o del mueble, no a su borde. Se pasa en todos; en dos sitios (un árbol y una papelera a 1,03 m de la pared) un peatón que elige camino no lo ve holgado.
+- En `escena.ts` hay, junto al montaje, un método nuevo (`trabajoDeVida`), que `unTrabajoDeFondo` llama dos veces. Al subir a la vista aérea, la vida se oculta sola (lo hace `Vida.animar` cuando no hay nadie en la calle): `ponerModo` no se toca.
+- En `ajustes.ts`, el bloque `vida` va antes de `boquillas`, no al final.
+- `transeuntes.ts`, que es de la rama `autor`, cambia una línea: al elegir por dónde andar, un peatón evita también los obstáculos nuevos. Sin ella se quedaba andando contra un banco.
+
+**Palomas.**
+- Además de bancos y fuentes (que cuentan triple), se posan junto a los árboles; si no hay nada de eso a mano o no hay sitio, en la acera. Las calles peatonales no tienen trato aparte.
+- No dan sombra.
+- La cabeza va en el azul claro del cielo (`CIELO`, de `paleta.ts`), que no estaba entre los colores previstos para lo nuevo.
+- Solo piden que se siga dibujando cuando alguna está a la vista: fuera de la vista no mantienen despierto el bucle de dibujo.
 
 ## Decisiones mías, sin confirmar por Ken
 
