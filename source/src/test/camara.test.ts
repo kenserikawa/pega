@@ -151,11 +151,11 @@ test('mirarDesdeDetras: lo que se quiere ver queda en el centro de la cámara', 
 });
 test('encuadreObjeto: la pegatina que el muñeco acaba de pegar queda en el centro y se ve casi de frente', () => {
  const pies: [number, number, number] = [20, 0, 20];
- for (const metros of [0.55, 0.8, 2, 4]) for (const aspecto of [0.46, 1.6]) {
-  const meta: [number, number, number] = [20, 1.5, 20 + metros], e = encuadreObjeto(aspecto, metros), r = mirarDesdeDetras(m, pies, meta, e);
+ for (const v of [0.3, 1.5, 2.5]) for (const metros of [0.55, 0.8, 2, 4]) for (const aspecto of [0.46, 1.6]) {
+  const meta: [number, number, number] = [20, v, 20 + metros], e = encuadreObjeto(aspecto, metros), r = mirarDesdeDetras(m, pies, meta, e);
   const { posicion: c } = camaraDetras(m, pies, r.rumbo, r.cabeceo, e);
-  cerca([Math.atan2(meta[0] - c[0], meta[2] - c[2])], [r.rumbo], 0.01);
-  assert.ok(Math.abs(r.rumbo) < 40 * Math.PI / 180, `a ${metros} m la ve a ${r.rumbo} rad`);
+  cerca([Math.atan2(meta[0] - c[0], meta[2] - c[2]), Math.atan2(meta[1] - c[1], Math.hypot(meta[0] - c[0], meta[2] - c[2]))], [r.rumbo, r.cabeceo], 2 * Math.PI / 180); // a 0,55 m, las de 0,3 y 2,5 m de alto topan con CABECEO y quedan a menos de 2° del centro
+  assert.ok(Math.abs(r.rumbo) < 40 * Math.PI / 180, `a ${metros} m y ${v} de alto la ve a ${r.rumbo} rad`);
  }
 });
 test('rumboDespejado: ni los policías ni la pared quedan entre la cámara y quien está en el suelo', () => {

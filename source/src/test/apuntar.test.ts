@@ -85,3 +85,15 @@ test('proponer: andando junto a una farola y una pared no se alternan; al dejarl
  assert.equal(que(a), 'f'); assert.equal(que(b), 'f'); // a 57° o menos sigue
  assert.equal(que(proponer(M, [f], [55.6, 48.6], 0, GIRO, null, a)), 'pared'); // de espaldas, no
 });
+test('proponer: andando junto a una señal de varias placas se sigue proponiendo la placa, no el poste ni la pared', () => {
+ const placas = ['R-101', 'R-101'].map(codigo => ({ codigo, descripcion: codigo, alta: '2016-10-07' }));
+ const s: Pegable = { id: 's', tipo: 'senal', p: [55, 47], rumbo: -Math.PI / 2, placas, soporte: 'poste', posicion: 'real' }, vistos: string[] = [];
+ let antes: Propuesta | null = null;
+ // hacia ella, viéndola de frente, y con la fachada siempre a mano
+ for (let x = 52.5; x < 54.5; x += 0.1) {
+  antes = proponer(M, [s], [x, 47.7], Math.PI / 2, GIRO, null, antes);
+  const b = antes!.blanco, q = b.tipo === 'pared' ? 'pared' : `${b.sitio.superficie.parte}/${b.sitio.superficie.cara}`;
+  if (vistos.at(-1) !== q) vistos.push(q);
+ }
+ assert.deepEqual(vistos, ['pared', 'placa:1/0']);
+});

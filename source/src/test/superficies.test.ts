@@ -96,9 +96,21 @@ test('objetoTocado: fallar por poco vale; por mucho, no', () => {
  const x = tocar([farola], [0, 1.5, 13], [0.11, 1.5, 10]) as Impacto;
  assert.equal(donde(x), 'farola:1 columna/0');
  cerca(x.sitio.v, 1.5);
- // por el lado que se rozó, pero sin pasar al otro lado del poste: el canto de la pegatina queda justo donde deja de verse
- cerca(x.sitio.u + 0.05 / 0.07, Math.PI / 2, 1e-6);
+ assert.ok(x.sitio.u > 0); // por el lado que se rozó
  assert.equal(tocar([farola], [0, 1.5, 13], [0.3, 1.5, 10]), null);
+});
+test('objetoTocado: al rozar un poste, la esquina de fuera queda a 75° o menos de quien toca, con su giro; si no cabe, centrada', () => {
+ const senalA: Senal = { ...senal(), p: [0, 10] }, tope = 75 * Math.PI / 180;
+ for (const giro of [0, GIRO_PEGATINA, -GIRO_PEGATINA]) for (const lado of [1, -1]) for (const [o, r, y] of [[farola, 0.07, 1.5], [farola, 0.15, 0.4], [senalA, 0.038, 1]] as [Pegable, number, number][]) {
+  const caso = `r ${r} giro ${giro} lado ${lado}`, x = objetoTocado([o], LLANO, hacia([0, y, 13], [lado * (r + 0.03), y, 10]), R, Infinity, [0, 13], giro) as Impacto;
+  assert.ok(x && typeof x === 'object', caso);
+  const fuera = Math.max(...esquinas(x.sitio).map(([a]) => a * lado / r));
+  if (r === 0.038) cerca(x.sitio.u, 0); // la pegatina da casi la vuelta: no hay lado que elegir
+  else { assert.ok(x.sitio.u * lado > 0, caso); cerca(fuera, tope); }
+ }
+ // de lleno, justo donde se toca, aunque sea cerca del canto
+ const u = 1.2, x = objetoTocado([farola], LLANO, hacia([0, 1.5, 13], [Math.sin(u) * 0.07, 1.5, 10 + Math.cos(u) * 0.07]), R, Infinity, [0, 13], GIRO_PEGATINA) as Impacto;
+ cerca(x.sitio.u, u);
 });
 test('objetoTocado: rozar la columna justo por encima de la base es la columna; la base se acierta por su tapa', () => {
  assert.equal(donde(tocar([farola], [0, 0.65, 13], [0.1, 0.65, 10])), 'farola:1 columna/0');
@@ -223,4 +235,14 @@ test('objetoAMano: en una señal o un semáforo, el poste; en una de pared, la p
  for (const p of [[10, 1.5], [11.4, 0.6], [10, 1], [8.7, 0.5]] as Punto[])
   assert.match(objetoAMano(m, [senal('pared')], p, null, 0)?.superficie.parte ?? 'nada', /^placa:/, `${p}`);
  assert.equal(objetoAMano(VACIO, [senal('pared')], [10, -1.5], null, 0), null); // por detrás no hay cara
+});
+test('objetoAMano: en una señal con el poste tapado por varias placas, la cara de la placa que se ve; si ninguna vale, el poste', () => {
+ const varias: Senal = { ...senal(), placas: ['R-101', 'R-101'].map(placa) }, una: Senal = { ...senal(), placas: [placa('R-101')] };
+ const que = (o: Pegable, p: Punto, m = VACIO) => { const s = objetoAMano(m, [o], p, null, 0.1); return s && `${s.superficie.parte}/${s.superficie.cara}`; };
+ assert.ok(puntoDe(encajar(parte(varias, 'poste'), 0, 1.5, 0.1)!, 0).centro[1] < 1.2);
+ for (const [p, cara] of [[[10, 1.5], 0], [[11, 0.8], 0], [[10, -1.5], 1], [[9, -0.8], 1]] as [Punto, number][]) assert.equal(que(varias, p), `placa:1/${cara}`, `${p}`);
+ assert.equal(que(una, [10, 1.5]), 'poste/0'); assert.equal(que(una, [10, -1.5]), 'poste/0');
+ assert.equal(que(varias, [11.5, 0.035]), 'poste/0');  // de canto: entre las dos caras
+ assert.equal(que(varias, [10, -3.99]), 'poste/0');    // el poste, a 3,99 m; la cara de atrás, a más de 4
+ assert.equal(que(varias, [10, -3.9]), 'placa:1/1');
 });
