@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import { libre, type Mundo, salidaDe, sobreCalzada } from './mundo.ts';
+import { libre, type Mundo, recintoEn, salidaDe, sobreCalzada } from './mundo.ts';
 import type { Jugador } from './fisica.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
 
@@ -298,7 +298,12 @@ export class Patrulla {
    return;
   }
   // Te hayan pillado o no, los policías vuelven al coche, el coche se va y hasta entonces no viene otro.
-  if (this.deCalle) { this.libre = this.caza?.agentes[0] ?? null; this.caza = null; this.deCalle = false; }
+  if (this.deCalle) {
+   // El secreta sale de donde se haya colado antes de volver a ser uno más.
+   const a = this.caza?.agentes[0] ?? null;
+   if (a && (a.trepa !== undefined || recintoEn(this.m, a.p) !== null) && !this.caza!.volver(dt)) return;
+   this.libre = this.caza?.agentes[0] ?? a; this.caza = null; this.deCalle = false;
+  }
   if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) c.parada = null; } }
   else if (c) { this.mover(c, dt); if (c.atras ? c.d <= 0 : c.d >= c.r.largo) this.coche = null; }
   if (c) return;
@@ -312,7 +317,7 @@ export class Patrulla {
  private buscarCamino(turnos: number): Punto[] {
   const x = this.aPie;
   if (!x) return [];
-  for (let k = 0; k < turnos && !x.hallado; k++) { const r = x.g.next(); if (r.done) x.hallado = r.value?.camino.reverse() ?? []; }
+  for (let k = 0; k < turnos && !x.hallado; k++) { const r = x.g.next(); if (r.done) x.hallado = r.value?.camino.reverse().filter(q => libre(this.m, q)) ?? []; } // sin los puntos de encima de una reja
   return x.hallado ?? [];
  }
 
@@ -349,8 +354,9 @@ export class Patrulla {
   this.cuenta = AJUSTES.aviso;
   this.bloqueado = 0;
   this.caza = new Persecucion(this.m, p);
-  const para = enRuta(r, parada).p;
-  this.aPie = ve(this.m, para, p) ? null : { g: buscarAndando(this.m, p, ANDANDO_MAX, q => lejos(q, para) < CELDA, q => Math.max(0, lejos(q, para) - CELDA)), hallado: null };
+  // Entre la calle y un recinto se va trepando; si no hace falta, se rodean las rejas.
+  const para = enRuta(r, parada).p, trepan = recintoEn(this.m, p) !== recintoEn(this.m, para);
+  this.aPie = ve(this.m, para, p) ? null : { g: buscarAndando(this.m, p, ANDANDO_MAX, q => lejos(q, para) < CELDA, q => Math.max(0, lejos(q, para) - CELDA), q => libre(this.m, q, !trepan)), hallado: null };
   let d = parada, queda = this.cuenta;
   while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d, parada) * PASO); queda -= PASO; }
   this.coche = { r, d, velocidad: crucero(r, d, parada), parada, quieto: Math.max(0, queda), atras: r.largo - parada < Math.min(SITIO, parada) };

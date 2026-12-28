@@ -4,8 +4,8 @@ import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearJugador } from '../calle/fisica.ts';
-import { bajadaHacia, crearMundo, cruzaValla, libre, moverCuerpo, puntosDeAcera, recintoEn, salidaDe, sitioDePie, vistaLibre } from '../calle/mundo.ts';
-import { pasosReaparicion } from '../calle/patrulla.ts';
+import { alturaSuelo, bajadaHacia, crearMundo, cruzaValla, libre, moverCuerpo, puntosDeAcera, recintoEn, salidaDe, sitioDePie, vistaLibre } from '../calle/mundo.ts';
+import { pasosReaparicion, Patrulla } from '../calle/patrulla.ts';
 import { Persecucion } from '../calle/persecucion.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { crearRed, rutaHasta } from '../calle/red.ts';
@@ -90,25 +90,67 @@ test('coches: ni el tráfico ni la patrulla cruzan vallas ni entran en recintos'
   for (let i = 1; i < ruta!.puntos.length; i++) assert.equal(mal(ruta!.puntos[i - 1], ruta!.puntos[i]), false);
  }
 });
-test('policía: a través de la reja no te coge, y se rinde como si no te viera', () => {
+/** Un sitio junto a la reja del patio, por la calle (`p`) y por dentro (`q`). */
+const enLaReja = () => { const c = [...juntoAVallas(0.42)].filter(x => recintoEn(M, x.q) === recintoEn(M, PATIO) && recintoEn(M, x.p) === null); return c[Math.floor(c.length / 2)]; };
+test('vigilante: a través de la reja no te coge ni la trepa, y se rinde como si no te viera', () => {
  // En medio de la reja: en la punta, por la esquina del edificio, se asoma y te vuelve a ver un momento.
- const c = [...juntoAVallas(0.42)].filter(x => recintoEn(M, x.q) === recintoEn(M, PATIO) && recintoEn(M, x.p) === null), { p, q } = c[Math.floor(c.length / 2)];
- const x = new Persecucion(M, q);
- x.desde(crearJugador(M, p, 0));
- let fin: string | null = null, t = 0;
- for (; t < 20 && !fin; t += 1 / 30) { fin = x.avanzar(1 / 30, q, [0, 0]); assert.equal(recintoEn(M, x.agentes[0].p), null); }
- assert.equal(fin, 'perdido');
- assert.ok(t < AJUSTES.policia.sinVerte + 2, String(t));
+ for (const aturdido of [false, true]) {
+  const { p, q } = enLaReja(), x = new Persecucion(M, p, AJUSTES.policia, false);
+  x.desde(crearJugador(M, q, 0));
+  if (aturdido) x.aturdir(0, AJUSTES.latas.aturde);
+  let fin: string | null = null, t = 0;
+  for (; t < 20 && !fin; t += 1 / 30) { fin = x.avanzar(1 / 30, p, [0, 0]); assert.notEqual(recintoEn(M, x.agentes[0].p), null); }
+  assert.equal(fin, 'perdido');
+  assert.ok(t < AJUSTES.policia.sinVerte + 2, String(t));
+ }
 });
-test('policía: aturdido por una lata al otro lado de la reja, también acaba perdiéndote', () => {
- const c = [...juntoAVallas(0.42)].filter(x => recintoEn(M, x.q) === recintoEn(M, PATIO) && recintoEn(M, x.p) === null), { p, q } = c[Math.floor(c.length / 2)];
- const x = new Persecucion(M, q);
+test('policía: si te ve al otro lado de la reja, la trepa y te coge; tarda lo mismo que tú y no la atraviesa', () => {
+ const { p, q, n } = enLaReja(), yo: Punto = [q[0] + n[0] * 2, q[1] + n[1] * 2], x = new Persecucion(M, yo);
+ assert.ok(libre(M, yo));
  x.desde(crearJugador(M, p, 0));
- x.aturdir(0, AJUSTES.latas.aturde);
- let fin: string | null = null, t = 0;
- for (; t < 20 && !fin; t += 1 / 30) fin = x.avanzar(1 / 30, q, [0, 0]);
- assert.equal(fin, 'perdido');
- assert.ok(t < AJUSTES.policia.sinVerte + 2, String(t));
+ let fin: string | null = null, t = 0, trepa = 0, alto = 0, antes = x.agentes[0];
+ for (; t < 20 && !fin; t += 1 / 30) {
+  fin = x.avanzar(1 / 30, yo, [0, 0]);
+  const a = x.agentes[0];
+  if (a.trepa !== undefined) { trepa += 1 / 30; alto = Math.max(alto, a.y - alturaSuelo(M, a.p)); assert.notEqual(fin, 'atrapado'); }
+  if (cruzaValla(M, antes.p, a.p)) assert.ok(a.trepa !== undefined, 'solo se cruza trepando');
+  assert.ok(lejos(antes.p, a.p) < 0.4, 'sin saltos');
+  antes = a;
+ }
+ assert.equal(fin, 'atrapado');
+ assert.ok(Math.abs(trepa - AJUSTES.sigilo.trepar) < 0.1, String(trepa));
+ assert.ok(alto > 1.5, String(alto));
+ // Y vuelve por donde vino, trepándola otra vez.
+ for (t = 0; t < 20 && !x.volver(1 / 30); t += 1 / 30) if (x.agentes[0]) antes = x.agentes[0];
+ assert.ok(t < 20);
+ assert.equal(recintoEn(M, antes.p), null);
+ assert.equal(antes.trepa, undefined);
+});
+test('patrulla: pintando dentro de cualquier recinto, se bajan, trepan y te cogen, y luego se van', () => {
+ const red = crearRed(Z, M), mal: string[] = [];
+ let n = 0;
+ for (const r of RECINTOS) {
+  const j = Math.floor(r.filas.length / 2), f = r.filas[j], p: Punto = [(r.x0 + f[0] + Math.floor(f[1] / 2)) / 2, (r.z0 + j) / 2];
+  if (!libre(M, p)) continue;
+  n++;
+  const x = new Patrulla(M, q => rutaHasta(red, M, salidaDe(M, q) ?? q), () => 0, [0, 0]), visto: string[] = [];
+  let t = 0;
+  for (; t < 60 && !visto.includes('atrapado') && !visto.includes('escapas'); t += 1 / 30) visto.push(...x.avanzar(1 / 30, { p, v: [0, 0], creando: true }));
+  if (!visto.includes('atrapado')) { mal.push(`${p.map(Math.round)}: ${visto}`); continue; }
+  for (t = 0; t < 120 && (x.estado.fase !== 'calma' || x.estado.agentes.length || x.estado.coche); t += 1 / 30) x.avanzar(1 / 30, { p: r.salidas[0], v: [0, 0], creando: false });
+  if (t >= 120) mal.push(`${p.map(Math.round)}: no se van`);
+ }
+ assert.ok(n > 10, String(n));
+ assert.deepEqual(mal, []);
+});
+test('policía secreta: si acaba dentro de un recinto, sale antes de volver a ser un transeúnte', () => {
+ const { p, q, n } = enLaReja(), yo: Punto = [q[0] + n[0] * 2, q[1] + n[1] * 2], x = new Patrulla(M, () => null);
+ x.secreta(crearJugador(M, p, 0), yo);
+ const visto: string[] = [];
+ let suelto = null;
+ for (let t = 0; t < 40 && !suelto; t += 1 / 30) { visto.push(...x.avanzar(1 / 30, { p: yo, v: [0, 0], creando: false })); suelto = x.soltar(); }
+ assert.deepEqual(visto, ['atrapado', 'pillado']);
+ assert.ok(suelto && recintoEn(M, suelto.p) === null && libre(M, suelto.p) && suelto.trepa === undefined);
 });
 test('reaparecer: desde dentro de cualquier recinto se acaba fuera', () => {
  for (const r of RECINTOS) {

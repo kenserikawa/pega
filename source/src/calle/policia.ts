@@ -7,7 +7,7 @@ import type { Agente } from './persecucion.ts';
 import { ABIERTOS } from './cuerpo.ts';
 import { TINTA } from './paleta.ts';
 import { figurasDe } from './figuras.ts';
-import { Animador, mezclarPoses, poseAturdido, posePorra } from './poses.ts';
+import { Animador, mezclarPoses, poseAturdido, posePorra, poseTrepar } from './poses.ts';
 
 const UNIFORME = '#9db0ec';
 /** El del vigilante de un recinto: que no se confunda con la policía. */
@@ -66,7 +66,7 @@ export class Policia {
   const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]), vy: a.vy, estado: a.estado, t: a.t }, dt);
   this.mareo = a.aturdido ? Math.min(1, this.mareo + 5 * dt) : Math.max(0, this.mareo - 3 * dt);
   this.reloj += dt;
-  const de = posePorra(pose, a.porra, a.golpe);
+  const de = a.trepa !== undefined ? poseTrepar(pose, a.trepa) : posePorra(pose, a.porra, a.golpe);
   this.muneco.poner(this.mareo > 0 ? mezclarPoses(de, poseAturdido(de, this.reloj), this.mareo) : de);
   girarPorra(this.porra, a.golpe);
   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);

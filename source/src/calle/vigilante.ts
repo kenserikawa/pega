@@ -99,7 +99,7 @@ export class Vigilante {
   const ve = this.ve && dentro;
   this.nota = Math.max(0, Math.min(1, this.nota + (ve ? dt / this.tarda(lejos(this.agente.p, j.p)) : -dt / OLVIDA_S)));
   if (this.nota >= 1) {
-   this.caza = new Persecucion(this.m, j.p, RITMO);
+   this.caza = new Persecucion(this.m, j.p, RITMO, false);
    this.caza.desde(this.agente);
    this.vuelta = null;
    this.fase = 'persigue';

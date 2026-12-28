@@ -116,13 +116,13 @@ export function cercaDelLimite(m: Mundo, p: Punto): boolean {
  return false;
 }
 
-/** Fuera de los edificios, a 0,4 m o más de toda pared y dentro del límite (o a menos de 25 m de él). */
-export function libre(m: Mundo, p: Punto): boolean {
+/** Fuera de los edificios, a 0,4 m o más de toda pared y dentro del límite (o a menos de 25 m de él). Sin `rejas`, como si no las hubiera: para quien las trepa. */
+export function libre(m: Mundo, p: Punto, rejas = true): boolean {
  const c = celdaDe(m, p);
  if (c) {
   for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p)) return false;
   for (const s of c.paredes) if (rozaPared(p, s, RADIO)) return false;
-  for (const s of c.vallas) if (rozaPared(p, s, RADIO)) return false;
+  if (rejas) for (const s of c.vallas) if (rozaPared(p, s, RADIO)) return false;
  }
  return cercaDelLimite(m, p);
 }

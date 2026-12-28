@@ -3,10 +3,11 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { ANDAR, crearJugador, type Jugador, pasoJugador, QUIETO } from './fisica.ts';
 import { cruzaValla, libre, type Mundo, vistaLibre } from './mundo.ts';
+import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
 
 /** `porra`: de 0 (abajo) a 1 (en alto, a punto de alcanzarte). `golpe`: de 0 (en alto) a 1 (abajo del todo). */
-/** `aturdido`: segundos que le quedan sin poder correr ni ver, tras darle una lata. */
-export type Agente = Jugador & { porra: number; golpe: number; aturdido?: number };
+/** `aturdido`: segundos que le quedan sin poder correr ni ver, tras darle una lata. `trepa`: de 0 a 1, lo que lleva de pasar una reja; sin él, no está en ninguna. */
+export type Agente = Jugador & { porra: number; golpe: number; aturdido?: number; trepa?: number };
 const GOLPE_S = 0.75;      // un porrazo de cada uno; van alternos
 const AL_LADO = 0.8;       // m de quien está en el suelo
 
@@ -16,17 +17,21 @@ const LLEGAR = 0.6;        // m a los que se da por pisado un punto
 const ATASCO_S = 0.35;     // sin avanzar: se rodea lo que haya
 const RODEO_S = 0.5;
 const LLEGAN = 2.5;        // m a los que ya han mirado bien donde pintabas
+const REJA = 2;            // m por delante en que una reja le corta el paso: la trepa
+const HUECO_REJA = 0.7;    // m entre dos que trepan a la vez
 const RECUERDAN = 200;     // puntos del rastro que miran, del último hacia atrás
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? */
 export const seVe = (m: Mundo, a: Punto, b: Punto, max: number) => { const d = lejos(a, b); return d <= max && (d < 0.5 || vistaLibre(m, a, b, d) >= d - 0.5); };
 
-type Interno = { delante?: boolean; a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Punto; atasco: number; rodeo: number; lado: number };
+type Interno = { delante?: boolean; a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Punto; atasco: number; rodeo: number; lado: number; trepada?: Trepada | null };
 
 export class Persecucion {
  private m: Mundo;
  private ritmo: typeof AJUSTES.policia;
+ /** Los policías saltan las rejas; el vigilante no sale de su recinto. */
+ private trepan: boolean;
  private dos: Interno[] = [];
  /** Por dónde ha ido el jugador, y hasta qué punto lo saben ellos: cuando dejan de verlo, un poco más allá. */
  private rastro: Punto[];
@@ -42,8 +47,8 @@ export class Persecucion {
  puestos: Punto[] | null = null;
  private detenido = 0;
 
- /** `ritmo`: cómo corren y cuándo se rinden. */
- constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia) { this.m = m; this.ritmo = ritmo; this.pintaba = [pintaba[0], pintaba[1]]; this.rastro = [this.pintaba]; }
+ /** `ritmo`: cómo corren y cuándo se rinden. `trepan`: si pasan al otro lado de las rejas. */
+ constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia, trepan = true) { this.m = m; this.ritmo = ritmo; this.trepan = trepan; this.pintaba = [pintaba[0], pintaba[1]]; this.rastro = [this.pintaba]; }
 
  get agentes(): Agente[] { return this.dos.map(x => x.a); }
  /** Segundos seguidos sin que te vea ninguno. */
@@ -118,10 +123,10 @@ export class Persecucion {
    const d = lejos(x.a.p, p);
    if (x.ve) x.meta = this.atajo(x, i, p, v, d);
    this.correr(x, i, x.ve || lejos(x.a.p, x.meta) > LLEGAR ? x.meta : null, i ? rapidez * this.ritmo.segundo : rapidez, dt);
-   const sube = x.ve && d < 3.5 ? 1 : 0;
+   const sube = x.ve && d < 3.5 && !x.trepada ? 1 : 0;
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });
-  if (this.dos.some(x => !x.a.aturdido && lejos(x.a.p, p) < alcance && !cruzaValla(this.m, x.a.p, p))) { this.puestos = this.repartir(p); return 'atrapado'; }
+  if (this.dos.some(x => !x.a.aturdido && !x.trepada && lejos(x.a.p, p) < alcance && !cruzaValla(this.m, x.a.p, p))) { this.puestos = this.repartir(p); return 'atrapado'; }
   return this.sinVerte >= sinVerte || this.t >= maximo ? 'perdido' : null;
  }
 
@@ -130,7 +135,7 @@ export class Persecucion {
   this.puestos ??= this.repartir(p);
   this.detenido += dt;
   this.dos.forEach((x, i) => {
-   const meta = this.puestos![i], llega = lejos(x.a.p, meta) < 0.15 || this.detenido > 0.9;
+   const meta = this.puestos![i], llega = !x.trepada && (lejos(x.a.p, meta) < 0.15 || (this.detenido > 0.9 && !cruzaValla(this.m, x.a.p, meta)));
    this.correr(x, -1, llega ? null : meta, ANDAR, dt);
    const giro = Math.atan2(p[0] - x.a.p[0], p[1] - x.a.p[1]) - x.a.rumbo, corto = Math.atan2(Math.sin(giro), Math.cos(giro));
    if (llega) x.a.rumbo += Math.max(-12 * dt, Math.min(12 * dt, corto));
@@ -140,8 +145,8 @@ export class Persecucion {
   });
  }
 
- /** ¿Lo ve y puede ir hacia allí? Al otro lado de una reja se le ve, pero no se le alcanza: cuenta como perdido. */
- private alcanza(a: Punto, b: Punto, max: number): boolean { return seVe(this.m, a, b, max) && !cruzaValla(this.m, a, b); }
+ /** ¿Lo ve y puede ir hacia allí? Quien no trepa ve a través de una reja, pero no la pasa: cuenta como perdido. */
+ private alcanza(a: Punto, b: Punto, max: number): boolean { return seVe(this.m, a, b, max) && (this.trepan || !cruzaValla(this.m, a, b)); }
 
  /** Un sitio libre para cada uno alrededor de `p`, lo más cerca posible de por donde llegan y sin ponerse juntos. */
  private repartir(p: Punto): Punto[] {
@@ -158,6 +163,7 @@ export class Persecucion {
  /** De vuelta al coche por donde vinieron. Devuelve true cuando ya no queda nadie en la calle. */
  volver(dt: number): boolean {
   for (const x of this.dos) {
+   if (x.trepada) { this.trepar(x, dt); continue; }
    while (x.camino.length && lejos(x.a.p, x.camino[x.camino.length - 1]) < LLEGAR) x.camino.pop();
    x.a.porra = Math.max(0, x.a.porra - 4 * dt);
    x.a.golpe = Math.max(0, x.a.golpe - 4 * dt);
@@ -166,7 +172,7 @@ export class Persecucion {
    if (x.atasco > 2) { x.camino.pop(); x.atasco = 0; }
    this.correr(x, -1, meta, ANDAR * 1.8, dt);
   }
-  this.dos = this.dos.filter(x => x.camino.length);
+  this.dos = this.dos.filter(x => x.camino.length || x.trepada);
   return !this.dos.length;
  }
 
@@ -174,7 +180,7 @@ export class Persecucion {
  private atajo(x: Interno, i: number, p: Punto, v: Punto, d: number): Punto {
   if (!i || d < 4) return p;
   const s = Math.min(1.5, d / 8), q: Punto = [p[0] + v[0] * s, p[1] + v[1] * s];
-  return libre(this.m, q) && seVe(this.m, x.a.p, q, 60) ? q : p;
+  return libre(this.m, q) && !cruzaValla(this.m, p, q) && seVe(this.m, x.a.p, q, 60) ? q : p;
  }
 
  /** El punto más avanzado del rastro que conocen y que tienen a la vista; si ninguno, siguen hacia donde iban. */
@@ -184,11 +190,13 @@ export class Persecucion {
  }
 
  private correr(x: Interno, i: number, meta: Punto | null, velocidad: number, dt: number) {
+  if (x.trepada) { this.trepar(x, dt); return; }
   const a = x.a, antes = a.p;
   if (!meta) { x.a = { ...a, ...pasoJugador(this.m, a, QUIETO, dt) }; return; }
   let dx = meta[0] - a.p[0], dz = meta[1] - a.p[1];
   const l = Math.hypot(dx, dz) || 1;
   dx /= l; dz /= l;
+  if (this.trepan && (x.trepada = this.reja(x, [dx, dz], l))) { this.trepar(x, dt); return; }
   // El segundo se aparta para no ir metido dentro del primero.
   const otro = i === 1 ? this.dos[0].a.p : null, hueco = otro ? lejos(otro, a.p) : 9;
   if (otro && hueco < 1 && hueco > 0) { dx += ((a.p[0] - otro[0]) / hueco) * (1 - hueco); dz += ((a.p[1] - otro[1]) / hueco) * (1 - hueco); }
@@ -198,5 +206,22 @@ export class Persecucion {
   x.atasco = lejos(x.a.p, antes) < velocidad * dt * 0.25 ? x.atasco + dt : Math.max(0, x.atasco - dt);
   if (x.rodeo <= 0 && x.atasco > ATASCO_S && i >= 0) { x.rodeo = RODEO_S; x.lado = -x.lado; x.atasco = 0; }
   if (i >= 0 && lejos(x.camino[x.camino.length - 1], x.a.p) >= MIGA) x.camino.push([x.a.p[0], x.a.p[1]]);
+ }
+
+ /** La reja que le corta el paso hacia `dir`, si la tiene a mano y nadie la está trepando por ahí. */
+ private reja(x: Interno, dir: Punto, l: number): Trepada | null {
+  const { p } = x.a, k = Math.min(l, REJA);
+  if (!cruzaValla(this.m, p, [p[0] + dir[0] * k, p[1] + dir[1] * k])) return null;
+  const v = vallaDelante(this.m, p, Math.atan2(dir[0], dir[1]));
+  return v && this.dos.every(o => o === x || !o.trepada || lejos(o.trepada.a, v.a) >= HUECO_REJA) ? v : null;
+ }
+
+ /** Una vez arriba no se para: aturdido o no, acaba de pasar. */
+ private trepar(x: Interno, dt: number) {
+  const t = x.trepada!, { p, y, acaba } = pasoTrepar(this.m, t, dt), giro = t.rumbo - x.a.rumbo;
+  const rumbo = x.a.rumbo + Math.atan2(Math.sin(giro), Math.cos(giro)) * (1 - Math.exp(-dt / 0.06));
+  x.a = { ...x.a, p: [p[0], p[1]], y, v: [0, 0], vy: 0, estado: 'suelo', t: 0, bufer: 0, rumbo, trepa: acaba ? undefined : avance(t) };
+  x.atasco = x.rodeo = 0;
+  if (acaba) x.trepada = null;
  }
 }
