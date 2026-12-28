@@ -31,6 +31,14 @@ const BAJADA = 0.07, A_MEDIAS = 0.15;
 /** El toldo: lo que baja desde el dintel y lo que se abre a cada lado. La cuerda de tender, sobre el suelo de su planta. */
 const TOLDO = { alto: 0.75, vuelo: 0.12 }, CUERDA = 0.8;
 
+/**
+ * La planta baja a la altura del spray (de 0,5 a 2,4 m): el zócalo, a `ZOCALO` m de la acera, y qué parte de las casas lleva en sus machones
+ * una junta vertical, hiladas de ladrillo o un friso de azulejo (el resto, lisas); `humedad`, qué parte de los machones tiene una mancha junto al suelo.
+ * Pocos trazos cada cosa: caben en el presupuesto de tinta (tinta.test.ts).
+ */
+const ZOCALO = 0.5, BAJOS = { junta: 0.3, ladrillo: 0.2, azulejo: 0.15, humedad: 0.06 };
+type Bajos = 'liso' | 'junta' | 'ladrillo' | 'azulejo';
+
 /** Un cristal en una fachada: de s0 a s1 metros desde `a` y de y0 a y1 de altura. `bajo`: escaparate de la planta baja. */
 export type Cristal = { s0: number; y0: number; s1: number; y1: number; bajo: boolean };
 
@@ -133,7 +141,7 @@ function escribirTrazos(f: Fachada, segmento: Segmento, cristal?: AlCristal) {
  const rnd = azar(f.semilla ^ 0x5bd1e995); // otro azar que el de los vanos: el de cada hueco
 
  // La planta baja de cada vano y la primera planta que cabe encima.
- const primeras: number[] = [];
+ const primeras: number[] = [], suelos: number[] = [];
  let desde = 1;
  for (const v of vanos) {
   const c = v.centro, medio = v.ancho / 2;
@@ -162,6 +170,27 @@ function escribirTrazos(f: Fachada, segmento: Segmento, cristal?: AlCristal) {
   while (f.cuesta && base + (primera - 1) * ALTO_PLANTA >= h + ALTO_BAJO) primera--;
   primeras.push(primera);
   if (primera < desde) desde = primera;
+  suelos.push(h);
+ }
+
+ // Los machones de la planta baja (la pared entre hueco y hueco), a la altura a la que se pinta: el zócalo y, según la casa, juntas,
+ // ladrillo o azulejo, y alguna humedad. Con otro azar, para que lo de arriba no cambie. Lo pintado va por delante y lo tapa.
+ const bajo = azar(casa.semilla ^ 0x2545f491)(), estilo: Bajos = bajo < BAJOS.junta ? 'junta' : bajo < BAJOS.junta + BAJOS.ladrillo ? 'ladrillo' : bajo < BAJOS.junta + BAJOS.ladrillo + BAJOS.azulejo ? 'azulejo' : 'liso';
+ const mancha = azar(f.semilla ^ 0x1b873593), medioHueco = (v: Vano) => (v.bajo === 'portal' ? Math.min(0.75, v.ancho / 2 - 0.2) : v.bajo === 'reja' ? 0.5 : Math.min(1.1, v.ancho / 2 - 0.25));
+ // En las casas de viviendas el zócalo ya lo lleva cada ventana.
+ const zocalo = casa.comercial ? ZOCALO : 0.9;
+ for (let i = 0; i <= vanos.length; i++) {
+  const v0 = vanos[i - 1], v1 = vanos[i], s0 = v0 ? v0.centro + medioHueco(v0) : 0, s1 = v1 ? v1.centro - medioHueco(v1) : L;
+  const h = Math.max(v0 ? suelos[i - 1] : -Infinity, v1 ? suelos[i] : -Infinity), ancho = s1 - s0, humedad = mancha();
+  if (ancho < 0.3) continue;
+  if (casa.comercial) seg(s0, h + zocalo, s1, h + zocalo);
+  // Lo demás, solo en los machones enteros (entre dos huecos) y con sitio.
+  if (!v0 || !v1 || ancho < 0.7) continue;
+  const m = (s0 + s1) / 2;
+  if (estilo === 'junta') seg(m, h + zocalo, m, h + 2.6);
+  else if (estilo === 'ladrillo') { seg(m - 0.3, h + 0.95, m, h + 0.95); seg(m, h + 1.4, m + 0.3, h + 1.4); seg(m - 0.3, h + 1.85, m, h + 1.85); }
+  else if (estilo === 'azulejo') { seg(s0 + 0.1, h + 1.3, s1 - 0.1, h + 1.3); seg(m, h + zocalo, m, h + 1.3); }
+  if (humedad < BAJOS.humedad) { seg(s0 + 0.05, h + 0.2, m - 0.12, h + 0.42); seg(m - 0.12, h + 0.42, m + 0.1, h + 0.3); seg(m + 0.1, h + 0.3, s1 - 0.05, h + 0.12); }
  }
 
  // Las plantas de arriba, según el hueco de la casa (o el de las partes altas).
