@@ -262,12 +262,14 @@ export class Contornos {
   renderer.setRenderTarget(this.rtColor);
   renderer.render(escena, camara);
   if (!enAire) {
+   escena.matrixWorldAutoUpdate = false; // nada se ha movido desde la pasada de color
    camara.layers.disable(CAPA_TRAZOS);
    const fondo = escena.overrideMaterial;
    escena.overrideMaterial = this.normales;
    renderer.setRenderTarget(this.rtNormal);
    renderer.render(escena, camara);
    escena.overrideMaterial = fondo;
+   escena.matrixWorldAutoUpdate = true;
    camara.layers.enable(CAPA_TRAZOS);
   }
   const u = this.composicion.uniforms;

@@ -45,6 +45,9 @@ export class Muneco {
 
  private constructor(geometria: THREE.BufferGeometry, material: THREE.MeshToonMaterial) {
   this.grupo.name = 'muneco';
+  // Escondido no se calculan sus huesos: hay varias figuras esperando a que aparezca alguien.
+  const g = this.grupo;
+  g.updateMatrixWorld = forzar => { if (g.visible || forzar) THREE.Group.prototype.updateMatrixWorld.call(g, forzar); };
   // Siempre «transparente»: así desvanecerlo no obliga a compilar otro programa en ese momento.
   material.transparent = true;
   this.malla = new THREE.SkinnedMesh(geometria, material);

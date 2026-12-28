@@ -30,7 +30,9 @@ export function crearRed(zona: Zona): Red {
  for (const c of zona.calles) for (let i = 0; i + 1 < c.eje.length; i++) {
   const a = c.eje[i], b = c.eje[i + 1], l = lejos(a, b);
   if (!l) continue;
-  const enMedio = puntas.map(p => ({ p, t: ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (l * l) }))
+  // Primero la caja: son cientos de puntas por cada tramo de la zona, y casi ninguna está cerca.
+  const x0 = Math.min(a[0], b[0]) - 1, x1 = Math.max(a[0], b[0]) + 1, z0 = Math.min(a[1], b[1]) - 1, z1 = Math.max(a[1], b[1]) + 1;
+  const enMedio = puntas.filter(p => p[0] > x0 && p[0] < x1 && p[1] > z0 && p[1] < z1).map(p => ({ p, t: ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (l * l) }))
    .filter(({ p, t }) => t > 0 && t < 1 && clave(p) !== clave(a) && clave(p) !== clave(b) && lejos(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]) < JUNTO)
    .sort((x, y) => x.t - y.t).map(x => x.p);
   const puntos = [a, ...enMedio, b];

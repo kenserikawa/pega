@@ -76,7 +76,8 @@ function medido<T>(nombre: string, f: () => T): T {
 }
 
 const suave = (t: number) => t * t * (3 - 2 * t);
-const sinMovimiento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let reducir: MediaQueryList | null = null; // se pregunta varias veces por fotograma: la consulta se hace una vez y su resultado está siempre al día
+const sinMovimiento = () => (reducir ??= matchMedia('(prefers-reduced-motion: reduce)')).matches;
 /** Un valor que se acerca a otro sin tirones: a los `s` segundos ha hecho casi dos tercios. */
 const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
 /** Lo que tarda en fundirse la pantalla cuando te pillan (s); a mitad se cambia de sitio. */
@@ -361,6 +362,8 @@ export class Escena {
   if (!this.carteles && !this.bajada) { this.prepararCarteles(); return true; }
   const cerca = foco ?? this.centro();
   if (this.calentado !== 'hecho' && this.pasoDeCalentar(cerca)) return true;
+  // La primera vez que viene la patrulla ya están las calles por las que puede llegar.
+  if (!this.red && this.calentado === 'hecho') { this.red = medido('red', () => crearRed(this.zona)); return true; }
   const o = masCercanoPendiente(g.objetos, cerca, t => !t.mallas);
   if (o) { this.montarTrozo(o); return true; }
   return false; // si aún se está compilando, al acabar se vuelve a programar

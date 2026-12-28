@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { mirarDesdeDetras, acercar, alcance, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, rumboDeHuida, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
-import { alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
+import { clave, alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { zonaReal } from './zonaReal.ts';
 import { crearJugador, pasoJugador } from '../calle/fisica.ts';
 import { puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
@@ -58,7 +58,7 @@ test('en la zona real nunca entra en un edificio', () => {
    const { posicion: [x, y, z] } = camara(mm, p, (g / 24) * 2 * Math.PI, cab);
    // Con las esquinas del plano cercano: a 0,2 m a la redonda.
    for (const [dx, dz] of [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]])
-    assert.ok(!mm.celdas.get(`${Math.floor((x + dx) / 20)},${Math.floor((z + dz) / 20)}`)?.edificios.some(e => mm.terreno.base(e) + e.altura > y && dentro([x + dx, z + dz], e.planta)), `${p} ${g} ${cab}`);
+    assert.ok(!mm.celdas.get(clave(Math.floor((x + dx) / 20), Math.floor((z + dz) / 20)))?.edificios.some(e => mm.terreno.base(e) + e.altura > y && dentro([x + dx, z + dz], e.planta)), `${p} ${g} ${cab}`);
   }
  }
 });

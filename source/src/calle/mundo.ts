@@ -19,19 +19,32 @@ const VISTA = { paso: 0.5, maximo: 60, minimo: 8, rMin: 6, rMax: 25 }; // minimo
 
 type Segmento = { a: Punto; b: Punto; r: number };
 type Pared = Segmento & { alto: number };
-type Celda = { edificios: Edificio[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[] };
+/** `cajas`: x0, z0, x1, z1 de cada edificio, en el mismo orden, para descartarlo sin recorrer su planta. */
+type Celda = { edificios: Edificio[]; cajas: number[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[] };
 /** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de FRANJA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
-export type Mundo = { celdas: Map<string, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno };
+export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno };
 
-const clave = (x: number, z: number) => `${x},${z}`;
+/** Un número y no un texto: se pregunta cientos de veces por fotograma. */
+export const clave = (i: number, j: number) => (i + 0x8000) * 0x10000 + j + 0x8000;
+/** Con esto se descartan casi todas las paredes de la celda sin calcular su distancia (con un pelo de más, por el redondeo). */
+const fueraDeCaja = (p: Punto, a: Punto, b: Punto, r: number) => {
+ const [x, z] = p, m = r + 1e-6;
+ return (a[0] < b[0] ? x < a[0] - m || x > b[0] + m : x < b[0] - m || x > a[0] + m) || (a[1] < b[1] ? z < a[1] - m || z > b[1] + m : z < b[1] - m || z > a[1] + m);
+};
+const rozaPared = (p: Punto, s: Segmento, r: number) => !fueraDeCaja(p, s.a, s.b, r) && distanciaASegmento(p, s.a, s.b) < r;
+/** ¿Está p dentro del edificio k de la celda? */
+const enPlanta = (c: Celda, k: number, p: Punto) => {
+ const b = c.cajas, i = 4 * k;
+ return p[0] >= b[i] - 1e-6 && p[1] >= b[i + 1] - 1e-6 && p[0] <= b[i + 2] + 1e-6 && p[1] <= b[i + 3] + 1e-6 && dentro(p, c.edificios[k].planta);
+};
 
-function enCeldas(m: Map<string, Celda>, [x0, z0]: Punto, [x1, z1]: Punto, poner: (c: Celda) => void) {
+function enCeldas(m: Map<number, Celda>, [x0, z0]: Punto, [x1, z1]: Punto, poner: (c: Celda) => void) {
  for (let i = Math.floor(x0 / CELDA); i <= Math.floor(x1 / CELDA); i++)
   for (let j = Math.floor(z0 / CELDA); j <= Math.floor(z1 / CELDA); j++) {
    const k = clave(i, j);
    let c = m.get(k);
-   if (!c) { c = { edificios: [], paredes: [], calles: [], postes: [] }; m.set(k, c); }
+   if (!c) { c = { edificios: [], cajas: [], paredes: [], calles: [], postes: [] }; m.set(k, c); }
    poner(c);
   }
 }
@@ -54,12 +67,12 @@ function crearSuelo(aceras: Poligono[]): Suelo | null {
 }
 
 export function crearMundo(zona: Zona): Mundo {
- const celdas = new Map<string, Celda>(), terreno = terrenoDe(zona);
+ const celdas = new Map<number, Celda>(), terreno = terrenoDe(zona);
  for (const e of zona.edificios) {
   const alto = terreno.base(e) + e.altura;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of e.planta) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
-  enCeldas(celdas, [x0, z0], [x1, z1], c => c.edificios.push(e));
+  enCeldas(celdas, [x0, z0], [x1, z1], c => { c.edificios.push(e); c.cajas.push(x0, z0, x1, z1); });
   for (let i = 0; i + 1 < e.planta.length; i++) {
    const s = { a: e.planta[i], b: e.planta[i + 1], r: RADIO, alto };
    enCeldas(celdas, ...cajaSegmento(s.a, s.b, RADIO), c => c.paredes.push(s));
@@ -95,8 +108,8 @@ export function cercaDelLimite(m: Mundo, p: Punto): boolean {
 export function libre(m: Mundo, p: Punto): boolean {
  const c = celdaDe(m, p);
  if (c) {
-  for (const e of c.edificios) if (dentro(p, e.planta)) return false;
-  for (const s of c.paredes) if (distanciaASegmento(p, s.a, s.b) < RADIO) return false;
+  for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p)) return false;
+  for (const s of c.paredes) if (rozaPared(p, s, RADIO)) return false;
  }
  return cercaDelLimite(m, p);
 }
@@ -104,11 +117,16 @@ export function libre(m: Mundo, p: Punto): boolean {
 /** El mismo mundo, solo con los edificios y paredes a `radio` m o menos de p (en caja): para preguntar muchas veces por un sitio pequeño. */
 export function alrededor(m: Mundo, p: Punto, radio: number): Mundo {
  const x0 = p[0] - radio, z0 = p[1] - radio, x1 = p[0] + radio, z1 = p[1] + radio, celdas: Mundo['celdas'] = new Map();
- const toca = ([[a0, b0], [a1, b1]]: [Punto, Punto]) => a0 <= x1 && a1 >= x0 && b0 <= z1 && b1 >= z0;
  for (let i = Math.floor(x0 / CELDA); i <= Math.floor(x1 / CELDA); i++)
   for (let j = Math.floor(z0 / CELDA); j <= Math.floor(z1 / CELDA); j++) {
    const k = clave(i, j), c = m.celdas.get(k);
-   if (c) celdas.set(k, { ...c, edificios: c.edificios.filter(e => toca(caja(e.planta, 0))), paredes: c.paredes.filter(s => toca(cajaSegmento(s.a, s.b, 0))) });
+   if (!c) continue;
+   const edificios: Edificio[] = [], cajas: number[] = [], b = c.cajas;
+   for (let n = 0; n < c.edificios.length; n++) {
+    const q = 4 * n;
+    if (b[q] <= x1 && b[q + 2] >= x0 && b[q + 1] <= z1 && b[q + 3] >= z0) { edificios.push(c.edificios[n]); cajas.push(b[q], b[q + 1], b[q + 2], b[q + 3]); }
+   }
+   celdas.set(k, { ...c, edificios, cajas, paredes: c.paredes.filter(({ a, b }) => Math.min(a[0], b[0]) <= x1 && Math.max(a[0], b[0]) >= x0 && Math.min(a[1], b[1]) <= z1 && Math.max(a[1], b[1]) >= z0) });
   }
  return { ...m, celdas };
 }
@@ -117,8 +135,8 @@ export function alrededor(m: Mundo, p: Punto, radio: number): Mundo {
 export function cabeCamara(m: Mundo, p: Punto, y: number, margen: number): boolean {
  const c = celdaDe(m, p);
  if (!c) return true;
- for (const e of c.edificios) if (m.terreno.base(e) + e.altura > y && dentro(p, e.planta)) return false;
- for (const s of c.paredes) if (s.alto > y && distanciaASegmento(p, s.a, s.b) < margen) return false;
+ for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p) && m.terreno.base(c.edificios[k]) + c.edificios[k].altura > y) return false;
+ for (const s of c.paredes) if (s.alto > y && rozaPared(p, s, margen)) return false;
  return true;
 }
 
@@ -178,7 +196,7 @@ function empujar(m: Mundo, p: Punto, pared = RADIO, poste = RADIO_POSTE): Punto 
    const r = radio + 1e-6; // un pelo más, para que el redondeo no lo deje dentro
    q = d > 1e-9 ? [de[0] + (dx / d) * r, de[1] + (dz / d) * r] : [de[0] + r, de[1]];
   };
-  for (const s of c?.paredes ?? []) fuera(proyectar(q, s.a, s.b), pared);
+  for (const s of c?.paredes ?? []) if (!fueraDeCaja(q, s.a, s.b, pared)) fuera(proyectar(q, s.a, s.b), pared);
   for (const x of c?.postes ?? []) fuera(x, poste);
   if (!tocado) break;
  }
@@ -252,7 +270,11 @@ export function* puntosDeAcera(m: Mundo, p: Punto, maximo: number): Generator<Pu
   }
 }
 
-const enEdificio = (m: Mundo, p: Punto) => !!celdaDe(m, p)?.edificios.some(e => dentro(p, e.planta));
+function enEdificio(m: Mundo, p: Punto): boolean {
+ const c = celdaDe(m, p);
+ if (c) for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p)) return true;
+ return false;
+}
 
 /** Cuántos metros se ve desde `desde` en dirección a `hacia` antes de topar con un edificio (como mucho `max`). */
 export function vistaLibre(m: Mundo, desde: Punto, hacia: Punto, max = VISTA.maximo): number {
