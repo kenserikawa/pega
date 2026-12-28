@@ -100,6 +100,16 @@ test('policía: a través de la reja no te coge, y se rinde como si no te viera'
  assert.equal(fin, 'perdido');
  assert.ok(t < AJUSTES.policia.sinVerte + 2, String(t));
 });
+test('policía: aturdido por una lata al otro lado de la reja, también acaba perdiéndote', () => {
+ const c = [...juntoAVallas(0.42)].filter(x => recintoEn(M, x.q) === recintoEn(M, PATIO) && recintoEn(M, x.p) === null), { p, q } = c[Math.floor(c.length / 2)];
+ const x = new Persecucion(M, q);
+ x.desde(crearJugador(M, p, 0));
+ x.aturdir(0, AJUSTES.latas.aturde);
+ let fin: string | null = null, t = 0;
+ for (; t < 20 && !fin; t += 1 / 30) fin = x.avanzar(1 / 30, q, [0, 0]);
+ assert.equal(fin, 'perdido');
+ assert.ok(t < AJUSTES.policia.sinVerte + 2, String(t));
+});
 test('reaparecer: desde dentro de cualquier recinto se acaba fuera', () => {
  for (const r of RECINTOS) {
   const j = Math.floor(r.filas.length / 2), f = r.filas[j], p: Punto = [(r.x0 + f[0] + Math.floor(f[1] / 2)) / 2, (r.z0 + j) / 2];

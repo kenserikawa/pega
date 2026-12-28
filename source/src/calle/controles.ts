@@ -102,6 +102,8 @@ export class Controles {
  private lienzo: HTMLCanvasElement;
 
  constructor(escena: Escena, lienzo: HTMLCanvasElement) {
+  // El spray suena y la lata apunta mientras hay un trazo en la pared.
+  escena.rocia = () => (this.trazo?.puntos ? this.trazo.grosor : 0);
   this.escena = escena; this.lienzo = lienzo;
   lienzo.addEventListener('pointerdown', this.abajo);
   lienzo.addEventListener('mousedown', this.sinDesplazar);

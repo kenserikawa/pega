@@ -202,6 +202,13 @@ export class Patrulla {
  }
 
  /** Viene o te persigue: ni se sube a la vista aérea ni se vuelve a pintar. */
+ /** Una lata le da al agente `k` mientras te persiguen a pie: lo deja aturdido. Devuelve si le ha hecho efecto. */
+ aturdir(k: number, s: number): boolean {
+  if (this.fase !== 'persecucion' || !this.caza?.agentes[k] || this.caza.agentes[k].aturdido) return false;
+  this.caza.aturdir(k, s);
+  return true;
+ }
+
  get alerta(): boolean { return this.fase === 'aviso' || this.fase === 'detenido' || this.fase === 'persecucion'; }
 
  /** Te cogieron cerca de `p` hace poco: ahí no se pinta, y nadie más se mete. */

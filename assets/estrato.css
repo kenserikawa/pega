@@ -138,3 +138,11 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-paint-grosor{display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.06em}
 .calle-paint-grosor input{flex:1;accent-color:var(--tinta)}
 .calle-paint-acciones{display:flex;justify-content:space-between;gap:8px;margin-top:auto}
+.calle-sonido{pointer-events:auto;gap:6px;padding:0 10px;margin-left:auto}
+.calle-sonido[aria-pressed=false]{background:var(--tinta);color:#fff}
+.calle-sonido kbd{font:inherit;font-size:12px;opacity:.7}
+.calle-crear-lata{align-self:center;margin-right:6px;color:var(--tinta);flex:none;transform-origin:50% 90%;animation:lata-agita .5s ease-in-out}
+.calle-crear-lata g{transform-origin:50% 90%;animation:lata-cambia .3s ease-out}
+@keyframes lata-agita{0%,50%,100%{transform:rotate(0)}25%,75%{transform:rotate(-24deg) translateY(-3px)}}
+@keyframes lata-cambia{0%{transform:translateY(9px)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.calle-crear-lata,.calle-crear-lata g{animation:none}}

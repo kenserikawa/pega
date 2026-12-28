@@ -1,10 +1,13 @@
 // Un policía ficticio en la escena: el muñeco del jugador con gorra y porra. Sin escudos ni nombres.
+// La gorra y la porra se hacen una vez y son de todos (Figuras).
 import * as THREE from 'three';
 import { dosTonos } from './estilo.ts';
 import type { Muneco } from './muneco.ts';
 import type { Agente } from './persecucion.ts';
 import { ABIERTOS } from './cuerpo.ts';
-import { Animador, posePorra } from './poses.ts';
+import { TINTA } from './paleta.ts';
+import { figurasDe } from './figuras.ts';
+import { Animador, mezclarPoses, poseAturdido, posePorra } from './poses.ts';
 
 const UNIFORME = '#9db0ec';
 /** El del vigilante de un recinto: que no se confunda con la policía. */
@@ -12,47 +15,47 @@ export const UNIFORME_VIGILANTE = '#c9a36a';
 /** El eje en que la porra gira dentro de la mano (el del codo). */
 const BISAGRA = new THREE.Vector3(0, Math.sin(ABIERTOS), Math.cos(ABIERTOS));
 
-function pieza(en: THREE.Group, g: THREE.BufferGeometry, m: THREE.Material, p: [number, number, number]) {
- const x = new THREE.Mesh(g, m);
- x.position.set(...p);
- x.castShadow = true;
- en.add(x);
-}
-
-/** La porra, para colgarla del hueso de la mano derecha. */
-export function crearPorra(m: THREE.Material): THREE.Group {
- const porra = new THREE.Group();
- porra.name = 'porra';
- pieza(porra, new THREE.CylinderGeometry(0.019, 0.024, 0.52, 10).rotateZ(-Math.PI / 2), m, [0.17, 0, 0]);
- pieza(porra, new THREE.CylinderGeometry(0.03, 0.03, 0.03, 10).rotateZ(-Math.PI / 2), m, [0.03, 0, 0]);
- porra.position.set(0.02, -0.05, 0.045);
- return porra;
-}
+/** La porra, en una pieza, y dónde va dentro de la mano derecha. */
+export const piezasPorra = (): [THREE.BufferGeometry, string][] => [
+ [new THREE.CylinderGeometry(0.019, 0.024, 0.52, 10).rotateZ(-Math.PI / 2).translate(0.17, 0, 0), TINTA],
+ [new THREE.CylinderGeometry(0.03, 0.03, 0.03, 10).rotateZ(-Math.PI / 2).translate(0.03, 0, 0), TINTA],
+];
+export const SITIO_PORRA = [0.02, -0.05, 0.045] as const;
+/** La gorra de plato, en una pieza: la banda blanca, el plato y la visera. Se mide desde el hueso de la cabeza (a 1,47 m) y mira a +x. */
+const piezasGorra = (): [THREE.BufferGeometry, string][] => {
+ const en = (g: THREE.BufferGeometry, y: number, x = 0) => g.translate(x, y, 0).rotateZ(-0.08).translate(0.006, 0.232, 0);
+ return [
+  [en(new THREE.CylinderGeometry(0.112, 0.108, 0.05, 20), 0), '#ffffff'],
+  [en(new THREE.CylinderGeometry(0.165, 0.118, 0.065, 20), 0.057, -0.005), TINTA],
+  [en(new THREE.CylinderGeometry(0.1, 0.1, 0.014, 20).scale(0.95, 1, 1), -0.02, 0.07), TINTA],
+ ];
+};
 /** Al golpear, la porra se alarga con el brazo. */
-export const girarPorra = (porra: THREE.Group, golpe: number) => { porra.quaternion.setFromAxisAngle(BISAGRA, -1.1 * golpe); };
+export const girarPorra = (porra: THREE.Object3D, golpe: number) => { porra.quaternion.setFromAxisAngle(BISAGRA, -1.1 * golpe); };
 
 export class Policia {
  readonly muneco: Muneco;
  private animador = new Animador();
+ /** Lo aturdido que se le ve (de 0 a 1) y su reloj, para tambalearse. */
+ private mareo = 0;
+ private reloj = 0;
  private cosas: THREE.Object3D[] = [];
- private porra: THREE.Group;
- private materiales: THREE.Material[] = [];
+ private porra: THREE.Mesh;
+ private uniforme: THREE.MeshToonMaterial;
 
- constructor(jugador: Muneco, tinta: string, uniforme = UNIFORME) {
-  const toon = (color: string) => { const m = new THREE.MeshToonMaterial({ color, gradientMap: dosTonos() }); this.materiales.push(m); return m; };
-  this.muneco = jugador.gemelo(toon(uniforme));
+ constructor(jugador: Muneco, color = UNIFORME) {
+  const f = figurasDe(jugador);
+  this.uniforme = new THREE.MeshToonMaterial({ color, gradientMap: dosTonos() });
+  this.muneco = jugador.gemelo(this.uniforme);
   this.muneco.grupo.name = 'policia';
-  const azul = toon(tinta), blanco = toon('#ffffff');
-  // Las piezas se miden desde el hueso: la cabeza empieza a 1,47 m y su centro está 18 cm más arriba. Miran a +x.
-  const gorra = new THREE.Group();
+  // La gorra y la porra son las mismas para todos los policías, cada una un solo dibujo.
+  const gorra = new THREE.Mesh(f.suelta('gorra', piezasGorra), f.cosas);
   gorra.name = 'gorra';
-  pieza(gorra, new THREE.CylinderGeometry(0.112, 0.108, 0.05, 20), blanco, [0, 0, 0]);
-  pieza(gorra, new THREE.CylinderGeometry(0.165, 0.118, 0.065, 20), azul, [-0.005, 0.057, 0]);
-  pieza(gorra, new THREE.CylinderGeometry(0.1, 0.1, 0.014, 20).scale(0.95, 1, 1), azul, [0.07, -0.02, 0]);
-  gorra.position.set(0.006, 0.232, 0);
-  gorra.rotation.z = -0.08;
+  const porra = this.porra = new THREE.Mesh(f.suelta('porra', piezasPorra), f.cosas);
+  porra.name = 'porra';
+  porra.position.set(...SITIO_PORRA);
+  gorra.castShadow = porra.castShadow = true;
   this.muneco.hueso('cabeza').add(gorra);
-  const porra = this.porra = crearPorra(azul);
   this.muneco.hueso('manoD').add(porra);
   this.cosas.push(gorra, porra);
  }
@@ -61,7 +64,10 @@ export class Policia {
 
  poner(a: Agente, dt: number): void {
   const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]), vy: a.vy, estado: a.estado, t: a.t }, dt);
-  this.muneco.poner(posePorra(pose, a.porra, a.golpe));
+  this.mareo = a.aturdido ? Math.min(1, this.mareo + 5 * dt) : Math.max(0, this.mareo - 3 * dt);
+  this.reloj += dt;
+  const de = posePorra(pose, a.porra, a.golpe);
+  this.muneco.poner(this.mareo > 0 ? mezclarPoses(de, poseAturdido(de, this.reloj), this.mareo) : de);
   girarPorra(this.porra, a.golpe);
   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);
  }
@@ -73,8 +79,7 @@ export class Policia {
  }
 
  dispose(): void {
-  for (const c of this.cosas) c.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
   this.muneco.dispose();
-  for (const m of this.materiales) m.dispose();
+  this.uniforme.dispose();
  }
 }

@@ -26,24 +26,36 @@ function piezas(s: Signo, e: number): THREE.Shape[] {
  return [arco(0, 0.06, 0.2, 0.075, 0.1 * Math.PI, 0.9 * Math.PI), punto(-0.19, 0.11, 0.07), punto(0.19, 0.11, 0.07)];
 }
 
+/** Las dos capas de cada signo (borde y relleno), hechas una vez para todos. */
+const HECHOS = new Map<Signo, [THREE.BufferGeometry, THREE.Material][]>();
+const capas = (s: Signo) => {
+ let c = HECHOS.get(s);
+ if (!c) HECHOS.set(s, c = ([[NEGRO, BORDE], [COLOR[s], 0]] as const).map(([color, e]) => [new THREE.ShapeGeometry(piezas(s, e), 16), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })]));
+ return c;
+};
+/** Suelta los signos compartidos (al cerrar la escena). */
+export function soltarSignos(): void {
+ for (const c of HECHOS.values()) for (const [g, m] of c) { g.dispose(); m.dispose(); }
+ HECHOS.clear();
+}
+
 export class Marca {
  readonly grupo = new THREE.Group();
  private formas = new Map<Signo, THREE.Group>();
- private materiales: THREE.Material[] = [];
  private actual: Signo | null = null;
  private t = 0;
 
- constructor() { this.grupo.name = 'marca'; this.grupo.position.y = 1.95; this.grupo.visible = false; }
+ /** `alto`: a qué altura va, sobre la cabeza de quien lo lleva. */
+ constructor(alto = 1.95) { this.grupo.name = 'marca'; this.grupo.position.y = alto; this.grupo.visible = false; }
 
  private forma(s: Signo): THREE.Group {
   const g = new THREE.Group();
-  for (const [color, e, z] of [[NEGRO, BORDE, 0], [COLOR[s], 0, 0.012]] as const) {
-   const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }), x = new THREE.Mesh(new THREE.ShapeGeometry(piezas(s, e), 16), m);
-   x.position.z = z;
+  capas(s).forEach(([forma, m], k) => {
+   const x = new THREE.Mesh(forma, m);
+   x.position.z = k * 0.012;
    x.layers.set(CAPA_TRAZOS);
-   this.materiales.push(m);
    g.add(x);
-  }
+  });
   this.grupo.add(g);
   this.formas.set(s, g);
   return g;
@@ -63,8 +75,6 @@ export class Marca {
   this.grupo.quaternion.copy(cuerpo.quaternion).invert().multiply(camara.quaternion);
  }
 
- dispose(): void {
-  for (const g of this.formas.values()) for (const x of g.children) (x as THREE.Mesh).geometry.dispose();
-  for (const m of this.materiales) m.dispose();
- }
+ /** Las formas son de todos (soltarSignos): aquí no hay nada suyo que soltar. */
+ dispose(): void { this.grupo.removeFromParent(); }
 }

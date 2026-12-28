@@ -21,6 +21,8 @@ import { conParedAMano, distanciaPintar, type NoPintar, posterAMano, zonaParaPin
 import { type Blanco, metrosA, proponer, type Propuesta } from './apuntar.ts';
 import { objetoAMano, type SitioObjeto } from './superficies.ts';
 import { AJUSTES } from './ajustes.ts';
+import { Sonidos } from './sonido.ts';
+import { normal } from './teclado.ts';
 import { Castigo } from './castigo.ts';
 import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
@@ -174,6 +176,21 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const barra = useRef<HTMLDivElement>(null), ojo = useRef<SVGSVGElement>(null);
  /** Hay una reja a mano que trepar, y si se va agachado. */
  const [valla, setValla] = useState(false), [agachado, setAgachado] = useState(false);
+ // El sonido: uno para toda la vista. No hay AudioContext hasta el primer toque o la primera tecla.
+ const sonidos = useRef<Sonidos | null>(null);
+ sonidos.current ??= new Sonidos();
+ const [silencio, setSilencio] = useState(sonidos.current.silencio);
+ const alSilencio = () => setSilencio(s => { sonidos.current!.silenciar(!s); return !s; });
+ useEffect(() => {
+  const s = sonidos.current!, toque = () => s.despertar(), ver = () => s.alVer();
+  // La N quita y pone el sonido en cualquier momento, salvo escribiendo.
+  const tecla = (e: KeyboardEvent) => {
+   s.despertar();
+   if (normal(e.key) === 'n' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof Element && e.target.matches('input, textarea, select'))) alSilencio();
+  };
+  addEventListener('pointerdown', toque, true); addEventListener('keydown', tecla, true); document.addEventListener('visibilitychange', ver);
+  return () => { removeEventListener('pointerdown', toque, true); removeEventListener('keydown', tecla, true); document.removeEventListener('visibilitychange', ver); s.destruir(); sonidos.current = null; };
+ }, []);
  const { datos, actual, guardar } = usePegado();
  const recuperado = useRef(actual.current.modo === 'recuperado');
  const [fase, setFase] = useState<Fase>('nada');
@@ -195,7 +212,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [aMano, setAMano] = useState(false);
  const [testigo, setTestigo] = useState<Testigo | null>(null);
  const [alerta, setAlerta] = useState<Alerta | null>(null), [vigilada, setVigilada] = useState(0);
- const [pillado, setPillado] = useState(0);
+ const [pillado, setPillado] = useState(0), [latas, setLatas] = useState(AJUSTES.latas.lleva);
  const castigo = useRef<Castigo | null>(null), enAlerta = useRef(false), quedaban = useRef<number | null>(null);
  castigo.current ??= crearCastigo();
 
@@ -230,6 +247,10 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    e.conTrafico = !SIN_TRAFICO;
    e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
+   e.alLatas = setLatas;
+   e.alLatazo = da => setNota(da ? `¡Le has dado! Aturdido ${AJUSTES.latas.aturde} s.` : 'Has fallado.');
+   e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
+   e.alSpray = g => sonidos.current?.rociar(g);
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
    e.alOjo = v => dibujarOjo(ojo.current, v);
    e.alValla = setValla;
@@ -302,6 +323,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  useEffect(() => {
   const c = controles.current;
   if (c) c.modoCrear = fase === 'crear' && pintando.current ? { sitio: pintando.current.sitio, color, grosor } : null;
+  escena.current?.ponerLata(color, grosor);
  }, [fase, color, grosor, estado.tipo]);
  useEffect(() => {
   if (fase !== 'crear') return;
@@ -538,6 +560,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  };
  const alBoquilla = (n: number) => setGrosor(g => { const l = AJUSTES.boquillas.map(b => b.grosor); return l[Math.max(0, Math.min(l.length - 1, l.indexOf(g) + n))]; });
  const alColor = (n: number) => setColor(c => COLORES[(COLORES.indexOf(c) + n + COLORES.length) % COLORES.length]);
+ /** Tirar una lata al policía que te persigue. */
+ const lanzar = () => { const r = escena.current?.lanzarLata(); if (r === 'nadie') setNota('Ningún policía a tiro: tienes que verlo, a menos de ' + AJUSTES.latas.alcance + ' m.'); else if (r === 'sin-latas') setNota('No te quedan latas.'); };
  const alTeclear = (e: KeyboardEvent) => {
   const x = escena.current, t = e.target instanceof Element ? e.target : null;
   if (!x || estado.tipo !== 'lista' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || x.volando || x.pegando || fase === 'paint' || fase === 'cambiar') return;
@@ -548,7 +572,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   e.preventDefault();
   if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
   ({
-   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear, agacharse,
+   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear, agacharse, lanzar,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
@@ -593,6 +617,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    { tecla: 'Escape', rotulo: 'Esc', nombre: 'Salir', al: dejar, principal: true },
   ],
   calle: () => [
+   // Solo mientras te persiguen a pie: una lata bien tirada deja a un policía fuera de juego un rato.
+   ...(alerta && alerta.segundos === null && !alerta.detenido ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: true, apagado: latas <= 0 }] : []),
    ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta }]),
    ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse }, ...aerea]),
    ...deQuitar(),
@@ -606,6 +632,10 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   <header className="calle-barra" onClick={e => { if (e.detail) (e.target as Element).closest('button')?.blur(); }}>
    {TACTIL && momento === 'crear' && <strong className="calle-rotulo">Creando</strong>}
    {TACTIL && momento && acciones.filter(m => !m.soloTeclado).map(m => <button key={m.tecla} className={m.principal ? 'calle-boton calle-principal' : 'calle-boton'} type="button" disabled={m.inactivo} aria-disabled={m.apagado || undefined} onClick={m.al}>{m.nombre}</button>)}
+   {estado.tipo === 'lista' && <button className="calle-boton calle-sonido" type="button" aria-pressed={!silencio} aria-label="Sonido" title={silencio ? 'Poner el sonido (N)' : 'Quitar el sonido (N)'} onClick={alSilencio}>
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor" />{silencio ? <path d="M15.5 9.5l5 5m0-5l-5 5" /> : <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}</svg>
+    {!TACTIL && <kbd aria-hidden="true">N</kbd>}
+   </button>}
    {medida && <span className="calle-medida">{medida}</span>}
   </header>
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
