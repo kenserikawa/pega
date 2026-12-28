@@ -8,7 +8,7 @@ import { Escena, type Modo } from './escena.ts';
 import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, GIRO_MAX, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Poster, sinPoster } from './guardado.ts';
 import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type Testigo } from './Crear.tsx';
 import type { SucesoGente, Transeunte } from './transeuntes.ts';
-import { cambiarGraffiti, conTrazo, type Graffiti, leerGraffiti, llena, sinPieza, type Trazo } from './graffiti.ts';
+import { cambiarGraffiti, conTrazo, type Graffiti, leerGraffiti, llena, medidas, sinPieza, type Trazo } from './graffiti.ts';
 import { Mandos } from './Mandos.tsx';
 import type { EstadoPatrulla, Suceso } from './patrulla.ts';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
@@ -342,7 +342,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  // ---------- pintar ----------
  const dondePintar = () => {
   const e = escena.current!;
-  return zonaParaPintar(e.mundo(), e.calleActual.p, graffitiActual.current.piezas, distanciaPintar(e.camara.aspect, e.camara.fov), e.calleActual.rumbo);
+  return zonaParaPintar(e.mundo(), e.calleActual.p, graffitiActual.current.piezas, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide), e.calleActual.rumbo);
  };
  const empezarACrear = () => {
   if (alerta) { setNota(EN_ALERTA); return; }
@@ -363,7 +363,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (!x) return;
   const antes = graffitiActual.current, suya = antes.piezas.find(p => p.id === x.id);
   if (suya && llena(suya)) { setNota('Esta pieza ya está llena: este trazo no se guarda.'); return; }
-  const r = cambiar(g => conTrazo(g, { id: x.id, edificio: x.sitio.tramo.edificio, tramo: x.sitio.tramo.indice, s: x.sitio.s, y: x.sitio.y }, t));
+  const r = cambiar(g => conTrazo(g, { id: x.id, edificio: x.sitio.tramo.edificio, tramo: x.sitio.tramo.indice, s: x.sitio.s, y: x.sitio.y, ...medidas(x.sitio) }, t));
   escena.current?.piezas.poner(graffitiActual.current.piezas); // ya, sin esperar a React: si no, el trazo parpadearía
   if (r === 'lleno') setNota('No queda espacio: este trazo se perderá al recargar.');
   else if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: lo pintado se perderá al recargar.');
