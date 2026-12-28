@@ -4,7 +4,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { materialAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { EstadoLuces } from './luces.ts';
-import { BLANCO, CALZADA, PEATONAL, SUELO, TINTA } from './paleta.ts';
+import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, SOMBRA, SUELO, TINTA } from './paleta.ts';
 import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 
 export type Materiales = {
@@ -18,6 +18,7 @@ export type Materiales = {
  tinta: THREE.MeshBasicMaterial;
  caras: THREE.MeshBasicMaterial;
  luces: THREE.ShaderMaterial;
+ cristal: THREE.ShaderMaterial;
  trazos: LineMaterial;
  aristas: LineMaterial;
 };
@@ -61,6 +62,53 @@ function materialLuces(mascara: THREE.Texture | null): THREE.ShaderMaterial {
  });
 }
 
+/**
+ * El cristal de ventanas y escaparates: oscuro y apenas reflectante. Refleja algo de cielo cuando la mirada rebota hacia
+ * arriba (las ventanas altas, vistas desde la calle), más de canto que de frente; y lleva dos rayas de brillo en diagonal,
+ * de cómic, que se deslizan al moverse. Sin pasadas extra: todo sale de la posición de la cámara.
+ */
+export function materialCristal(): THREE.ShaderMaterial {
+ return new THREE.ShaderMaterial({
+  uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+   oscuro: { value: new THREE.Color(CRISTAL) }, cielo: { value: new THREE.Color(CIELO) }, destello: { value: new THREE.Color(SOMBRA) },
+  }]),
+  vertexShader: `
+   #include <common>
+   #include <fog_pars_vertex>
+   varying vec3 vMundo;
+   void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vMundo = w.xyz;
+    vec4 mvPosition = viewMatrix * w;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+   }`,
+  fragmentShader: `
+   #include <common>
+   #include <fog_pars_fragment>
+   uniform vec3 oscuro, cielo, destello;
+   varying vec3 vMundo;
+   void main() {
+    vec3 v = normalize(cameraPosition - vMundo);
+    // La normal sale de la propia cara (es plana y vertical) y se gira hacia la cámara: así la malla no la lleva.
+    vec3 g = cross(dFdx(vMundo), dFdy(vMundo));
+    vec3 n = vec3(g.x, 0.0, g.z) / max(length(g.xz), 1e-12);
+    if (dot(n, v) < 0.0) n = -n;
+    float canto = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+    float arriba = smoothstep(-0.05, 0.3, reflect(-v, n).y);
+    vec3 c = mix(oscuro, cielo, (0.1 + 0.45 * canto) * arriba);
+    // Las rayas van en diagonal sobre la fachada (en metros) y se corren según se mira de un lado o del otro.
+    vec3 t = vec3(n.z, 0.0, -n.x);
+    float k = fract((dot(vMundo, t) + 0.55 * vMundo.y + 1.6 * dot(v, t)) / 2.6);
+    float raya = step(0.18, k) * step(k, 0.26) + step(0.31, k) * step(k, 0.335);
+    gl_FragColor = vec4(mix(c, destello, raya * 0.2), 1.0);
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+   }`,
+  fog: true,
+ });
+}
+
 export function crearMateriales(atlas: Atlas): Materiales {
  return {
   // El desplazamiento solo se activa desde el aire (Escena.ponerModo), para que no tape media arista.
@@ -74,6 +122,7 @@ export function crearMateriales(atlas: Atlas): Materiales {
   tinta: new THREE.MeshBasicMaterial({ color: TINTA }),
   caras: new THREE.MeshBasicMaterial({ map: atlas.textura }),
   luces: materialLuces(atlas.mascaraLuces),
+  cristal: materialCristal(),
   trazos: new LineMaterial({ color: TINTA, linewidth: ANCHO_TRAZO, worldUnits: true, fog: true }),
   aristas: materialAristas(TINTA),
  };
@@ -150,7 +199,8 @@ export class Contornos {
  private preparar(w: number, h: number) {
   if (this.rtColor && this.rtColor.width === w && this.rtColor.height === h) return;
   this.rtColor?.dispose(); this.rtNormal?.dispose();
-  this.rtColor = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType });
+  // Con stencil: los reflejos de los escaparates lo usan para pintar cada píxel una sola vez (reflejos.ts).
+  this.rtColor = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType, stencilBuffer: true });
   this.rtNormal = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h) });
  }
 

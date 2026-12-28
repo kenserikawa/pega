@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { doblar, type Vec3 } from './brazo.ts';
 import { ABIERTOS, HUESOS, pasosCuerpo, PUNTA } from './cuerpo.ts';
 import type { Pose } from './poses.ts';
+import { COLOR_REFLEJO, Reflejo } from './reflejos.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -25,6 +26,7 @@ export class Muneco {
  readonly grupo = new THREE.Group();
  private malla: THREE.SkinnedMesh;
  private huesos = new Map<string, THREE.Bone>();
+ private espejo: Reflejo | null = null;
 
  /** La malla se genera en tareas cortas. El material es suyo: se vuelve transparente cuando la cámara se le acerca. */
  static *crear(material: THREE.MeshToonMaterial): Generator<void, Muneco> {
@@ -117,5 +119,8 @@ export class Muneco {
   this.malla.layers.set(o < 1 && !silueta ? CAPA_TRAZOS : 0);
  }
 
- dispose(): void { this.malla.geometry.dispose(); this.malla.skeleton.dispose(); }
+ /** Su reflejo en los escaparates. Se hace la primera vez que se pide, con lo que lleve encima en ese momento. */
+ get reflejo(): Reflejo { return this.espejo ??= new Reflejo(this.malla, COLOR_REFLEJO); }
+
+ dispose(): void { this.espejo?.dispose(); this.malla.geometry.dispose(); this.malla.skeleton.dispose(); }
 }

@@ -26,7 +26,8 @@ import { Policia } from './policia.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
-import { CAPA_TRAZOS, crearTrazos } from './trazos.ts';
+import { CAPA_TRAZOS, crearCristales, crearTrazos } from './trazos.ts';
+import { Escaparates, REFLEJO } from './reflejos.ts';
 
 export type Pose = { p: Punto; rumbo: number };
 export type Modo = 'aire' | 'calle';
@@ -138,6 +139,8 @@ export class Escena {
  private transeuntes: Transeuntes | null = null;
  private peatones = new Map<number, Peaton>();
  private secreta: number | null = null;
+ /** Las fachadas con escaparates, para los reflejos: se preparan el primer fotograma a pie de calle. */
+ private escaparates: Escaparates | null = null;
  /** Segundos que aún se te nota lo que acabas de hacer, y dónde fue. */
  private delito = 0;
  private lugarDelito: Punto = [0, 0];
@@ -241,6 +244,7 @@ export class Escena {
   if (!r.done) return;
   this.creandoMuneco = null;
   this.muneco = r.value;
+  void this.muneco.reflejo; // hecho ya: así su programa se compila al calentar la calle, con lo demás
   this.muneco.grupo.visible = false;
   this.escena.add(this.muneco.grupo);
  }
@@ -259,7 +263,7 @@ export class Escena {
  }
 
  private crearTrazosDe(t: TrozoTrazos) {
-  t.objeto = medido('trazos', () => crearTrazos(t.fachadas, this.materiales.trazos));
+  t.objeto = medido('trazos', () => new THREE.Group().add(crearTrazos(t.fachadas, this.materiales.trazos), crearCristales(t.fachadas, this.materiales.cristal)));
   t.objeto.visible = this.seVe(t);
   this.grafico.raiz.add(t.objeto);
  }
@@ -984,11 +988,25 @@ export class Escena {
   const t0 = performance.now();
   this.renderer.info.reset();
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';
+  if (this.modo === 'calle') this.ponerReflejos();
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
   // El segundo plano empieza un poco después del primer fotograma, para que la página pinte antes sus botones.
   if (!this.dibujada) { this.dibujada = true; this.fondo = setTimeout(() => { this.fondo = undefined; this.programarFondo(); }, ESPERA_FONDO_MS); }
  };
+
+ /** Cada persona cerca de ti, reflejada en el escaparate que tenga al lado (si lo tiene). */
+ private ponerReflejos() {
+  if (!this.muneco) return;
+  const e = this.escaparates ??= medido('escaparates', () => new Escaparates(this.trazos().flatMap(t => t.fachadas), REFLEJO.pared));
+  const yo = this.calleActual.p, { distancia, desvanece, opacidad } = REFLEJO;
+  for (const m of [this.muneco, ...this.policias.map(x => x.muneco), ...[...this.peatones.values()].map(x => x.muneco)]) {
+   if (!m.grupo.visible) continue;
+   const p: Punto = [m.grupo.position.x, m.grupo.position.z];
+   const o = opacidad * Math.min(1, Math.max(0, (distancia - Math.hypot(p[0] - yo[0], p[1] - yo[1])) / desvanece));
+   m.reflejo.poner(o > 0 ? e.cercana(p) : null, p, o);
+  }
+ }
 
  destruir() {
   this.destruida = true;
