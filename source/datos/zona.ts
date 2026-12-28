@@ -24,7 +24,7 @@ async function main() {
   senales: parseSenales(leerLatin1(await readFile(`${CRUDO}senales.csv`))),
   farolas: parseFarolas(await leer('farolas.csv')),
   cruces: toCrossings(await leer('cruces.csv')),
-  terreno: leerAsc(await leer('terreno.asc')),
+  terreno: leerAsc(await leer('terreno-2m.asc')),
   descargado: JSON.parse(await leer('descarga.json')).fecha,
  }));
 

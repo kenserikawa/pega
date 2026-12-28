@@ -24,7 +24,7 @@ import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, paso
 import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
+import { alrededor, alturaSuelo, apartar, hondoEn, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseLevantarse, poseReposo } from './poses.ts';
@@ -600,16 +600,19 @@ export class Escena {
   this.estaban = new Map(coches.map(c => [c.id, { p: [c.p[0], c.p[1]], rumbo: c.rumbo }]));
   for (const c of t.coches) {
    let x = this.turismos.get(c.id);
-   if (!x) { x = new Turismo(c.modelo, TINTA, this.grafico.terreno); this.turismos.set(c.id, x); this.escena.add(x.grupo); }
+   if (!x) { x = new Turismo(c.modelo, TINTA, this.grafico.terreno, this.hondo); this.turismos.set(c.id, x); this.escena.add(x.grupo); }
    x.grupo.visible = this.visor.ve(m, -100 - c.id, { p: c.p, y: this.grafico.terreno.cota(...c.p) }, dt);
    x.poner(c);
   }
   for (const [id, x] of this.turismos) if (!t.coches.some(c => c.id === id)) { this.escena.remove(x.grupo); x.dispose(); this.turismos.delete(id); }
  }
 
+ /** Los coches van 14 cm bajo la acera solo en la calzada: en las calles peatonales el suelo está a ras. */
+ private hondo = (p: Punto) => hondoEn(this.mundo(), p);
+
  private enElSuelo(c: EnMarcha & { id: number }): EnElSuelo {
-  const s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), alto = (f: number) => this.grafico.terreno.cota(c.p[0] + s * f, c.p[1] + k * f), a = alto(1.35), b = alto(-1.35);
-  return { ...c, casco: c.id < 0 ? PATRULLA : TURISMO, y: (a + b) / 2 - BORDILLO, sube: (a - b) / 2.7 };
+  const s = Math.sin(c.rumbo), k = Math.cos(c.rumbo), alto = (f: number) => alturaSuelo(this.mundo(), [c.p[0] + s * f, c.p[1] + k * f]), a = alto(1.35), b = alto(-1.35);
+  return { ...c, casco: c.id < 0 ? PATRULLA : TURISMO, y: (a + b) / 2, sube: (a - b) / 2.7 };
  }
 
  /** Devuelve si lo empuja un coche que va deprisa. */
@@ -763,7 +766,7 @@ export class Escena {
 
  private prepararPatrulla(): Patrulla {
   this.patrulla ??= new Patrulla(this.mundo(), p => rutaHasta(this.red ??= crearRed(this.zona), this.mundo(), p), Math.random, this.primeraPatrulla);
-  if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
+  if (!this.coche) { this.coche = new Coche(TINTA, this.grafico.terreno, this.hondo); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); }
   for (let k = this.policias.length; k < 2 && this.muneco; k++) {
    const x = new Policia(this.muneco, TINTA);
    x.grupo.visible = false;
