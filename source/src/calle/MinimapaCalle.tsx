@@ -1,10 +1,11 @@
-// El minimapa y el nombre de la calle. Cambian en cada fotograma: se dibujan directamente, sin pasar por React.
+// El minimapa, el nombre de la calle y el mapa ampliado que se abre al tocarlo. Cambian en cada fotograma: se dibujan directamente, sin pasar por React.
 import React, { useEffect, useRef } from 'react';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
-import { calleEn, Minimapa } from './minimapa.ts';
+import { AJUSTES } from './ajustes.ts';
+import { calleEn, DIBUJO_BICI, DIBUJO_MOCHILA, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
 
-export function MinimapaCalle({ escena, visible }: { escena: Escena; visible: boolean }) {
+export function MinimapaCalle({ escena, visible, alAbrir }: { escena: Escena; visible: boolean; alAbrir: () => void }) {
  const lienzo = useRef<HTMLCanvasElement>(null), rotulo = useRef<HTMLSpanElement>(null);
  useEffect(() => {
   const { edificios, limite, calles } = escena.zona, mapa = new Minimapa(lienzo.current!, { edificios, limite, recintos: escena.mundo().recintos });
@@ -21,6 +22,39 @@ export function MinimapaCalle({ escena, visible }: { escena: Escena; visible: bo
   return () => { escena.alMapa = null; };
  }, [escena]);
  return <div className="calle-mapa" style={{ visibility: visible ? undefined : 'hidden' }}>
-  <canvas ref={lienzo} aria-hidden="true" /><span ref={rotulo} />
+  <button type="button" aria-label="Ampliar el mapa" onClick={e => { if (e.detail) e.currentTarget.blur(); alAbrir(); }}><canvas ref={lienzo} aria-hidden="true" /></button><span ref={rotulo} />
+ </div>;
+}
+
+const Bici = ({ mochila }: { mochila?: boolean }) => <svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true">
+ <circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_BICI} fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />{mochila && <path d={DIBUJO_MOCHILA} fill="#d3122c" />}
+</svg>;
+
+/** El barrio a pantalla completa. Se arrastra si no cabe entero. */
+export function MapaAmpliado({ escena, alCerrar }: { escena: Escena; alCerrar: () => void }) {
+ const lienzo = useRef<HTMLCanvasElement>(null), cerrar = useRef<HTMLButtonElement>(null), mapa = useRef<MapaGrande | null>(null);
+ const dibujar = () => mapa.current?.dibujar(escena.enMapa);
+ useEffect(() => {
+  const { edificios, limite, calles } = escena.zona;
+  mapa.current = new MapaGrande(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos }, escena.enMapa.p);
+  cerrar.current?.focus({ preventScroll: true });
+  const o = new ResizeObserver(dibujar); // dibuja también al empezar
+  o.observe(lienzo.current!);
+  // Con el tiempo en marcha, lo que se mueve se mueve también aquí.
+  const t = AJUSTES.mapa.paraElTiempo ? undefined : setInterval(dibujar, 100);
+  return () => { o.disconnect(); clearInterval(t); mapa.current = null; };
+ }, [escena]);
+ const dedo = useRef<{ id: number; x: number; y: number } | null>(null);
+ const suelta = (e: React.PointerEvent) => { if (e.pointerId === dedo.current?.id) dedo.current = null; };
+ return <div className="calle-plano" role="dialog" aria-modal="true" aria-label="Mapa de Malasaña">
+  <canvas ref={lienzo} aria-hidden="true"
+   onPointerDown={e => { if (dedo.current) return; dedo.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* puntero ya suelto */ } }}
+   onPointerMove={e => { const d = dedo.current; if (e.pointerId !== d?.id) return; mapa.current?.arrastrar(e.clientX - d.x, e.clientY - d.y); d.x = e.clientX; d.y = e.clientY; dibujar(); }}
+   onPointerUp={suelta} onPointerCancel={suelta} />
+  <div className="calle-plano-barra">
+   {AJUSTES.mapa.paraElTiempo && <strong>En pausa</strong>}
+   <button ref={cerrar} className="calle-boton" type="button" onClick={alCerrar}>Cerrar</button>
+  </div>
+  <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span></p>
  </div>;
 }

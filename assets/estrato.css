@@ -146,12 +146,21 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @keyframes lata-agita{0%,50%,100%{transform:rotate(0)}25%,75%{transform:rotate(-24deg) translateY(-3px)}}
 @keyframes lata-cambia{0%{transform:translateY(9px)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.calle-crear-lata,.calle-crear-lata g{animation:none}}
-/* El minimapa: arriba a la izquierda, que abajo están el joystick o las teclas. No recoge toques: debajo se mira. */
+/* El minimapa: arriba a la izquierda, que abajo están el joystick o las teclas. Solo el círculo recoge toques, y abre el mapa ampliado. */
 .calle-mapa{--lado:132px;position:absolute;z-index:3;left:max(12px,env(safe-area-inset-left));top:calc(66px + env(safe-area-inset-top));width:var(--lado);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none}
 .calle-escritorio .calle-mapa{--lado:168px;top:16px;left:16px}
-.calle-mapa canvas{box-sizing:border-box;width:var(--lado);height:var(--lado);border:3px solid #16151c;border-radius:50%;background:#fff}
+.calle-mapa button{display:block;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+.calle-mapa canvas{display:block;box-sizing:border-box;width:var(--lado);height:var(--lado);border:3px solid #16151c;border-radius:50%;background:#fff}
 .calle-mapa span{padding:1px 5px;background:rgba(255,255,255,.92);color:#16151c;font-size:11px;line-height:1.25;text-align:center}
 .calle-mapa span:empty{display:none}
+/* El mapa ampliado: por encima de todo, con el juego parado detrás. */
+.calle-plano{position:absolute;inset:0;z-index:13;background:#9fb2ee}
+.calle-plano canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}.calle-plano canvas:active{cursor:grabbing}
+.calle-plano-barra{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px;pointer-events:none}
+.calle-plano-barra strong{padding:6px 10px;background:#ffd23f;border:2px solid #16151c;color:#16151c;text-transform:uppercase;letter-spacing:.06em}
+.calle-plano-barra button{margin-left:auto;pointer-events:auto}
+.calle-plano-leyenda{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:14px;margin:0;padding:6px 12px;background:#fff;border:2px solid #16151c;color:#16151c;white-space:nowrap;pointer-events:none}
+.calle-plano-leyenda span{display:flex;align-items:center;gap:6px}.calle-plano-leyenda svg{width:24px;height:24px;stroke:#16151c}
 /* Tumbado, el nombre va al lado, que debajo está el joystick. */
 @media (max-height:480px){.calle .calle-mapa{--lado:104px;width:auto;flex-direction:row}}
 @media (max-width:839px){.calle-escritorio .calle-mapa{--lado:132px}}

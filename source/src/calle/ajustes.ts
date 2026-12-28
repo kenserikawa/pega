@@ -1,5 +1,7 @@
 // Los valores de la POC de la patrulla, juntos para afinar la dificultad jugando. Metros y segundos, salvo que se diga.
 export const AJUSTES = {
+ /** Si el mapa ampliado para el tiempo. Solo vale jugando en local: en el online el tiempo es de todos y no se para. */
+ mapa: { paraElTiempo: true },
  /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
  zona: { ancho: 2, alto: 1.5, anchoMax: 3, altoMax: 1.9, abajo: 0.5 },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */

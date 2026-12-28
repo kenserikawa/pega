@@ -1,7 +1,8 @@
 // El minimapa de la calle: qué calle es esta, qué sale en él y cómo se pinta. Lo de delante queda arriba.
 import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
-import { distanciaASegmento } from '../../datos/lib/plano.ts';
+import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
+import type { Clase } from './bici.ts';
 import { AMARILLO, BLANCO, CANTO, NEGRO, PRIVADO, TINTA } from './paleta.ts';
 
 /** Metros del centro al borde. */
@@ -12,7 +13,7 @@ const CAMBIO = 3;       // m que otra calle tiene que estar más cerca para camb
 const ROJO = '#d3122c', AZUL = '#1a3fd6';
 
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
-export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: Punto[]; policias: Punto[] };
+export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[] };
 export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[] };
 
 /** La calle en la que se está: la del eje más cercano, sin cambiar de `antes` por poco. */
@@ -43,6 +44,69 @@ export function alBorde(q: Punto, radio: number): Punto {
 
 type Caja = { e: Edificio; x0: number; z0: number; x1: number; z1: number };
 
+const cajasDe = (edificios: Edificio[]): Caja[] => edificios.map(e => {
+ const c = { e, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+ for (const [x, z] of e.planta) { c.x0 = Math.min(c.x0, x); c.z0 = Math.min(c.z0, z); c.x1 = Math.max(c.x1, x); c.z1 = Math.max(c.z1, z); }
+ return c;
+});
+
+/** El plano, con el norte arriba, desde la esquina (x0, z0) hasta llenar `g`, a `k` píxeles por metro. `recorta`: solo el barrio, sin las casas de fuera. */
+function pintarSuelo(g: CanvasRenderingContext2D, plano: Plano, cajas: Caja[], x0: number, z0: number, k: number, recorta = false) {
+ const { width, height } = g.canvas, x1 = x0 + width / k, z1 = z0 + height / k;
+ const poligono = (a: Punto[]) => { a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); };
+ g.setTransform(1, 0, 0, 1, 0, 0);
+ g.fillStyle = CANTO;
+ g.fillRect(0, 0, width, height);
+ g.setTransform(k, 0, 0, k, -x0 * k, -z0 * k);
+ g.fillStyle = BLANCO;
+ g.beginPath(); poligono(plano.limite); g.fill();
+ if (recorta) { g.save(); g.clip(); }
+ g.fillStyle = PRIVADO;
+ // Cada fila va en casillas: cuántas de fuera, cuántas de dentro, y así (recintos.ts).
+ for (const r of plano.recintos) r.filas.forEach((f, j) => {
+  const z = (r.z0 + j) * CASILLA;
+  if (z < z0 - CASILLA || z > z1 + CASILLA) return;
+  for (let i = 0, x = r.x0; i + 1 < f.length; x += f[i] + f[i + 1], i += 2) g.fillRect((x + f[i] - 0.5) * CASILLA, z - CASILLA / 2, f[i + 1] * CASILLA, CASILLA * 1.2);
+ });
+ g.fillStyle = TINTA;
+ g.beginPath();
+ for (const c of cajas) if (c.x1 >= x0 && c.x0 <= x1 && c.z1 >= z0 && c.z0 <= z1) poligono(c.e.planta);
+ g.fill(); g.fill(); // la segunda vez tapa las rendijas entre casas pegadas
+ if (recorta) g.restore();
+}
+
+function punto(g: CanvasRenderingContext2D, [a, b]: Punto, radio: number, relleno: string, borde: string, u: number) {
+ g.beginPath(); g.arc(a, b, radio * u, 0, 2 * Math.PI);
+ g.fillStyle = relleno; g.fill(); g.strokeStyle = borde; g.lineWidth = 1.5 * u; g.stroke();
+}
+
+/** Una bici de lado, centrada en el origen: ruedas, cuadro, sillín y manillar. En la de reparto, además, la mochila detrás. Cabe en RADIO_BICI. */
+export const DIBUJO_BICI = 'M-9.1 2.8a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0M1.9 2.8a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0M-5.5 2.8L-2.4 -2.6H3.9L-0.4 2.8H-5.5M-0.4 2.8L-2.9 -4.4M-4.6 -4.6H-1.2M5.5 2.8L3.4 -5.2H6.3';
+export const DIBUJO_MOCHILA = 'M-9.6 -7H-4.7V-1.5H-9.6Z';
+export const RADIO_BICI = 12;
+
+/** La chapa amarilla con la bici dentro. `radio`, en píxeles de interfaz. */
+function chapaBici(g: CanvasRenderingContext2D, q: Punto, clase: Clase, radio: number, u: number) {
+ punto(g, q, radio, AMARILLO, NEGRO, u);
+ const e = (radio * u) / RADIO_BICI;
+ g.save();
+ g.translate(q[0], q[1]); g.scale(e, e);
+ g.lineWidth = 1.7; g.lineJoin = g.lineCap = 'round'; g.strokeStyle = NEGRO;
+ g.stroke(new Path2D(DIBUJO_BICI));
+ if (clase === 'reparto') { const m = new Path2D(DIBUJO_MOCHILA); g.fillStyle = ROJO; g.fill(m); g.lineWidth = 1; g.stroke(m); }
+ g.restore();
+}
+
+/** Tú: la flecha amarilla, girada `giro` desde arriba. */
+function flecha(g: CanvasRenderingContext2D, q: Punto, giro: number, u: number) {
+ g.save();
+ g.translate(q[0], q[1]); g.rotate(giro);
+ g.beginPath(); g.moveTo(0, -9 * u); g.lineTo(6.5 * u, 7 * u); g.lineTo(0, 3.5 * u); g.lineTo(-6.5 * u, 7 * u); g.closePath();
+ g.lineJoin = 'round'; g.strokeStyle = NEGRO; g.lineWidth = 3.5 * u; g.stroke();
+ g.fillStyle = AMARILLO; g.fill();
+ g.restore();
+}
+
 export class Minimapa {
  private g: CanvasRenderingContext2D;
  private trozo = document.createElement('canvas');
@@ -56,38 +120,15 @@ export class Minimapa {
   this.lienzo = lienzo;
   this.plano = plano;
   this.g = lienzo.getContext('2d')!;
-  this.cajas = plano.edificios.map(e => {
-   const c = { e, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
-   for (const [x, z] of e.planta) { c.x0 = Math.min(c.x0, x); c.z0 = Math.min(c.z0, z); c.x1 = Math.max(c.x1, x); c.z1 = Math.max(c.z1, z); }
-   return c;
-  });
+  this.cajas = cajasDe(plano.edificios);
  }
 
  /** El plano de alrededor, con el norte arriba: se pinta una vez y luego solo se gira y se mueve. */
  private pintarTrozo(p: Punto) {
-  const r = ALCANCE + SOBRA, k = this.escala, [cx, cz] = (this.centro = [p[0], p[1]]);
-  const lado = Math.ceil(2 * r * k), g = this.trozo.getContext('2d')!;
-  this.trozo.width = this.trozo.height = lado;
-  const poligono = (a: Punto[]) => { a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); };
-  g.fillStyle = CANTO;
-  g.fillRect(0, 0, lado, lado);
-  g.setTransform(k, 0, 0, k, (r - cx) * k, (r - cz) * k);
-  g.fillStyle = BLANCO;
-  g.beginPath(); poligono(this.plano.limite); g.fill();
-  g.fillStyle = PRIVADO;
-  // Cada fila va en casillas: cuántas de fuera, cuántas de dentro, y así (recintos.ts).
-  for (const { x0, z0, filas } of this.plano.recintos) filas.forEach((f, j) => {
-   const z = (z0 + j) * CASILLA;
-   if (Math.abs(z - cz) > r) return;
-   for (let i = 0, x = x0; i + 1 < f.length; x += f[i] + f[i + 1], i += 2) g.fillRect((x + f[i] - 0.5) * CASILLA, z - CASILLA / 2, f[i + 1] * CASILLA, CASILLA * 1.2);
-  });
-  g.fillStyle = TINTA;
-  g.beginPath();
-  for (const { e, x0, z0, x1, z1 } of this.cajas) {
-   if (x1 < cx - r || x0 > cx + r || z1 < cz - r || z0 > cz + r) continue;
-   poligono(e.planta);
-  }
-  g.fill(); g.fill(); // la segunda vez tapa las rendijas entre casas pegadas
+  const r = ALCANCE + SOBRA, k = this.escala;
+  this.centro = [p[0], p[1]];
+  this.trozo.width = this.trozo.height = Math.ceil(2 * r * k);
+  pintarSuelo(this.trozo.getContext('2d')!, this.plano, this.cajas, p[0] - r, p[1] - r, k);
  }
 
  /** `t`: segundos, para el parpadeo de la policía; null sin movimiento. */
@@ -108,26 +149,108 @@ export class Minimapa {
   g.drawImage(this.trozo, (cx - r - x.p[0]) * k, (cz - r - x.p[1]) * k);
   g.restore();
 
-  const punto = ([a, b]: Punto, radio: number, relleno: string, borde: string) => {
-   g.beginPath(); g.arc(a, b, radio * u, 0, 2 * Math.PI);
-   g.fillStyle = relleno; g.fill(); g.strokeStyle = borde; g.lineWidth = 1.5 * u; g.stroke();
-  };
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
-  for (const b of x.bicis) { const q = en(b); if (Math.hypot(q[0], q[1]) < R) punto(q, 3.2, AMARILLO, NEGRO); }
+  for (const b of x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
 
   const n = alBorde(en([x.p[0], x.p[1] - 1e4]), R - 9 * u);
-  punto(n, 7, BLANCO, TINTA);
+  punto(g, n, 7, BLANCO, TINTA, u);
   g.fillStyle = TINTA; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${10 * u}px ui-monospace,Consolas,monospace`;
   g.fillText('N', n[0], n[1] + 0.5 * u);
 
   // Los que te persiguen se ven siempre: si están lejos, en el borde.
-  x.policias.forEach((q, i) => punto(alBorde(en(q), R - 7 * u), 5, (t === null ? i : Math.floor(t * 4) + i) % 2 ? AZUL : ROJO, BLANCO));
+  x.policias.forEach((q, i) => punto(g, alBorde(en(q), R - 7 * u), 5, (t === null ? i : Math.floor(t * 4) + i) % 2 ? AZUL : ROJO, BLANCO, u));
 
-  g.save();
-  g.rotate(x.mira - x.cuerpo);
-  g.beginPath(); g.moveTo(0, -9 * u); g.lineTo(6.5 * u, 7 * u); g.lineTo(0, 3.5 * u); g.lineTo(-6.5 * u, 7 * u); g.closePath();
-  g.lineJoin = 'round'; g.strokeStyle = NEGRO; g.lineWidth = 3.5 * u; g.stroke();
-  g.fillStyle = AMARILLO; g.fill();
-  g.restore();
+  flecha(g, [0, 0], x.mira - x.cuerpo, u);
+ }
+}
+
+// ---------- el mapa ampliado ----------
+
+const POR_METRO = 0.9;      // px de interfaz por metro, como poco: en el móvil el barrio no cabe entero y se arrastra
+const LETRA = 11, AIRE = 14; // px: el tamaño de los nombres y lo que se dejan entre sí
+const OTRA_VEZ = 420;       // px entre dos letreros de la misma calle
+const LADO_MAX = 4000;      // px del plano pintado: más, algunos móviles no lo dan
+
+export type Letrero = { nombre: string; p: Punto; giro: number };
+
+/** Los nombres que caben a `k` px por metro, sobre su calle y sin pisarse; las calles más largas, primero. `mide`: lo que ocupa un texto, en px. */
+export function letreros(calles: Calle[], k: number, mide: (t: string) => number): Letrero[] {
+ const largo = (c: Calle) => c.eje.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - c.eje[i - 1][0], q[1] - c.eje[i - 1][1]) : 0), 0);
+ const porNombre = new Map<string, { c: Calle; l: number }[]>();
+ for (const c of calles) if (c.nombre && c.eje.length > 1) porNombre.set(c.nombre, [...(porNombre.get(c.nombre) ?? []), { c, l: largo(c) }]);
+ const grupos = [...porNombre].map(([nombre, trozos]) => ({ nombre, trozos: trozos.sort((a, b) => b.l - a.l), total: trozos.reduce((s, t) => s + t.l, 0) })).sort((a, b) => b.total - a.total);
+ const puestos: Punto[] = [], salen: Letrero[] = [];
+ for (const { nombre: entero, trozos, total } of grupos) {
+  const nombre = entero.replace(/^Calle /, 'C. '), w = mide(nombre), suyos: Punto[] = [];
+  if (w > total * k * 1.2) continue;
+  for (const { c: { eje } } of trozos) {
+   const a = eje[0], b = eje[eje.length - 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+   if (d < 1) continue;
+   const i = Math.floor((eje.length - 1) / 2), p: Punto = [(eje[i][0] + eje[i + 1][0]) / 2, (eje[i][1] + eje[i + 1][1]) / 2];
+   if (suyos.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) * k < OTRA_VEZ)) continue;
+   let giro = Math.atan2(b[1] - a[1], b[0] - a[0]);
+   if (giro > Math.PI / 2) giro -= Math.PI; else if (giro <= -Math.PI / 2) giro += Math.PI; // nunca boca abajo
+   const n = Math.ceil(w / LETRA), ocupa = Array.from({ length: n + 1 }, (_, j): Punto => { const s = (j / n - 0.5) * w; return [p[0] * k + s * Math.cos(giro), p[1] * k + s * Math.sin(giro)]; });
+   if (ocupa.some(o => puestos.some(q => Math.hypot(o[0] - q[0], o[1] - q[1]) < AIRE))) continue;
+   puestos.push(...ocupa); suyos.push(p); salen.push({ nombre, p, giro });
+  }
+ }
+ return salen;
+}
+
+/** Hasta dónde se puede arrastrar: el centro de la vista, sin salirse del barrio; si en un lado cabe entero, centrado en él. */
+export function centrar(c: number, desde: number, hasta: number, visible: number): number {
+ return hasta - desde <= visible ? (desde + hasta) / 2 : Math.max(desde + visible / 2, Math.min(hasta - visible / 2, c));
+}
+
+/** El barrio a pantalla completa, con el norte arriba y los nombres de las calles. Se dibuja al abrirlo, al arrastrarlo y al cambiar de tamaño. */
+export class MapaGrande {
+ private lienzo: HTMLCanvasElement;
+ private plano: Plano & { calles: Calle[] };
+ private fondo = document.createElement('canvas');
+ private caja: { x0: number; z0: number; x1: number; z1: number };
+ private centro: Punto;
+ private k = 0;            // px de interfaz por metro
+ private pintado = 0;      // px del fondo por metro
+
+ constructor(lienzo: HTMLCanvasElement, plano: Plano & { calles: Calle[] }, centro: Punto) {
+  this.lienzo = lienzo; this.plano = plano; this.centro = [centro[0], centro[1]];
+  const xs = plano.limite.map(p => p[0]), zs = plano.limite.map(p => p[1]), M = 70; // m de margen: los nombres del borde sobresalen
+  this.caja = { x0: Math.min(...xs) - M, z0: Math.min(...zs) - M, x1: Math.max(...xs) + M, z1: Math.max(...zs) + M };
+ }
+
+ arrastrar(dx: number, dy: number) { if (this.k) this.centro = [this.centro[0] - dx / this.k, this.centro[1] - dy / this.k]; }
+
+ private pintarFondo(k: number, densidad: number) {
+  const { x0, z0, x1, z1 } = this.caja, e = Math.min(k * densidad, LADO_MAX / Math.max(x1 - x0, z1 - z0)), g = this.fondo.getContext('2d')!, u = e / k;
+  this.k = k; this.pintado = e;
+  this.fondo.width = Math.ceil((x1 - x0) * e); this.fondo.height = Math.ceil((z1 - z0) * e);
+  pintarSuelo(g, this.plano, cajasDe(this.plano.edificios), x0, z0, e, true);
+  const letra = (px: number) => { g.font = `700 ${px}px system-ui,sans-serif`; };
+  letra(LETRA);
+  const salen = letreros(this.plano.calles, k, t => g.measureText(t).width).filter(l => dentro(l.p, this.plano.limite));
+  letra(LETRA * u);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4 * u; g.strokeStyle = BLANCO; g.fillStyle = NEGRO;
+  for (const { nombre, p, giro } of salen) {
+   g.setTransform(1, 0, 0, 1, (p[0] - x0) * e, (p[1] - z0) * e); g.rotate(giro);
+   g.strokeText(nombre, 0, 0); g.fillText(nombre, 0, 0);
+  }
+ }
+
+ dibujar(x: EnMapa) {
+  const w = this.lienzo.clientWidth, h = this.lienzo.clientHeight, u = Math.min(3, devicePixelRatio || 1), { x0, z0, x1, z1 } = this.caja;
+  if (!w || !h) return;
+  const k = Math.max(POR_METRO, Math.min(w / (x1 - x0), h / (z1 - z0)));
+  if (k !== this.k) this.pintarFondo(k, u);
+  this.centro = [centrar(this.centro[0], x0, x1, w / k), centrar(this.centro[1], z0, z1, h / k)];
+  const g = this.lienzo.getContext('2d')!, pw = Math.round(w * u), ph = Math.round(h * u);
+  if (this.lienzo.width !== pw || this.lienzo.height !== ph) { this.lienzo.width = pw; this.lienzo.height = ph; }
+  const en = (q: Punto): Punto => [(w / 2 + (q[0] - this.centro[0]) * k) * u, (h / 2 + (q[1] - this.centro[1]) * k) * u];
+  g.fillStyle = CANTO; g.fillRect(0, 0, pw, ph);
+  const escala = (k * u) / this.pintado;
+  g.drawImage(this.fondo, ...en([x0, z0]), this.fondo.width * escala, this.fondo.height * escala);
+  for (const b of x.bicis) chapaBici(g, en(b.p), b.clase, 16, u);
+  x.policias.forEach((q, i) => punto(g, en(q), 7, i % 2 ? AZUL : ROJO, BLANCO, u));
+  flecha(g, en(x.p), Math.PI - x.cuerpo, 1.7 * u);
  }
 }

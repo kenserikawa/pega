@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Calle, Punto } from '../../datos/lib/tipos.ts';
-import { alBorde, calleEn, enElMapa } from '../calle/minimapa.ts';
+import { alBorde, calleEn, centrar, enElMapa, letreros } from '../calle/minimapa.ts';
 
 const calle = (nombre: string, eje: Punto[]): Calle => ({ id: nombre, nombre, eje, ancho: 6, sentido: 'doble', peatonal: false });
 const CALLES = [calle('Pez', [[-100, 0], [100, 0]]), calle('Luna', [[0, -100], [0, 100]]), calle('', [[50, -100], [50, 100]])];
@@ -29,4 +29,14 @@ test('minimapa: lo que se tiene delante queda arriba, y la derecha a la derecha'
 test('minimapa: lo de fuera se queda en el borde, en su dirección', () => {
  casi(alBorde([30, 40], 10), [6, 8]);
  casi(alBorde([3, 4], 10), [3, 4]);
+});
+test('mapa ampliado: los nombres no se pisan, no salen boca abajo y los que no caben no salen', () => {
+ const mide = (t: string) => t.length * 6, l = letreros([...CALLES, calle('Un nombre larguísimo', [[0, 50], [5, 50]]), calle('Calle del Pez', [[100, 200], [-100, 200]])], 1, mide);
+ assert.deepEqual(l.map(x => x.nombre).sort(), ['C. del Pez', 'Pez']); // Luna cruza con Pez justo en su mitad
+ for (const x of l) assert.ok(Math.abs(x.giro) <= Math.PI / 2 + 1e-9);
+});
+test('mapa ampliado: no se arrastra fuera del barrio y, si cabe entero, se queda centrado', () => {
+ assert.equal(centrar(-500, -100, 100, 50), -75);
+ assert.equal(centrar(10, -100, 100, 50), 10);
+ assert.equal(centrar(80, -100, 100, 400), 0);
 });

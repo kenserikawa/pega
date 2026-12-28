@@ -15,7 +15,7 @@ test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y
 });
 test('en la calle, M no sube a la vista aérea mientras esté quitada (la vista aérea sigue: solo se quita el paso)', () => {
  assert.equal(AEREA_DESDE_LA_CALLE, false);
- assert.equal(accionDe('m', 'calle'), null);
+ assert.equal(accionDe('m', 'calle'), 'plano', 'abre el mapa ampliado');
  assert.equal(accionDe('m', 'aire'), 'mapa', 'desde el aire se sigue bajando con M');
 });
 test('da igual que estén las mayúsculas puestas', () => assert.equal(accionDe('E', 'calle'), 'pegar'));
