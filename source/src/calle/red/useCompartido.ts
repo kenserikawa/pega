@@ -43,16 +43,17 @@ export class Presencia {
  }
 }
 
-export type Letrero = { tipo: 'gente' | 'espera' | 'corte' | 'clave'; texto: string };
+/** `corto`: lo que se ve en una pantalla estrecha, donde el texto entero taparía otras cosas; quien no ve lo oye entero. */
+export type Letrero = { tipo: 'gente' | 'espera' | 'corte' | 'clave'; texto: string; corto?: string };
 
 /** Lo que dice el indicador; null si nada. `antes`: lo que decía. */
 export function letrero(v: Pick<Vista, 'estado' | 'gente' | 'esperandoCupo'>, antes: Letrero | null): Letrero | null {
  switch (v.estado) {
   case 'rechazada': return { tipo: 'clave', texto: 'Clave incorrecta' };
-  case 'sin-conexion': return { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego' };
+  case 'sin-conexion': return { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego', corto: 'Sin conexión' };
   case 'conectando': return antes?.tipo === 'corte' ? antes : null; // lo está reintentando
   case 'conectada':
-   if (v.esperandoCupo) return { tipo: 'espera', texto: 'Se compartirá más tarde' };
+   if (v.esperandoCupo) return { tipo: 'espera', texto: 'Se compartirá más tarde', corto: 'En espera' };
    return v.gente > 0 ? { tipo: 'gente', texto: `${v.gente} en la calle` } : null;
   default: return null;
  }

@@ -21,6 +21,27 @@ Solo se publican `index.html`, `assets/` y `third-party/`. Si añades algo en la
 
 No actives GitHub Pages en este repositorio: su URL sería también `kenserikawa.github.io/pega/` y taparía la versión desplegada con dirploy.
 
+## Servidor de la calle compartida
+
+`servidor/` es lo que permite que todos vean lo que pega y pinta cada uno: un Worker de Cloudflare con un Durable Object por zona, que guarda las marcas en SQLite, por cuadros de 200 m, y las reparte por WebSocket a quien está cerca. `src/barrio.ts` es el servidor entero, sin nada de Cloudflare; `src/puerta.ts` dice quién puede entrar, y `src/index.ts` es la capa que lo une. No va en la web publicada, y la web compilada sin `SERVIDOR` (la de `assets/`) no se conecta a nada: todo se queda en cada navegador.
+
+Para probarlo en local, sin cuenta de Cloudflare:
+
+```bash
+npm --prefix servidor ci
+cp servidor/.dev.vars.example servidor/.dev.vars   # la clave de entrada, «local»
+npm --prefix servidor run dev                      # ws://localhost:8787/malasana
+npm --prefix servidor test                         # sin arrancarlo
+node servidor/herramientas/dos-clientes.mjs ws://localhost:8787/malasana --clave local   # dos navegadores de mentira contra el que esté en marcha
+
+cd source && SERVIDOR=ws://localhost:8787/malasana npm run build && cd ..   # la web, conectada a él
+node source/herramientas/servir.mjs                # http://127.0.0.1:8765/?clave=local
+```
+
+Ese build cambia `assets/`: antes de hacer commit, compila otra vez sin `SERVIDOR`.
+
+**La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén.
+
 ## Instalarla como app
 
 En Android, con Chrome: menú ⋮ → «Instalar aplicación» (o «Añadir a pantalla de inicio»). En iPhone, con Safari: Compartir → «Añadir a pantalla de inicio». Se abre a pantalla propia, sin la barra del navegador, y necesita conexión: no hay service worker. Lo define `assets/agua.webmanifest`. Si cambias `assets/icon.svg`, ejecuta `source/herramientas/iconos.sh` (Chrome e ImageMagick) para regenerar los PNG.

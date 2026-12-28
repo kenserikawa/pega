@@ -1,20 +1,28 @@
 // Lo que se ve de la calle compartida: el aviso de antes de la primera marca y el indicador de quién hay o qué pasa.
 import React, { useEffect, useRef } from 'react';
 import type { Vista } from './compartido.ts';
+import { siguienteFoco } from './foco.ts';
 import { type Letrero, letrero } from './useCompartido.ts';
 
 export function AvisoPrevio({ alEntender, alCancelar }: { alEntender: () => void; alCancelar: () => void }) {
- const panel = useRef<HTMLDivElement>(null);
- useEffect(() => { panel.current?.focus(); }, []);
- // El tabulador no sale del diálogo: detrás, el juego está parado.
- const tabular = (e: React.KeyboardEvent) => {
-  const botones = [...panel.current!.querySelectorAll('button')], fin = e.shiftKey ? botones[0] : botones.at(-1)!;
-  if (document.activeElement !== fin && document.activeElement !== panel.current) return;
-  e.preventDefault();
-  (e.shiftKey ? botones.at(-1)! : botones[0]).focus();
- };
+ const panel = useRef<HTMLDivElement>(null), cancelar = useRef(alCancelar);
+ cancelar.current = alCancelar;
+ useEffect(() => {
+  panel.current?.focus();
+  // En todo el documento: el foco se puede perder, y Escape y el tabulador tienen que seguir siendo del diálogo.
+  const tecla = (e: KeyboardEvent) => {
+   if (e.key !== 'Escape' && e.key !== 'Tab') return;
+   e.preventDefault();
+   e.stopPropagation(); // al cerrarse, el juego vuelve a escuchar: este Escape no es para él
+   if (e.key === 'Escape') { cancelar.current(); return; }
+   const botones = [...panel.current!.querySelectorAll('button')];
+   botones[siguienteFoco(botones.length, botones.indexOf(document.activeElement as HTMLButtonElement), e.shiftKey)].focus();
+  };
+  document.addEventListener('keydown', tecla, true);
+  return () => document.removeEventListener('keydown', tecla, true);
+ }, []);
  return <div className="calle-paint calle-compartir" role="dialog" aria-modal="true" aria-labelledby="calle-compartir-titulo" aria-describedby="calle-compartir-texto"
-  onKeyDown={e => { if (e.key === 'Escape') alCancelar(); else if (e.key === 'Tab') tabular(e); }}>
+  onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); panel.current?.focus(); } }}>
   <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
    <h2 id="calle-compartir-titulo">Esta calle es de todos.</h2>
    <p id="calle-compartir-texto">Lo que pegues o pintes lo verá todo el mundo, y puede quedarse para siempre. Puedes borrar lo tuyo desde este navegador.</p>
@@ -38,6 +46,6 @@ export function Indicador({ vista }: { vista: Vista }) {
  useEffect(() => { antes.current = l; });
  // Cuánta gente hay no se lee en voz alta cada vez que cambia; lo demás, sí.
  return <span className={`calle-red${l ? '' : ' calle-red-nada'}`} role="status" aria-live={l?.tipo === 'gente' ? 'off' : 'polite'}>
-  {l && <><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">{DIBUJO[l.tipo]}</svg><span>{l.texto}</span></>}
+  {l && <><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">{DIBUJO[l.tipo]}</svg><span className={l.corto && 'calle-red-largo'}>{l.texto}</span>{l.corto && <span className="calle-red-corto" aria-hidden="true">{l.corto}</span>}</>}
  </span>;
 }

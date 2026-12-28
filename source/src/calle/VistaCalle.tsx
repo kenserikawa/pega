@@ -33,6 +33,8 @@ import { esFalloDeWebgl } from './webgl.ts';
 import { idFirma, idMarca, type MarcaPegatina, type MarcaPoster, marcasDeTrazo } from '../comun/marcas.ts';
 import { AvisoPrevio, Indicador } from './red/Aviso.tsx';
 import { idDeMarca } from './red/compartido.ts';
+import { deQuien, paraQuitar, trasPreparar } from './red/decidir.ts';
+import { recordarFoco } from './red/foco.ts';
 import { useCompartido } from './red/useCompartido.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
@@ -218,7 +220,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  }, []);
  const { datos, actual, guardar } = usePegado();
  const recuperado = useRef(actual.current.modo === 'recuperado');
- const [fase, setFase] = useState<Fase>('nada');
+ const [fase, setFase] = useState<Fase>('nada'), faseActual = useRef(fase);
+ faseActual.current = fase;
  const { graffiti, descartadas, graffitiActual, cambiar } = useGraffiti();
  const [prueba, setPrueba] = useState<ReturnType<typeof pegatinasDePrueba> | null>(null);
  const [multitud, setMultitud] = useState<ReturnType<typeof marcasDePrueba> | null>(null);
@@ -226,7 +229,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null), red = compartida?.red;
  useEffect(() => { if (red) red.alAvisar = setNota; }, [red]);
  useEffect(() => { if (controles.current) controles.current.porMarcas = !!red; }, [red, estado.tipo]);
- const avisado = useRef<boolean | null>(null), trasAviso = useRef(() => {});
+ const avisado = useRef<boolean | null>(null), trasAviso = useRef(() => {}), devolverFoco = useRef(() => {});
  avisado.current ??= leerAviso();
  const [elegido, setElegido] = useState<Elegido | null>(null);
  const [confirmar, setConfirmar] = useState(false);
@@ -446,11 +449,13 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (!red || avisado.current) return true;
   controles.current?.soltarRaton();
   trasAviso.current = seguir;
+  devolverFoco.current = recordarFoco();
   setElegido(null);
   setConfirmar(false);
   setFase('aviso');
   return false;
  };
+ useEffect(() => { if (fase === 'aviso') return () => devolverFoco.current(); }, [fase]);
  const entendido = () => {
   avisado.current = true;
   try { localStorage.setItem(CLAVE_AVISO, '1'); } catch { /* vale hasta recargar */ }
@@ -488,16 +493,17 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (!red || pegandoComun.current) return;
   pegandoComun.current = true;
   try {
-   const { id: firma, imagen } = await prepararFirma();
-   if (!apuntaba.current || !escena.current) return; // se ha cancelado, o le han pillado, mientras se preparaba
-   const m = marca(firma), id = red.idDe(m);
-   if (!id) { setNota('Ahí no se puede pegar.'); return; }
-   void red.marcar(m, imagen);
-   tarda.current = dibujar(id, firma, imagen);
-   setFase('nada');
-  } catch {
-   firmaLista.current = null;
-   setNota('No se ha podido preparar tu firma. Prueba a dibujarla otra vez.');
+   // mientras se preparaba se ha podido cancelar, o le han pillado, o le sigue el vigilante
+   await trasPreparar(prepararFirma, () => faseActual.current === 'apuntar' && !!escena.current && !noSePuede(), ({ id: firma, imagen }) => {
+    const m = marca(firma), id = red.idDe(m);
+    if (!id) { setNota('Ahí no se puede pegar.'); return; }
+    void red.marcar(m, imagen);
+    tarda.current = dibujar(id, firma, imagen);
+    setFase('nada');
+   }, () => {
+    firmaLista.current = null;
+    setNota('No se ha podido preparar tu firma. Prueba a dibujarla otra vez.');
+   });
   } finally { pegandoComun.current = false; }
  };
  const alPegar = (sitio: Sitio) => {
@@ -529,7 +535,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  /** Está entre lo de todos (y sigue ahí: lo ha podido quitar otro). */
  const esComun = ({ tipo, id }: Elegido) => (comunes?.[tipo === 'poster' ? 'posters' : tipo === 'pegatina' ? 'pegatinas' : 'piezas'] ?? []).some(p => p.id === id);
  const alTocar = (x: Elegido | null) => {
-  const comun = !!x && esComun(x), ajeno = comun && !red?.esMia(x.id);
+  const comun = !!x && esComun(x), ajeno = !!x && deQuien(x, comun, red) === 'ajena';
   if (ajeno) setNota('Esto lo ha puesto otra persona.');
   else if (x) controles.current?.soltarRaton();
   setElegido(x && !ajeno ? { ...x, comun } : null);
@@ -699,7 +705,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const dejar = () => setFase('nada'), salto = valla ? 'Trepar' : bici === 'montado' ? 'Bajar' : 'Saltar';
  const deQuitar = (): (Mando & { soloTeclado?: boolean })[] => {
   if (!elegido || (elegido.comun && !esComun(elegido))) return [];
-  const pieza = elegido.tipo === 'pieza', nombre = !pieza ? 'Despegar' : elegido.comun && !red?.todaMia(elegido.id) ? 'Borrar lo mío' : 'Borrar pieza';
+  const pieza = elegido.tipo === 'pieza', nombre = paraQuitar(elegido.tipo, deQuien(elegido, !!elegido.comun, red));
+  if (!nombre) return [];
   return confirmar
    ? [{ tecla: 'Delete', rotulo: 'Supr', nombre: pieza ? '¿Borrar? Sí' : '¿Despegar? Sí', al: despegar, principal: true }, { tecla: 'Escape', rotulo: 'Esc', nombre: 'No', al: () => setConfirmar(false) }]
    : [{ tecla: 'Delete', rotulo: 'Supr', nombre, al: () => setConfirmar(true) }];

@@ -155,8 +155,8 @@ test('el indicador dice cuánta gente hay o qué pasa', () => {
  assert.equal(letrero(vista('conectando'), null), null);
  assert.equal(letrero(vista('conectada'), null), null, 'aún no se sabe cuántos');
  assert.deepEqual(letrero(vista('conectada', { gente: 3 }), null), { tipo: 'gente', texto: '3 en la calle' });
- assert.deepEqual(letrero(vista('conectada', { gente: 3, esperandoCupo: true }), null), { tipo: 'espera', texto: 'Se compartirá más tarde' });
- const cortada = { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego' } as const;
+ assert.deepEqual(letrero(vista('conectada', { gente: 3, esperandoCupo: true }), null), { tipo: 'espera', texto: 'Se compartirá más tarde', corto: 'En espera' });
+ const cortada = { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego', corto: 'Sin conexión' } as const;
  assert.deepEqual(letrero(vista('sin-conexion', { esperandoCupo: true }), null), cortada);
  assert.deepEqual(letrero(vista('conectando'), cortada), cortada, 'mientras lo reintenta no parpadea');
  assert.equal(letrero(vista('conectando'), { tipo: 'gente', texto: '3 en la calle' }), null);
