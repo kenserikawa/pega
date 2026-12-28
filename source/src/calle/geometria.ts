@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import type { Edificio, Pegable, Poligono, Punto } from '../../datos/lib/tipos.ts';
 import { BORDILLO, caja } from '../../datos/lib/plano.ts';
+import { abierto, areaConSigno } from './formas.ts';
 import { LLANO, type Terreno, hundido, partir, tender, tenderPoligono, tenderRectangulo } from './terreno.ts';
 
-export { BORDILLO };
+export { BORDILLO, abierto, areaConSigno };
 
 type V3 = [number, number, number];
 
@@ -67,21 +68,6 @@ class Malla {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor.slice(0, this.n), 3));
   return g;
  }
-}
-
-/** Quita el vértice que repite el primero (las plantas vienen cerradas). */
-export function abierto(planta: Punto[]): Punto[] {
- const n = planta.length;
- return n > 1 && planta[0][0] === planta[n - 1][0] && planta[0][1] === planta[n - 1][1] ? planta.slice(0, -1) : planta.slice();
-}
-
-export function areaConSigno(anillo: Punto[]): number {
- let a = 0;
- for (let i = 0; i < anillo.length; i++) {
-  const [x0, z0] = anillo[i], [x1, z1] = anillo[(i + 1) % anillo.length];
-  a += x0 * z1 - x1 * z0;
- }
- return a / 2;
 }
 
 /** Paredes con la normal hacia fuera (desde un poco por debajo del suelo) y tejado plano, sea cual sea el sentido de giro de la planta. */

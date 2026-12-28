@@ -1,10 +1,9 @@
 // Dónde se puede pegar una pegatina en señales, farolas y semáforos. Solo cuentas, sin Three.js:
 // las alturas son sobre el pie del objeto; el terreno solo hace falta para saber qué se toca.
 import type { Farola, Pegable, Punto, Semaforo, Senal } from '../../datos/lib/tipos.ts';
-import { contorno } from './caras.ts';
+import { COCHES, FAROLA, PEATONES, PLACA, POSTE_SENAL, PULSADOR, SEMAFORO, contorno, disponerPlacas } from './formas.ts';
 import { GIRO_PEGATINA } from './guardado.ts';
 import { cruzaValla, type Mundo, vistaLibre } from './mundo.ts';
-import { COCHES, FAROLA, PEATONES, PLACA, POSTE_SENAL, PULSADOR, SEMAFORO, disponerPlacas } from './objetos.ts';
 import { ALCANCE } from './pared.ts';
 import type { Terreno } from './terreno.ts';
 

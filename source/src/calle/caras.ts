@@ -1,41 +1,9 @@
 // Caras de las señales: un diseño sencillo por familia de código y un atlas de texturas con todas.
 import * as THREE from 'three';
+import { BLANCO, type Diseno, TINTA_SENAL, contorno } from './formas.ts';
 
-export type Diseno = {
- forma: 'circulo' | 'triangulo' | 'trianguloInv' | 'octogono' | 'rect';
- ancho: number; alto: number;
- fondo: string; borde: string | null;
- simbolo: 'ninguno' | 'barra' | 'aspa' | 'diagonal' | 'flecha' | 'peaton' | 'texto';
- texto: string; colorSimbolo: string;
-};
-
-export const ROJO = '#d42a2f', AZUL = '#2a63c4', BLANCO = '#ffffff', VERDE = '#2a8a4a', TINTA_SENAL = '#16161a';
-
-const disco = (fondo: string, borde: string, simbolo: Diseno['simbolo'] = 'ninguno', colorSimbolo = BLANCO): Diseno =>
- ({ forma: 'circulo', ancho: 0.6, alto: 0.6, fondo, borde, simbolo, texto: '', colorSimbolo });
-const rect = (ancho: number, alto: number, fondo: string, borde: string, simbolo: Diseno['simbolo'] = 'ninguno', texto = ''): Diseno =>
- ({ forma: 'rect', ancho, alto, fondo, borde, simbolo, texto, colorSimbolo: BLANCO });
-
-/** Diseño de la cara según el código de la señal: se aplica la primera regla que encaja. */
-export function disenoCara(codigo: string, _descripcion: string): Diseno {
- const c = codigo.trim();
- if (/^R-1(?!\d)/.test(c)) return { forma: 'trianguloInv', ancho: 0.7, alto: 0.6, fondo: BLANCO, borde: ROJO, simbolo: 'ninguno', texto: '', colorSimbolo: BLANCO };
- if (/^R-2(?!\d)/.test(c)) return { forma: 'octogono', ancho: 0.6, alto: 0.6, fondo: ROJO, borde: BLANCO, simbolo: 'texto', texto: 'STOP', colorSimbolo: BLANCO };
- if (/^R-101(?!\d)/.test(c)) return disco(ROJO, BLANCO, 'barra');
- if (c.startsWith('R-307')) return disco(AZUL, ROJO, 'aspa', ROJO);
- if (c.startsWith('R-308')) return disco(AZUL, ROJO, 'diagonal', ROJO);
- if (c.startsWith('R-4')) return disco(AZUL, BLANCO, 'flecha');
- if (c.startsWith('R-5')) return disco(BLANCO, TINTA_SENAL, 'diagonal', TINTA_SENAL);
- if (c.startsWith('R-')) return disco(BLANCO, ROJO);
- if (c.startsWith('P-')) return { forma: 'triangulo', ancho: 0.7, alto: 0.6, fondo: BLANCO, borde: ROJO, simbolo: 'ninguno', texto: '', colorSimbolo: BLANCO };
- if (c.startsWith('S-13')) return rect(0.6, 0.6, AZUL, BLANCO, 'peaton');
- if (c.startsWith('S-')) return rect(0.6, 0.6, AZUL, BLANCO);
- if (c.startsWith('CYD')) return rect(0.6, 0.4, AZUL, BLANCO, 'texto', 'C/D');
- if (c.startsWith('Motos')) return rect(0.6, 0.4, AZUL, BLANCO, 'texto', 'MOTOS');
- if (c.startsWith('CLimpia')) return rect(0.5, 0.35, VERDE, BLANCO);
- if (c === '') return rect(1.0, 0.3, BLANCO, TINTA_SENAL);
- return rect(0.6, 0.2, BLANCO, TINTA_SENAL);
-}
+export { AZUL, ROJO, VERDE, disenoCara } from './formas.ts';
+export { BLANCO, TINTA_SENAL, contorno, type Diseno };
 
 export const LADO_ATLAS = 8; // 8 × 8 celdas
 const CELDAS = LADO_ATLAS * LADO_ATLAS;
@@ -60,22 +28,6 @@ export type Atlas = {
 export function uvCelda(celda: number, tamano = 1024): [number, number, number, number] {
  const col = celda % LADO_ATLAS, fila = Math.floor(celda / LADO_ATLAS), m = 2 / tamano;
  return [col / LADO_ATLAS + m, 1 - (fila + 1) / LADO_ATLAS + m, (col + 1) / LADO_ATLAS - m, 1 - fila / LADO_ATLAS - m];
-}
-
-/** Puntos del contorno en metros, centrados en (0, 0), con y hacia arriba. */
-export function contorno(d: Diseno): [number, number][] {
- const w = d.ancho / 2, h = d.alto / 2;
- const poligono = (n: number, giro: number) => Array.from({ length: n }, (_, i): [number, number] => {
-  const a = giro + (i / n) * 2 * Math.PI;
-  return [Math.cos(a) * w, Math.sin(a) * h];
- });
- switch (d.forma) {
-  case 'circulo': return poligono(24, 0);
-  case 'octogono': return poligono(8, Math.PI / 8);
-  case 'triangulo': return [[-w, -h], [w, -h], [0, h]];
-  case 'trianguloInv': return [[-w, h], [0, -h], [w, h]];
-  case 'rect': return [[-w, -h], [w, -h], [w, h], [-w, h]];
- }
 }
 
 // ---------- dibujo (solo navegador) ----------

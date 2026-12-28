@@ -2,7 +2,7 @@
 // El póster se guarda relativo a su tramo (edificio, lado, distancia desde el principio y altura).
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
-import { abierto, areaConSigno } from './geometria.ts';
+import { abierto, areaConSigno } from './formas.ts';
 import { cruzaValla, edificiosAlrededor, edificiosCerca, type Mundo } from './mundo.ts';
 import type { Rayo } from './superficies.ts';
 import { LLANO, type Terreno } from './terreno.ts';

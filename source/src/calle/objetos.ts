@@ -2,8 +2,11 @@
 // Cada parte en la que se puede pegar queda anotada como un tramo de triángulos con su id y su nombre.
 import * as THREE from 'three';
 import type { Farola, Pegable, Punto, Semaforo, Senal } from '../../datos/lib/tipos.ts';
-import { type Atlas, type Diseno, contorno, disenoCara } from './caras.ts';
+import type { Atlas } from './caras.ts';
+import { COCHES, type Diseno, FAROLA, PEATONES, PLACA, POSTE_SENAL, PULSADOR, SEGMENTOS, SEMAFORO, contorno, disponerPlacas } from './formas.ts';
 import { LLANO, type Terreno } from './terreno.ts';
+
+export { COCHES, FAROLA, PEATONES, PLACA, POSTE_SENAL, PULSADOR, SEGMENTOS, SEMAFORO, disponerPlacas };
 
 export type Tramo = { desde: number; hasta: number; id: string; parte: string };
 export type TrozoObjetos = {
@@ -14,31 +17,10 @@ export type TrozoObjetos = {
  tramosCaras: Tramo[];
 };
 
-// Medidas (maqueta v2)
-export const SEGMENTOS = 12;
-export const PLACA = { arriba: 2.45, hueco: 0.05, grueso: 0.03, separacion: 0.02, cara: 0.052, sueloMinimo: 0.9 };
-export const POSTE_SENAL = 0.038;
-export const FAROLA = { rBase: 0.15, base: 0.55, rColumna: 0.07, columna: 3.7, farol: [0.3, 0.45, 0.3], yFarol: 3.95, rRemate: 0.3, remate: 0.28, yRemate: 4.31 };
-export const SEMAFORO = { r: 0.055, alto: 3.45 };
-export const COCHES = { caja: [0.3, 0.92, 0.24], y: 2.95, fuera: 0.17, brazo: [0.06, 0.06, 0.14], rLente: 0.095, lente: 0.122, visera: [0.25, 0.025, 0.13], fueraVisera: 0.18, subeVisera: 0.115 };
-export const PEATONES = { caja: [0.3, 0.62, 0.2], y: 2.15, fuera: 0.14, muneco: 0.22, dy: 0.14, delante: 0.102 };
-export const PULSADOR = { caja: [0.13, 0.22, 0.1], y: 1.1, fuera: 0.1 };
 // Canales de luz: 0 rojo, 1 ámbar, 2 verde (coches) · 3 muñeco rojo, 4 muñeco verde (peatones)
 const LUCES_COCHES: [dy: number, canal: number][] = [[0.28, 0], [0, 1], [-0.28, 2]];
 const LUCES_PEATONES: [dy: number, canal: number][] = [[PEATONES.dy, 3], [-PEATONES.dy, 4]];
 const CELDA_MASCARA = [0, 0, 0, 1, 2]; // celda de la máscara por canal: 0 lente, 1 muñeco parado, 2 muñeco andando
-
-/** Placas de arriba abajo: la primera con el borde superior a 2,45 m y 5 cm entre ellas; si la pila bajaría de 0,9 m, sube entera. */
-export function disponerPlacas(s: Senal): { y: number; diseno: Diseno }[] {
- const disenos = s.placas.map(p => disenoCara(p.codigo, p.descripcion));
- const total = disenos.reduce((a, d) => a + d.alto, 0) + PLACA.hueco * Math.max(0, disenos.length - 1);
- let arriba = Math.max(PLACA.arriba, PLACA.sueloMinimo + total);
- return disenos.map(diseno => {
-  const y = arriba - diseno.alto / 2;
-  arriba -= diseno.alto + PLACA.hueco;
-  return { y, diseno };
- });
-}
 
 /**
  * Geometría base sin índice (cilindro, caja, placa, cara, lente…), creada una sola vez por medidas.
