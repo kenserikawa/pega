@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Cruce, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
+import { Brujula } from './Brujula.tsx';
 import { Controles } from './controles.ts';
 import { Escena, type Modo, type SucesoAtropello } from './escena.ts';
 import { claveLocal, conFirma, conPegatina, conPoster, deOtraPestana, escribir, GIRO_MAX, GIRO_PEGATINA, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Pegatina, type Poster, sinPegatina, sinPoster } from './guardado.ts';
@@ -124,7 +125,7 @@ const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
 const TACTIL = matchMedia('(pointer: coarse)').matches;
 const PISTA = {
  calle: TACTIL ? 'Arrastra para mirar · joystick para andar, al borde para correr' : 'Haz clic para mirar con el ratón',
- aire: 'Arrastra para girar · toca una calle para bajar',
+ aire: TACTIL ? 'Un dedo gira, dos mueven y acercan · toca una calle para bajar' : 'Arrastra para girar · botón central para mover · haz clic en una calle para bajar',
 };
 
 /** Cada cuánto se mira si, al andar, ha cambiado dónde se propone pegar. */
@@ -159,7 +160,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [nota, setNota] = useState<string | null>(null);
  // Los avisos largos duran más, para que dé tiempo a leerlos.
  useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), Math.max(3000, nota.length * 70)); return () => clearTimeout(t); }, [nota]);
- const controles = useRef<Controles | null>(null);
+ const controles = useRef<Controles | null>(null), aguja = useRef<SVGGElement>(null);
  const barra = useRef<HTMLDivElement>(null);
  const { datos, actual, guardar } = usePegado();
  const recuperado = useRef(actual.current.modo === 'recuperado');
@@ -208,6 +209,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     e = new Escena(lienzo.current!, zona);
    } catch (err) { fallo(err); return; }
    e.alCambiarModo = setModo;
+   e.alGirar = g => aguja.current?.setAttribute('transform', `rotate(${(g * 180) / Math.PI})`);
    const antes = castigo.current!.alCargar();
    if (antes.espera !== null) e.primeraPatrulla = [antes.espera, antes.espera];
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
@@ -307,6 +309,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   addEventListener('storage', alCambiar);
   return () => removeEventListener('storage', alCambiar);
  }, [estado.tipo, modo]);
+ useEffect(() => { if (momento === 'aire' && escena.current) escena.current.alGirar?.(escena.current.aireActual.giro); });
  // En el aire no se pega: al subir se deja de apuntar y se olvida el póster elegido.
  useEffect(() => { if (modo === 'aire') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); setConfirmar(false); } }, [modo]);
 
@@ -475,7 +478,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   // Con la vista acercada a otra parte del barrio, a la acera más cercana a lo que se mira, mirando a lo largo de la calle (sin acera a mano, al cruce
   // más cercano); pero si donde estabas está igual o más cerca, allí (tras subir sin tocar la vista, lo mirado es donde estabas).
   // Con la vista centrada, vuelve a donde estabas; si nunca bajaste, al cruce de la dirección o al más céntrico.
-  if (vistaMovida(e.aireActual, e.cajaZona)) {
+  if (vistaMovida(e.aireActual, e.barrio.centro)) {
    const centro = e.aireActual.centro;
    const acera = bajadaALaCalle(e.mundo(), centro, e.rumboCamara());
    const k = acera ? null : cruceMasCercano(zona.cruces, centro);
@@ -557,7 +560,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    ...deQuitar(),
   ],
  }[momento]();
- return <div className={`calle${mandos ? ' calle-con-mandos' : ''}${TACTIL ? '' : ' calle-escritorio'}`}>
+ return <div className={`calle${modo === 'aire' ? ' calle-aire' : ''}${mandos ? ' calle-con-mandos' : ''}${TACTIL ? '' : ' calle-escritorio'}`}>
   <canvas ref={lienzo} className="calle-lienzo" aria-label="Malasaña en 3D" />
   {capturado && <span className="calle-punto" aria-hidden="true" />}
   {/* Con pantalla táctil, los mandos arriba (abajo están el joystick y Saltar); en escritorio, abajo y con su tecla.
@@ -567,6 +570,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    {TACTIL && momento && acciones.filter(m => !m.soloTeclado).map(m => <button key={m.tecla} className={m.principal ? 'calle-boton calle-principal' : 'calle-boton'} type="button" disabled={m.inactivo} aria-disabled={m.apagado || undefined} onClick={m.al}>{m.nombre}</button>)}
    {medida && <span className="calle-medida">{medida}</span>}
   </header>
+  {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
   {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} />}
   {estado.tipo === 'cargando' && <p className="calle-mensaje" role="status">Cargando Malasaña…</p>}
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2).</p>}
@@ -582,7 +586,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra por la pared para pintar · la rueda cambia la boquilla'}</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
   {enCalle && fase === 'crear' && <Crear numeros={!TACTIL} color={color} grosor={grosor} alColor={setColor} alBoquilla={setGrosor} />}
-  {enCalle && <div ref={barra} className="calle-stamina" style={{ visibility: fase === 'nada' ? undefined : 'hidden' }} aria-hidden="true"><span>Stamina</span><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z" /></svg><i /></div>}
+  {enCalle && <div ref={barra} className="calle-stamina" style={{ visibility: fase === 'nada' ? undefined : 'hidden' }} aria-hidden="true"><span>Stamina</span><svg viewBox="0 0 24 24"><circle cx="15.5" cy="4" r="2.5" />{[5, 2.2].map(g => <path key={g} d="M13.5 8 9.5 13l4 3-1 5M9.5 13l-2 4H3M13.5 8 9 7.5 6.5 10.5M13.5 8l2.5 3.5h4" fill="none" stroke={g === 5 ? undefined : '#ffd23f'} strokeWidth={g} />)}</svg><i /></div>}
   {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}
   {enCalle && !alerta && testigo && <AvisoTestigo testigo={testigo} />}
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}

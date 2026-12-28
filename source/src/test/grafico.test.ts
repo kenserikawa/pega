@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Atlas } from '../calle/caras.ts';
 import { crearMateriales } from '../calle/estilo.ts';
-import { construirGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, crearGrafico, poseAerea, prepararTrazos } from '../calle/grafico.ts';
+import { construirGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, crearGrafico, prepararTrazos } from '../calle/grafico.ts';
 import { trazosFachada } from '../calle/trazos.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -13,15 +13,6 @@ const LIMITE: Punto[] = [[0, 0], [1000, 0], [1000, 800], [0, 800], [0, 0]];
 const triangulos = (g: THREE.BufferGeometry) => (g.getIndex() ? g.getIndex()!.count : g.getAttribute('position').count) / 3;
 const dibujos = (m: THREE.Mesh) => Math.max(1, m.geometry.groups.length);
 
-test('poseAerea: mira al centro desde el sur y por encima', () => {
- const { posicion, mira } = poseAerea(LIMITE, 65, 1.5);
- assert.deepEqual(mira, [500, 0, 400]);
- assert.ok(posicion[2] > 400 && posicion[1] > 0 && posicion[0] === 500);
-});
-test('poseAerea: en vertical (móvil) se aleja más para que quepa de ancho', () => {
- const lejos = (a: number) => { const { posicion: p, mira: m } = poseAerea(LIMITE, 65, a); return Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]); };
- assert.ok(lejos(0.46) > lejos(1.5));
-});
 test('distanciaACaja', () => {
  assert.equal(distanciaACaja([5, 5], [[0, 0], [10, 10]]), 0);
  assert.equal(distanciaACaja([13, 14], [[0, 0], [10, 10]]), 5);
