@@ -4,10 +4,16 @@ import type { Medidas } from './pared.ts';
 export type Momento = 'aire' | 'calle' | 'apuntar' | 'crear';
 export type Accion = 'mapa' | 'pegar' | 'pintar' | 'quitar' | 'pegar-aqui' | 'firma' | 'cancelar' | 'color-antes' | 'color-despues' | 'fino' | 'grueso' | { color: number };
 
+/**
+ * Desde la calle, ¿se puede subir a la vista aérea (botón «Vista aérea» y tecla M)? Quitado por ahora mientras se
+ * juega; la vista aérea y su código siguen ahí: con true vuelven el botón y la tecla.
+ */
+export const AEREA_DESDE_LA_CALLE = false;
+
 const COLORES = 7;
 const TECLAS: Record<Momento, Record<string, Accion>> = {
  aire: { m: 'mapa' },
- calle: { e: 'pegar', f: 'pintar', m: 'mapa', Delete: 'quitar', Escape: 'cancelar' },
+ calle: { e: 'pegar', f: 'pintar', ...(AEREA_DESDE_LA_CALLE ? { m: 'mapa' as const } : {}), Delete: 'quitar', Escape: 'cancelar' },
  apuntar: { e: 'pegar-aqui', Enter: 'pegar-aqui', r: 'firma', Escape: 'cancelar' },
  crear: { q: 'color-antes', e: 'color-despues', z: 'fino', x: 'grueso', f: 'cancelar', Escape: 'cancelar' },
 };

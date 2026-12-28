@@ -1,5 +1,7 @@
 // Los mandos de la pantalla táctil: un joystick fijo abajo a la izquierda y, abajo a la derecha, saltar, graffiti y sticker.
+// El hueco entre los de la derecha deja pasar el dedo al lienzo (style.css): ahí se mira, como en el resto de la pantalla.
 import React, { useEffect, useRef, useState } from 'react';
+import { Arrastre } from './arrastre.ts';
 
 const RADIO = 60, POMO = 26;          // px: el joystick mide 120 y el pomo no se sale de él
 
@@ -9,7 +11,7 @@ type Crear = { alGraffiti: () => void; hayGraffiti: boolean; alSticker: () => vo
 const LATA = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M7 22V11a4 4 0 0 1 8 0v11zM9.5 7V4h3v3M7 14h8" /><path d="M17 5h.01M20 3h.01M20 7h.01" strokeWidth="2.6" strokeLinecap="round" /></svg>;
 const PEGATINA = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 3h18v11l-7 7H3zM21 14h-7v7" /></svg>;
 
-export function Mandos({ alMover, alSaltar, crear }: { alMover: (x: number, y: number) => void; alSaltar: () => void; crear: Crear | null }) {
+export function Mandos({ alMover, alMirar, alSaltar, crear }: { alMover: (x: number, y: number) => void; alMirar: (dx: number, dy: number) => void; alSaltar: () => void; crear: Crear | null }) {
  const dedo = useRef<number | null>(null);
  const [pomo, setPomo] = useState<[number, number]>([0, 0]);
  const mover = useRef(alMover);
@@ -31,6 +33,25 @@ export function Mandos({ alMover, alSaltar, crear }: { alMover: (x: number, y: n
   setPomo([0, 0]);
   mover.current(0, 0);
  };
+
+ // Un dedo que empieza en Graffiti o Sticker y se arrastra mira, como en el resto de la pantalla, y entonces el botón
+ // no se pulsa. Saltar no: salta nada más tocarlo.
+ const mirar = useRef(alMirar);
+ mirar.current = alMirar;
+ const arrastre = useRef<Arrastre | null>(null);
+ arrastre.current ??= new Arrastre((dx, dy) => mirar.current(dx, dy));
+ const haMirado = useRef(false);
+ const deArrastre = (al: () => void) => ({
+  onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+   haMirado.current = false;
+   try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* puntero ya suelto */ }
+   arrastre.current!.abajo(e.pointerId, e.clientX, e.clientY);
+  },
+  onPointerMove: (e: React.PointerEvent) => arrastre.current!.mueve(e.pointerId, e.clientX, e.clientY),
+  onPointerUp: (e: React.PointerEvent) => { if (arrastre.current!.arriba(e.pointerId)) haMirado.current = true; },
+  onPointerCancel: (e: React.PointerEvent) => arrastre.current!.cancela(e.pointerId),
+  onClick: () => { if (haMirado.current) haMirado.current = false; else al(); },
+ });
  return <div className="calle-mandos" onContextMenu={e => e.preventDefault()}>
   <div className="calle-joystick" aria-hidden="true"
    onPointerDown={e => {
@@ -45,8 +66,8 @@ export function Mandos({ alMover, alSaltar, crear }: { alMover: (x: number, y: n
   </div>
   <div className="calle-mandos-derecha">
   {crear && <>
-   <button className="calle-boton calle-redondo calle-graffiti" type="button" aria-disabled={!crear.hayGraffiti} onClick={crear.alGraffiti}>{LATA}Graffiti</button>
-   <button className="calle-boton calle-redondo calle-sticker" type="button" aria-disabled={!crear.haySticker} onClick={crear.alSticker}>{PEGATINA}Sticker</button>
+   <button className="calle-boton calle-redondo calle-graffiti" type="button" aria-disabled={!crear.hayGraffiti} {...deArrastre(crear.alGraffiti)}>{LATA}Graffiti</button>
+   <button className="calle-boton calle-redondo calle-sticker" type="button" aria-disabled={!crear.haySticker} {...deArrastre(crear.alSticker)}>{PEGATINA}Sticker</button>
   </>}
   {/* Salta al tocar, sin esperar a levantar el dedo; detail 0 es una pulsación con teclado o lector de pantalla. */}
   <button className="calle-boton calle-saltar" type="button" onPointerDown={alSaltar} onClick={e => { if (e.detail === 0) alSaltar(); }}>Saltar</button>

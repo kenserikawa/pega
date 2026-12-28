@@ -23,6 +23,9 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-joystick span{box-sizing:border-box;width:52px;height:52px;border:2px solid var(--tinta);border-radius:50%;background:#fff;box-shadow:3px 3px 0 var(--tinta)}
 /* Saltar en la esquina, graffiti encima y sticker a su izquierda: los tres al alcance del pulgar. */
 .calle-mandos-derecha{display:grid;grid-template-columns:72px 72px;gap:12px}
+/* El bloque de la derecha deja pasar el dedo (al hueco y entre botones se mira, como en el lienzo): solo cogen sus botones. */
+.calle-mandos .calle-mandos-derecha{pointer-events:none}
+.calle-mandos-derecha>*{pointer-events:auto;touch-action:none}
 .calle-saltar{grid-area:2/2}.calle-graffiti{grid-area:1/2}.calle-sticker{grid-area:2/1}
 .calle-redondo{width:72px;height:72px;padding:0;flex-direction:column;justify-content:center;gap:2px;border-radius:50%;font-size:10px;letter-spacing:0;transition:opacity .2s}
 .calle-redondo:active{background:var(--tinta);color:#fff}

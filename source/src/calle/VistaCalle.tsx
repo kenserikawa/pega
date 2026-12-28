@@ -19,7 +19,7 @@ import { AJUSTES } from './ajustes.ts';
 import { Castigo } from './castigo.ts';
 import { encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
-import { accionDe, type Momento } from './teclado.ts';
+import { accionDe, AEREA_DESDE_LA_CALLE, type Momento } from './teclado.ts';
 import { type Mando, Teclas } from './Teclas.tsx';
 import { esFalloDeWebgl } from './webgl.ts';
 
@@ -507,7 +507,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    ? [{ tecla: 'Delete', rotulo: 'Supr', nombre: pieza ? '¿Borrar? Sí' : '¿Despegar? Sí', al: despegar, principal: true }, { tecla: 'Escape', rotulo: 'Esc', nombre: 'No', al: () => setConfirmar(false) }]
    : [{ tecla: 'Delete', rotulo: 'Supr', nombre: pieza ? 'Borrar pieza' : 'Despegar', al: () => setConfirmar(true) }];
  };
- const aerea: Mando = { tecla: 'm', rotulo: 'M', nombre: 'Vista aérea', al: subir, apagado: !!alerta };
+ // Quitado mientras se juega (AEREA_DESDE_LA_CALLE): la vista aérea sigue ahí, solo falta el botón para subir.
+ const aerea: Mando[] = AEREA_DESDE_LA_CALLE ? [{ tecla: 'm', rotulo: 'M', nombre: 'Vista aérea', al: subir, apagado: !!alerta }] : [];
  /** Lo que se puede hacer ahora. `soloTeclado`: en pantalla táctil ya está en la paleta. */
  const acciones: (Mando & { soloTeclado?: boolean })[] = momento === null ? [] : {
   aire: () => [{ tecla: 'm', rotulo: 'M', nombre: 'Bajar a la calle', al: bajar }],
@@ -524,8 +525,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    { tecla: 'Escape', rotulo: 'Esc', nombre: 'Salir', al: dejar, principal: true },
   ],
   calle: () => [
-   ...(TACTIL ? [aerea] : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar póster', al: quererPegar, apagado: !!alerta }]),
-   ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, aerea]),
+   ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar póster', al: quererPegar, apagado: !!alerta }]),
+   ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, ...aerea]),
    ...deQuitar(),
   ],
  }[momento]();
@@ -556,7 +557,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}
   {enCalle && !alerta && testigo && <AvisoTestigo testigo={testigo} />}
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
-  {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alSaltar={() => controles.current?.saltar()}
+  {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alMirar={(dx, dy) => controles.current?.arrastrar(dx, dy)} alSaltar={() => controles.current?.saltar()}
    crear={fase === 'nada' ? { alGraffiti: empezarACrear, hayGraffiti: sePuede, alSticker: quererPegar, haySticker: aMano && !alerta } : null} />}
   {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}
