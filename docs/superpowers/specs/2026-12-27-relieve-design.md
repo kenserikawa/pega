@@ -59,7 +59,8 @@ Cómo se hace ahora:
 - **Fallos de la fuente.** Los hoyos cerrados y pequeños (bocas de metro) se rellenan: el de Fuencarral hundía 1,5 m la acera.
 - **Peso.** Alturas de 5 en 5 cm, y de 20 en 20 donde no se puede andar: el fichero sigue por debajo de 310 KB con gzip.
 
-`REALCE`, en `terreno.ts`, es la exageración vertical: 1, el relieve real. Lo decide Ken.
+`REALCE`, en `terreno.ts`, es la exageración vertical: 1, el relieve real. Lo decide Ken. Cambiarlo es tocar esa línea y recompilar, pero
+cuanto más alto, más puertas quedan con un escalón de más de 30 cm (de 26.172): 36 con 1, 572 con 1,5 y 2.556 con 2.
 
 Fuentes descartadas: el MDT de 2 m del IGN (su descarga pide un reCAPTCHA) y el mismo MDT de 5 m por la API de coberturas (son decimales, pero
 del mismo dato redondeado a metros).

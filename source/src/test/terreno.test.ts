@@ -15,10 +15,10 @@ import { fachadasACalle, trazosFachada } from '../calle/trazos.ts';
 import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
 
-/** Una rejilla de 20 m que cubre de −200 a 400 con la altura dada (m). */
+/** Una rejilla de 20 m que cubre de −200 a 400 y que en el juego queda con la altura dada (m), sea cual sea el realce. */
 function relieve(h: (x: number, z: number) => number): Relieve {
  const cotas: number[] = [];
- for (let j = 0; j <= 30; j++) for (let i = 0; i <= 30; i++) cotas.push(Math.round(h(-200 + i * 20, -200 + j * 20) * 100));
+ for (let j = 0; j <= 30; j++) for (let i = 0; i <= 30; i++) cotas.push((h(-200 + i * 20, -200 + j * 20) * 100) / REALCE);
  return { x0: -200, z0: -200, paso: 20, columnas: 31, nivel: 650, cotas };
 }
 const CUESTA = relieve((x, z) => 0.1 * x - 0.05 * z);           // 10 % hacia el este y 5 % hacia el norte
@@ -62,9 +62,8 @@ test('una cuesta recta sale exacta, y fuera de la rejilla se queda en el borde',
 
 test('con un punto por cara, el terreno pasa justo por las alturas del fichero; el realce las multiplica', () => {
  const cotas = Array.from({ length: 25 }, (_, k) => ((k * 37) % 11) * 40), r: Relieve = { x0: -20, z0: 30, paso: 10, columnas: 5, nivel: 650, cotas };
- const t = crearTerreno(r), doble = crearTerreno(r, [], 2);
+ const t = crearTerreno(r, [], 1), doble = crearTerreno(r, [], 2);
  cotas.forEach((c, k) => { const x = -20 + (k % 5) * 10, z = 30 + Math.floor(k / 5) * 10; cerca(t.cota(x, z), c / 100, 1e-9); cerca(doble.cota(x + 3, z + 2), 2 * t.cota(x + 3, z + 2), 1e-9); });
- assert.equal(REALCE, 1, 'por defecto, el relieve real');
 });
 
 test('Malasaña: las calles con más cuesta conservan su pendiente', () => {
