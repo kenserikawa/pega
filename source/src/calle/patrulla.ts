@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import { libre, type Mundo, sobreCalzada } from './mundo.ts';
+import { libre, type Mundo, salidaDe, sobreCalzada } from './mundo.ts';
 import type { Jugador } from './fisica.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
 
@@ -97,6 +97,8 @@ export function* buscarAndando(m: Mundo, desde: Punto, max: number, vale: (p: Pu
  * del coche (en un tramo recto y sin esquinas cerca no se puede). También cede el turno.
  */
 export function* pasosReaparicion(m: Mundo, coche: Punto, desde: Punto): Generator<void, Punto> {
+ // De un recinto no se sale andando: se empieza a buscar al otro lado de la valla.
+ desde = salidaDe(m, desde) ?? desde;
  const [min, max] = AJUSTES.reaparecer;
  let reserva: Punto | null = null;
  const vale = (p: Punto) => {

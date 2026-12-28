@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { distanciaASegmento } from '../../datos/lib/plano.ts';
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from '../calle/ajustes.ts';
+import { crearJugador } from '../calle/fisica.ts';
+import { bajadaHacia, crearMundo, cruzaValla, libre, moverCuerpo, puntosDeAcera, recintoEn, salidaDe, sitioDePie, vistaLibre } from '../calle/mundo.ts';
+import { pasosReaparicion } from '../calle/patrulla.ts';
+import { Persecucion } from '../calle/persecucion.ts';
+import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
+import { crearRed, rutaHasta } from '../calle/red.ts';
+import { pasosCarriles } from '../calle/trafico.ts';
+import { zonaReal } from './zonaReal.ts';
+
+const Z = zonaReal(), M = crearMundo(Z, VALLAS, RECINTOS), SIN = crearMundo(Z), PATIO: Punto = [-19, 34];
+const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** Puntos libres a `d` m de cada valla, cada 2 m, con el de enfrente. */
+function* juntoAVallas(d: number): Generator<{ p: Punto; q: Punto; n: Punto }> {
+ for (const [a, b] of VALLAS) {
+  const l = lejos(a, b), u: Punto = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n: Punto = [-u[1], u[0]];
+  for (let t = 0.6; t < l - 0.5; t += 2) for (const s of [1, -1]) {
+   const en = (k: number): Punto => [a[0] + u[0] * t + n[0] * s * k, a[1] + u[1] * t + n[1] * s * k];
+   if (libre(M, en(d)) && libre(M, en(-d))) yield { p: en(d), q: en(-d), n: [-n[0] * s, -n[1] * s] };
+  }
+ }
+}
+
+test('vallas: el cuerpo no cabe a menos de 0,4 m, y la vista pasa', () => {
+ let n = 0;
+ for (const { p, q, n: u } of juntoAVallas(0.6)) {
+  assert.equal(libre(M, [p[0] + u[0] * 0.3, p[1] + u[1] * 0.3]), false);
+  assert.ok(vistaLibre(M, p, q, 1.2) >= 1.2);
+  assert.equal(cruzaValla(M, p, q), true);
+  assert.equal(cruzaValla(M, p, p), false);
+  n++;
+ }
+ assert.ok(n > 300, String(n));
+});
+test('vallas: corriendo contra ellas, de frente o de lado, no se cruzan', () => {
+ for (const { p, n: u } of juntoAVallas(0.6)) for (const giro of [0, 0.7, -0.7]) {
+  const c = Math.cos(giro), s = Math.sin(giro), v: Punto = [(u[0] * c - u[1] * s) * 8 / 30, (u[0] * s + u[1] * c) * 8 / 30];
+  let r = p;
+  for (let k = 0; k < 10; k++) { const antes = r; r = moverCuerpo(M, r, v); assert.equal(cruzaValla(M, antes, r), false, `${p} ${giro}`); }
+ }
+});
+test('vallas: quien cae pegado a una se levanta en su lado', () => {
+ for (const { p, n: u } of juntoAVallas(0.6)) {
+  const q: Punto = [p[0] + u[0] * 0.55, p[1] + u[1] * 0.55]; // a 5 cm de la reja
+  assert.equal(cruzaValla(M, p, sitioDePie(M, q)), false, String(p));
+ }
+});
+test('recintos: dentro no hay acera a la que bajar ni donde aparezca gente', () => {
+ assert.notEqual(recintoEn(M, PATIO), null);
+ assert.equal(recintoEn(SIN, PATIO), null);
+ for (const q of puntosDeAcera(M, PATIO, 25)) assert.equal(recintoEn(M, q), null, String(q));
+ for (const r of RECINTOS) for (const s of r.salidas) { const b = bajadaHacia(M, s, 0); if (b) assert.equal(recintoEn(M, b.p), null); }
+ const s = salidaDe(M, PATIO)!;
+ assert.equal(recintoEn(M, s), null);
+ assert.ok(libre(M, s));
+ assert.equal(salidaDe(M, s), null);
+});
+test('coches: ni el tráfico ni la patrulla cruzan vallas ni entran en recintos', () => {
+ const g = pasosCarriles(Z, M);
+ let r = g.next();
+ while (!r.done) r = g.next();
+ assert.ok(r.value.length > 100);
+ const mal = (a: Punto, b: Punto) => cruzaValla(M, a, b) || recintoEn(M, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]) !== null;
+ for (const c of r.value) assert.equal(mal(c.a, c.b), false, `${c.a} ${c.b}`);
+ const red = crearRed(Z, M);
+ for (const x of RECINTOS) {
+  const ruta = rutaHasta(red, M, x.salidas[0]);
+  assert.ok(ruta, String(x.salidas[0]));
+  for (let i = 1; i < ruta!.puntos.length; i++) assert.equal(mal(ruta!.puntos[i - 1], ruta!.puntos[i]), false);
+ }
+});
+test('policía: a través de la reja no te coge, y se rinde como si no te viera', () => {
+ // En medio de la reja: en la punta, por la esquina del edificio, se asoma y te vuelve a ver un momento.
+ const c = [...juntoAVallas(0.42)].filter(x => recintoEn(M, x.q) === recintoEn(M, PATIO) && recintoEn(M, x.p) === null), { p, q } = c[Math.floor(c.length / 2)];
+ const x = new Persecucion(M, q);
+ x.desde(crearJugador(M, p, 0));
+ let fin: string | null = null, t = 0;
+ for (; t < 20 && !fin; t += 1 / 30) { fin = x.avanzar(1 / 30, q, [0, 0]); assert.equal(recintoEn(M, x.agentes[0].p), null); }
+ assert.equal(fin, 'perdido');
+ assert.ok(t < AJUSTES.policia.sinVerte + 2, String(t));
+});
+test('reaparecer: desde dentro de cualquier recinto se acaba fuera', () => {
+ for (const r of RECINTOS) {
+  const j = Math.floor(r.filas.length / 2), f = r.filas[j], p: Punto = [(r.x0 + f[0] + Math.floor(f[1] / 2)) / 2, (r.z0 + j) / 2];
+  assert.notEqual(recintoEn(M, p), null);
+  const g = pasosReaparicion(M, p, p);
+  let x = g.next();
+  while (!x.done) x = g.next();
+  assert.equal(recintoEn(M, x.value), null, String(p));
+  assert.ok(libre(M, x.value));
+ }
+});

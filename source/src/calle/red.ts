@@ -1,7 +1,7 @@
 // Las calles por las que puede ir el coche, unidas por sus vértices, y la ruta hasta quien pinta. Cuentas puras, sin escena.
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import { cabeCamara, libre, type Mundo } from './mundo.ts';
+import { cabeCamara, cruzaValla, libre, type Mundo, recintoEn } from './mundo.ts';
 import type { Ruta } from './patrulla.ts';
 import { seVe } from './persecucion.ts';
 
@@ -22,7 +22,8 @@ const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const clave = (p: Punto) => `${p[0]},${p[1]}`;
 const enLado = ({ a, b }: Lado, t: number): Punto => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
-export function crearRed(zona: Zona): Red {
+/** Con `m`, sin los tramos que corta una valla ni los de dentro de un recinto. */
+export function crearRed(zona: Zona, m?: Mundo): Red {
  const lados: Lado[] = [], desde: Red['desde'] = new Map();
  const unir = (p: Punto, s: Salida) => { const k = clave(p), v = desde.get(k); if (v) v.push(s); else desde.set(k, [s]); };
  // Muchas calles acaban a unos centímetros de otra, a mitad de un tramo y sin vértice común: ahí se parte ese tramo.
@@ -36,7 +37,7 @@ export function crearRed(zona: Zona): Red {
   const puntos = [a, ...enMedio, b];
   for (let k = 0; k + 1 < puntos.length; k++) {
    const lado: Lado = { a: puntos[k], b: puntos[k + 1], largo: lejos(puntos[k], puntos[k + 1]), peatonal: c.peatonal, ancho: c.ancho, unico: c.sentido === 'unico' };
-   if (!lado.largo) continue;
+   if (!lado.largo || (m && (cruzaValla(m, lado.a, lado.b) || recintoEn(m, enLado(lado, 0.5)) !== null))) continue;
    lados.push(lado);
    unir(lado.a, { hasta: lado.b, lado });
    unir(lado.b, { hasta: lado.a, lado });

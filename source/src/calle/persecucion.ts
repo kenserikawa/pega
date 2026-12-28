@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { ANDAR, crearJugador, type Jugador, pasoJugador, QUIETO } from './fisica.ts';
-import { libre, type Mundo, vistaLibre } from './mundo.ts';
+import { cruzaValla, libre, type Mundo, vistaLibre } from './mundo.ts';
 
 /** `porra`: de 0 (abajo) a 1 (en alto, a punto de alcanzarte). `golpe`: de 0 (en alto) a 1 (abajo del todo). */
 export type Agente = Jugador & { porra: number; golpe: number };
@@ -87,7 +87,7 @@ export class Persecucion {
   this.t += dt;
   for (const x of this.dos) if ((x.mira -= dt) <= 0) {
    x.mira = MIRAR_S;
-   x.ve = seVe(this.m, x.a.p, p, vista);
+   x.ve = this.alcanza(x.a.p, p, vista);
    if (!x.ve) x.meta = this.porElRastro(x);
   }
   this.mirar(p, dt, this.dos.some(x => x.ve));
@@ -105,7 +105,7 @@ export class Persecucion {
    const sube = x.ve && d < 3.5 ? 1 : 0;
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });
-  if (this.dos.some(x => lejos(x.a.p, p) < alcance)) { this.puestos = this.repartir(p); return 'atrapado'; }
+  if (this.dos.some(x => lejos(x.a.p, p) < alcance && !cruzaValla(this.m, x.a.p, p))) { this.puestos = this.repartir(p); return 'atrapado'; }
   return this.sinVerte >= sinVerte || this.t >= maximo ? 'perdido' : null;
  }
 
@@ -124,13 +124,16 @@ export class Persecucion {
   });
  }
 
+ /** ¿Lo ve y puede ir hacia allí? Al otro lado de una reja se le ve, pero no se le alcanza: cuenta como perdido. */
+ private alcanza(a: Punto, b: Punto, max: number): boolean { return seVe(this.m, a, b, max) && !cruzaValla(this.m, a, b); }
+
  /** Un sitio libre para cada uno alrededor de `p`, lo más cerca posible de por donde llegan y sin ponerse juntos. */
  private repartir(p: Punto): Punto[] {
   const r: Punto[] = [];
   for (const { a } of this.dos) {
    const suyo = Math.atan2(a.p[0] - p[0], a.p[1] - p[1]);
    const sitios = Array.from({ length: 24 }, (_, k) => suyo + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12)).map(g => [p[0] + Math.sin(g) * AL_LADO, p[1] + Math.cos(g) * AL_LADO] as Punto);
-   const libres = sitios.filter(q => libre(this.m, q));
+   const libres = sitios.filter(q => libre(this.m, q) && !cruzaValla(this.m, p, q));
    r.push(libres.find(q => r.every(o => lejos(o, q) >= 1.2)) ?? libres[0] ?? a.p);
   }
   return r;
@@ -160,7 +163,7 @@ export class Persecucion {
 
  /** El punto más avanzado del rastro que conocen y que tienen a la vista; si ninguno, siguen hacia donde iban. */
  private porElRastro(x: Interno): Punto {
-  for (let k = this.saben; k >= Math.max(0, this.saben - RECUERDAN); k--) if (seVe(this.m, x.a.p, this.rastro[k], 30)) return this.rastro[k];
+  for (let k = this.saben; k >= Math.max(0, this.saben - RECUERDAN); k--) if (this.alcanza(x.a.p, this.rastro[k], 30)) return this.rastro[k];
   return x.meta;
  }
 
