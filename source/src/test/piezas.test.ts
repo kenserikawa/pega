@@ -160,3 +160,37 @@ test('pintarTrazo: un solo punto es un círculo; varios, una línea', () => {
  assert.ok(a.hecho.some(x => x.startsWith('arc(512,384,')) && !a.hecho.includes('stroke()'), a.hecho.join());
  assert.ok(b.hecho.includes('moveTo(0,0)') && b.hecho.includes('lineTo(1024,768)') && b.hecho.includes('stroke()'), b.hecho.join());
 });
+
+test('piezas: una muy pintada se prepara en varios fotogramas, no se ve a medias y acaba con todos sus trazos una sola vez', () => {
+ const { raiz, p, lienzos } = nuevas(), trazos = Array.from({ length: 9 }, (_, k): Trazo => ({ ...T, puntos: [0, 0, 100 + k, -40] }));
+ const reloj = performance.now;
+ let t = 0;
+ performance.now = () => (t += 3); // cada mirada al reloj, 3 ms
+ try {
+  p.poner([{ ...P, trazos }]);
+  p.ver([55, 48]);
+  let veces = 0;
+  while (p.preparar()) { veces++; assert.equal(raiz.children[0].visible, false, 'a medias no se ve'); p.ver([55, 48]); assert.equal(raiz.children[0].visible, false); }
+  assert.ok(veces >= 3, String(veces));
+ } finally { performance.now = reloj; }
+ assert.equal(raiz.children[0].visible, true);
+ const de = (n: number) => { const q = nuevas(); q.p.poner([{ ...P, trazos: trazos.slice(0, n) }]); ver(q.p, [55, 48]); return trazados(q.lienzos[0]); };
+ assert.equal(trazados(lienzos[0]), de(9));
+});
+test('piezas: si se pinta encima o cambia mientras se prepara, no falta ni sobra nada', () => {
+ const trazos = Array.from({ length: 9 }, (_, k): Trazo => ({ ...T, puntos: [0, 0, 100 + k, -40] })), reloj = performance.now, entera = nuevas();
+ entera.p.poner([{ ...P, trazos }]); ver(entera.p, [55, 48]);
+ let t = 0;
+ const a = nuevas(), b = nuevas();
+ performance.now = () => (t += 3);
+ try {
+  for (const x of [a, b]) { x.p.poner([{ ...P, trazos }]); x.p.ver([55, 48]); assert.equal(x.p.preparar(), true); }
+ } finally { performance.now = reloj; }
+ a.p.enCurso({ tramo: tramos(E)[0], s: 5, y: 1.25 }, T);
+ assert.equal(a.raiz.children[0].visible, true);
+ assert.equal(trazados(a.lienzos[0]), trazados(entera.lienzos[0]) * 10 / 9, 'los nueve y el que se está pintando');
+ b.p.poner([{ ...P, trazos: trazos.slice(5) }]);
+ ver(b.p, [55, 48]);
+ assert.equal(b.raiz.children.length, 1);
+ assert.equal(trazados(b.lienzos.at(-1)!), trazados(entera.lienzos[0]) * 4 / 9);
+});

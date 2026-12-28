@@ -14,6 +14,7 @@ const VISTA = 150;
 const SOLTAR = 190;         // más lejos se suelta el lienzo (con margen, para no soltar y preparar en el borde)
 const DETRAS = 0.005;       // por detrás de los pósters
 const PX = 0.512;           // píxeles por milímetro: 2 m son 1024
+const PREPARAR_MS = 4;      // de cada fotograma, lo que se dedica a pintar piezas guardadas
 const MOTA = 0.8;           // lo opaco de las salpicaduras
 
 /** El lienzo de una zona, en píxeles. */
@@ -68,11 +69,18 @@ export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { wid
 type Hoja = {
  id: string | null; sitio: Sitio; malla: THREE.Mesh; textura: THREE.CanvasTexture;
  lienzo: HTMLCanvasElement; pintados: string[];
+ /** Le faltan trazos por pintar: no se ve hasta que esté entera. */
+ aMedias: boolean;
  /** Con un trazo en curso: lo terminado, para volver a pintarlo debajo en cada movimiento. */
  base: HTMLCanvasElement | null;
 };
 
-const firma = (t: Trazo) => `${t.color}|${t.grosor}|${t.puntos.join()}`;
+const firmas = new WeakMap<Trazo, string>();
+function firma(t: Trazo): string {
+ let f = firmas.get(t);
+ if (!f) firmas.set(t, f = `${t.color}|${t.grosor}|${t.puntos.join()}`);
+ return f;
+}
 const lugar = (edificio: string, tramo: number, s: number, { ancho, alto }: Medidas) => `${edificio}:${tramo}:${s}:${ancho}x${alto}`;
 const lienzoNuevo = () => document.createElement('canvas');
 
@@ -116,14 +124,16 @@ export class Piezas {
    return;
   }
   if (!h) {
-   const suya = this.lista.find(p => lugar(p.edificio, p.tramo, p.s, medidas(p)) === k);
+   const suya = this.enLugar(k);
    h = suya ? this.montar(suya, sitio) : this.crear(null, sitio);
    this.hojas.set(k, h);
-  }
+  } else if (h.aMedias) this.terminar(h, this.enLugar(k)!);
   if (!h.base) { h.base = this.nuevoLienzo(h.sitio); this.ctx(h.base).drawImage(h.lienzo, 0, 0); }
   this.componer(h, t);
   this.alCambiar();
  }
+
+ private enLugar(k: string): Pieza | undefined { return this.lista.find(p => lugar(p.edificio, p.tramo, p.s, medidas(p)) === k); }
 
  ver(desde: Punto | null): void {
   this.desde = desde ? [desde[0], desde[1]] : null;
@@ -133,19 +143,33 @@ export class Piezas {
   }
  }
 
- /** Prepara la pieza a la vista más cercana que falte. Devuelve si queda otra. Una por fotograma: cada una cuesta unos milisegundos. */
+ /**
+  * Prepara la pieza a la vista más cercana que falte, trazo a trazo y como mucho PREPARAR_MS por fotograma: una muy pintada
+  * tarda más que un fotograma entero. Se ve cuando está acabada. Devuelve si queda algo por hacer.
+  */
  preparar(): boolean {
   if (!this.desde) return false;
   let mejor: { k: string; p: Pieza; sitio: Sitio; d: number } | null = null, faltan = 0;
   for (const p of this.lista) {
-   const k = lugar(p.edificio, p.tramo, p.s, medidas(p)), sitio = this.hojas.has(k) ? null : this.sitios.get(k);
+   const k = lugar(p.edificio, p.tramo, p.s, medidas(p)), h = this.hojas.get(k), sitio = h && !h.aMedias ? null : this.sitios.get(k);
    if (!sitio) continue;
    const d = this.aDistancia(sitio);
    if (d > VISTA) continue;
    faltan++;
    if (!mejor || d < mejor.d) mejor = { k, p, sitio, d };
   }
-  if (mejor) this.hojas.set(mejor.k, this.montar(mejor.p, mejor.sitio));
+  if (!mejor) return false;
+  const t0 = performance.now(), { trazos } = mejor.p;
+  let h = this.hojas.get(mejor.k);
+  if (!h) { this.hojas.set(mejor.k, h = this.crear(mejor.p.id, mejor.sitio)); h.aMedias = true; h.malla.visible = false; }
+  const c = this.ctx(h.lienzo);
+  while (h.pintados.length < trazos.length) {
+   const t = trazos[h.pintados.length];
+   pintarTrazo(c, t, h.lienzo);
+   h.pintados.push(firma(t));
+   if (h.pintados.length < trazos.length && performance.now() - t0 >= PREPARAR_MS) return true;
+  }
+  this.terminar(h, mejor.p);
   return faltan > 1;
  }
 
@@ -169,7 +193,7 @@ export class Piezas {
  }
 
  private seVe(h: Hoja): boolean {
-  return this.aDistancia(h.sitio) <= VISTA;
+  return !h.aMedias && this.aDistancia(h.sitio) <= VISTA;
  }
 
  /** Metros desde donde se está; infinito desde el aire. */
@@ -184,6 +208,14 @@ export class Piezas {
   const h = this.crear(p.id, sitio);
   this.pintar(h, p.trazos);
   return h;
+ }
+
+ /** Pinta de una vez lo que le falte y la enseña. */
+ private terminar(h: Hoja, p: Pieza) {
+  h.aMedias = false;
+  this.pintar(h, p.trazos);
+  h.textura.needsUpdate = true;
+  h.malla.visible = this.seVe(h);
  }
 
  private ctx(l: HTMLCanvasElement) { return l.getContext('2d')!; }
@@ -204,7 +236,7 @@ export class Piezas {
   malla.receiveShadow = true;
   malla.layers.set(CAPA_TRAZOS); // sin contorno de cómic alrededor de la hoja
   malla.name = 'graffiti';
-  const h: Hoja = { id, sitio, malla, textura, lienzo, pintados: [], base: null };
+  const h: Hoja = { id, sitio, malla, textura, lienzo, pintados: [], aMedias: false, base: null };
   malla.visible = this.seVe(h);
   this.raiz.add(malla);
   return h;
@@ -239,7 +271,8 @@ export class Piezas {
    const h = this.hojas.get(k);
    if (!h) continue; // la prepara preparar() cuando toque
    h.id = p.id;
-   this.pintar(h, p.trazos);
+   if (!h.aMedias) this.pintar(h, p.trazos);
+   else if (h.pintados.some((f, i) => !p.trazos[i] || f !== firma(p.trazos[i]))) this.quitar(k, h); // ha cambiado a medio preparar: se empieza otra vez
   }
   // La hoja con un trazo en curso y aún sin pieza se queda hasta que se termine o se descarte.
   for (const k of this.sitios.keys()) if (!quedan.has(k)) this.sitios.delete(k);

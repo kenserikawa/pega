@@ -98,3 +98,12 @@ test('graffiti: afinar las boquillas o el máximo de trazos no borra lo ya pinta
  try { assert.deepEqual(leerGraffiti(con([P]), CLAVE), { datos: { version: 1, piezas: [P] }, descartadas: 0, modo: 'disponible' }); }
  finally { AJUSTES.boquillas = boquillas; AJUSTES.maxTrazos = maxTrazos; }
 });
+test('graffiti: guardar dos veces seguidas respeta lo que otra pestaña cambió en medio', () => {
+ const a = falso(), otro = { ...SITIO, id: 'g2', s: 12 };
+ const uno = cambiarGraffiti(a, CLAVE, SIN_PIEZAS, g => conTrazo(g, SITIO, T)).datos;
+ a.setItem(CLAVE, JSON.stringify({ version: 1, piezas: [...uno.piezas, { ...P, ...otro }] })); // la otra pestaña
+ cambiarGraffiti(a, CLAVE, uno, g => conTrazo(g, SITIO, PUNTO));
+ assert.deepEqual(leerGraffiti(a, CLAVE).datos.piezas.map(p => [p.id, p.trazos.length]), [['g1', 2], ['g2', 2]]);
+ cambiarGraffiti(a, CLAVE, uno, g => conTrazo(g, SITIO, T)); // sin cambios en medio
+ assert.deepEqual(leerGraffiti(a, CLAVE).datos.piezas.map(p => [p.id, p.trazos.length]), [['g1', 3], ['g2', 2]]);
+});
