@@ -1,0 +1,8 @@
+# Copiar como .dev.vars, que no se sube.
+CLAVE=local
+# «si» escribe en la consola las filas leídas y escritas de cada mensaje.
+DEPURAR=si
+# «si» deja entrar sin clave.
+# ABIERTO=si
+# En local no hay jurisdicciones; sin esto se pide «eu».
+JURISDICCION=ninguna

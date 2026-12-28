@@ -1,0 +1,15 @@
+{
+ "$schema": "node_modules/wrangler/config-schema.json",
+ "name": "paint-and-run",
+ "main": "src/index.ts",
+ "compatibility_date": "2026-12-01",
+ "send_metrics": false,
+ // las cabeceras de cada petición llevan la IP: que no quede ningún registro
+ "observability": { "enabled": false },
+ // la zona va como texto: así cargar el módulo no la lee, y solo se expande cuando hace falta
+ "rules": [{ "type": "Text", "globs": ["**/*.json"], "fallthrough": false }],
+ "durable_objects": { "bindings": [{ "name": "ZONA", "class_name": "Zona" }] },
+ "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Zona"] }],
+ // separados por comas; http://localhost vale siempre. CLAVE es secreta: en local, en .dev.vars
+ "vars": { "ORIGENES": "https://kenserikawa.github.io" }
+}
