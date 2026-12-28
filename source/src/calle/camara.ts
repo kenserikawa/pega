@@ -15,6 +15,11 @@ export const CERCA = 0.1;
 const MARGEN = 0.22;                  // de la cámara a una pared
 const PASO = 0.1, SOBRE_SUELO = 0.2;
 const ALEJARSE = 4;                   // m/s al volver a su sitio
+const ACERCARSE_S = 0.05;             // lo que tarda en acercarse cuando ve venir una pared
+const ABANICO = 40 * GRADO, CADA = 5 * GRADO; // hasta dónde mira a los lados por si viene una pared, y cada cuánto
+const ANTES = 12 * GRADO;             // cuánto antes de llegar a la pared está ya la cámara en su sitio
+/** Todo lo que puede tocar la cámara de detrás queda a menos de esto del jugador. */
+export const RADIO_CAMARA = 6;
 const LADOS = 5;                      // a los lados se prueban 5 sitios
 const POR_CAMBIAR = 0.8;              // cada metro que se aparta de su lado cuenta como 0,8 m menos de distancia
 export const SITIO_DETRAS = 1.5;      // al bajar, al menos esto libre detrás
@@ -22,16 +27,19 @@ const DELANTE = 8, RUMBOS = 72, RADIO = 8;
 
 type Vec = [number, number, number];
 
+/** El suelo bajo p: exacto, o (`rapido`) como si todo fuera acera, que es lo más alto que puede estar y se calcula mucho antes. */
+const sueloEn = (m: Mundo, p: Punto, rapido: boolean) => (rapido ? m.terreno.cota(p[0], p[1]) : alturaSuelo(m, p));
+
 /** Hasta dónde se llega desde `de` en la dirección `d` (unitaria), como mucho `max`, sin meterse en una pared ni en el suelo. */
-function recorrido(m: Mundo, de: Vec, d: Vec, max: number): number {
+function recorrido(m: Mundo, de: Vec, d: Vec, max: number, rapido: boolean): number {
  let l = max;
  if (d[1] < 0 && m.terreno.llano) {
-  const suelo = alturaSuelo(m, [de[0], de[2]]) + SOBRE_SUELO;
+  const suelo = sueloEn(m, [de[0], de[2]], rapido) + SOBRE_SUELO;
   l = Math.min(l, Math.max(0, (de[1] - suelo) / -d[1]));
  }
  const cabe = (t: number) => cabeCamara(m, [de[0] + d[0] * t, de[2] + d[2] * t], de[1] + d[1] * t, MARGEN);
  // En cuesta, el suelo de detrás puede subir: se para donde la cámara quedaría a menos de SOBRE_SUELO de él.
- const { cota, llano } = m.terreno, pie = llano ? 0 : alturaSuelo(m, [de[0], de[2]]) + SOBRE_SUELO - cota(de[0], de[2]);
+ const { cota, llano } = m.terreno, pie = llano ? 0 : sueloEn(m, [de[0], de[2]], rapido) + SOBRE_SUELO - cota(de[0], de[2]);
  const aire = (t: number) => de[1] + d[1] * t - pie - cota(de[0] + d[0] * t, de[2] + d[2] * t);
  for (let s = PASO; ; s += PASO) {
   let t = Math.min(s, l);
@@ -51,13 +59,13 @@ function recorrido(m: Mundo, de: Vec, d: Vec, max: number): number {
  * Detrás del jugador y a su derecha, mirando en paralelo a (rumbo, cabeceo). Primero se aparta a un lado lo que pueda y
  * después retrocede hasta topar. `maximo` recorta la distancia (la que se lleva ya suavizada).
  */
-export function camaraDetras(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre, maximo = Infinity): { posicion: Vec; distancia: number } {
+export function camaraDetras(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre, maximo = Infinity, rapido = false): { posicion: Vec; distancia: number } {
  const s = Math.sin(rumbo), c = Math.cos(rumbo), signo = Math.sign(e.lado) || 1;
  const cabeza: Vec = [pies[0], pies[1] + e.altura, pies[2]], derecha: Vec = [-c * signo, 0, s * signo];
- const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado));
+ const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado), rapido);
  const hombro: Vec = [cabeza[0] + derecha[0] * lado, cabeza[1], cabeza[2] + derecha[2] * lado];
  const atras: Vec = [-s * Math.cos(cabeceo), -Math.sin(cabeceo), -c * Math.cos(cabeceo)];
- const distancia = recorrido(m, hombro, atras, Math.min(e.distancia, maximo));
+ const distancia = recorrido(m, hombro, atras, Math.min(e.distancia, maximo), rapido);
  return { posicion: [hombro[0] + atras[0] * distancia, hombro[1] + atras[1] * distancia, hombro[2] + atras[2] * distancia], distancia };
 }
 
@@ -74,8 +82,29 @@ export function ladoLibre(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e
  return mejor;
 }
 
-/** Lo que hay libre, al instante si es menos (nunca se ve por dentro una pared) y poco a poco si es más. */
-export const acercar = (actual: number, posible: number, dt: number): number => (posible <= actual ? posible : Math.min(posible, actual + ALEJARSE * dt));
+/** `posible`: hasta dónde cabe la cámara. `comoda`: menos, si girando un poco toparía con una pared. */
+export type Alcance = { posible: number; comoda: number };
+
+/**
+ * Lo que puede alejarse la cámara, viendo venir las paredes: cada una cuenta más cuanto menos falta para girar hasta ella,
+ * y así se acerca poco a poco en vez de saltar. Se mira en ángulos fijos (no relativos al rumbo) para que no tiemble.
+ */
+export function alcance(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre): Alcance {
+ const { distancia: posible } = camaraDetras(m, pies, rumbo, cabeceo, e);
+ let comoda = posible;
+ for (let k = Math.ceil((rumbo - ABANICO) / CADA); k * CADA < rumbo + ABANICO; k++) {
+  const holgura = (e.distancia * Math.max(0, Math.abs(k * CADA - rumbo) - ANTES)) / (ABANICO - ANTES), tope = comoda - holgura;
+  if (tope > 0) comoda = Math.min(comoda, camaraDetras(m, pies, k * CADA, cabeceo, e, tope, true).distancia + holgura);
+ }
+ return { posible, comoda };
+}
+
+/** Va hacia la distancia cómoda: se acerca deprisa pero sin saltos, y se aleja poco a poco. Nunca pasa de lo posible: no se ve una pared por dentro. */
+export function acercar(actual: number, { posible, comoda }: Alcance, dt: number): number {
+ if (comoda >= actual) return Math.min(comoda, actual + ALEJARSE * dt);
+ const x = comoda + (actual - comoda) * Math.exp(-dt / ACERCARSE_S);
+ return Math.min(posible, x - comoda < 1e-3 ? comoda : x);
+}
 
 /** Cuánto se ve el muñeco con la cámara a `distancia`: entero desde 1 m, nada a medio metro. */
 export const opacidad = (distancia: number): number => Math.max(0, Math.min(1, (distancia - 0.5) / 0.5));
@@ -151,6 +180,7 @@ export function rumboDespejado(m: Mundo, pies: Vec, rumbo: number, estorban: rea
 }
 
 const PASO_LIBRE = 12;       // m despejados con los que ya da para huir por ahí
+const CIEGO = 6;             // m: con menos, por ahí no hay salida
 const DE_LADO = [90, 105, 120, 135, 150, 165, 180]; // grados desde la pared: de a lo largo de ella a darle la espalda
 
 /** Al salir de pintar con la patrulla encima: a lo largo de la pared (a la que se mira en `pared`), alejándose de `viene`; si por ahí no hay salida, hacia fuera. */
@@ -162,7 +192,7 @@ export function rumboDeHuida(m: Mundo, pies: Punto, pared: number, viene: Punto)
   while (hueco < PASO_LIBRE && libre(m, [pies[0] + u[0] * (hueco + 0.3), pies[1] + u[1] * (hueco + 0.3)])) hueco += 0.3;
   const hacia = u[0] * (viene[0] - pies[0]) + u[1] * (viene[1] - pies[1]) > 0;
   // Mejor a lo largo de la pared, aunque sea hacia ellos, que cruzarse por delante.
-  const n = Math.min(PASO_LIBRE, hueco) - (hacia ? 4 : 0) - k * 1.5;
+  const n = Math.min(PASO_LIBRE, hueco) - (hueco < CIEGO ? 20 : 0) - (hacia ? 4 : 0) - k * 1.5;
   if (n > nota) { nota = n; mejor = r; }
  } });
  return Math.atan2(Math.sin(mejor), Math.cos(mejor));

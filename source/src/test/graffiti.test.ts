@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { cambiarGraffiti, conTrazo, leerGraffiti, llena, simplificarTrazo, sinPieza, SIN_PIEZAS, type Graffiti, type Pieza, type Trazo } from '../calle/graffiti.ts';
+import { cambiarGraffiti, conTrazo, leerGraffiti, llena, medidas, simplificarTrazo, sinPieza, SIN_PIEZAS, type Graffiti, type Pieza, type Trazo } from '../calle/graffiti.ts';
 
 const CLAVE = 'estrato.v2:/pega/:graffiti';
 function falso(inicial: Record<string, string> = {}): Storage {
@@ -20,6 +20,12 @@ test('graffiti: ida y vuelta, con un trazo de un solo punto', () => {
  assert.equal(r.resultado, 'guardado');
  assert.deepEqual(leerGraffiti(a, CLAVE), { datos: { version: 1, piezas: [P] }, descartadas: 0, modo: 'disponible' });
 });
+test('graffiti: lo que mide la zona se guarda con la pieza', () => {
+ const a = falso();
+ cambiarGraffiti(a, CLAVE, SIN_PIEZAS, g => conTrazo(g, { ...SITIO, ancho: 2.6, alto: 1.9 }, T));
+ const [p] = leerGraffiti(a, CLAVE).datos.piezas;
+ assert.deepEqual([medidas(p), medidas(P)], [{ ancho: 2.6, alto: 1.9 }, { ancho: 2, alto: 1.5 }]);
+});
 test('graffiti: sin nada guardado no hay piezas ni aviso', () => {
  assert.deepEqual(leerGraffiti(falso(), CLAVE), { datos: SIN_PIEZAS, descartadas: 0, modo: 'disponible' });
 });
@@ -28,7 +34,7 @@ test('graffiti: una pieza rota se descarta y las demás siguen', () => {
  const malas = [
   conT({ puntos: [1] }), conT({ puntos: [] }), conT({ puntos: [0.5, 0] }), conT({ puntos: [5001, 0] }), conT({ puntos: [0, -5001] }),
   conT({ color: 'red' }), conT({ grosor: 0 }), conT({ grosor: 5000 }), conT({ grosor: '50' }), { ...P, id: 'g2', trazos: Array(5001).fill(T) },
-  { ...P, id: 'g2', s: null }, { ...P, id: 'g2', tramo: 1.5 }, { ...P, id: 'g2', fecha: 'ayer' }, { ...P, id: 'x' }, P /* id repetido */, null,
+  { ...P, id: 'g2', s: null }, { ...P, id: 'g2', tramo: 1.5 }, { ...P, id: 'g2', fecha: 'ayer' }, { ...P, id: 'x' }, { ...P, id: 'g2', ancho: 0 }, { ...P, id: 'g2', alto: '2' }, { ...P, id: 'g2', ancho: 50 }, P /* id repetido */, null,
  ];
  for (const mala of malas) {
   const r = leerGraffiti(con([P, mala]), CLAVE);

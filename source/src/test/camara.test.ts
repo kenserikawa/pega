@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { mirarDesdeDetras, acercar, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, rumboDeHuida, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
+import { mirarDesdeDetras, acercar, alcance, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, rumboDeHuida, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
 import { alturaSuelo, bajadaHacia, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { zonaReal } from './zonaReal.ts';
 import { crearJugador, pasoJugador } from '../calle/fisica.ts';
@@ -66,16 +66,18 @@ test('al alejarse de una pared, la cámara no tiembla', () => {
  let d = 0, antes = -Infinity;
  for (let k = 0; k < 240; k++) {
   const z = 60.4 + (k * 2) / 60, pies: [number, number, number] = [55, 0, z];
-  d = acercar(d, camaraDetras(m, pies, 0, 0, DETRAS).distancia, 1 / 60);
+  d = acercar(d, alcance(m, pies, 0, 0, DETRAS), 1 / 60);
   const c = z - d;
   if (k > 30) assert.ok(c >= antes - 0.002, `retrocede ${(antes - c).toFixed(3)} m en el fotograma ${k}`);
   antes = c;
  }
 });
-test('se acerca al instante y se aleja poco a poco', () => {
- assert.equal(acercar(3, 1, 1 / 60), 1);
+test('ante una pared, al instante; si solo se ve venir, deprisa pero sin saltar; y se aleja poco a poco', () => {
+ assert.equal(acercar(3, { posible: 1, comoda: 1 }, 1 / 60), 1);
+ const x = acercar(3, { posible: 3, comoda: 1 }, 1 / 60);
+ assert.ok(x < 3 && x > 2.3, `${x}`);
  let d = 1, t = 0;
- while (d < 3) { d = acercar(d, 3, 1 / 60); t += 1 / 60; }
+ while (d < 3) { d = acercar(d, { posible: 3, comoda: 3 }, 1 / 60); t += 1 / 60; }
  assert.equal(d, 3);
  assert.ok(t > 0.4 && t < 0.8, `${t}`);
 });

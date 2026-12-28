@@ -7,7 +7,7 @@ import { AJUSTES } from '../calle/ajustes.ts';
 import { Coche } from '../calle/coche.ts';
 import { crearMundo, libre } from '../calle/mundo.ts';
 import { enMundo, pieDe, tramos } from '../calle/pared.ts';
-import { enRuta, type Ruta, ve } from '../calle/patrulla.ts';
+import { enRuta, ve } from '../calle/patrulla.ts';
 import { Piezas } from '../calle/piezas.ts';
 import { crearTerreno, terrenoDe } from '../calle/terreno.ts';
 import { distanciaPintar, paredParaPoster, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
@@ -23,7 +23,6 @@ const RELIEVE: Relieve = { x0: -200, z0: -200, paso: 20, columnas: 31, nivel: 65
 const E = edificio('e', caja4(50, 50, 60, 60));
 const LLANA: Zona = { ...ZONA_PRUEBA, limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]], edificios: [E], calles: [], pegables: [], aceras: [], peatonales: [] };
 const M = crearMundo({ ...LLANA, relieve: RELIEVE }), PLANO = crearMundo(LLANA);
-const RUTA: Ruta = { puntos: [[0, 45], [200, 45]], largo: 200, cruce: 55 };
 const cerca = (a: number, b: number, e = 1e-3) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
 
 test('coche: las cuatro ruedas tocan la calzada, hacia donde vaya', () => {
@@ -65,8 +64,8 @@ test('zona de pintar: el marco sube con la acera, y la cámara queda a su altura
  const [z, l] = [M, PLANO].map(m => zonaParaPintar(m, [55, 48], []));
  assert.ok(typeof z === 'object' && typeof l === 'object');
  const { centro } = enMundo(z.sitio.tramo, z.sitio.s, z.sitio.y, 0);
- cerca(centro[1], cuesta(centro[0], centro[2]) + 1.25, 0.01);
- const e = distanciaPintar(16 / 10, 65), a = puestoParaPintar(M, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, l.sitio, [55, 48], e);
+ cerca(centro[1], cuesta(centro[0], centro[2]) + 1.45, 0.01);
+ const e = distanciaPintar(16 / 10, 65, { ancho: 3, alto: 1.9 }), a = puestoParaPintar(M, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, l.sitio, [55, 48], e);
  cerca(a.camara[1], centro[1]);
  assert.deepEqual([a.pies, a.rumbo, a.camara[0], a.camara[2]], [b.pies, b.rumbo, b.camara[0], b.camara[2]]);
 });

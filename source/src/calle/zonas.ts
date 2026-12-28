@@ -1,10 +1,10 @@
 // Qué pared toca: la que se propone para el póster y la zona donde se pinta. Así nadie tiene que adivinar dónde se puede.
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import type { Pieza } from './graffiti.ts';
+import { medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, libre, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
-import { ALCANCE, aLaVista, enMundo, MARGEN, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
+import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import type { Terreno } from './terreno.ts';
 import { buscarAndando } from './patrulla.ts';
 
@@ -109,45 +109,62 @@ function sitioCamara(m: Mundo, sitio: Sitio, distancia: number): number | null {
  return cabeCamara(m, [centro[0] + n[0] * d, centro[2] + n[1] * d], centro[1], 0.2) ? d : null;
 }
 
+/** Un número de metros, al centímetro por debajo. */
+const alCm = (x: number) => Math.floor(x * 100 + 1e-6) / 100;
+
 export type NoPintar = 'lejos' | 'no-cabe' | 'sin-hueco';
 
 /**
- * La zona de 2 × 1,5 m donde se pintaría desde aquí, o por qué no se puede: sin pared a mano,
- * sin sitio en ella o sin hueco delante para la cámara, que se planta a `distancia` o más cerca. Con `rumbo`, manda la
- * pared a la que se mira. Si pisaría una pieza, se retoma esa.
+ * La zona donde se pintaría desde aquí (de 2 × 1,5 m a 3 × 1,9 m, lo que dé la pared y la cámara vea entero), o por qué no
+ * se puede: sin pared a mano, sin sitio en ella o sin hueco delante para la cámara. `pide` dice a cuántos metros se planta
+ * esta para cada tamaño. Con `rumbo`, manda la pared a la que se mira. Si pisaría una pieza, se retoma esa.
  */
-export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], distancia = FRENTE, rumbo?: number): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
- const { ancho, alto, abajo } = AJUSTES.zona, hueco = ancho / 2 + MARGEN, y = abajo + alto / 2;
+export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (zona: Medidas) => number = () => FRENTE, rumbo?: number): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
+ const { ancho, alto, anchoMax, altoMax, abajo } = AJUSTES.zona, hueco = ancho / 2 + MARGEN, y = abajo + alto / 2;
  let motivo: NoPintar = 'lejos';
  for (const x of aMano(m, desde, rumbo)) {
   if (motivo === 'lejos') motivo = 'no-cabe';
   if (x.t.largo < 2 * hueco || x.t.altura < abajo + alto) continue;
-  const vista = aLaVista(m, x.t, x.s, 2 * hueco);
+  const vista = aLaVista(m, x.t, x.s, anchoMax + 2 * MARGEN);
   if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
   const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
-  if (sitioCamara(m, { tramo: x.t, s, y }, distancia) === null) { motivo = 'sin-hueco'; continue; }
+  if (sitioCamara(m, { tramo: x.t, s, y }, FRENTE) === null) { motivo = 'sin-hueco'; continue; }
   let pieza: Pieza | null = null;
   for (const p of piezas) {
-   if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice || Math.abs(p.s - s) >= ancho) continue;
+   if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice || Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2) continue;
    if (!pieza || Math.abs(p.s - s) < Math.abs(pieza.s - s)) pieza = p;
   }
-  return { sitio: pieza ? { tramo: x.t, s: pieza.s, y: pieza.y } : { tramo: x.t, s, y }, pieza };
+  if (pieza) return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
+  // La mínima cabe: crece hasta la máxima sin salirse de lo que se ve de la pared ni pisar las piezas de al lado.
+  let [izq, der] = vista;
+  for (const p of piezas) {
+   if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice) continue;
+   const medio = medidas(p).ancho / 2 - MARGEN;
+   if (p.s < s) izq = Math.max(izq, p.s + medio); else der = Math.min(der, p.s - medio);
+  }
+  const suyo = Math.max(ancho, Math.min(anchoMax, alCm(der - izq - 2 * MARGEN))), suAlto = Math.max(alto, Math.min(altoMax, alCm(x.t.altura - abajo)));
+  // Y sin que la cámara, para verla entera, tenga que ponerse donde no cabe: si no, encoge hacia la mínima.
+  for (let k = 10; ; k--) {
+   const mide = { ancho: alCm(ancho + ((suyo - ancho) * k) / 10), alto: alCm(alto + ((suAlto - alto) * k) / 10) }, medio = mide.ancho / 2 + MARGEN;
+   const sitio: Sitio = { tramo: x.t, s: Math.min(der - medio, Math.max(izq + medio, x.s)), y: abajo + mide.alto / 2, ...mide };
+   if (!k || sitioCamara(m, sitio, pide(mide)) === pide(mide)) return { sitio, pieza: null };
+  }
  }
  return motivo;
 }
 
 // ---------- la cámara de pintar ----------
 
-/** Dónde se planta el muñeco, desde el centro de la zona: a un lado, para no taparla, y a un paso de la pared. */
-const A_UN_LADO = 1.15, A_UN_PASO = 0.65, MEDIO_CUERPO = 0.25;
+/** Dónde se planta el muñeco: a un lado de la zona (metros desde su borde), para no taparla, y a un paso de la pared. */
+const A_UN_LADO = 0.15, A_UN_PASO = 0.65, MEDIO_CUERPO = 0.25;
 /** Hasta dónde llega la zona en la pantalla (de 0, el centro, a 1, el borde): arriba van los avisos y abajo los colores. */
 const OCUPA = { ancho: 0.9, alto: 0.66 };
 
 /** A cuántos metros de la pared, y de frente a ella, cabe la zona entera; en una pantalla ancha, también el muñeco. */
-export function distanciaPintar(aspecto: number, fov: number): number {
- const alto = Math.tan((fov * Math.PI) / 360), ancho = alto * aspecto, { zona } = AJUSTES;
+export function distanciaPintar(aspecto: number, fov: number, zona: Medidas): number {
+ const alto = Math.tan((fov * Math.PI) / 360), ancho = alto * aspecto;
  const d = Math.max(zona.ancho / 2 / (ancho * OCUPA.ancho), zona.alto / 2 / (alto * OCUPA.alto));
- return aspecto > 1.2 ? Math.max(d, A_UN_PASO + (A_UN_LADO + MEDIO_CUERPO) / ancho) : d;
+ return aspecto > 1.2 ? Math.max(d, A_UN_PASO + (zona.ancho / 2 + A_UN_LADO + MEDIO_CUERPO) / ancho) : d;
 }
 
 /** La cámara y dónde se planta el muñeco. */
@@ -157,9 +174,9 @@ export type Puesto = { camara: [number, number, number]; rumbo: number; pies: Pu
 export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia: number): Puesto {
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
- const l = A_UN_LADO, z = A_UN_PASO;
- const pies = [en(-l, z), en(-l, 1), en(-1, z), en(l, z), en(l, 1), en(1, z), en(0, 0.8)].find(p => libre(m, p)) ?? [desde[0], desde[1]];
- const c = en(0, sitioCamara(m, sitio, distancia) ?? distancia);
+ const borde = medidas(sitio).ancho / 2, l = borde + A_UN_LADO, z = A_UN_PASO;
+ const pies = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)].find(p => libre(m, p)) ?? [desde[0], desde[1]];
+ const c = en(0, sitioCamara(m, sitio, distancia) ?? Math.min(FRENTE, distancia));
  return { camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(-n[0], -n[1]), pies };
 }
 

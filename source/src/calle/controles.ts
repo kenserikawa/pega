@@ -6,8 +6,9 @@ import { acercarHacia } from './aire.ts';
 import { CABECEO } from './camara.ts';
 import { Entrada, queHaceElClic } from './entrada.ts';
 import { QUIETO } from './fisica.ts';
+import { Mirada } from './mirada.ts';
 import { bajadaHacia } from './mundo.ts';
-import { simplificarTrazo, type Trazo } from './graffiti.ts';
+import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
 import { ALCANCE, enMundo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
 import { aZona, deZona } from './piezas.ts';
 import { Pincel } from './teclado.ts';
@@ -15,6 +16,8 @@ import { Pincel } from './teclado.ts';
 const GRADO = Math.PI / 180;
 const MIRAR = 0.25 * GRADO;          // por píxel arrastrado
 const MIRAR_CAPTURADO = 0.12 * GRADO; // por píxel con el ratón capturado
+/** El navegador a veces manda un salto falso de cientos de píxeles con el ratón capturado: de cada evento no cuenta más que esto. */
+const PICO_PX = 120;
 const GIRAR_TECLA = 90 * GRADO;      // rad/s con ← y →
 const TOQUE = { px: 8, ms: 300 };
 /** Tras soltar el ratón con Esc, el navegador no deja capturarlo otra vez durante algo más de un segundo: no es una negativa. */
@@ -50,6 +53,7 @@ export class Controles {
  private punteros = new Map<number, Puntero>();
  private pellizco = 0;
  private entrada = new Entrada();
+ private mirada = new Mirada(); // lo que falta por girar para alcanzar al ratón
  private capturado = false;
  private capturaNegada = false;
  private pidiendoCaptura: { x: number; y: number } | null = null;
@@ -150,7 +154,7 @@ export class Controles {
  private avanzarPincel(dt: number) {
   const q = this.pincel, { sitio, color, grosor } = this.modoCrear!, conTeclado = this.trazo?.puntero === TECLADO;
   if (this.trazo && !conTeclado) return; // se está pintando con el ratón o el dedo
-  const movido = q.avanzar(dt), empieza = this.toqueEspacio && !conTeclado;
+  const movido = q.avanzar(dt, medidas(sitio)), empieza = this.toqueEspacio && !conTeclado;
   this.toqueEspacio = false;
   if (movido || empieza || conTeclado) {
    const p = deZona(sitio, q.x, q.y);
@@ -193,7 +197,7 @@ export class Controles {
  private mueve = (e: PointerEvent) => {
   if (this.escena.volando || this.pausado) return;
   if (this.modoCrear) { this.seguirTrazo(e); return; }
-  if (this.capturado) { this.mirar(-e.movementX * MIRAR_CAPTURADO, -e.movementY * MIRAR_CAPTURADO); return; }
+  if (this.capturado) { this.mirarConRaton(e.movementX, e.movementY, MIRAR_CAPTURADO); return; }
   const p = this.punteros.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -207,7 +211,8 @@ export class Controles {
   }
   if (this.punteros.size !== 1 || Math.hypot(p.x - p.x0, p.y - p.y0) < TOQUE.px) return;
   // Se arrastra el mundo: hacia la derecha la vista gira a la izquierda; hacia abajo, mira arriba.
-  if (this.escena.modo === 'calle') this.mirar(dx * MIRAR, dy * MIRAR);
+  // Con el ratón, no: la vista va hacia donde va él, igual que capturado.
+  if (this.escena.modo === 'calle') { if (e.pointerType === 'mouse') this.mirarConRaton(dx, dy, MIRAR); else this.mirar(dx * MIRAR, dy * MIRAR); }
   else {
    this.interaccion();
    this.escena.aireActual.giro -= dx * MIRAR;
@@ -215,15 +220,29 @@ export class Controles {
   }
  };
 
+ /** Lo que se mueve el ratón se va girando en `paso`, suavizado. */
+ private mirarConRaton(dx: number, dy: number, porPixel: number) {
+  if (this.escena.modo !== 'calle') return;
+  const k = -porPixel * Math.min(1, PICO_PX / (Math.hypot(dx, dy) || 1));
+  this.interaccion();
+  this.escena.dejarDeMirar();
+  this.mirada.pedir(dx * k, dy * k);
+  this.escena.despertar();
+ }
+
  /** Gira la cámara alrededor del muñeco. */
  private mirar(rumbo: number, cabeceo: number) {
   if (this.escena.modo !== 'calle') return;
   this.interaccion();
   const c = this.escena.calleActual;
   this.escena.dejarDeMirar();
+  this.girar(c, rumbo, cabeceo);
+  this.escena.despertar();
+ }
+
+ private girar(c: { rumbo: number; cabeceo: number }, rumbo: number, cabeceo: number) {
   c.rumbo += rumbo;
   c.cabeceo = Math.max(CABECEO.min, Math.min(CABECEO.max, c.cabeceo + cabeceo));
-  this.escena.despertar();
  }
 
  private arriba = (e: PointerEvent) => {
@@ -395,12 +414,14 @@ export class Controles {
 
  /** Un fotograma a pie de calle. Mientras se pega un póster (o con el Paint abierto) no se anda, pero quien esté en el aire cae. */
  private paso = (dt: number): boolean => {
-  if (this.escena.modo !== 'calle' || this.escena.volando) { this.entrada.soltar(); return false; }
+  if (this.escena.modo !== 'calle' || this.escena.volando) { this.entrada.soltar(); this.mirada.soltar(); return false; }
   const c = this.escena.calleActual;
   if (!this.pausado && !this.modoCrear) c.rumbo += this.entrada.giro * GIRAR_TECLA * dt;
+  if (this.pausado || this.modoCrear) this.mirada.soltar();
+  else if (this.mirada.activa) this.girar(c, ...this.mirada.avanzar(dt));
   if (this.modoCrear) this.avanzarPincel(dt);
   const orden = this.entrada.orden(c.rumbo);
   const sigue = this.escena.avanzarCalle(this.escena.pegando || this.pausado || this.modoCrear ? QUIETO : orden, dt);
-  return sigue || this.entrada.activa;
+  return sigue || this.entrada.activa || this.mirada.activa;
  };
 }
