@@ -124,7 +124,8 @@ export class Conexion {
   const esCuadro = m.t === 'cuadro', i = esCuadro || RESPUESTAS.includes(m.t) ? this.faltan.indexOf(esCuadro) : -1;
   if (i >= 0) this.faltan.splice(i, 1);
   this.vigilar();
-  if (esCuadro) this.intentos = this.proximo = 0;
+  // solo si han llegado todos los pedidos: puede fallar siempre el mismo y contestarse los demás
+  if (esCuadro && !this.faltan.includes(true)) this.intentos = this.proximo = 0;
   if (m.t === 'hola') this.cambiar('conectada');
   this.alRecibir(m);
  }

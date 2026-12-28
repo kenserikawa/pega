@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import type { Pieza } from '../calle/graffiti.ts';
+import { idMarca, leerMarca } from '../comun/marcas.ts';
 import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
 import { crearMundo, libre, pegadoAPoste, poseCruce, puntoDeAcera, RADIO_POSTE, sobreCalzada } from '../calle/mundo.ts';
 import { ALCANCE, enMundo, sitioTocado, type Sitio, tramos } from '../calle/pared.ts';
-import { conParedAMano, paredParaPoster, puestoParaObjeto, puestoParaPegar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { conParedAMano, paredParaPoster, puestoParaObjeto, puestoParaPegar, distanciaPintar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { FAROLA } from '../calle/objetos.ts';
 import { objetoAMano, puntoDe, type SitioObjeto, superficies } from '../calle/superficies.ts';
 import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
@@ -255,4 +256,19 @@ test('objeto: en la zona real, junto a casi todos hay sitio para pegar sin pisar
   if (lejos(p, [centro[0], centro[2]]) < 0.8) junto++;
  }
  assert.ok(n > 30 && junto / n > 0.9, `${junto} de ${n}`);
+});
+test('pintar: lo que se puede pintar en el barrio, con cualquier boquilla y hasta las esquinas de la zona, vale para compartirlo', () => {
+ const tamanos = new Set<string>();
+ REAL.calles.forEach((c, i) => {
+  const p = puntoDeAcera(MR, c.eje[c.eje.length >> 1]), aspecto = [390 / 844, 1, 16 / 9][i % 3];
+  const r = p && zonaParaPintar(MR, p, [], z => distanciaPintar(aspecto, 65, z));
+  if (!r || typeof r !== 'object') return;
+  const { tramo, s, y } = r.sitio, ancho = r.sitio.ancho!, alto = r.sitio.alto!, x = Math.round(ancho * 500), z = Math.round(alto * 500);
+  tamanos.add(`${ancho}x${alto}`);
+  for (const { grosor } of AJUSTES.boquillas) {
+   const m = { tipo: 'trazo', id: idMarca('t'), pieza: idMarca('g'), edificio: tramo.edificio, tramo: tramo.indice, s, y, ancho, alto, color: '#16151c', grosor, puntos: [-x, -z, x, z, -x, z, x, -z] };
+   assert.deepEqual(leerMarca(m), m, `${c.nombre}: ${ancho} × ${alto}`);
+  }
+ });
+ assert.ok(tamanos.has('3x1.9') && tamanos.size >= 3, [...tamanos].join());
 });

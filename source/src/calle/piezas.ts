@@ -115,8 +115,14 @@ export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { wid
  }
 }
 
-/** Un lienzo que se está pintando, aparte del que se ve: de `trazos`, los `hechos` primeros. `espera`: el que no cupo en el último fotograma, ya calculado. */
-type Taller = { lienzo: HTMLCanvasElement; escala: number; trazos: Trazo[]; hechos: number; espera?: { trazo: Trazo; spray: Spray } };
+/** El que no cupo en el último fotograma, ya calculado. */
+type Espera = { trazo: Trazo; spray: Spray };
+/** Un lienzo que se está pintando, aparte del que se ve: de `trazos`, los `hechos` primeros. */
+type Taller = { lienzo: HTMLCanvasElement; escala: number; trazos: Trazo[]; hechos: number; espera?: Espera };
+/** Lo que queda por gastar de una vez, entre todas las piezas: hasta la hora `fin`, y de `coste`. El primer trazo cabe siempre. */
+type Cupo = { fin: number; coste: number; van: number };
+const cupoNuevo = (): Cupo => ({ fin: performance.now() + PREPARAR_MS, coste: PREPARAR_COSTE, van: 0 });
+const lleno = (c: Cupo, mas = 0) => c.van > 0 && (c.van + mas > c.coste || performance.now() >= c.fin);
 type Hoja = {
  id: string; sitio: Sitio; malla: THREE.Mesh; textura: THREE.CanvasTexture;
  /** Lo que se ve, a qué escala está y los trazos que tiene. */
@@ -125,6 +131,8 @@ type Hoja = {
  aMedias: boolean;
  /** Lo que se ve tiene algún trazo que ya no está, o está ampliado de una pequeña: hay que pintarla otra vez. */
  sobra: boolean; borrosa: boolean;
+ /** Le faltan trazos del final de la lista, que preparar() va pintando sobre lo que se ve. */
+ atrasada: boolean; espera?: Espera;
  taller: Taller | null;
  /** Con un trazo en curso: lo terminado, para volver a pintarlo debajo en cada movimiento. */
  base: HTMLCanvasElement | null;
@@ -277,12 +285,18 @@ export class Piezas {
   const { p } = this.lista.get(toca)!;
   let h = this.hojas.get(toca);
   if (!h) { h = this.crear(toca, this.sitios.get(toca)!, this.reparto.get(toca)!); h.aMedias = true; h.malla.visible = false; }
-  if (!this.trabajar(h, p, PREPARAR_MS, PREPARAR_COSTE)) return true;
+  if (h.atrasada && !this.rehacer(h)) this.ponerAlDia(h, p.trazos, cupoNuevo());
+  else if (!this.trabajar(h, p, PREPARAR_MS, PREPARAR_COSTE)) return true;
   return faltan > 1 || this.falta(h);
  }
 
  /** Le queda trabajo a preparar(): no está acabada, o lo que se ve no es lo que toca. */
  private falta(h: Hoja): boolean {
+  return h.atrasada || this.rehacer(h);
+ }
+
+ /** Hay que pintarla entera en otro lienzo: no basta con añadirle lo que le falte. */
+ private rehacer(h: Hoja): boolean {
   return h.aMedias || h.sobra || h.borrosa || h.escala < (this.reparto.get(h.id) ?? h.escala);
  }
 
@@ -341,7 +355,7 @@ export class Piezas {
   malla.receiveShadow = true;
   malla.layers.set(CAPA_TRAZOS); // sin contorno de cómic alrededor de la hoja
   malla.name = 'graffiti';
-  const h: Hoja = { id, sitio, malla, textura, lienzo, escala, pintados: [], aMedias: false, sobra: false, borrosa: false, taller: null, base: null, trazo: null, curso: null, sucio: null };
+  const h: Hoja = { id, sitio, malla, textura, lienzo, escala, pintados: [], aMedias: false, sobra: false, borrosa: false, atrasada: false, taller: null, base: null, trazo: null, curso: null, sucio: null };
   malla.visible = this.seVe(h);
   this.ordenar(h);
   this.raiz.add(malla);
@@ -390,6 +404,8 @@ export class Piezas {
   // La que aún no se ha visto se pinta en su propio lienzo, y la que tiene un trazo en curso no cambia de tamaño: a la escala que ya tienen.
   const escala = h.base || h.aMedias ? h.escala : this.reparto.get(h.id) ?? h.escala;
   const t = h.taller ??= { lienzo: h.aMedias ? h.lienzo : this.nuevoLienzo(h.sitio, escala), escala, trazos: p.trazos, hechos: 0 }, c = this.ctx(t.lienzo);
+  // Los que han llegado mientras tanto, si van detrás, también: así están ya en su sitio cuando se enseñe.
+  if (t.trazos.length < p.trazos.length && t.trazos.every((x, i) => firma(x) === firma(p.trazos[i]))) t.trazos = p.trazos;
   for (let van = 0; t.hechos < t.trazos.length;) {
    const x = t.trazos[t.hechos], spray = t.espera?.trazo === x ? t.espera.spray : rociar(x), suyo = coste(spray);
    if (van && van + suyo > tope) { t.espera = { trazo: x, spray }; return false; }
@@ -400,13 +416,14 @@ export class Piezas {
    if (t.hechos < t.trazos.length && performance.now() - t0 >= ms) return false;
   }
   h.taller = null;
+  const seVeian = h.pintados;
   h.pintados = t.trazos.map(firma);
   h.aMedias = h.borrosa = false;
   if (h.base) {
    h.base = t.lienzo;
    this.componer(h, h.trazo, [0, 0, h.lienzo.width, h.lienzo.height]);
   } else if (t.lienzo !== h.lienzo) this.cambiarLienzo(h, t.lienzo, t.escala);
-  this.ponerAlDia(h, p.trazos); // lo que haya llegado mientras tanto
+  this.ponerAlDia(h, p.trazos, cupoNuevo(), new Set(seVeian)); // lo que haya llegado mientras tanto
   h.textura.needsUpdate = true;
   h.malla.visible = this.seVe(h);
   return true;
@@ -464,13 +481,14 @@ export class Piezas {
    if (sitio) { const o = obraDe(sitio); this.obras.set(o.id, o); }
   }
   this.sitios = sitios;
+  const cupo = cupoNuevo();
   for (const h of this.hojas.values()) {
    const p = this.lista.get(h.id)?.p;
    this.ordenar(h);
    // La que tiene un trazo en curso se queda hasta que se termine o se descarte, aunque aún no esté en la lista.
    if (!h.base && (!p || !sitios.get(h.id) || !mismoSitio(p, h.sitio))) { this.quitar(h); continue; }
    if (!p) continue;
-   if (!h.aMedias) { this.ponerAlDia(h, p.trazos); continue; }
+   if (!h.aMedias) { this.ponerAlDia(h, p.trazos, cupo); continue; }
    // A medio preparar: si lo hecho vale, sigue con la lista nueva; si no, acaba la que tenía y luego se pone al día. Empezando otra
    // vez, una llena en la que no paran de pintar no llegaría a verse.
    const t = h.taller;
@@ -481,9 +499,11 @@ export class Piezas {
 
  /**
   * Pinta sobre lo que se ve los trazos nuevos, que van al final. Si además falta o cambia alguno de los de antes (la pieza está
-  * llena y ha desaparecido el primero), hay que rehacerla, y mientras tanto se queda como está.
+  * llena y ha desaparecido el primero), hay que rehacerla, y mientras tanto se queda como está. Pinta los que entren en `cupo`; los
+  * demás, preparar(), en los fotogramas siguientes. Sin esperar: los que ya se veían (`seVeian`) y, si se está pintando aquí, el
+  * último, que es el que se acaba de terminar. Si por eso alguno queda encima de otro que iba después, se rehace.
   */
- private ponerAlDia(h: Hoja, trazos: Trazo[]) {
+ private ponerAlDia(h: Hoja, trazos: Trazo[], cupo: Cupo, seVeian?: Set<string>) {
   const van = trazos.map(firma), sigue = h.pintados.every((f, i) => f === van[i]);
   let desde = h.pintados.length;
   if (!sigue) {
@@ -492,15 +512,26 @@ export class Piezas {
    if (!desde) desde = van.length; // no queda nada de lo que había: no se mezcla con lo nuevo
   }
   h.sobra = !sigue;
+  h.atrasada = false;
   if (desde >= van.length) return;
   const c = this.ctx(h.base ?? h.lienzo);
-  let z: Trozo | null = null;
-  for (const t of trazos.slice(desde)) {
-   const spray = rociar(t), suyo = trozoDe(spray, h.lienzo, undefined, h.escala);
+  let z: Trozo | null = null, faltan = false;
+  const nuevos: string[] = [];
+  for (let i = desde; i < trazos.length; i++) {
+   const t = trazos[i], ya = seVeian?.has(van[i]) || (!!h.base && i === trazos.length - 1);
+   if (!ya && (faltan || lleno(cupo))) { faltan = true; continue; }
+   const spray = h.espera?.trazo === t ? h.espera.spray : rociar(t), cuesta = coste(spray);
+   if (!ya && lleno(cupo, cuesta)) { h.espera = { trazo: t, spray }; faltan = true; continue; }
+   h.espera = undefined;
+   cupo.van += cuesta;
+   if (faltan) h.sobra = true;
+   nuevos.push(van[i]);
+   const suyo = trozoDe(spray, h.lienzo, undefined, h.escala);
    pintarTrazo(c, t, h.lienzo, spray, h.escala);
    z = z && suyo ? juntar(z, suyo) : suyo ?? z;
   }
-  h.pintados = sigue ? van : [...h.pintados, ...van.slice(desde)];
+  h.pintados = [...h.pintados, ...nuevos];
+  h.atrasada = faltan;
   if (h.base) this.componer(h, h.trazo, z); // lo nuevo ya está en la base: se copia de ahí
   else if (z) this.ensuciar(h, z);
  }

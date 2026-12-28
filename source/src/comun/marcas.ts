@@ -1,11 +1,15 @@
 // Qué es una marca válida (póster, pegatina o trazo de graffiti): lo decide igual el navegador que el servidor,
 // al que le puede llegar cualquier cosa. Sin DOM ni Three.js.
+import { AJUSTES } from '../calle/ajustes.ts';
 import { esObjeto, esSitioPegatina, esSitioPoster, MAX_POR_OBJETO, propia } from '../calle/guardado.ts';
 import { esMedida, esSitioPieza, esTrazo, simplificarTrazo, type Trazo } from '../calle/graffiti.ts';
 import type { Medidas } from '../calle/pared.ts';
 
 /** `trazoLargo`, en mm: rellenar de lado a lado la zona más grande con la boquilla ancha son unos 50 m. */
 export const LIMITES = { pegar: 10, trazos: 300, firmas: 5, trazoBytes: 8192, trazoLargo: 60_000, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
+/** Lo más grande que hace el juego, para lo compartido. Si en AJUSTES bajase, dejaría de valer lo ya guardado en el servidor. */
+const { anchoMax, altoMax } = AJUSTES.zona, GROSOR_MAX = Math.max(...AJUSTES.boquillas.map(b => b.grosor));
+const REDONDEO = 0.001; // m: las medidas se guardan al centímetro, pero la cuenta puede dejar un pico
 
 type Pared = { edificio: string; tramo: number; s: number; y: number };
 export type MarcaPoster = { tipo: 'poster'; id: string; firma: string; giro: number } & Pared;
@@ -27,7 +31,8 @@ const casa = (x: unknown, re: RegExp) => typeof x === 'string' && re.test(x);
 /** Lo que un punto puede salirse de su pieza, en mm: al pintar no se sale nada, pero se guarda redondeado. */
 const MARGEN = 1;
 /** Lo que se calcula al dibujarlo crece con lo que mide, no con lo que ocupa: sin tope, 8 KB dan para kilómetros. */
-function cabeEnPieza({ ancho, alto, puntos }: Medidas & { puntos: number[] }): boolean {
+function cabeEnPieza({ ancho, alto, grosor, puntos }: Medidas & Trazo): boolean {
+ if (grosor > GROSOR_MAX || ancho > anchoMax + REDONDEO || alto > altoMax + REDONDEO) return false;
  const x = ancho * 500 + MARGEN, y = alto * 500 + MARGEN;
  let largo = 0;
  for (let i = 0; i < puntos.length; i += 2) {

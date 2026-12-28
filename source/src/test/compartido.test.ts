@@ -128,11 +128,13 @@ class Servidor {
  pierde: ((m: DelServidor) => boolean) | null = null;
  traga: ((m: DelNavegador) => boolean) | null = null;
  fallar: RegExp | null = null;
+ /** Un cuadro que no se puede leer. */
+ roto: string | null = null;
  constructor(reloj = new RelojFalso(), opciones: { clave?: string; maxCuadro?: number } = {}) {
   this.reloj = reloj;
   const sql: Sql = {
    exec: (texto, ...valores) => {
-    if (this.fallar?.test(texto)) throw new Error('fallo de prueba');
+    if (this.fallar?.test(texto) || (this.roto && valores[0] === this.roto && /FROM (cuadros|marcas)/.test(texto))) throw new Error('fallo de prueba');
     return this.db.prepare(texto).all(...valores) as Record<string, unknown>[];
    },
    transaccion: f => {
@@ -999,6 +1001,33 @@ test('si «ver» falla siempre, se vuelve a conectar cada vez más tarde', async
  s.cortar();
  await n.pasa(1100);
  assert.equal(n.v.estado, 'conectada');
+});
+
+test('si llegan unos cuadros pero siempre falla otro, también se espera cada vez más', async t => {
+ t.mock.method(console, 'error', () => {});
+ // el que falla, el último, uno de en medio o el primero; y la base entera, con el cuadro propio aún en la memoria del servidor
+ for (const caso of ['1,1', '0,1', A, 'solo queda el propio']) {
+  const s = new Servidor(), n = await new Navegador(s).entra();
+  await n.red.marcar(trazo(idMarca('g')));
+  await n.pasa(3000);
+  if (caso.includes(',')) { s.roto = caso; s.reiniciar(); } else {
+   const { abiertos } = s.barrio as unknown as { abiertos: Map<string, unknown> };
+   assert.ok(abiertos.has(A));
+   for (const k of [...abiertos.keys()]) if (k !== A) abiertos.delete(k);
+   s.fallar = /SELECT/;
+   s.cortar();
+  }
+  const antes = n.enchufes.length;
+  await n.pasa(600_000);
+  const veces = n.enchufes.length - antes;
+  assert.ok(veces >= 10 && veces <= 17, `${caso}: ${veces} conexiones en 10 minutos`);
+  s.roto = s.fallar = null;
+  await n.pasa(60_000);
+  assert.equal(n.v.estado, 'conectada', caso);
+  s.cortar();
+  await n.pasa(1100);
+  assert.equal(n.v.estado, 'conectada', `${caso}: contestado todo, se olvida la espera`);
+ }
 });
 
 test('un cuadro que tarda en llegar no se pide otra vez', async () => {

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
+import { leerGraffiti } from '../calle/graffiti.ts';
 import { rociar } from '../calle/spray.ts';
 import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
 
@@ -52,8 +53,8 @@ test('no acepta campos heredados ni trucos con __proto__', () => {
 
 test('8 KB como mucho, contados en bytes UTF-8', () => {
  const bytes = (m: unknown) => new TextEncoder().encode(JSON.stringify(m)).length;
- const conPuntos = (base: MarcaTrazo, n: number): MarcaTrazo => ({ ...base, puntos: Array(n).fill(-4000) });
- const grande = { ...trazo, ancho: 10, alto: 10 };
+ const conPuntos = (base: MarcaTrazo, n: number): MarcaTrazo => ({ ...base, puntos: Array.from({ length: n }, (_, i) => (i % 2 ? -900 : -1400)) });
+ const grande = trazo;
  let n = 2;
  while (bytes(conPuntos(grande, n + 2)) <= LIMITES.trazoBytes) n += 2;
  assert.notEqual(leerMarca(conPuntos(grande, n)), null);
@@ -86,6 +87,19 @@ test('el recorrido, 60 m como mucho', () => {
  assert.equal(vueltas(600), null);
 });
 
+test('ni más grueso que la boquilla más ancha, ni en una pieza mayor que las que hace el juego', () => {
+ for (const { grosor } of AJUSTES.boquillas) assert.notEqual(leerMarca({ ...trazo, grosor }), null, String(grosor));
+ for (const grosor of [111, 300, 1000]) assert.equal(leerMarca({ ...trazo, grosor }), null, String(grosor));
+ for (const mide of [{ ancho: 3 + 1e-9 }, { alto: 1.9 + 1e-9 }, { ancho: 2, alto: 1.5 }]) assert.notEqual(leerMarca({ ...trazo, ...mide }), null, JSON.stringify(mide));
+ for (const mide of [{ ancho: 3.01 }, { alto: 1.91 }, { ancho: 10, alto: 10 }]) assert.equal(leerMarca({ ...trazo, ...mide }), null, JSON.stringify(mide));
+});
+
+test('lo guardado en este navegador se sigue leyendo igual: sin esos topes', () => {
+ const pieza = { id: 'g1', edificio: 'e1', tramo: 0, s: 5, y: 1.5, ancho: 10, alto: 10, fecha: '2026-12-20T00:00:00.000Z', trazos: [{ color: '#ff00aa', grosor: 1000, puntos: [-5000, 5000, 5000, -5000] }] };
+ const almacen = { getItem: () => JSON.stringify({ version: 1, piezas: [pieza] }) } as unknown as Storage;
+ assert.deepEqual(leerGraffiti(almacen, 'x'), { datos: { version: 1, piezas: [pieza] }, descartadas: 0, modo: 'disponible' });
+});
+
 /** Los recorridos aceptados que más motas y puntos de curva dan: hasta llenar los 8 KB o los 60 m. */
 const PEORES: Record<string, (i: number) => [number, number]> = {
  zigzag: i => (i % 2 ? [1500, 950] : [-1500, -950]),
@@ -95,7 +109,7 @@ const PEORES: Record<string, (i: number) => [number, number]> = {
  'puntitos de 1 mm': i => [i % 1000, i % 2],
 };
 test('el peor trazo que se acepta es barato de rociar con cualquier boquilla', () => {
- for (const [nombre, f] of Object.entries(PEORES)) for (const grosor of [1, ...AJUSTES.boquillas.map(b => b.grosor), 1000]) {
+ for (const [nombre, f] of Object.entries(PEORES)) for (const grosor of [1, ...AJUSTES.boquillas.map(b => b.grosor)]) {
   let m: MarcaTrazo | null = null;
   for (let i = 0, puntos: number[] = []; ; i++) {
    puntos = [...puntos, ...f(i)];

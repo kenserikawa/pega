@@ -472,3 +472,75 @@ test('pieza llena que aún no se ha visto: aunque no paren de llegar trazos, aca
  });
  assert.equal(trazados(lienzoDe(raiz.children[0])), 10 * trazadosDe(T));
 });
+
+// ---------- trazos que llegan juntos a una pieza que ya se ve ----------
+/** Caros y reconocibles: cada uno empieza en otro sitio. */
+const CAROS = Array.from({ length: 12 }, (_, i): Trazo => ({ ...CARO, id: `t${i}`, puntos: [-900 + i * 20, 700, ...CARO.puntos] }));
+const empieza = (i: number) => `moveTo(${Math.round(512 + (-900 + i * 20) * 0.512)},${Math.round(384 - 700 * 0.512)})`;
+/** Qué trazos hay pintados en un lienzo, en orden. */
+const cuales = (l: { hecho: string[] }) => l.hecho.flatMap(x => { const i = CAROS.findIndex((_, k) => empieza(k) === x); return i < 0 ? [] : [i]; });
+const hasta = (n: number, mas: Trazo[] = []): Pieza => ({ ...P, trazos: [...CAROS.slice(0, n), ...mas] });
+const SITIO_P: Sitio = { tramo: tramos(E)[0], s: 5, y: 1.25 };
+
+test('los que llegan juntos se reparten entre fotogramas, en orden y sin dejar de ver lo que había', () => conReloj(0, () => {
+ const { raiz, p, lienzos } = nuevas();
+ p.poner([hasta(2)]); ver(p, [55, 48]);
+ const malla = raiz.children[0];
+ p.poner([hasta(12)]);
+ let antes = cuales(lienzoDe(malla)).length, veces = 0;
+ assert.equal(antes, 3, 'de momento, uno');
+ for (let sigue = true; sigue; veces++) {
+  sigue = p.preparar();
+  assert.equal(malla.visible, true);
+  const van = cuales(lienzoDe(malla));
+  assert.ok(van.length - antes <= 1, `${van.length - antes} de una vez`);
+  assert.deepEqual(van, van.map((_, i) => i));
+  antes = van.length;
+ }
+ assert.equal(antes, 12);
+ assert.ok(veces >= 9 && lienzos.length === 1, 'sin rehacerla');
+}));
+test('si llegan a varias piezas a la vez, el límite es para todas juntas', () => conReloj(0, () => {
+ const { p, hoja } = larga(), con = (n: number) => MUCHAS.slice(0, 6).map(x => ({ ...x, trazos: CAROS.slice(0, n) }));
+ const total = () => [0, 1, 2, 3, 4, 5].reduce((s, i) => s + cuales(lienzoDe(hoja(i))).length, 0);
+ p.poner(con(1)); ver(p, [55, 48]);
+ assert.equal(total(), 6);
+ p.poner(con(4));
+ assert.equal(total(), 7);
+ while (p.preparar());
+ for (let i = 0; i < 6; i++) assert.deepEqual(cuales(lienzoDe(hoja(i))), [0, 1, 2, 3]);
+}));
+test('el trazo propio se ve al momento y no parpadea aunque queden otros por pintar; al final, cada uno en su orden', () => conReloj(0, () => {
+ const { raiz, p } = nuevas(), PROPIO = 11, propio = CAROS[PROPIO], malla = () => raiz.children[0];
+ const seVe = (cuando: string) => { assert.equal(malla().visible, true); assert.ok(cuales(lienzoDe(malla())).includes(PROPIO), cuando); };
+ p.poner([hasta(2)]); ver(p, [55, 48]);
+ p.enCurso('g1', SITIO_P, propio); seVe('al pintarlo');
+ p.poner([hasta(8)]); seVe('al llegar los de otros'); // con el dedo puesto
+ p.preparar(); seVe('con otros a medias');
+ p.poner([hasta(8, [propio])]);
+ // lo que se ve al quitar el provisional sale de la base: ya tiene que estar en ella
+ lienzoDe(malla()).hecho.length = 0;
+ const base = (p as unknown as { hojas: Map<string, { base: { hecho: string[] } }> }).hojas.get('g1')!.base;
+ assert.ok(cuales(base).includes(PROPIO), 'ya terminado');
+ p.enCurso('g1', SITIO_P, null);
+ let veces = 0;
+ for (let sigue = true; sigue && veces < 100; veces++) { sigue = p.preparar(); assert.equal(malla().visible, true); }
+ assert.ok(veces >= 6 && veces < 30, String(veces));
+ assert.deepEqual(cuales(lienzoDe(malla())), [0, 1, 2, 3, 4, 5, 6, 7, PROPIO]);
+}));
+test('lo que ya se veía no desaparece al acabar de rehacerla, aunque hayan llegado más', () => conReloj(0, () => {
+ const { raiz, p } = nuevas(), malla = () => raiz.children[0], propio = CAROS[11];
+ p.poner([hasta(6)]); ver(p, [55, 48]);
+ p.poner([{ ...P, trazos: CAROS.slice(1, 6) }]); // falta el primero: hay que rehacerla
+ p.preparar();
+ p.enCurso('g1', SITIO_P, propio);
+ p.poner([{ ...P, trazos: [...CAROS.slice(2, 6), propio] }]);
+ p.enCurso('g1', SITIO_P, null);
+ p.poner([{ ...P, trazos: [...CAROS.slice(2, 10), propio] }]);
+ const l = lienzoDe(malla());
+ for (let sigue = true, veces = 0; sigue && veces < 100; veces++) {
+  sigue = p.preparar();
+  if (lienzoDe(malla()) !== l) assert.ok(cuales(lienzoDe(malla())).includes(11), 'en el lienzo nuevo sigue');
+ }
+ assert.deepEqual(cuales(lienzoDe(malla())), [2, 3, 4, 5, 6, 7, 8, 9, 11]);
+}));
