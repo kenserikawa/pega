@@ -106,6 +106,12 @@ export const AJUSTES = {
  vida: {
   vista: 130, sombra: 75, paso: 15, espera: 2.5,
   /**
+   * Lo que cambia de un árbol a otro, además de la escala y el porte: el `tronco` mide entre esas veces el de su talla y se `inclina` hasta esos radianes;
+   * `otroBulto`, cuántos (tanto por uno, por talla) llevan un bulto más en la copa; `ramas`, a cuántos se les ven dos ramas de cerca;
+   * `tonos`, cuántos tienen la copa clara y cuántos gris (el resto, azul): los tres son de la paleta.
+   */
+  arboles: { tronco: [0.82, 1.22] as [number, number], inclina: 0.1, otroBulto: [0.15, 0.25, 0.25], ramas: 0.5, tonos: [0.6, 0.28] },
+  /**
    * Las palomas: hasta `bandadas` a la vez, de `min` a `max` cada una y nunca más de `maximo`; se posan junto a un banco, una fuente o un
    * árbol a entre `cerca` y `lejos` metros de quien anda, donde no se vea. Echan a volar si alguien se acerca a `susto` metros (a
    * `sustoCorriendo` si llega a `corriendo` m/s o más): el vuelo dura `vuelo` segundos y `sube` metros, y hasta pasado un `descanso`

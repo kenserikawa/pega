@@ -1,10 +1,11 @@
 // Las formas de la vida de la calle: árboles y mobiliario, en una sola geometría por trozo.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { REGLAS } from '../../datos/lib/montarVida.ts';
-import { type DatosVida, gradosARumbo, type Local, type Talla, vidaVacia } from '../../datos/lib/vida.ts';
+import { type DatosVida, expandirVida, gradosARumbo, type Local, type Talla, vidaVacia } from '../../datos/lib/vida.ts';
 import { filtrarVida, geometriaVida, obstaculosVida, trocearVida, unirVida, UV_BLANCO } from '../calle/mobiliario.ts';
 import { BLANCO, CALZADA, CANTO, SOMBRA, TINTA } from '../calle/paleta.ts';
 import { uvPictograma, uvRayas } from '../calle/pictogramas.ts';
@@ -26,14 +27,36 @@ test('geometriaVida: sin nada que poner, ningún vértice', () => {
  for (const a of ['normal', 'color', 'uv']) assert.equal(g.getAttribute(a).count, 0);
 });
 
-test('geometriaVida: un árbol son pocos triángulos, apoya en el suelo y mide lo que su talla', () => {
- const altos: [number, number][] = [[3.8, 5.6], [4.8, 7.2], [6.6, 9.8]];
+test('geometriaVida: un árbol son pocos triángulos, apoya en el suelo y mide lo que su talla, cada uno a su manera', () => {
+ const altos: [number, number][] = [[2.9, 6.6], [3.7, 8.4], [5, 11.4]];
  for (const talla of [0, 1, 2] as Talla[]) {
-  const g = geometriaVida(arbol([100, 200], talla), LLANO), c = caja(g);
-  assert.ok(triangulos(g) > 20 && triangulos(g) <= 56, `talla ${talla}: ${triangulos(g)} triángulos`);
-  assert.ok(c.min.y <= 0 && c.min.y > -0.3, `talla ${talla}: desde ${c.min.y}`);
-  assert.ok(c.max.y >= altos[talla][0] && c.max.y <= altos[talla][1], `talla ${talla}: hasta ${c.max.y}`);
+  const medidas = new Set<string>(), cuantos = new Set<number>(), tonos = new Set<string>();
+  let inclinados = 0;
+  for (let k = 0; k < 120; k++) {
+   const p: Punto = [100 + k * 7.3, 200 - k * 3.1], g = geometriaVida(arbol(p, talla), LLANO), c = caja(g), pos = g.getAttribute('position'), col = g.getAttribute('color');
+   // Como mucho: alcorque (4), tronco (10), dos ramas (12) y tres bultos (60).
+   assert.ok(triangulos(g) > 20 && triangulos(g) <= 86, `talla ${talla}: ${triangulos(g)} triángulos`);
+   assert.ok(c.min.y <= 0 && c.min.y > -0.3, `talla ${talla}: desde ${c.min.y}`);
+   assert.ok(c.max.y >= altos[talla][0] && c.max.y <= altos[talla][1], `talla ${talla}: hasta ${c.max.y}`);
+   medidas.add(c.max.y.toFixed(1)); cuantos.add(triangulos(g)); tonos.add(`${col.getX(col.count - 1).toFixed(3)}`);
+   // El tronco va tras el alcorque (12 vértices): su punta se va de la vertical.
+   let punta = 0; for (let i = 12; i < 12 + 30; i++) if (pos.getY(i) > 1) punta = Math.max(punta, Math.hypot(pos.getX(i) - p[0], pos.getZ(i) - p[1]));
+   if (punta > 0.2) inclinados++;
+  }
+  // Variedad: alturas, número de piezas (bultos y ramas), tonos de copa y troncos inclinados.
+  assert.ok(medidas.size >= 12, `talla ${talla}: ${medidas.size} alturas`);
+  assert.ok(cuantos.size >= 3, `talla ${talla}: ${[...cuantos]} triángulos`);
+  assert.equal(tonos.size, 3, `talla ${talla}: ${tonos.size} tonos`);
+  assert.ok(inclinados > 20 && inclinados < 110, `talla ${talla}: ${inclinados} inclinados`);
  }
+});
+
+test('geometriaVida: los 1.526 árboles de Malasaña no pasan de un 25 % más de triángulos que antes de variar', () => {
+ const d = expandirVida(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana-vida.json', import.meta.url), 'utf8'))), solo = { ...vidaVacia(), arboles: d.arboles, tallas: d.tallas };
+ const cerca = triangulos(geometriaVida(solo, LLANO)), lejos = triangulos(geometriaVida(solo, LLANO, false));
+ // Antes (28 de diciembre de 2026, tres tallas y una sola forma por talla): 74.364 de cerca y 62.156 de lejos.
+ assert.ok(cerca > 74364 && cerca <= 74364 * 1.25, `de cerca ${cerca}`);
+ assert.ok(lejos > 62156 && lejos <= 62156 * 1.25, `de lejos ${lejos}`);
 });
 
 test('geometriaVida: la copa cabe en el sitio que pide su talla y cada árbol sale distinto', () => {
@@ -161,15 +184,23 @@ test('filtrarVida: se queda con lo que cumple, cada árbol con su talla', () => 
 
 test('geometriaVida de lejos: los mismos árboles con la misma copa, sin alcorque y con el tronco más simple; los muebles no se dibujan', () => {
  for (const talla of [0, 1, 2] as Talla[]) {
-  const cerca = geometriaVida(arbol([100, 200], talla), LLANO).getAttribute('position'), lejos = geometriaVida(arbol([100, 200], talla), LLANO, false).getAttribute('position');
-  assert.equal(lejos.count / 3, cerca.count / 3 - 4 - 4, `talla ${talla}: cuatro triángulos menos de alcorque y cuatro de tronco`);
-  const copa = (talla === 0 ? 20 : 40) * 9;
+  for (let k = 0; k < 40; k++) {
+  const p: Punto = [100 + k * 7.3, 200 - k * 3.1];
+  const cerca = geometriaVida(arbol(p, talla), LLANO).getAttribute('position'), lejos = geometriaVida(arbol(p, talla), LLANO, false).getAttribute('position');
+  // De lejos: el tronco de tres caras (6 triángulos) y la copa. De cerca, además, el alcorque (4), cuatro triángulos más de tronco y, a veces, dos ramas (12).
+  const de = cerca.count / 3 - lejos.count / 3;
+  assert.ok(de === 8 || de === 20, `talla ${talla}: ${de} triángulos de diferencia`);
+  const copa = lejos.count * 3 - 6 * 9;
+  assert.ok(copa >= 20 * 9);
   assert.deepEqual(Array.from(lejos.array.slice(-copa)), Array.from(cerca.array.slice(-copa)), 'la copa no cambia al acercarse');
-  for (let i = 0; i < lejos.count; i++) assert.ok(lejos.getY(i) < 0 || lejos.getY(i) > 1 || Math.hypot(lejos.getX(i) - 100, lejos.getZ(i) - 200) < 0.3, 'nada a ras de suelo fuera del tronco');
+  }
+  const lejos = geometriaVida(arbol([100, 200], talla), LLANO, false).getAttribute('position');
+  for (let i = 0; i < lejos.count; i++) assert.ok(lejos.getY(i) < 0 || lejos.getY(i) > 1 || Math.hypot(lejos.getX(i) - 100, lejos.getZ(i) - 200) < 0.4, 'nada a ras de suelo fuera del tronco');
  }
  const muebles = con({ bancos: TODO.bancos, papeleras: TODO.papeleras, metros: TODO.metros, buses: TODO.buses, bicis: TODO.bicis, fuentes: TODO.fuentes });
  assert.equal(triangulos(geometriaVida(muebles, LLANO, false)), 0);
- assert.equal(triangulos(geometriaVida(TODO, LLANO, false)), 26 + 46 + 46);
+ // Tres árboles: tronco de tres caras (6) y uno, dos o tres bultos (20 cada uno).
+ { const n = triangulos(geometriaVida(TODO, LLANO, false)); assert.ok(n >= 26 + 46 + 46 - 20 && n <= 46 + 66 + 66 && (n - 18) % 20 === 0, String(n)); }
 });
 
 // Un local en una pared que mira al sur (rumbo 0: hacia +z), con la acera delante.
