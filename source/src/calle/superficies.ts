@@ -103,16 +103,39 @@ function encajarCilindro(s: Cilindro, u: number, v: number, giro: number): Sitio
  return { superficie: s, u, v: sitios.reduce((a, b) => Math.abs(b - tocado) < Math.abs(a - tocado) ? b : a), giro };
 }
 
+/** Entre qué alturas de su centro cabe la pegatina en (u, ·): el contorno es convexo y antihorario, así que es un solo tramo (vacío si min > max). */
+function alturas(s: Plana, u: number, giro: number): [min: number, max: number] {
+ let min = -Infinity, max = Infinity;
+ const esq = esquinas({ superficie: s, u, v: 0, giro });
+ for (const [i, [ax, ay]] of s.borde.entries()) {
+  const [bx, by] = s.borde[(i + 1) % s.borde.length], dx = bx - ax;
+  for (const [x, y] of esq) {
+   const lado = dx * (y - ay) - (by - ay) * (x - ax); // con la pegatina en v: lado + dx · v ≥ 0
+   if (dx > 0) min = Math.max(min, -lado / dx);
+   else if (dx < 0) max = Math.min(max, -lado / dx);
+   else if (lado < -1e-12) return [Infinity, -Infinity];
+  }
+ }
+ return [min, max];
+}
+
 function encajarPlana(s: Plana, u: number, v: number, giro: number): SitioObjeto | null {
  const m = medio(giro), min = V_MIN - s.centro[1], max = V_MAX - s.centro[1];
  // por detrás, con poste, la pegatina va a un lado o al otro de él
  const franja = s.poste ? s.poste + m : 0, lado = u < 0 ? -1 : 1;
  const u1 = franja && Math.abs(u) < franja ? lado * franja : u, v1 = acotar(v, min, max);
- const u0 = lado * franja, v0 = acotar(0, min, max);
+ const u0 = lado * franja;
+ let v0 = acotar(0, min, max);
  const sitio = (t: number): SitioObjeto => ({ superficie: s, u: u0 + t * (u1 - u0), v: v0 + t * (v1 - v0), giro });
  const cabe = (t: number) => esquinas(sitio(t)).every(([x, y]) => dentroDe(s.borde, x, y));
  if (cabe(1)) return sitio(1);
- if (!cabe(0)) return null;
+ if (!cabe(0)) {
+  // en un triángulo, junto al poste solo hay hueco hacia el lado ancho: se parte de la altura que cabe más cerca de la tocada
+  const [abajo, arriba] = alturas(s, u0, giro), desde = Math.max(min, abajo), hasta = Math.min(max, arriba);
+  if (desde > hasta) return null;
+  v0 = acotar(v1, desde, hasta);
+  if (!cabe(0)) return null;
+ }
  let si = 0, no = 1;
  for (let i = 0; i < 20; i++) {
   const t = (si + no) / 2;

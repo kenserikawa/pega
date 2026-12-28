@@ -62,3 +62,14 @@ test('puntoDe: por detrás de la placa, la derecha es la del que la mira de fren
  const p = puntoDe(encajar(parte(senal(), 'placa:0', 1), 0.1, 0, 0)!, 0);
  cerca(p.centro[0], 9.9); cerca(p.centro[2], 0.02); cerca(p.normal[1], -1);
 });
+test('encajar: detrás de una placa triangular se desliza en altura hasta caber, sin cambiar de lado', () => {
+ for (const codigo of ['R-1', 'P-1']) {
+  const detras = parte({ ...senal(), placas: [placa(codigo)] }, 'placa:0', 1) as Plana;
+  for (const giro of [GIRO_PEGATINA, -GIRO_PEGATINA]) for (const lado of [1, -1]) {
+   const caso = `${codigo} giro ${giro} lado ${lado}`, s = encajar(detras, lado * 0.2, 0, giro);
+   assert.ok(s, caso);
+   for (const [x, y] of esquinas(s)) assert.ok(dentroDe(detras.borde, x, y), `${caso}: se sale`);
+   assert.ok(s.u * lado >= detras.poste + 0.05 * (Math.cos(giro) + Math.abs(Math.sin(giro))) - 1e-9, `${caso}: u = ${s.u}`);
+  }
+ }
+});
