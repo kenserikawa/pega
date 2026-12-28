@@ -16,6 +16,7 @@ import { COLORES, Paint } from './Paint.tsx';
 import { ALCANCE, enMundo, type Sitio } from './pared.ts';
 import { conParedAMano, distanciaPintar, type NoPintar, paredParaPoster, zonaParaPintar } from './zonas.ts';
 import { AJUSTES } from './ajustes.ts';
+import { Castigo } from './castigo.ts';
 import { encuadrePara, encuadrePared } from './camara.ts';
 import { accionDe } from './teclado.ts';
 import { esFalloDeWebgl } from './webgl.ts';
@@ -92,6 +93,8 @@ const NO_PINTAR: Record<NoPintar, string> = {
  lejos: 'Acércate a una pared.',
  'no-cabe': 'Esta pared es demasiado estrecha.', 'sin-hueco': 'Aquí no hay sitio para pintar.',
 };
+/** Lo que queda de la patrulla, guardado para que recargar no lo borre. */
+const crearCastigo = () => new Castigo(almacenLocal(), claveLocal(location.pathname, 'patrulla'));
 const EN_ALERTA = 'Espera a que pase la patrulla.';
 /** Con ?testigo=pasa, llama o secreta, todo el que te vea hace eso (para probarlo). */
 const SUERTE_TESTIGO = ({ pasa: 0.5, llama: 0.9, secreta: 0.999 } as Record<string, number>)[new URLSearchParams(location.search).get('testigo') ?? ''] ?? null;
@@ -168,6 +171,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [testigo, setTestigo] = useState<Testigo | null>(null);
  const [alerta, setAlerta] = useState<Alerta | null>(null), [vigilada, setVigilada] = useState(0);
  const [pillado, setPillado] = useState(0);
+ const castigo = useRef<Castigo | null>(null), enAlerta = useRef(false), quedaban = useRef<number | null>(null);
+ castigo.current ??= crearCastigo();
 
  useEffect(() => {
   if (!hayWebgl2()) { setEstado({ tipo: 'sinWebgl' }); return; }
@@ -193,6 +198,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
     e = new Escena(lienzo.current!, zona);
    } catch (err) { fallo(err); return; }
    e.alCambiarModo = setModo;
+   const antes = castigo.current!.alCargar();
+   if (antes.espera !== null) e.primeraPatrulla = [antes.espera, antes.espera];
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
    e.suerteTestigo = SUERTE_TESTIGO;
    e.alTestigo = (t, s) => manejadores.current.alTestigo(t, s);
@@ -267,6 +274,15 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   const t = setInterval(mirar, 250);
   return () => clearInterval(t);
  }, [fase, modo, graffiti]);
+ // La vigilancia va con la hora real: al bajar a la calle, o si cambia en otra pestaña, se pone al día.
+ useEffect(() => {
+  if (estado.tipo !== 'lista' || modo !== 'calle') return;
+  const poner = () => escena.current?.vigilar(castigo.current!.ahora().vigilada);
+  const alCambiar = (e: StorageEvent) => { if (e.key === null || e.key === claveLocal(location.pathname, 'patrulla')) poner(); };
+  poner();
+  addEventListener('storage', alCambiar);
+  return () => removeEventListener('storage', alCambiar);
+ }, [estado.tipo, modo]);
  // En el aire no se pega: al subir se deja de apuntar y se olvida el póster elegido.
  useEffect(() => { if (modo === 'aire') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); setConfirmar(false); } }, [modo]);
 
@@ -390,6 +406,10 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (s.includes('pillado')) { setFase('nada'); setPillado(n => n + 1); setNota('Te han pillado. Lo pintado sigue ahí.'); }
   if (s.includes('atrapado')) setFase('nada');
   if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
+  const c = castigo.current!, peligro = x.fase !== 'calma';
+  if (peligro !== enAlerta.current) { enAlerta.current = peligro; c.alerta(peligro ? e.calleActual.p : null); }
+  if (s.includes('pillado') && x.vigilada) c.vigilar(x.vigilada.p, x.vigilada.cuenta);
+  if (!PATRULLA_YA && !peligro && (quedaban.current === null || Math.abs(quedaban.current - x.quedan) >= 1)) { quedaban.current = x.quedan; c.esperar(x.quedan); }
   const p = e.calleActual.p, lejos = (q: readonly [number, number]) => Math.hypot(q[0] - p[0], q[1] - p[1]);
   const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? x.coche?.p ?? x.origen;
   const nueva: Alerta | null = x.fase !== 'calma' && viene ? {

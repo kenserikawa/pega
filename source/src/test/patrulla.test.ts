@@ -71,7 +71,7 @@ test('reaparicion: sin sitio en ese anillo, donde estaba', () => {
  assert.deepEqual(acabar(pasosReaparicion(m, [100, 50], [100, 100])), [100, 100]);
 });
 test('buscarAndando: sabiendo hacia dónde se va, el camino mide lo mismo y se mira mucho menos', () => {
- const desde: Punto = [10.5, -7.3], meta: Punto = [40.5, 5.2];
+ const desde: Punto = [10.5, -7.3], ruta = rutaHasta(crearRed(REAL), MR, desde)!, meta = enRuta(ruta, ruta.cruce).p;
  const buscar = (falta?: (p: Punto) => number) => { let miradas = 0; const r = acabar(buscarAndando(MR, desde, 150, p => { miradas++; return lejos(p, meta) < 0.5; }, falta)); return { r, miradas }; };
  const a = buscar(), b = buscar(p => Math.max(0, lejos(p, meta) - 0.5));
  assert.ok(a.r && b.r);

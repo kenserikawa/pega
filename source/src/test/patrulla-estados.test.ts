@@ -228,3 +228,16 @@ test('patrulla: van hasta donde pintabas antes de rendirse, y sin verte no saben
   assert.ok(cerca < 3, `${p}: a ${cerca} m`);
  }
 });
+test('patrulla: retoma lo que quedaba: la zona vigilada y la espera', () => {
+ const x = nueva();
+ x.retomar({ vigilada: { p: PARED, cuenta: 20 }, espera: 3 });
+ assert.ok(x.vetado(PARED));
+ assert.deepEqual(correr(x, 60, () => en(PARED, false), () => !x.estado.vigilada).nombres, []);
+ assert.equal(x.vetado(PARED), false);
+ assert.ok(Math.abs(correr(x, 60, () => en(PARED), () => x.alerta).t - 3) < 0.2);
+ const y = nueva();
+ correr(y, 5, () => en(PARED));
+ assert.ok(Math.abs(y.estado.quedan - 10) < 0.1, `${y.estado.quedan}`);
+ y.retomar({ vigilada: null, espera: null });
+ assert.ok(Math.abs(y.estado.quedan - 10) < 0.1, 'sin nada guardado, sigue como iba');
+});

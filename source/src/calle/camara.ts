@@ -1,6 +1,6 @@
 // La cámara de detrás del jugador: dónde va, cuánto se acerca si hay una fachada y dónde ponerse para que quepa.
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { alturaSuelo, cabeCamara, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { libre, alturaSuelo, cabeCamara, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
 
 /** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. */
 export type Encuadre = { distancia: number; lado: number; altura: number };
@@ -148,6 +148,24 @@ export function rumboDespejado(m: Mundo, pies: Vec, rumbo: number, estorban: rea
   if (n > nota) { nota = n; mejor = r; }
  }
  return mejor;
+}
+
+const PASO_LIBRE = 12;       // m despejados con los que ya da para huir por ahí
+const DE_LADO = [90, 105, 120, 135, 150, 165, 180]; // grados desde la pared: de a lo largo de ella a darle la espalda
+
+/** Al salir de pintar con la patrulla encima: a lo largo de la pared (a la que se mira en `pared`), alejándose de `viene`; si por ahí no hay salida, hacia fuera. */
+export function rumboDeHuida(m: Mundo, pies: Punto, pared: number, viene: Punto): number {
+ let mejor = pared, nota = -Infinity;
+ DE_LADO.forEach((g, k) => { for (const signo of [-1, 1]) {
+  const r = pared + signo * g * GRADO, u: Punto = [Math.sin(r), Math.cos(r)];
+  let hueco = 0;
+  while (hueco < PASO_LIBRE && libre(m, [pies[0] + u[0] * (hueco + 0.3), pies[1] + u[1] * (hueco + 0.3)])) hueco += 0.3;
+  const hacia = u[0] * (viene[0] - pies[0]) + u[1] * (viene[1] - pies[1]) > 0;
+  // Mejor a lo largo de la pared, aunque sea hacia ellos, que cruzarse por delante.
+  const n = Math.min(PASO_LIBRE, hueco) - (hacia ? 4 : 0) - k * 1.5;
+  if (n > nota) { nota = n; mejor = r; }
+ } });
+ return Math.atan2(Math.sin(mejor), Math.cos(mejor));
 }
 
 /** ¿Está `p` (en planta) a menos de `margen` metros de la línea que va de la cámara a lo que mira? */

@@ -5,7 +5,7 @@ import type { Poster } from './guardado.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
-import { entreMedias, acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Coche } from './coche.ts';
@@ -469,11 +469,13 @@ export class Escena {
  crear(sitio: Sitio | null, ms = 500) {
   const c = this.calleActual;
   if (!sitio) {
-   if (!this.creacion) return;
+   if (!this.creacion?.entra) return;
    this.creacion.entra = false;
    this.quitarMarco();
    this.apuntarMano(null);
-   c.rumbo = this.creacion.puesto.rumbo;
+   // Con la patrulla encima, mirando a la pared no se podría echar a correr.
+   const x = this.patrulla?.alerta ? this.patrulla.estado : null, viene = x && (x.agentes[0]?.p ?? x.coche?.p);
+   c.rumbo = viene ? rumboDeHuida(this.mundo(), c.p, this.creacion.puesto.rumbo, viene) : this.creacion.puesto.rumbo;
    c.cabeceo = 0;
    this.lado = ladoLibre(this.mundo(), this.pies(), c.rumbo, 0, this.encuadre());
    return;
@@ -488,6 +490,13 @@ export class Escena {
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
   this.prepararPatrulla();
+  this.despertar();
+ }
+
+ /** Pone la zona vigilada de antes de recargar o de otra pestaña; null la quita. */
+ vigilar(vigilada: { p: Punto; cuenta: number } | null) {
+  if (!vigilada && !this.patrulla) return;
+  this.prepararPatrulla().retomar({ vigilada, espera: null });
   this.despertar();
  }
 

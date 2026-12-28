@@ -123,6 +123,8 @@ export type EstadoPatrulla = {
  vigilada: { p: Punto; cuenta: number } | null;
  /** Quien te persigue es un transeúnte que era policía. */
  secreta: boolean;
+ /** Segundos pintando que faltan para la próxima. */
+ quedan: number;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
 /** El jugador: dónde está, a qué velocidad va y si está pintando. */
@@ -189,6 +191,7 @@ export class Patrulla {
    puestos: this.caza?.puestos ?? [],
    vigilada: this.vigilada && { ...this.vigilada },
    secreta: this.deCalle && !!this.caza,
+   quedan: this.espera,
   };
  }
 
@@ -203,6 +206,13 @@ export class Patrulla {
   this.jugador = j.p;
   for (let queda = Math.min(dt, SALTO_MAX); queda > 1e-9; queda -= PASO) this.paso(Math.min(PASO, queda), j, sucesos);
   return sucesos;
+ }
+
+ /** Lo que quedaba de antes de recargar, o lo que pasa en otra pestaña. Con la patrulla encima no cambia nada. */
+ retomar(x: { vigilada: { p: Punto; cuenta: number } | null; espera: number | null }): void {
+  if (this.alerta) return;
+  this.vigilada = x.vigilada && { p: [x.vigilada.p[0], x.vigilada.p[1]], cuenta: x.vigilada.cuenta };
+  if (x.espera !== null) this.espera = x.espera;
  }
 
  /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio. */
