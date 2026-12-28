@@ -3,6 +3,9 @@ html{background:#fcfcfa;color-scheme:light}
 
 /* Calle 3D */
 .calle{--tinta:#1f3fae;position:fixed;inset:0;background:#fcfcfa;color:var(--tinta);font:650 12px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden}
+.calle-aire{background:var(--tinta)}
+.calle-brujula{position:absolute;z-index:2;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:64px;height:64px;padding:0;border:2px solid var(--tinta);border-radius:50%;background:#fff;color:var(--tinta);cursor:pointer}
+.calle-brujula svg{display:block;width:100%;height:100%}.calle-brujula text{font:800 13px/1 ui-monospace,SFMono-Regular,Consolas,monospace;fill:currentColor}
 .calle-lienzo{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .calle-barra{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
 .calle-barra>*{pointer-events:auto}

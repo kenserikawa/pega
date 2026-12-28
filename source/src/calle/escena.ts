@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from './guardado.ts';
-import { BORDILLO, caja } from '../../datos/lib/plano.ts';
+import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
-import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencuadrar, zoomMinimo } from './aire.ts';
+import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
+import { contornoMaqueta, Maqueta } from './maqueta.ts';
 import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
@@ -21,7 +22,7 @@ import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
 import { cojear, type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
-import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, poseAerea, prepararTrazos } from './grafico.ts';
+import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
@@ -36,7 +37,7 @@ import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
-import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
+import { MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
 import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
 import { CAPA_TRAZOS, crearCristales, crearTrazos } from './trazos.ts';
@@ -65,6 +66,8 @@ const VISTA_OBJETOS = 150;
 const OIR = 9;               // m a los que se lee lo que dice alguien que no sale en pantalla
 const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
+/** Al bajar, entre estas alturas (m) la mesa azul de la maqueta se vuelve el cielo de papel de la calle. */
+const MAQUETA = { desde: 40, hasta: 100 };
 /** De dónde viene el sol, respecto al punto que ilumina. */
 const SOL = [-55, 75, -62] as const;
 const SOMBRA = { lado: 60, mapa: 2048, redondeo: 10 };
@@ -112,10 +115,18 @@ export class Escena {
  calleActual = { p: [0, 0] as Punto, rumbo: 0, cabeceo: 0 };
  /** Vista aérea: giro alrededor de `centro` (rad), zoom relativo a la vista inicial y punto del suelo que se mira. */
  aireActual: Aire = { giro: 0, zoom: 1, centro: [0, 0] };
- /** La caja del barrio (su centro es el de la vista inicial). */
- readonly cajaZona: Caja;
- /** La caja y el contorno del barrio: la vista aérea nunca mira fuera de él. */
- readonly barrio: Barrio;
+ /** El corte de la maqueta: fuera de él, desde el aire no hay nada. */
+ readonly contorno: Punto[];
+ private maqueta: Maqueta;
+ private papel = new THREE.Color(PAPEL);
+ private mesa = new THREE.Color(MESA);
+ /** La vista inicial de esta pantalla: si nadie la ha tocado, al girar el móvil se vuelve a encuadrar. */
+ private inicial: Aire | null = null;
+ private encuadreAereo: ReturnType<typeof encuadreInicial> = { giro: 0, centro: [0, 0], distancia: 1 };
+ /** El giro de la vista aérea ha cambiado (para la brújula). */
+ alGirar: ((giro: number) => void) | null = null;
+ /** El centro y el contorno del barrio: la vista aérea nunca mira fuera de él. */
+ barrio: Barrio;
  /** La última posición a pie de calle (al subir se guarda para volver a ella). */
  ultimaCalle: Pose | null = null;
  alCambiarModo: ((m: Modo) => void) | null = null;
@@ -214,9 +225,10 @@ export class Escena {
  private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
 
  constructor(private lienzo: HTMLCanvasElement, private zona: Zona) {
-  this.cajaZona = caja(zona.limite, 0);
-  this.barrio = { caja: this.cajaZona, limite: zona.limite };
-  this.aireActual.centro = centroDeCaja(this.cajaZona);
+  this.contorno = contornoMaqueta(zona);
+  this.barrio = { centro: [0, 0], limite: zona.limite };
+  this.encuadrarBarrio(1); // aproximado: ajustarTamano lo hace con la forma de la pantalla
+  this.aireActual.centro = [...this.barrio.centro];
   this.renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, powerPreference: 'high-performance' });
   this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -243,7 +255,8 @@ export class Escena {
   this.atlas = crearAtlas(disenos);
   this.materiales = crearMateriales(this.atlas);
   this.grafico = crearGrafico(zona);
-  this.escena.add(this.grafico.raiz);
+  this.maqueta = new Maqueta(this.contorno, this.grafico.terreno, this.materiales);
+  this.escena.add(this.grafico.raiz, this.maqueta.raiz);
   const raizPosteres = new THREE.Group();
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
@@ -439,21 +452,15 @@ export class Escena {
 
  // ---------- modos ----------
 
- /** De dónde mira la cámara en la vista inicial de todo el barrio, respecto al punto mirado (según la forma de la pantalla). */
- private desplazamientoAereo(): THREE.Vector3 {
-  const { posicion, mira } = poseAerea(this.zona.limite, FOV, this.camara.aspect || 1);
-  return new THREE.Vector3(...posicion).sub(new THREE.Vector3(...mira));
- }
-
- /** Distancia de la cámara al barrio en la vista inicial: con ella se calcula hasta dónde se puede acercar. */
+ /** Distancia de la cámara a la que cabe todo el barrio en esta pantalla: con ella se calcula hasta dónde se puede acercar. */
  distanciaAerea(): number {
-  return this.desplazamientoAereo().length();
+  return this.encuadreAereo.distancia;
  }
 
  private poseAereaActual(): { posicion: THREE.Vector3; mira: THREE.Vector3 } {
   const { giro, zoom, centro } = this.aireActual;
   const m = new THREE.Vector3(centro[0], this.grafico.terreno.cota(...centro), centro[1]);
-  const offset = this.desplazamientoAereo().multiplyScalar(zoom).applyAxisAngle(new THREE.Vector3(0, 1, 0), giro);
+  const offset = new THREE.Vector3(...desdeDonde(giro, this.distanciaAerea() * zoom));
   return { posicion: m.clone().add(offset), mira: m };
  }
 
@@ -461,6 +468,7 @@ export class Escena {
  aerea() {
   this.animacion = null;
   this.ponerModo('aire');
+  this.alGirar?.(this.aireActual.giro);
   const { posicion, mira } = this.poseAereaActual();
   this.camara.position.copy(posicion);
   this.camara.lookAt(mira);
@@ -1143,6 +1151,10 @@ export class Escena {
   if (this.modo === 'calle') { this.camara.near = CALLE.near; this.camara.far = CALLE.far; }
   else { this.camara.near = Math.min(AIRE.near, Math.max(CALLE.near, h * 0.01)); this.camara.far = Math.min(AIRE.far, Math.max(CALLE.far, CALLE.far + h * 2.5)); }
   this.camara.updateProjectionMatrix();
+  // Cerca del suelo (al bajar o subir) la maqueta deja paso a la calle: el suelo sigue más allá del borde y el fondo es papel.
+  const k = this.modo === 'calle' ? 0 : Math.max(0, Math.min(1, (h - MAQUETA.desde) / (MAQUETA.hasta - MAQUETA.desde)));
+  this.maqueta.ver(k > 0);
+  (this.escena.background as THREE.Color).lerpColors(this.papel, this.mesa, k);
  }
 
  /** Coloca al muñeco y la cámara detrás de él, y actualiza sombras y trozos visibles. No avanza el tiempo. */
@@ -1195,14 +1207,23 @@ export class Escena {
   this.programarFondo();
  }
 
+ private encuadrarBarrio(aspecto: number) {
+  this.encuadreAereo = encuadreInicial(this.contorno, FOV, aspecto);
+  this.barrio = { ...this.barrio, centro: this.encuadreAereo.centro };
+ }
+
  private ajustarTamano() {
   const w = this.lienzo.clientWidth || 1, h = this.lienzo.clientHeight || 1;
   this.renderer.setSize(w, h, false);
   this.camara.aspect = w / h;
   this.camara.updateProjectionMatrix();
   // La vista inicial depende de la forma de la pantalla: girar el móvil acercado no debe acercar ni alejar.
-  const d = this.distanciaAerea();
-  if (this.distanciaPrevia) this.aireActual = reencuadrar(this.aireActual, this.distanciaPrevia, d, this.barrio);
+  this.encuadrarBarrio(this.camara.aspect);
+  const d = this.distanciaAerea(), a = this.aireActual, i = this.inicial;
+  if (!i || (a.giro === i.giro && a.zoom === i.zoom && a.centro[0] === i.centro[0] && a.centro[1] === i.centro[1])) {
+   this.inicial = { giro: this.encuadreAereo.giro, zoom: ZOOM_INICIAL, centro: [...this.barrio.centro] };
+   this.aireActual = { ...this.inicial, centro: [...this.barrio.centro] };
+  } else if (this.distanciaPrevia) this.aireActual = reencuadrar(this.aireActual, this.distanciaPrevia, d, this.barrio);
   this.distanciaPrevia = d;
   if (this.modo === 'aire' && !this.animacion) this.aerea();
   else if (this.modo === 'calle') {
@@ -1273,6 +1294,7 @@ export class Escena {
   cancelAnimationFrame(this.raf);
   clearTimeout(this.temporizador);
   clearTimeout(this.fondo);
+  this.maqueta.destruir();
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();

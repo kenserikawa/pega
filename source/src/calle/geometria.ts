@@ -145,6 +145,21 @@ export function geometriaBordillos(aceras: Poligono[], t: Terreno = LLANO): THRE
  return m.geometria();
 }
 
+/** El canto de la maqueta: una pared por el contorno, del terreno a la altura `fondo`, que mira hacia fuera. */
+export function geometriaCanto(contorno: Punto[], fondo: number, t: Terreno = LLANO): THREE.BufferGeometry {
+ const m = new Malla(), s = areaConSigno(contorno) >= 0 ? 1 : -1;
+ contorno.forEach((a, i) => {
+  const b = contorno[(i + 1) % contorno.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+  if (!l) return;
+  const n: V3 = [(s * dz) / l, 0, (-s * dx) / l], puntos = partir(t, a, b);
+  for (let k = 0; k + 1 < puntos.length; k++) {
+   const p = puntos[k], q = puntos[k + 1];
+   m.quad([p[0], fondo, p[1]], [q[0], fondo, q[1]], [q[0], t.cota(q[0], q[1]), q[1]], [p[0], t.cota(p[0], p[1]), p[1]], n);
+  }
+ });
+ return m.geometria();
+}
+
 const FRANJA = 0.5, LARGO_FRANJA = 2.6, MARGEN_CEBRA = 0.6;
 
 type Paso = { centro: Punto; u: Punto };
