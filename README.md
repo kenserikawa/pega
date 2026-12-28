@@ -40,6 +40,17 @@ node source/herramientas/servir.mjs                # http://127.0.0.1:8765/?clav
 
 Ese build cambia `assets/`: antes de hacer commit, compila otra vez sin `SERVIDOR`.
 
+Para desplegarlo, con `wrangler login` hecho una vez en la cuenta de Cloudflare:
+
+```bash
+cd servidor
+./node_modules/.bin/wrangler deploy
+./node_modules/.bin/wrangler secret put CLAVE     # solo la primera vez o para cambiarla: sin ella no entra nadie
+node herramientas/dos-clientes.mjs wss://paint-and-run.paint-and-run-servidor.workers.dev/malasana --clave "$(cat ~/.config/paint-and-run/clave)"
+```
+
+La clave no está en el repositorio. Para probar la web contra ese servidor sin tocar `assets/`, compílala en otra carpeta (`SERVIDOR=wss://… SALIDA=<carpeta> node build.mjs`, en `source/`) y ábrela por `localhost` con `?clave=…`. Las medidas y lo que falta, en `docs/superpowers/plans/2026-12-28-online-fase-2-resultado.md`.
+
 **La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén.
 
 ## Instalarla como app
