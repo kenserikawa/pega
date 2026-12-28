@@ -4,7 +4,7 @@ import type { Cruce, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
 import { Controles } from './controles.ts';
-import { Escena, type Modo } from './escena.ts';
+import { Escena, type Modo, type SucesoAtropello } from './escena.ts';
 import { claveLocal, conFirma, conPoster, deOtraPestana, escribir, GIRO_MAX, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Poster, sinPoster } from './guardado.ts';
 import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type Testigo } from './Crear.tsx';
 import type { SucesoGente, Transeunte } from './transeuntes.ts';
@@ -98,6 +98,10 @@ const crearCastigo = () => new Castigo(almacenLocal(), claveLocal(location.pathn
 const EN_ALERTA = 'Espera a que pase la patrulla.';
 /** Con ?testigo=pasa, llama o secreta, todo el que te vea hace eso (para probarlo). */
 const SUERTE_TESTIGO = ({ pasa: 0.5, llama: 0.9, secreta: 0.999 } as Record<string, number>)[new URLSearchParams(location.search).get('testigo') ?? ''] ?? null;
+/** Para probar los atropellos: ?trafico=no quita los coches y ?atropello=50 lanza uno a esa velocidad (km/h) a los 2 s de bajar. */
+const SIN_TRAFICO = new URLSearchParams(location.search).get('trafico') === 'no';
+const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) || 0;
+const EN_EL_SUELO = 'Espera a levantarte.';
 /** Con ?patrulla=ya, la primera llega a los 3 s de ponerse a pintar (para probarla). */
 const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') === 'ya';
 
@@ -201,6 +205,9 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    const antes = castigo.current!.alCargar();
    if (antes.espera !== null) e.primeraPatrulla = [antes.espera, antes.espera];
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
+   e.conTrafico = !SIN_TRAFICO;
+   e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
+   if (ATROPELLO) (window as unknown as { estrato: Escena }).estrato = e;
    e.suerteTestigo = SUERTE_TESTIGO;
    e.alTestigo = (t, s) => manejadores.current.alTestigo(t, s);
    e.alPatrulla = (x, s) => manejadores.current.alPatrulla(x, s);
@@ -248,6 +255,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (!c) return;
   c.modoPegar = fase === 'apuntar';
   c.pausado = fase === 'paint' || fase === 'cambiar';
+  if (escena.current) escena.current.enPausa = c.pausado;
   if (c.pausado) c.soltarRaton();
  }, [fase, estado.tipo]);
  // Pintar: los controles pintan en vez de mirar, y al salir (como sea) la cámara vuelve detrás del muñeco.
@@ -324,7 +332,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   if (fase === 'apuntar') { apuntaba.current = true; return; }
   if (fase !== 'nada' || !apuntaba.current) return;
   apuntaba.current = false;
-  const t = setTimeout(() => { if (escena.current?.modo === 'calle') escena.current.encuadrar(null); }, escena.current?.pegando ? tarda.current + 400 : 0);
+  const t = setTimeout(() => { if (escena.current?.modo === 'calle' && !escena.current.atropellado) escena.current.encuadrar(null); }, escena.current?.pegando ? tarda.current + 400 : 0);
   return () => clearTimeout(t);
  }, [fase]);
 
@@ -361,6 +369,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   return zonaParaPintar(e.mundo(), e.calleActual.p, graffitiActual.current.piezas, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide), e.calleActual.rumbo);
  };
  const empezarACrear = () => {
+  if (escena.current?.atropellado) { setNota(EN_EL_SUELO); return; }
   if (alerta) { setNota(EN_ALERTA); return; }
   if (vigilada) { setNota(`Zona vigilada: ${vigilada} s. Aléjate o espera.`); return; }
   const q = dondePintar();
@@ -400,6 +409,17 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   const nuevo: Testigo | null = t && (t.animo !== 'pasea' || ocupado || t.nota > 0) ? { que: t.animo === 'visto' || t.animo === 'llama' ? t.animo : 'cerca', nota: Math.round(t.nota * 10) / 10, flecha: flechaA(t.p) } : null;
   setTestigo(a => (JSON.stringify(a) === JSON.stringify(nuevo) ? a : nuevo));
  };
+ const alAtropello = (x: SucesoAtropello, kmh: number) => {
+  const v = Math.round(kmh);
+  if (x === 'cae') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); }
+  if (x === 'cojo') setNota(`Atropellado a ${v} km/h: cojeas ${AJUSTES.atropello.cojera} s, sin correr ni saltar.`);
+  if (x === 'muerto') { setPillado(n => n + 1); setNota(`Te ha matado un coche a ${v} km/h. Lo pintado sigue ahí.`); }
+ };
+ useEffect(() => {
+  if (!ATROPELLO || modo !== 'calle' || estado.tipo !== 'lista') return;
+  const t = setTimeout(() => escena.current?.lanzarCoche(ATROPELLO), 2000);
+  return () => clearTimeout(t);
+ }, [modo, estado.tipo]);
  const alPatrulla = (x: EstadoPatrulla, s: Suceso[]) => {
   const e = escena.current;
   if (!e) return;
@@ -440,8 +460,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  };
 
  // ---------- con el teclado ----------
- const subir = () => { if (alerta) setNota(EN_ALERTA); else escena.current?.subir(); };
- const quererPegar = () => { if (alerta) setNota(EN_ALERTA); else empezarAPegar(); };
+ const subir = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else escena.current?.subir(); };
+ const quererPegar = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else empezarAPegar(); };
  const pegarAqui = () => { if (pared && pared.flecha === null) alPegar(pared.sitio); };
  const alBoquilla = (n: number) => setGrosor(g => { const l = AJUSTES.boquillas.map(b => b.grosor); return l[Math.max(0, Math.min(l.length - 1, l.indexOf(g) + n))]; });
  const alColor = (n: number) => setColor(c => COLORES[(COLORES.indexOf(c) + n + COLORES.length) % COLORES.length]);
@@ -467,8 +487,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   return () => removeEventListener('keydown', f);
  }, []);
  // Los oyentes se ponen una vez: llaman a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ alTocar, alTrazo, alTestigo, alPatrulla, alBoquilla, alTeclear });
- manejadores.current = { alTocar, alTrazo, alTestigo, alPatrulla, alBoquilla, alTeclear };
+ const manejadores = useRef({ alTocar, alTrazo, alTestigo, alAtropello, alPatrulla, alBoquilla, alTeclear });
+ manejadores.current = { alTocar, alTrazo, alTestigo, alAtropello, alPatrulla, alBoquilla, alTeclear };
 
  const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && fase !== 'paint' && fase !== 'cambiar' && fase !== 'crear';
  const sePuede = !alerta && !vigilada && (paraPintar === 'nueva' || paraPintar === 'seguir');

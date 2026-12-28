@@ -1,6 +1,6 @@
 # Patrulla más justa: resultado
 
-Rama local `patrulla-justa`, sobre `main` (68cbf81). Sin push ni despliegue.
+Rama local `patrulla-justa`, con `main` (152076d, tráfico incluido) dentro. Sin push ni despliegue.
 
 ## Qué cambia
 
@@ -18,7 +18,7 @@ Con `source/herramientas/simular-patrulla.ts`, que juega sin navegador con el c�
 | Escapar reaccionando en 1 s (90 huidas, 15 paredes) | 79 % | 79 % |
 | Escapar reaccionando en 2 s (90 huidas, 15 paredes) | 36 % | 36 % |
 
-Las 347 son una muestra de todo el barrio, sin contar los patios cerrados, a los que no se llega. Las huidas se midieron antes de traer la zona de pintar variable de `main`.
+Las 347 son una muestra de todo el barrio, sin contar los patios cerrados, a los que no se llega. Las huidas se midieron antes de traer la zona de pintar variable y el tráfico de `main`; el tráfico no está en el simulador. Aparte, si un coche parado corta el paso a la patrulla y los policías se bajan antes, también llegan: 64 de 64 casos.
 
 ## Pendiente, para decidir
 
