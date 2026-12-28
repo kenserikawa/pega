@@ -3,10 +3,11 @@
 import { simplificar } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
+import type { Medidas } from './pared.ts';
 
 /** `puntos`: x0, y0, x1, y1… en mm desde el centro de la zona; x hacia la derecha mirando la pared de frente, y hacia arriba. */
 export type Trazo = { color: string; grosor: number; puntos: number[] };
-export type Pieza = { id: string; edificio: string; tramo: number; s: number; y: number; fecha: string; trazos: Trazo[] };
+export type Pieza = { id: string; edificio: string; tramo: number; s: number; y: number; fecha: string; trazos: Trazo[] } & Partial<Medidas>;
 export type Graffiti = { version: 1; piezas: Pieza[] };
 
 export const SIN_PIEZAS: Graffiti = Object.freeze({ version: 1, piezas: Object.freeze([]) as unknown as Pieza[] }) as Graffiti;
@@ -14,8 +15,11 @@ export const SIN_PIEZAS: Graffiti = Object.freeze({ version: 1, piezas: Object.f
 const ID = /^g[\w-]{1,40}$/;
 const COLOR = /^#[0-9a-f]{6}$/i;
 /** Lo que se acepta al leer: límites fijos y amplios, aparte de AJUSTES, para que afinar los valores no borre lo ya pintado. */
-const LIMITE = { punto: 5000, grosor: 1000, trazos: 5000 };
+const LIMITE = { punto: 5000, grosor: 1000, trazos: 5000, medidas: [0.5, 10] as const };
 const TOLERANCIA = 5;
+
+/** Lo que mide una zona o una pieza. Las pintadas antes de que la zona se adaptara a la pared no lo llevan apuntado: son de la mínima. */
+export const medidas = ({ ancho = AJUSTES.zona.ancho, alto = AJUSTES.zona.alto }: Partial<Medidas>): Medidas => ({ ancho, alto });
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const entre = (x: unknown, a: number, b: number): x is number => typeof x === 'number' && x >= a && x <= b;
@@ -34,6 +38,7 @@ function esPieza(p: unknown): p is Pieza {
   && typeof p.edificio === 'string' && p.edificio.length >= 1 && p.edificio.length <= 80
   && Number.isInteger(p.tramo) && entre(p.tramo, 0, 10_000)
   && entre(p.s, 0, 1000) && entre(p.y, 0, 10)
+  && [p.ancho, p.alto].every(v => v === undefined || entre(v, ...LIMITE.medidas))
   && typeof p.fecha === 'string' && p.fecha.length <= 40 && !Number.isNaN(Date.parse(p.fecha))
   && Array.isArray(p.trazos) && p.trazos.length <= LIMITE.trazos && p.trazos.every(esTrazo);
 }

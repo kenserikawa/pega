@@ -72,8 +72,29 @@ test('pintar: la zona cabe entera en la pared, aunque se esté en la esquina', (
  const r = zonaParaPintar(M, NORTE, [55, 45], [50.2, 48], []);
  assert.ok(typeof r === 'object');
  assert.equal(r.pieza, null);
- assert.ok(r.sitio.s >= 1.05 - 1e-9 && r.sitio.s < 1.35, String(r.sitio.s));
- assert.equal(r.sitio.y, 1.25);
+ assert.ok(Math.abs(r.sitio.s - 1.55) < 1e-6, String(r.sitio.s));
+ assert.deepEqual([r.sitio.ancho, r.sitio.alto, r.sitio.y], [3, 1.9, 1.45]);
+});
+test('pintar: la zona crece hasta 3 × 1,9 m si la pared da para tanto; si no, lo que quepa', () => {
+ for (const [largo, altura, ancho, alto] of [[10, 9.6, 3, 1.9], [2.6, 9.6, 2.5, 1.9], [2.1, 9.6, 2, 1.9], [10, 2.2, 3, 1.7], [10, 2, 3, 1.5]]) {
+  const x = 50 + largo, m = crearMundo({ ...ZONA, edificios: [{ id: 'e', planta: [[50, 50], [x, 50], [x, 60], [50, 60], [50, 50]], plantas: 1, altura }] });
+  const r = zonaParaPintar(m, NORTE, [55, 45], [50 + largo / 2, 48], []);
+  assert.ok(typeof r === 'object', `${largo} ${altura}`);
+  const { s, y } = r.sitio;
+  assert.ok(Math.abs(r.sitio.ancho! - ancho) < 0.011 && Math.abs(r.sitio.alto! - alto) < 0.011, `${largo} × ${altura}: ${r.sitio.ancho} × ${r.sitio.alto}`);
+  assert.ok(s - r.sitio.ancho! / 2 >= 0.05 - 1e-6 && s + r.sitio.ancho! / 2 <= largo - 0.05 + 1e-6 && Math.abs(y - r.sitio.alto! / 2 - 0.5) < 1e-9);
+ }
+});
+test('pintar: entre dos piezas crece solo hasta tocarlas, y una ya pintada conserva su tamaño', () => {
+ const a = pieza(2.8), b = { ...pieza(7.5), id: 'g2', ancho: 2.6, alto: 1.9 }; // libre de 3,8 a 6,2
+ const r = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [a, b]);
+ assert.ok(typeof r === 'object' && !r.pieza);
+ assert.ok(Math.abs(r.sitio.ancho! - 2.4) < 0.011 && Math.abs(r.sitio.s - 5) < 0.011, `${r.sitio.ancho} ${r.sitio.s}`);
+ for (const [x, mide] of [[52.8, [2, 1.5]], [57.5, [2.6, 1.9]]] as const) {
+  const q = zonaParaPintar(M, NORTE, [55, 45], [x, 48], [a, b]);
+  assert.ok(typeof q === 'object' && q.pieza);
+  assert.deepEqual([q.sitio.ancho, q.sitio.alto], mide);
+ }
 });
 test('pintar: si pisaría una pieza, se retoma esa; si no, zona nueva', () => {
  const g = pieza(6), r = zonaParaPintar(M, NORTE, [55, 45], [55, 48], [g]);

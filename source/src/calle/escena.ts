@@ -11,6 +11,8 @@ import { AJUSTES } from './ajustes.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
 import { enRuta, type EstadoPatrulla, pasosReaparicion, Patrulla, type Ruta, rutaPatrulla, type Suceso } from './patrulla.ts';
+import { medidas } from './graffiti.ts';
+import { crearMarco } from './marco.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { aZona, deZona, Piezas } from './piezas.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
@@ -509,7 +511,7 @@ export class Escena {
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
-  const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, ruta, sitio, de, distanciaPintar(this.camara.aspect, FOV));
+  const m = this.mundo(), de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(m, ruta, sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)));
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
@@ -589,14 +591,10 @@ export class Escena {
  /** El borde de lo que se puede pintar. */
  private ponerMarco(sitio: Sitio) {
   this.quitarMarco();
-  const x = AJUSTES.zona.ancho / 2, y = AJUSTES.zona.alto / 2, { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION);
-  // Un marco de 2 cm por fuera de la zona: una línea suelta de un píxel no se ve.
-  const f = new THREE.Shape([[-x, -y], [x, -y], [x, y], [-x, y]].map(([a, b]) => new THREE.Vector2(a + Math.sign(a) * 0.02, b + Math.sign(b) * 0.02)));
-  f.holes.push(new THREE.Path([[-x, -y], [-x, y], [x, y], [x, -y]].map(([a, b]) => new THREE.Vector2(a, b))));
-  this.marco = new THREE.Mesh(new THREE.ShapeGeometry(f), new THREE.MeshBasicMaterial({ color: TINTA }));
+  const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION);
+  this.marco = crearMarco(medidas(sitio));
   this.marco.position.set(...centro);
   this.marco.rotation.y = Math.atan2(normal[0], normal[1]);
-  this.marco.layers.set(CAPA_TRAZOS);
   this.escena.add(this.marco);
  }
 
@@ -971,7 +969,7 @@ export class Escena {
   else if (this.modo === 'calle') {
    // Al girar el móvil mientras se pinta, la zona tiene que seguir cabiendo entera; el muñeco no se mueve.
    const c = this.creacion;
-   if (c) c.puesto = { ...puestoParaPintar(this.mundo(), this.ruta()!, c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV)), pies: c.puesto.pies };
+   if (c) c.puesto = { ...puestoParaPintar(this.mundo(), this.ruta()!, c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV, medidas(c.sitio))), pies: c.puesto.pies };
    this.colocarCamaraCalle();
    this.despertar();
   }
