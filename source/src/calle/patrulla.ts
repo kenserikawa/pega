@@ -123,14 +123,16 @@ export type EstadoPatrulla = {
  fase: FasePatrulla; cuenta: number; origen: Punto | null; coche: { p: Punto; rumbo: number; velocidad: number } | null;
  agentes: Agente[]; cerca: number | null; perdido: number; detenido: number | null; puestos: Punto[];
  vigilada: { p: Punto; cuenta: number } | null;
+ /** Las motos, si vienen en ellas: van en ellas sus dos policías, o están aparcadas (`sola`). Con motos, `coche` es solo por dónde van, y es null mientras te persiguen. */
+ motos: { p: Punto; rumbo: number; velocidad: number; sola: boolean }[] | null;
  /** Quien te persigue es un transeúnte que era policía. */
  secreta: boolean;
  /** Segundos pintando que faltan para la próxima. */
  quedan: number;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
-/** El jugador: dónde está, a qué velocidad va, si está pintando y si está en el suelo tras un atropello (mientras tanto no lo detienen). */
-type Quien = { p: Punto; v: Punto; creando: boolean; caido?: boolean };
+/** El jugador: dónde está, a qué velocidad va, si está pintando y si está en el suelo tras un atropello (mientras tanto no lo detienen) y si va en bici. */
+type Quien = { p: Punto; v: Punto; creando: boolean; caido?: boolean; bici?: boolean };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
 const ANDANDO_MAX = 150; // m a pie del coche a donde pintabas, como mucho
@@ -173,6 +175,10 @@ export class Patrulla {
  private vigilada: { p: Punto; cuenta: number } | null = null;
  private libre: Agente | null = null;
  private bloqueado = 0;
+ /** Vienen en dos motos en vez de en coche, y cada cuánto (tanto por uno): 0, solo si vas en bici. */
+ private enMotos = false;
+ private enBici = false;
+ conMotos = 0;
  /** Metros libres delante del coche; lo pone quien lleva el tráfico. */
  hueco: ((p: Punto, rumbo: number) => number) | null = null;
  /** El coche: su ruta (ida o vuelta), por qué metro va, dónde para (null: se va), lo que aún espera en el extremo y si se va marcha atrás. */
@@ -185,11 +191,12 @@ export class Patrulla {
  }
 
  get estado(): EstadoPatrulla {
-  const c = this.coche, corren = this.fase === 'persecucion' && this.caza;
+  const c = this.coche, corren = this.fase === 'persecucion' && this.caza, fuera = this.enMotos && !!this.caza?.agentes.length;
   return {
    fase: this.fase, cuenta: this.cuenta,
    origen: c && [...c.r.puntos[0]] as Punto,
-   coche: c && { ...pose(c.r, c.d), velocidad: c.velocidad },
+   coche: c && !fuera ? { ...pose(c.r, c.d), velocidad: c.velocidad } : null,
+   motos: !this.enMotos ? null : fuera ? this.caza!.agentes.flatMap(a => (a.moto ? [{ p: a.moto.p, rumbo: a.moto.rumbo, velocidad: a.moto.montada ? Math.hypot(a.v[0], a.v[1]) : 0, sola: !a.moto.montada }] : [])) : c && this.enFila(c).map(x => ({ ...x, velocidad: c.velocidad, sola: false })),
    agentes: this.caza?.agentes ?? [],
    cerca: corren ? corren.cerca(this.jugador) : null,
    perdido: corren ? Math.min(1, corren.sinVerte / AJUSTES.policia.sinVerte) : 0,
@@ -217,6 +224,7 @@ export class Patrulla {
  avanzar(dt: number, j: Quien): Suceso[] {
   const sucesos: Suceso[] = [];
   this.jugador = j.p;
+  this.enBici = !!j.bici;
   for (let queda = Math.min(dt, SALTO_MAX); queda > 1e-9; queda -= PASO) this.paso(Math.min(PASO, queda), j, sucesos);
   return sucesos;
  }
@@ -250,7 +258,7 @@ export class Patrulla {
   if (this.fase === 'calma') return;
   const c = this.coche;
   // Si aún venían de camino, siguen de largo.
-  if (this.fase === 'aviso') { this.caza = null; if (c) c.parada = null; }
+  if (this.fase === 'aviso') { this.caza = null; if (c) { c.parada = null; this.darLaVuelta(c); } }
   this.calmar();
  }
 
@@ -291,7 +299,7 @@ export class Patrulla {
    if (this.bloqueado > BLOQUEO.bajan && libre(this.m, aqui) && lejos(aqui, j.p) < BLOQUEO.aLaVista) c!.parada = c!.d;
    if (c!.d >= c!.parada!) {
     c!.velocidad = this.cuenta = 0;
-    this.caza!.bajar(pose(c!.r, c!.d), this.buscarCamino(Infinity));
+    this.caza!.bajar(pose(c!.r, c!.d), this.buscarCamino(Infinity), this.enMotos ? this.enFila(c!) : null);
     this.fase = 'persecucion';
     sucesos.push('bajan');
    }
@@ -304,8 +312,8 @@ export class Patrulla {
    if (a && (a.trepa !== undefined || recintoEn(this.m, a.p) !== null) && !this.caza!.volver(dt)) return;
    this.libre = this.caza?.agentes[0] ?? a; this.caza = null; this.deCalle = false;
   }
-  if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) c.parada = null; } }
-  else if (c) { this.mover(c, dt); if (c.atras ? c.d <= 0 : c.d >= c.r.largo) this.coche = null; }
+  if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) { c.parada = null; this.darLaVuelta(c); } } }
+  else if (c) { this.mover(c, dt); if (c.atras ? c.d <= 0 : c.d >= c.r.largo) { this.coche = null; this.enMotos = false; } }
   if (c) return;
   if (this.llamada) { const p = this.llamada; this.llamada = null; if (this.salir(p)) sucesos.push('aviso'); return; }
   if (!j.creando) return;
@@ -319,6 +327,20 @@ export class Patrulla {
   if (!x) return [];
   for (let k = 0; k < turnos && !x.hallado; k++) { const r = x.g.next(); if (r.done) x.hallado = r.value?.camino.reverse().filter(q => libre(this.m, q)) ?? []; } // sin los puntos de encima de una reja
   return x.hallado ?? [];
+ }
+
+ /** Las dos motos, una detrás de otra. */
+ private enFila(c: { r: Ruta; d: number }): { p: Punto; rumbo: number }[] {
+  const a = pose(c.r, c.d), d = c.d - AJUSTES.moto.fila;
+  if (d >= 0) return [a, pose(c.r, d)];
+  const { p, rumbo } = enRuta(c.r, 0);
+  return [a, { p: [p[0] + Math.sin(rumbo) * d, p[1] + Math.cos(rumbo) * d], rumbo }];
+ }
+
+ /** Una moto no se va marcha atrás: da la vuelta. */
+ private darLaVuelta(c: NonNullable<Patrulla['coche']>) {
+  if (!this.enMotos || !c.atras) return;
+  c.r = alReves(c.r); c.d = c.r.largo - c.d; c.atras = false; c.velocidad = 0;
  }
 
  private calmar() {
@@ -350,6 +372,7 @@ export class Patrulla {
   // Sin echarse encima: para un poco antes, mientras se siga viendo el sitio y se pueda pisar.
   for (let d = r.cruce - 0.5; lejos(enRuta(r, r.cruce).p, p) < AJUSTES.coche.para && d >= 0 && libre(this.m, enRuta(r, d).p) && ve(this.m, enRuta(r, d).p, p); d -= 0.5) r.cruce = d;
   const parada = r.cruce;
+  this.enMotos = this.enBici || (this.conMotos > 0 && this.azar() < this.conMotos);
   this.fase = 'aviso';
   this.cuenta = AJUSTES.aviso;
   this.bloqueado = 0;

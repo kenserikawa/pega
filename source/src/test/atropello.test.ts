@@ -44,7 +44,7 @@ test('girado: el golpe va hacia donde va el coche', () => {
 test('casco: por encima del capó sale hacia arriba y por delante, hacia delante', () => {
  for (const c of [TURISMO, PATRULLA]) {
   assert.ok(dentroDelCasco(c, 0, 0.35, 2.1, 0.1)!.n[2] > 0.9);
-  assert.ok(dentroDelCasco(c, 0, c === TURISMO ? 0.85 : 0.94, 1.4, 0.1)!.n[1] > 0.9);
+  assert.ok(dentroDelCasco(c, 0, 0.85, 1.4, 0.1)!.n[1] > 0.9);
   assert.equal(dentroDelCasco(c, 0, 1.8, 0, 0.1), null);
   assert.equal(dentroDelCasco(c, 1.1, 0.5, 0, 0.1), null);
  }

@@ -21,10 +21,8 @@ export const FURGONETA: Casco = [
  { perfil: [[2.15, -0.5], [2.15, 0.62], [2.02, 0.9], [1.5, 1.0], [-2.15, 1.0], [-2.15, -0.5]], ancho: 0.9 },
  { perfil: [[1.52, 0.96], [0.95, 1.82], [-2.08, 1.82], [-2.13, 0.96]], ancho: 0.8 },
 ];
-export const PATRULLA: Casco = [
- { perfil: [[2.15, -0.5], [2.15, 0.96], [-2.15, 0.96], [-2.15, -0.5]], ancho: 0.9 },
- { perfil: [[0.85, 0.9], [0.85, 1.48], [-1.35, 1.48], [-1.35, 0.9]], ancho: 0.8 },
-];
+/** El turismo con el puente de luces en el techo. */
+export const PATRULLA: Casco = [...TURISMO, { perfil: [[-0.27, 1.38], [-0.27, 1.62], [-0.57, 1.62], [-0.57, 1.38]], ancho: 0.65 }];
 export type EnMarcha = { p: Punto; rumbo: number; velocidad: number };
 export type Golpe = { kmh: number; normal: Punto; p: Punto };
 export type Gravedad = 'empujon' | 'cojo' | 'muerto';

@@ -1,6 +1,6 @@
 // Las posturas del muñeco: ángulos de cada articulación según lo que hace. Sin animaciones grabadas: los pies siguen un
 // recorrido calculado y las piernas se doblan para alcanzarlo, así que el paso va siempre al ritmo de la velocidad.
-import { CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
+import { BRAZO, CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
 import type { Opinion } from './opiniones.ts';
 import { ANDAR, CORRER, DESPEGUE, ESPRINTAR, type Jugador } from './fisica.ts';
 
@@ -281,6 +281,35 @@ export function poseTrepar(p: Pose, k: number): Pose {
  const cae = poseSalto(entre((k - 0.7) / 0.2), false), t = (a: number, b: number) => suave(entre((k - a) / (b - a)));
  return mezclar(mezclar(mezclar(mezclar(p, sube, t(0, 0.14)), pasa, t(0.4, 0.52)), cae, t(0.68, 0.8)), p, t(0.88, 1));
 }
+
+// ---------- en bici y en moto ----------
+
+/** Medidas (m) desde el suelo y desde la vertical de la cadera, hacia delante: las comparten el dibujo y la postura. `eje`: el de los pedales. */
+export const BICI = { radio: 0.34, delante: 0.74, detras: 0.36, sillin: 0.98, eje: [0.14, 0.29], biela: 0.165, manillar: [0.5, 1.04] } as const;
+export const MOTO = { radio: 0.31, delante: 0.86, detras: 0.6, sillin: 0.82, estribo: [0.08, 0.32], manillar: [0.46, 1.04] } as const;
+const PALMA = 0.3;                    // del codo al hueco de la mano
+/** Sentado con la cadera a `cadera` m, las manos en `manos` y cada tobillo donde diga `pie`. */
+function poseSentado(cadera: number, tronco: number, manos: readonly [number, number], pie: (l: Lado) => { x: number; y: number; punta: number }, abre: number): Pose {
+ const p = base();
+ p.cadera = cadera; p.tronco = tronco; p.nuca = tronco * 0.15;
+ for (const l of LADOS) { const f = pie(l), a = pierna(f.x, f.y, cadera); p[`muslo${l}`] = a.muslo; p[`rodilla${l}`] = a.rodilla; p[`pie${l}`] = f.punta; }
+ // El hombro, según se reparte la inclinación por la espalda (Muneco.poner).
+ const x = 0.14 * Math.sin(tronco * 0.25) + 0.16 * Math.sin(tronco * 0.6) + 0.185 * Math.sin(tronco), y = cadera + 0.14 * Math.cos(tronco * 0.25) + 0.16 * Math.cos(tronco * 0.6) + 0.185 * Math.cos(tronco);
+ const dx = manos[0] - x, dy = y - manos[1], d = entre(Math.hypot(dx, dy), 0.1, (BRAZO + PALMA) * 0.998);
+ const brazo = Math.atan2(dx, dy) - Math.acos(entre((BRAZO ** 2 + d * d - PALMA ** 2) / (2 * BRAZO * d), -1, 1));
+ const codo = Math.PI - Math.acos(entre((BRAZO ** 2 + PALMA ** 2 - d * d) / (2 * BRAZO * PALMA), -1, 1));
+ for (const l of LADOS) { p[`brazo${l}`] = brazo; p[`codo${l}`] = codo; p[`abre${l}`] = abre; }
+ return p;
+}
+/** Pedaleando: `vuelta`, rad que llevan los pedales; `aprieta`, de 0 a 1, lo que se echa adelante al esprintar. */
+export function poseBici(vuelta: number, aprieta: number): Pose {
+ return poseSentado(BICI.sillin + 0.02, mezcla(0.5, 0.72, aprieta), BICI.manillar, l => {
+  // La biela izquierda (+x del dibujo) empieza hacia delante; la rueda gira hacia abajo por delante.
+  const a = vuelta + (l === 'I' ? 0 : Math.PI);
+  return { x: BICI.eje[0] + BICI.biela * Math.cos(a) - 0.08, y: BICI.eje[1] - BICI.biela * Math.sin(a) + 0.1, punta: (-10 - 8 * Math.sin(a)) * G };
+ }, 0.12);
+}
+export const poseMoto = (): Pose => poseSentado(MOTO.sillin + 0.07, 0.3, MOTO.manillar, () => ({ x: MOTO.estribo[0] - 0.04, y: MOTO.estribo[1] + 0.09, punta: 0 }), 0.3);
 
 // ---------- la detención ----------
 

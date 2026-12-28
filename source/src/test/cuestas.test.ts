@@ -30,7 +30,7 @@ const cerca = (a: number, b: number, e = 1e-3) => assert.ok(Math.abs(a - b) < e,
 test('coche: las cuatro ruedas tocan la calzada, hacia donde vaya', () => {
  const t = crearTerreno(RELIEVE);
  for (const rumbo of [0, 0.7, Math.PI / 2, Math.PI, -2]) {
-  const c = new Coche('#1f3fae', t);
+  const c = new Coche(t);
   c.poner({ p: [30, 70], rumbo }, 0, true);
   c.grupo.updateMatrixWorld(true);
   const ruedas = c.grupo.children.filter(o => o.name === 'rueda');
@@ -48,7 +48,7 @@ test('coche: las cuatro ruedas tocan la calzada, hacia donde vaya', () => {
 test('coche: en una calle peatonal, a ras de acera, no se hunde; en la calzada baja el bordillo', () => {
  // Acera (o peatonal) hasta x = 100; de ahí en adelante, calzada.
  const m = crearMundo({ ...LLANA, edificios: [], relieve: RELIEVE, aceras: [[[[0, 0], [100, 0], [100, 200], [0, 200]]], [[[190, 0], [200, 0], [200, 200], [190, 200]]]] });
- const c = new Coche('#1f3fae', m.terreno, p => hondoEn(m, p));
+ const c = new Coche(m.terreno, p => hondoEn(m, p));
  for (const [x, baja] of [[50, 0], [150, 0.14]]) {
   c.poner({ p: [x, 70], rumbo: 0.4 }, 0, true);
   c.grupo.updateMatrixWorld(true);

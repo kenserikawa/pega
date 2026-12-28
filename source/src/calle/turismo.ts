@@ -11,10 +11,10 @@ import { CANTO, CIELO, CRISTAL, TINTA } from './paleta.ts';
 import type { Terreno } from './terreno.ts';
 
 const COLORES = ['#ffffff', '#cfd8f1', '#93a6de', '#f1dcc0'];
-const FRENO = '#ff5a36', SIN_FRENAR = '#e9c3ba', FARO = '#fff3cf';
+export const FRENO = '#ff5a36', SIN_FRENAR = '#e9c3ba', FARO = '#fff3cf';
 type Perfil = [number, number][];
 type V3 = [number, number, number];
-const RUEDA = { radio: 0.32, x: 0.8, z: 1.35, ancho: 0.2 };
+export const RUEDA = { radio: 0.32, x: 0.8, z: 1.35, ancho: 0.2 };
 const { rodar: R } = AJUSTES.trafico;
 
 /**
@@ -47,7 +47,7 @@ export const SILUETAS: readonly Silueta[] = [
 /** Qué silueta lleva el coche `id`: una furgoneta de cada tres. */
 export const siluetaDe = (id: number): number => (((id % 3) + 3) % 3 === 2 ? 1 : 0);
 
-const caja = (x: number, y: number, z: number, p: V3) => new THREE.BoxGeometry(x, y, z).translate(...p);
+export const caja = (x: number, y: number, z: number, p: V3) => new THREE.BoxGeometry(x, y, z).translate(...p);
 /** Un perfil con `ancho` m a cada lado del eje (o solo una loncha, de `desde` a `ancho`); con `pasos`, los de las ruedas; con `huecos`, las ventanillas. */
 function extruir(perfil: Perfil, ancho: number, o: { pasos?: boolean; huecos?: Perfil[]; desde?: number } = {}): THREE.BufferGeometry {
  const f = new THREE.Shape(perfil.map(([z, y]) => new THREE.Vector2(z, y)));
@@ -85,7 +85,8 @@ function unir(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 const GROSOR = 0.05; // m de chapa en los lados y el techo de la cabina
-function crearSilueta(s: Silueta) {
+/** `conducido`: con alguien al volante. */
+export function crearSilueta(s: Silueta, conducido = true) {
  const a = s.ancho, [cx, cy, cz] = s.conductor, techo = s.cabina.slice(1, -1), alto = Math.max(...s.cabina.map(p => p[1]));
  // La cabina, hueca: dos costados con sus ventanillas y el techo. Por delante y por detrás queda abierta: son el parabrisas y la luneta.
  const costados = [-1, 1].map(l => extruir(s.cabina, l > 0 ? a : -a + GROSOR, { huecos: s.lunas, desde: l > 0 ? a - GROSOR : -a }));
@@ -98,9 +99,11 @@ function crearSilueta(s: Silueta) {
    [delReves(extruir(encoger(s.cabina, 0.02), a - GROSOR)), TINTA],
    // El suelo de la cabina, sobre la chapa de la caja: que por las lunas no asome el color del coche.
    [caja(2 * (a - GROSOR), 0.01, s.cabina[0][0] - s.cabina[s.cabina.length - 1][0] - 0.16, [0, Math.max(...s.carroceria.map(p => p[1])) + 0.012, (s.cabina[0][0] + s.cabina[s.cabina.length - 1][0]) / 2]), TINTA],
+   ...(conducido ? [
    [new THREE.CapsuleGeometry(0.15, 0.2, 3, 10).scale(0.8, 1, 1.25).translate(cx, 0.94 + cy, cz - 0.02), s.ropa],
    [new THREE.SphereGeometry(0.105, 12, 8).translate(...cabeza), '#e3bd9c'],
    [new THREE.SphereGeometry(0.11, 12, 6, 0, 2 * Math.PI, 0, Math.PI * 0.5).rotateX(-0.5).translate(cabeza[0], cabeza[1] + 0.012, cabeza[2] - 0.006), s.pelo],
+   ] as [THREE.BufferGeometry, string][] : []),
    [new THREE.TorusGeometry(0.15, 0.018, 6, 14).rotateX(-0.45).translate(cx, 1.0 + cy, cz + 0.36), CRISTAL],
    [caja(1.1, 0.1, 0.03, [0, 0.42, 2.15]), TINTA],
    ...[-0.68, 0.68].map((x): [THREE.BufferGeometry, string] => [caja(0.32, 0.13, 0.05, [x, s.faros, 2.1]), FARO]),
@@ -111,7 +114,7 @@ function crearSilueta(s: Silueta) {
  };
 }
 /** Una rueda con su tapacubos: el aspa es lo que deja ver que gira. */
-const crearRueda = () => unirColor([
+export const crearRueda = () => unirColor([
  [new THREE.CylinderGeometry(RUEDA.radio, RUEDA.radio, RUEDA.ancho, 16).rotateZ(Math.PI / 2), TINTA],
  [new THREE.CylinderGeometry(0.2, 0.2, RUEDA.ancho + 0.02, 12).rotateZ(Math.PI / 2), CANTO],
  [caja(RUEDA.ancho + 0.04, 0.36, 0.07, [0, 0, 0]), TINTA],
