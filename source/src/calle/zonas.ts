@@ -202,22 +202,24 @@ export function puestoParaPegar(m: Mundo, sitio: Sitio, desde: Punto): Punto {
 }
 
 const A_UN_PASO_OBJETO = 0.55, VUELTA = Math.PI / 12;
+const DE_FRENTE = 4; // vueltas: hasta 60° de la normal la mano llega sin rodear el poste
 
 /**
- * Dónde se planta para pegar en un objeto: a 0,55 m de la superficie, delante de la pegatina; si no cabe, lo más cerca posible
- * alrededor (de una placa, sin pasar detrás), en la acera si la hay; si nada vale, donde está.
+ * Dónde se planta para pegar en un objeto, a 0,55 m de la superficie: lo más de frente que quepa. Hasta 60° se prefiere la acera
+ * a la calzada; más allá ya da igual (de una placa, sin pasar detrás). Si nada vale, donde está.
  */
 export function puestoParaObjeto(m: Mundo, s: SitioObjeto, de: Punto): Punto {
  const { centro, normal } = puntoDe(s, 0), p = s.superficie, r = Math.atan2(normal[0], normal[1]);
  const eje: Punto = p.tipo === 'cilindro' ? p.eje : [centro[0], centro[2]], d = A_UN_PASO_OBJETO + (p.tipo === 'cilindro' ? p.r : 0);
  let calzada: Punto | null = null;
  for (let k = 0; k <= (p.tipo === 'cilindro' ? 12 : 6); k++) {
+  if (k > DE_FRENTE && calzada) return calzada;
   const lados = [k, -k].map((v): Punto => [eje[0] + Math.sin(r + v * VUELTA) * d, eje[1] + Math.cos(r + v * VUELTA) * d]);
   for (const q of lados.sort((a, b) => lejos(a, de) - lejos(b, de))) {
    if (!libre(m, q) || pegadoAPoste(m, q, RADIO_POSTE)) continue;
-   if (!sobreCalzada(m, q)) return q;
+   if (k > DE_FRENTE || !sobreCalzada(m, q)) return q;
    calzada ??= q;
   }
  }
- return calzada ?? [de[0], de[1]];
+ return [de[0], de[1]];
 }
