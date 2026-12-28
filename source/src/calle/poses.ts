@@ -24,6 +24,7 @@ const base = (): Pose => ({
  cadera: CADERA, pelvis: 0, ladeo: 0, tronco: 0, torso: 0, cabeza: 0, nuca: 0, oreja: 0,
  musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, giraI: 0, palmaI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0, giraD: 0, palmaD: 0,
 });
+export const mezclarPoses = (a: Pose, b: Pose, t: number): Pose => mezclar(a, b, t);
 function mezclar(a: Pose, b: Pose, t: number): Pose {
  if (t <= 0) return a;
  if (t >= 1) return b;
@@ -276,6 +277,12 @@ export function poseLata(p: Pose, g: { peso: number; saca: number; agita: number
  const o: Pose = { ...p, brazoD: 0.6, codoD: 1.75 + 0.42 * g.agita, abreD: 0.22, torso: p.torso - 0.05 * g.agita };
  const atras: Pose = { ...o, brazoD: 2.95, codoD: 2.45, abreD: 0.3, torso: p.torso - 0.22, tronco: p.tronco + 0.05 };
  return mezclar(p, mezclar(o, atras, g.saca), g.peso);
+}
+/** Aturdido por un latazo: doblado, con las manos en la cabeza y tambaleándose. `t`, segundos, para el vaivén. */
+export function poseAturdido(p: Pose, t: number): Pose {
+ const v = Math.sin(t * 3.1), o: Pose = { ...p, tronco: 0.42 + 0.06 * v, nuca: -0.3, ladeo: 0.07 * Math.sin(t * 1.9), torso: 0.1 * v, cadera: p.cadera - 0.05 };
+ for (const l of LADOS) { o[`brazo${l}`] = 2.25; o[`codo${l}`] = 2.3; o[`abre${l}`] = 0.5; }
+ return o;
 }
 /** Con la porra en alto (`alto`) y dando el golpe hacia el suelo (`golpe`), los dos de 0 a 1. */
 export function posePorra(p: Pose, alto: number, golpe: number): Pose {

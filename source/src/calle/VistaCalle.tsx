@@ -196,7 +196,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [aMano, setAMano] = useState(false);
  const [testigo, setTestigo] = useState<Testigo | null>(null);
  const [alerta, setAlerta] = useState<Alerta | null>(null), [vigilada, setVigilada] = useState(0);
- const [pillado, setPillado] = useState(0);
+ const [pillado, setPillado] = useState(0), [latas, setLatas] = useState(AJUSTES.latas.lleva);
  const castigo = useRef<Castigo | null>(null), enAlerta = useRef(false), quedaban = useRef<number | null>(null);
  castigo.current ??= crearCastigo();
 
@@ -231,6 +231,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    e.conTrafico = !SIN_TRAFICO;
    e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
+   e.alLatas = setLatas;
+   e.alLatazo = da => setNota(da ? `¡Le has dado! Aturdido ${AJUSTES.latas.aturde} s.` : 'Has fallado.');
    e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
    e.alSpray = g => sonidos.current?.rociar(g);
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
@@ -496,6 +498,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const pegarAqui = () => { if (pared && pared.flecha === null) alPegar(pared.sitio); };
  const alBoquilla = (n: number) => setGrosor(g => { const l = AJUSTES.boquillas.map(b => b.grosor); return l[Math.max(0, Math.min(l.length - 1, l.indexOf(g) + n))]; });
  const alColor = (n: number) => setColor(c => COLORES[(COLORES.indexOf(c) + n + COLORES.length) % COLORES.length]);
+ /** Tirar una lata al policía que te persigue. */
+ const lanzar = () => { const r = escena.current?.lanzarLata(); if (r === 'nadie') setNota('Ningún policía a tiro: tienes que verlo, a menos de ' + AJUSTES.latas.alcance + ' m.'); else if (r === 'sin-latas') setNota('No te quedan latas.'); };
  const alTeclear = (e: KeyboardEvent) => {
   const x = escena.current, t = e.target instanceof Element ? e.target : null;
   if (!x || estado.tipo !== 'lista' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || x.volando || x.pegando || fase === 'paint' || fase === 'cambiar') return;
@@ -506,7 +510,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   e.preventDefault();
   if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
   ({
-   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear,
+   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear, lanzar,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
@@ -551,6 +555,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    { tecla: 'Escape', rotulo: 'Esc', nombre: 'Salir', al: dejar, principal: true },
   ],
   calle: () => [
+   // Solo mientras te persiguen a pie: una lata bien tirada deja a un policía fuera de juego un rato.
+   ...(alerta && alerta.segundos === null && !alerta.detenido ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: true, apagado: latas <= 0 }] : []),
    ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar póster', al: quererPegar, apagado: !!alerta }]),
    ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, ...aerea]),
    ...deQuitar(),

@@ -7,7 +7,7 @@ import { AJUSTES } from './ajustes.ts';
 import { CRISTAL } from './paleta.ts';
 import type { Agente } from './persecucion.ts';
 import { girarPorra, piezasPorra, SITIO_PORRA } from './policia.ts';
-import { Animador, poseOpina, posePorra, poseTelefono } from './poses.ts';
+import { Animador, poseAturdido, poseOpina, posePorra, poseTelefono } from './poses.ts';
 import { Marca, type Signo } from './signos.ts';
 import type { Transeunte } from './transeuntes.ts';
 
@@ -66,7 +66,8 @@ export class Peaton {
   const porra = a.porra ?? 0, golpe = a.golpe ?? 0, telefono = a.telefono ?? 0;
   // El paso va a la medida del cuerpo: el mismo trecho son más pasos para quien es más bajo.
   const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]) / this.muneco.fondo, vy: a.vy, estado: a.estado, t: a.t }, dt);
-  this.muneco.poner(a.porra === undefined ? poseTelefono(a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe));
+  const con = a.porra === undefined ? poseTelefono(a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe);
+  this.muneco.poner(a.aturdido ? poseAturdido(con, a.aturdido) : con);
   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);
   girarPorra(this.porra, golpe);
   this.porra.visible = a.porra !== undefined;

@@ -51,6 +51,11 @@ export const AJUSTES = {
   * con esa `fuerza`.
   */
  sonido: { volumen: 0.5, siseo: { fina: 6200, ancha: 2600, fuerza: 0.8 } },
+ /**
+  * Las latas que se tiran a los policías que te persiguen a pie: llevas `lleva` por persecución; llegan a `alcance` metros a `velocidad` m/s,
+  * dan si caen a menos de `radio` metros de uno y lo dejan aturdido `aturde` segundos (ni corre, ni te ve, ni te coge). Entre una y otra, `entre` segundos.
+  */
+ latas: { lleva: 3, alcance: 14, velocidad: 17, radio: 1.4, aturde: 10, entre: 0.7 },
  /** El sprint, corriendo con stamina: a `velocidad` m/s, `dura` segundos. Se recarga entera en `recarga` segundos, tras `espera` sin correr. */
  stamina: { velocidad: 8, dura: 15, espera: 1, recarga: 6 },
  /**

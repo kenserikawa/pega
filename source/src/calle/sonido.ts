@@ -3,7 +3,7 @@
 // o la primera tecla; calla con la pestaña oculta y con el silencio puesto, que se recuerda.
 import { AJUSTES } from './ajustes.ts';
 
-export type Sonido = 'paso' | 'sacar' | 'guardar' | 'bolita' | 'clic';
+export type Sonido = 'paso' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda';
 /** Dónde se recuerda el silencio: aparte de lo pintado y lo pegado (estrato.v2:…), que no se toca. */
 export const CLAVE_SILENCIO = 'agua.silencio';
 const { sonido: S } = AJUSTES;
@@ -116,6 +116,15 @@ export class Sonidos {
    // La bolita contra el fondo de la lata: seca, con el eco corto del bote medio lleno.
    this.soplo(t, 0.03, 2100 * vario, 5, 1.6);
    this.tin(t, 1250 * vario, 0.045, 0.35);
+  } else if (s === 'lanza') {
+   // El brazo que la tira: un soplo que sube.
+   this.soplo(t, 0.16, [500, 1900], 0.8, 0.5);
+  } else if (s === 'golpe' || s === 'rueda') {
+   // La lata da en alguien (hueco, sordo y con su nota) o en el suelo (rebota dos veces, más fina).
+   const da = s === 'golpe';
+   this.soplo(t, da ? 0.09 : 0.04, da ? 420 : 1500, 1.4, da ? 1.6 : 0.7);
+   this.tin(t, da ? 880 : 2500, da ? 0.16 : 0.06, da ? 0.4 : 0.2);
+   this.tin(t + (da ? 0.012 : 0.14), da ? 1330 : 2900, da ? 0.1 : 0.05, da ? 0.2 : 0.12);
   } else {
    // El tapón: sale y entra.
    this.soplo(t, 0.012, 3800, 1.5, 0.45, 'highpass');

@@ -7,7 +7,7 @@ import type { Agente } from './persecucion.ts';
 import { ABIERTOS } from './cuerpo.ts';
 import { TINTA } from './paleta.ts';
 import { figurasDe } from './figuras.ts';
-import { Animador, posePorra } from './poses.ts';
+import { Animador, mezclarPoses, poseAturdido, posePorra } from './poses.ts';
 
 const UNIFORME = '#9db0ec';
 /** El eje en que la porra gira dentro de la mano (el del codo). */
@@ -34,6 +34,9 @@ export const girarPorra = (porra: THREE.Object3D, golpe: number) => { porra.quat
 export class Policia {
  readonly muneco: Muneco;
  private animador = new Animador();
+ /** Lo aturdido que se le ve (de 0 a 1) y su reloj, para tambalearse. */
+ private mareo = 0;
+ private reloj = 0;
  private cosas: THREE.Object3D[] = [];
  private porra: THREE.Mesh;
  private uniforme = new THREE.MeshToonMaterial({ color: UNIFORME, gradientMap: dosTonos() });
@@ -58,7 +61,10 @@ export class Policia {
 
  poner(a: Agente, dt: number): void {
   const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]), vy: a.vy, estado: a.estado, t: a.t }, dt);
-  this.muneco.poner(posePorra(pose, a.porra, a.golpe));
+  this.mareo = a.aturdido ? Math.min(1, this.mareo + 5 * dt) : Math.max(0, this.mareo - 3 * dt);
+  this.reloj += dt;
+  const de = posePorra(pose, a.porra, a.golpe);
+  this.muneco.poner(this.mareo > 0 ? mezclarPoses(de, poseAturdido(de, this.reloj), this.mareo) : de);
   girarPorra(this.porra, a.golpe);
   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);
  }

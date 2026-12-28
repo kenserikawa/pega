@@ -65,6 +65,7 @@ export type Modo = 'aire' | 'calle';
 
 const FOV = 65;
 const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
+const TOMA_IMPULSO = 0.12;   // s que el brazo va hacia atrás antes de soltar la lata que se tira
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
@@ -182,6 +183,14 @@ export class Escena {
  alSonido: ((s: Sonido, fuerza: number, n: number) => void) | null = null;
  /** El spray: en cada fotograma a pie de calle, el grosor (mm) de la boquilla con la que se está pintando, o 0. */
  alSpray: ((grosor: number) => void) | null = null;
+ /** Las latas que quedan para tirar en esta persecución, la que va por el aire y lo que falta para poder tirar otra. */
+ latas = AJUSTES.latas.lleva;
+ alLatas: ((quedan: number) => void) | null = null;
+ /** La lata tirada ha llegado: si le ha dado a un policía o no. */
+ alLatazo: ((da: boolean) => void) | null = null;
+ private tiro: { t: number; s: number; k: number; de: THREE.Vector3 | null; a: THREE.Vector3 } | null = null;
+ private entreTiros = 0;
+ private proyectil: Lata | null = null;
  /** Con qué boquilla se está pintando ahora mismo (0, con ninguna): lo dicen los controles. */
  rocia: (() => number) | null = null;
  /** Pegando un póster: el muñeco va a su puesto (`t` de 0 a 1) y entonces empieza la animación, que sigue con la mano. */
@@ -581,10 +590,12 @@ export class Escena {
   const spray = this.rocia?.() ?? 0, lata = this.lata;
   this.alSpray?.(spray);
   if (spray) lata?.apurar();
-  const gesto = lata?.avanzar(dt) ?? null, cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0];
+  const gesto = lata?.avanzar(dt) ?? null, cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0], tira = this.tiro;
+  // Al tirar una lata el brazo va atrás por encima del hombro y sale hacia delante.
+  const lanza = tira && tira.t < 0.33 ? { peso: tira.t < 0.18 ? 1 : 1 - (tira.t - 0.18) / 0.15, saca: tira.t < 0 ? suave(1 + tira.t / TOMA_IMPULSO) : Math.max(0, 1 - tira.t / 0.14), agita: 0 } : null;
   if (this.atropello) this.avanzarAtropello(this.atropello, dt);
   else {
-   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : gesto ? poseLata(b.pose, gesto) : b.pose);
+   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : lanza ? poseLata(b.pose, lanza) : gesto ? poseLata(b.pose, gesto) : b.pose);
    this.muneco?.colocar(this.pies(), j.rumbo, this.caida);
   }
   if (!this.caida && !this.atropello) {
@@ -592,6 +603,7 @@ export class Escena {
    const fuera = gesto ? 0.2 * gesto.sube + 0.12 * gesto.baja : 0, alto = gesto ? 0.1 * gesto.sube - 0.5 * gesto.baja : 0;
    this.muneco?.alcanzar([b.punto[0] + n[0] * fuera, b.punto[1] + alto, b.punto[2] + n[1] * fuera], b.peso * (1 - (gesto?.peso ?? 0)), j.rumbo);
   }
+  this.avanzarTiro(dt);
   if (lata?.fuera && this.muneco && gesto) {
    if (this.atropello || this.caida) lata.quitar();
    else {
@@ -979,6 +991,52 @@ export class Escena {
   this.posteres.empezar();
  }
 
+ /**
+  * Tira una lata al policía más cercano de los que te persiguen a pie, si lo ves y está a tiro: si le da, lo deja aturdido un rato.
+  * Dice qué ha pasado: lanzada, que no hay nadie a tiro, que no quedan latas o que ahora no se puede.
+  */
+ lanzarLata(): 'lanzada' | 'nadie' | 'sin-latas' | 'no' {
+  const x = this.patrulla, e = x?.estado, l = AJUSTES.latas, p = this.jugador.p;
+  if (!e || e.fase !== 'persecucion' || !this.muneco || this.atropello || this.caida > 0 || this.creacion || this.tiro || this.entreTiros > 0) return 'no';
+  if (this.latas <= 0) return 'sin-latas';
+  let k = -1, cerca = Infinity;
+  e.agentes.forEach((a, i) => { const d = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]); if (!a.aturdido && d < cerca && seVe(this.mundo(), p, a.p, l.alcance)) { k = i; cerca = d; } });
+  if (k < 0) return 'nadie';
+  const a = e.agentes[k], s = Math.max(0.25, cerca / l.velocidad);
+  this.tiro = { t: -TOMA_IMPULSO, s, k, de: null, a: new THREE.Vector3(a.p[0], a.y + 1.3, a.p[1]) };
+  this.entreTiros = l.entre;
+  this.alLatas?.(--this.latas);
+  this.alSonido?.('lanza', 1, 0);
+  if (!this.proyectil) { this.proyectil = new Lata(figurasDe(this.muneco).cosas); this.escena.add(this.proyectil.grupo); }
+  this.proyectil.sacar(this.pinta.color, this.pinta.grosor, true);
+  this.despertar();
+  return 'lanzada';
+ }
+
+ /** La lata tirada: sale de la mano, vuela dando vueltas y, al llegar, da o no da. */
+ private avanzarTiro(dt: number) {
+  this.entreTiros = Math.max(0, this.entreTiros - dt);
+  const t = this.tiro, lata = this.proyectil?.grupo;
+  if (!t || !lata) return;
+  t.t += dt;
+  if (t.t < 0) return;
+  if (!t.de) { const mano = this.muneco!.hueso('manoD'); mano.updateWorldMatrix(true, false); t.de = new THREE.Vector3().setFromMatrixPosition(mano.matrixWorld); }
+  // Va a por él aunque se mueva: lo que cuesta es verlo, tenerlo a tiro y que queden latas.
+  const va = this.patrulla?.estado.agentes[t.k];
+  if (va) t.a.set(va.p[0], va.y + 1.3, va.p[1]);
+  const u = Math.min(1, t.t / t.s), largo = t.de.distanceTo(t.a);
+  lata.position.lerpVectors(t.de, t.a, u);
+  lata.position.y += 4 * (0.3 + 0.05 * largo) * u * (1 - u);
+  lata.rotation.set(t.t * 16, Math.atan2(t.a.x - t.de.x, t.a.z - t.de.z), 0, 'YXZ');
+  lata.visible = u < 1;
+  if (u < 1) return;
+  const a = this.patrulla?.estado.agentes[t.k], l = AJUSTES.latas;
+  const da = !!a && Math.hypot(a.p[0] - t.a.x, a.p[1] - t.a.z) < l.radio && this.patrulla!.aturdir(t.k, l.aturde);
+  this.alSonido?.(da ? 'golpe' : 'rueda', 1, 0);
+  this.alLatazo?.(da);
+  this.tiro = null;
+ }
+
  /** El color y la boquilla elegidos: la lata que lleva (o que sacará) es esa. */
  ponerLata(color: string, grosor: number) {
   this.pinta = { color, grosor };
@@ -1015,6 +1073,8 @@ export class Escena {
   if (!x) return false;
   const p = this.calleActual.p;
   const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello }), e = x.estado;
+  // Pasado el susto, la mochila vuelve a estar llena.
+  if (e.fase === 'calma' && this.latas !== AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
   // Lo que no se ve se quita de su camino.
   if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino);
   if (this.coche) {
@@ -1377,6 +1437,7 @@ export class Escena {
   for (const x of [...this.policias, ...this.peatones.values()]) x.dispose();
   this.flota?.dispose();
   this.lata?.dispose();
+  this.proyectil?.dispose();
   ((this.muneco?.grupo.getObjectByName('mochila') as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose(); // la forma es de todos (Figuras)
   if (this.muneco) figurasDe(this.muneco).dispose();
   soltarSignos();
