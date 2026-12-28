@@ -17,7 +17,7 @@ import { type SucesoVigilante, Vigilante } from './vigilante.ts';
 import { choque, type EnMarcha, gravedad, PATRULLA, FURGONETA, TURISMO } from './atropello.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
-import { alLado, type Bici, biciCerca, Bicis } from './bici.ts';
+import { alLado, type Bici, biciCerca, Bicis, CLASES } from './bici.ts';
 import { BICIS } from './bicisMalasana.ts';
 import { Moto } from './moto.ts';
 import { Balanceo, pasoRodar, RODADAS } from './rodar.ts';
@@ -322,7 +322,7 @@ export class Escena {
 
  constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona) {
   this.vallas = zona.id === 'malasana' ? VALLAS : [];
-  if (zona.id === 'malasana') this.bicis = BICIS.map(([x, z, rumbo]) => ({ p: [x, z], rumbo }));
+  if (zona.id === 'malasana') this.bicis = BICIS.map(([x, z, rumbo], k) => ({ p: [x, z], rumbo, clase: CLASES[k % CLASES.length] }));
   this.contorno = contornoMaqueta(zona);
   this.barrio = { centro: [0, 0], limite: zona.limite };
   this.encuadrarBarrio(1); // aproximado: ajustarTamano lo hace con la forma de la pantalla
