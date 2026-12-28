@@ -1,6 +1,6 @@
 # Pegatinas y servidor compartido
 
-Fecha: 28-12-2026. Rama `online`. Sustituye, en lo que toca a pegatinas públicas y a dónde se guardan, a §4 y §6.4 de `2026-12-24-estrato-calle-3d-design.md` (Supabase ya no se usa).
+Fecha: 28-12-2026. Rama `online`. **Aprobado por Ken el 28-12-2026.** Sustituye, en lo que toca a pegatinas públicas y a dónde se guardan, a §4 y §6.4 de `2026-12-24-estrato-calle-3d-design.md` (Supabase ya no se usa).
 
 «Mío» marca lo que he decidido yo (Claude) y Ken puede corregir. Lo demás lo ha pedido o aceptado Ken.
 
@@ -45,17 +45,17 @@ Que varias personas compartan servidor en Malasaña: pegan y pintan en la misma 
 ## 4. Pegatinas en objetos
 
 - **Medida:** 10 × 10 cm, con la firma actual. Borde troquelado blanco, como dice la spec del 24-12.
-- **Dónde:** poste y placas de las señales (por delante y por detrás), base y columna de las farolas, poste, caja de peatones y pulsador de los semáforos. Nunca sobre las lentes. El centro queda entre 0,3 y 2,5 m del suelo (mío: lo que alcanza un brazo), así que la caja de coches queda fuera. En las caras planas la pegatina se corre hasta caber entera; si no cabe, se avisa. En el pulsador (13 × 22 cm) cabe.
+- **Dónde:** poste y placas de las señales (por delante y por detrás), base y columna de las farolas, poste, lados de la caja de peatones (el frente lo ocupan las luces) y pulsador de los semáforos. Nunca sobre las lentes. El centro queda entre 0,3 y 2,5 m del suelo (mío: lo que alcanza un brazo), así que la caja de coches queda fuera. En las caras planas la pegatina se corre hasta caber entera; si no cabe, se avisa. En el pulsador (13 × 22 cm) cabe.
 - **Cómo se pega (mío):** el mismo modo «pegar» de los pósters. Tocar una pared coloca la vista previa de un póster; tocar un objeto, la de una pegatina; «Pegar aquí» o E la pega, como ahora. Si no se toca nada, se propone lo más cercano a donde se mira, sea pared u objeto, y el botón del móvil se activa con cualquiera de los dos. Alcance de 4 m, igual que los pósters. Un poste mide 7,6 cm y cuesta acertarle con el dedo, así que se acepta el objeto más cercano a 24 px o menos del toque, siempre que no lo tape un edificio.
 - **Giro (mío):** al azar, hasta 15° a cada lado.
 - **Patrulla:** pegar una pegatina cuenta como pegar un póster ante testigos y policía. La animación es más corta: el gesto de la mano, sin cola ni rodillo (mío).
 - **Encima de otras:** permitido; la última queda arriba.
-- **Tope:** 40 pegatinas por objeto (mío). Al llegar, se avisa de que no cabe otra.
+- **Tope:** 40 pegatinas por objeto (mío). Al pasarlo, la más antigua desaparece (§7.1).
 - **Quitar:** se toca y se despega, solo si es propia.
 
 **Datos:** `{ id, firma, objeto, parte, cara, u, v, giro, fecha }`. `v` es la altura en metros sobre el pie del objeto en cilindros y, en placas y cajas, desde el centro de la cara. `u` es el ángulo en cilindros (radianes, en ejes del mundo) y metros desde el centro en las caras planas. `cara` distingue la cara de la placa o caja.
 
-**Dibujo:** las firmas se juntan a 128 px en un atlas de 2048 × 2048 (256 firmas; con más, las de las pegatinas más cercanas). Una malla instanciada por forma: plana y una curvada por cada radio de cilindro. Son unas 5 llamadas de dibujo haya las pegatinas que haya. Se ven a 40 m o menos. Las solapadas se separan medio milímetro, como hace `capas()` en los pósters.
+**Dibujo:** las firmas se juntan a 128 px en un atlas de 2048 × 2048 (256 firmas; con más, las de las pegatinas más cercanas). Las cercanas se funden en una sola malla: una llamada de dibujo haya las que haya. Se ven a 40 m o menos. Las solapadas se separan medio milímetro, como hace `capas()` en los pósters.
 
 ## 5. Servidor
 
@@ -108,7 +108,7 @@ Todo va por el socket: conectar cuesta una petición, cada 20 mensajes entrantes
 
 **Límites por autor (mío), en constantes:** 10 pegatinas y pósters por hora, 300 trazos por hora, 5 firmas nuevas por día. Al llegar al límite no se pierde nada: lo que sobra espera en pendientes, se ve en tu calle con el aviso «se compartirá más tarde» y se envía cuando haya cupo. Trazo de hasta 8 KB. Firma compartida: WebP o PNG de 256 px y 40 KB como máximo, reducida en el cliente; el original de 512 px se queda en local.
 
-**Piezas de graffiti:** cualquiera puede añadir trazos a una pieza de otro, hasta los 300 de siempre. Si dos personas empiezan a la vez en la misma pared salen dos piezas solapadas; se acepta.
+**Piezas de graffiti:** cualquiera puede añadir trazos a una pieza de otro; pasados los 300, los más antiguos desaparecen (§7.1). Si dos personas empiezan a la vez en la misma pared salen dos piezas solapadas; se acepta.
 
 **Borrar:** cada cual quita lo suyo. En una pieza compartida, «borrar» quita solo los trazos propios. El servidor vacía `datos` de la fila original, añade una `quita` y rehace el cuadro, para que el contenido desaparezca de verdad. Las copias de recuperación de Cloudflare lo conservan hasta 30 días: hay que decirlo en la privacidad.
 
@@ -164,8 +164,10 @@ Hoy cada firma es una textura y cada pieza un lienzo de 3 a 6 MB: está pensado 
 - **Textos:** quién es el responsable, privacidad, normas y contacto, enlazados desde la web. Antes de la primera marca pública se dice una vez: «Lo que pegues lo verá todo el mundo».
 - **Falta de Ken: nombre del responsable y correo de contacto.** Sin ellos no se abre al público.
 
-### 7.1 Pendiente de Ken: qué pasa cuando un sitio se llena
-Una pieza admite 300 trazos y un poste 40 pegatinas. Como todo es común y permanente, una pared llena quedaría bloqueada para siempre. Propuesta: lo nuevo tapa lo más antiguo.
+### 7.1 Cuando un sitio se llena
+**Lo nuevo tapa lo más antiguo** (aprobado por Ken, 28-12-2026). Con el trazo 301 de una pieza desaparece el primero; con la pegatina 41 de un objeto, la primera; y con más de 10 pósters solapados, el de más abajo.
+
+Es una regla fija por orden de `n` que aplican igual el servidor y cada navegador: no hace falta avisar ni escribir filas de más. El servidor borra las filas tapadas al rehacer el cuadro, así que la base de datos no crece sin fin.
 
 ## 8. Fases
 
