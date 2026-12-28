@@ -33,7 +33,7 @@ export type DelServidor =
  | { t: 'gente'; cuantos: number };
 
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
-const CUADRO = /^-?\d{1,4},-?\d{1,4}$/, SECRETO = /^[\w-]{22}$/;
+const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, SECRETO = /^[\w-]{22}$/;
 const MOTIVOS = ['clave', 'version', 'lleno', 'prisa'];
 
 const esTexto = (x: unknown): x is string => typeof x === 'string';
