@@ -48,9 +48,9 @@ export const AJUSTES = {
  lata: { saca: 0.36, agita: 0.5, guarda: 0.32, tapon: 0.34, cambio: 0.46 },
  /**
   * El sonido: `volumen` general (de 0 a 1) y el `siseo` del spray, que va de `fina` Hz con la boquilla más fina a `ancha` con la más ancha,
-  * con esa `fuerza`.
+  * con esa `fuerza`. El `paso`: el golpe seco de las latas de la mochila, a `hz`, de `dura` segundos y con esa `fuerza`.
   */
- sonido: { volumen: 0.5, siseo: { fina: 6200, ancha: 2600, fuerza: 0.8 } },
+ sonido: { volumen: 0.5, paso: { hz: 480, dura: 0.026, fuerza: 0.7 }, siseo: { fina: 6200, ancha: 2600, fuerza: 0.8 } },
  /**
   * Las latas que se tiran a los policías que te persiguen a pie: llevas `lleva` por persecución; llegan a `alcance` metros a `velocidad` m/s,
   * dan si caen a menos de `radio` metros de uno y lo dejan aturdido `aturde` segundos (ni corre, ni te ve, ni te coge). Entre una y otra, `entre` segundos.

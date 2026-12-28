@@ -104,10 +104,9 @@ export class Sonidos {
   if (!this.suena || fuerza <= 0) return;
   const t = this.ctx!.currentTime + 0.005, vario = 1 + 0.07 * Math.sin(n * 2.4);
   if (s === 'paso') {
-   // Dos latas que se tocan dentro de la mochila: un golpe sordo y dos notas de metal, la segunda un pelo después.
-   this.soplo(t, 0.05, 900 * vario, 1.2, 0.9 * fuerza);
-   this.tin(t, 2350 * vario, 0.05, 0.3 * fuerza);
-   this.tin(t + 0.035 + 0.01 * (n % 3), 3150 / vario, 0.04, 0.2 * fuerza);
+   // Las latas, apretadas en la mochila: un solo golpe seco y sordo, con un toque de metal que no llega a sonar como nota.
+   this.soplo(t, S.paso.dura, S.paso.hz * vario, 0.9, S.paso.fuerza * fuerza);
+   this.tin(t, 1300 * vario, 0.012, 0.12 * S.paso.fuerza * fuerza);
   } else if (s === 'sacar' || s === 'guardar') {
    // La tela de la mochila: un roce que sube al sacar y baja al guardar, y la lata que toca a las otras.
    this.soplo(t, 0.2, s === 'sacar' ? [700, 2600] : [2400, 600], 0.9, 0.8);
