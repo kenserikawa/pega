@@ -3,3 +3,4 @@ source/datos/crudo/
 .env
 .env.*
 source/herramientas/banco/.salida/
+source/herramientas/og/.salida/

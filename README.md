@@ -25,6 +25,10 @@ No actives GitHub Pages en este repositorio: su URL sería también `kenserikawa
 
 En Android, con Chrome: menú ⋮ → «Instalar aplicación» (o «Añadir a pantalla de inicio»). En iPhone, con Safari: Compartir → «Añadir a pantalla de inicio». Se abre a pantalla propia, sin la barra del navegador, y necesita conexión: no hay service worker. Lo define `assets/agua.webmanifest`. Si cambias `assets/icon.svg`, ejecuta `source/herramientas/iconos.sh` (Chrome e ImageMagick) para regenerar los PNG.
 
+## Imagen para compartir
+
+`assets/og.png` es la que sale al pasar el enlace por WhatsApp, X, Slack… Está hecha con las figuras del juego: si cambian, o para retocarla (`source/herramientas/og/og.ts`), ejecuta `source/herramientas/og.sh` (Chrome e ImageMagick). La letra es Sedgwick Ave Display (licencia OFL, junto a la fuente). Las etiquetas `og:` de `index.html` llevan la dirección completa: si cambia la de la web, hay que cambiarlas.
+
 ## Qué hace esta versión
 
 Malasaña a pie de calle, con edificios blancos de contorno de cómic, cada casa con su fachada, árboles, bancos, comercios con toldo, terrazas y palomas, además de señales, farolas y semáforos. Se pueden pegar pósters con tu firma en las fachadas y pegatinas en señales, farolas y semáforos; de momento, lo pegado solo se ve en este navegador.
