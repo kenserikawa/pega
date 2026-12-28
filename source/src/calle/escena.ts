@@ -1270,6 +1270,7 @@ export class Escena {
   if (this.posteres.animar(ahora)) this.pedirDibujo();
   if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();
+  this.piezas.subir(this.renderer);
   this.renderer.info.reset();
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';
   if (this.modo === 'calle') this.ponerReflejos();
