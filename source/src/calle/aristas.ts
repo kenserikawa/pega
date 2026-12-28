@@ -105,7 +105,6 @@ export function crearAristas(edificios: Edificio[], material: LineMaterial, t: T
  g.setIndex([2, 4, 3, 4, 5, 3]); // sin los remates de los extremos: a este grosor no se notan y son dos tercios de los triángulos
  const l = new LineSegments2(g, material);
  l.layers.set(CAPA_TRAZOS);
- l.renderOrder = -1; // debajo de los graffitis, que no tapan con la profundidad
  l.matrixAutoUpdate = false;
  return l;
 }

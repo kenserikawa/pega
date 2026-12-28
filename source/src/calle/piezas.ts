@@ -19,6 +19,7 @@ const PX = 0.512;           // píxeles por milímetro: 2 m son 1024
 const PREPARAR_MS = 4;      // de cada fotograma, lo que se dedica a pintar piezas guardadas
 const ENTERAS = 12, PEQUENAS = 24, PEQUENA = 1 / 4; // cuántas van enteras, cuántas en pequeño y a qué escala de lado
 const REPARTIR = 5;         // metros que hay que andar para volver a repartirlas
+const YA_ENTERA = 0.5, YA_PEQUENA = 0.8; // las que ya tienen hoja cuentan como más cercanas: así ir y venir unos pasos no las rehace
 const MISMA_PARED = 0.001;  // m: dos piezas a la misma distancia, una encima de otra
 const MOTA = 0.8;           // lo opaco de las salpicaduras
 
@@ -229,14 +230,20 @@ export class Piezas {
   const { desde } = this;
   if (!desde) { this.repartidoEn = null; return; } // al volver a mirar
   this.repartidoEn = desde;
-  const van: { id: string; d: number; orden: number }[] = [];
+  const van: { id: string; d: number; orden: number; donde: string }[] = [], ventaja = new Map<string, number>();
   let enteras = ENTERAS;
   for (const [id, { orden }] of this.lista) {
    const sitio = this.sitios.get(id);
    if (!sitio) continue;
    const d = this.aDistancia(sitio);
-   if (d <= (this.hojas.has(id) ? SOLTAR : VISTA)) van.push({ id, d: id === this.pintada ? -1 : d, orden });
+   const h = this.hojas.get(id);
+   if (d > (h ? SOLTAR : VISTA)) continue;
+   // La ventaja es del lugar, no de la pieza: donde hay varias, manda siempre la de encima. A las que ya no se ven no les toca.
+   const donde = lugar(sitio.tramo.edificio, sitio.tramo.indice, sitio.s, medidas(sitio));
+   if (h && d <= VISTA) ventaja.set(donde, Math.min(ventaja.get(donde) ?? 1, h.escala === 1 ? YA_ENTERA : YA_PEQUENA));
+   van.push({ id, d: id === this.pintada ? -1 : d, orden, donde });
   }
+  for (const x of van) if (x.d > 0) x.d *= ventaja.get(x.donde) ?? 1;
   for (const h of this.hojas.values()) if (h.base && !this.lista.has(h.id)) enteras--; // recién empezada: aún no está en la lista
   van.sort((a, b) => a.d - b.d || b.orden - a.orden); // en el mismo lugar, antes la de encima
   this.reparto = new Map(van.slice(0, enteras + PEQUENAS).map(({ id }, i) => [id, i < enteras ? 1 : PEQUENA]));
@@ -376,7 +383,9 @@ export class Piezas {
 
  /** Pinta la pieza entera en un lienzo aparte, como mucho `ms` de una vez, y al acabar la enseña. Devuelve si ha acabado. */
  private trabajar(h: Hoja, p: Pieza, ms: number): boolean {
-  const t0 = performance.now(), escala = h.base ? 1 : this.reparto.get(h.id) ?? h.escala;
+  const t0 = performance.now();
+  // La que aún no se ha visto se pinta en su propio lienzo, y la que tiene un trazo en curso no cambia de tamaño: a la escala que ya tienen.
+  const escala = h.base || h.aMedias ? h.escala : this.reparto.get(h.id) ?? h.escala;
   const t = h.taller ??= { lienzo: h.aMedias ? h.lienzo : this.nuevoLienzo(h.sitio, escala), escala, trazos: p.trazos, hechos: 0 }, c = this.ctx(t.lienzo);
   while (t.hechos < t.trazos.length) {
    const x = t.trazos[t.hechos++];
@@ -469,9 +478,10 @@ export class Piezas {
    if (!h.base && (!p || !sitios.get(h.id) || !mismoSitio(p, h.sitio))) { this.quitar(h); continue; }
    if (!p) continue;
    if (!h.aMedias) { this.ponerAlDia(h, p.trazos); continue; }
+   // A medio preparar: si lo hecho vale, sigue con la lista nueva; si no, acaba la que tenía y luego se pone al día. Empezando otra
+   // vez, una llena en la que no paran de pintar no llegaría a verse.
    const t = h.taller;
-   if (t?.trazos.slice(0, t.hechos).some((x, i) => !p.trazos[i] || firma(x) !== firma(p.trazos[i]))) this.quitar(h); // ha cambiado a medio preparar: se empieza otra vez
-   else if (t) t.trazos = p.trazos;
+   if (t?.trazos.slice(0, t.hechos).every((x, i) => p.trazos[i] && firma(x) === firma(p.trazos[i]))) t.trazos = p.trazos;
   }
   this.repartir();
  }

@@ -398,3 +398,52 @@ test('una pieza que cambia de sitio con el mismo id se vuelve a montar donde toc
  p.poner([{ ...P, s: 9.9 }]);
  assert.equal(raiz.children.length, 0);
 });
+/** Hasta dónde llega el recorrido en un lienzo: cambia con la escala a la que se pinta. */
+const lineas = (l: { hecho: string[] }) => [...new Set(l.hecho.filter(x => x.startsWith('lineTo(')))];
+test('pintar en una pequeña que aún no estaba preparada: lo guardado va a la escala del lienzo', () => {
+ const CRUZ: Trazo = { ...T, puntos: [-1000, 750, 1000, -750] }, lista = MUCHAS.slice(0, 20).map(x => ({ ...x, trazos: [CRUZ] }));
+ const sitio: Sitio = { tramo: tramos(LARGA)[0], s: 5 + 15 * 3, y: 1.25 };
+ // Sin empezar, a medio preparar en pequeño y ya hecha en pequeño.
+ for (const [cual, antes] of [['sin empezar', 0], ['a medias', 1], ['hecha', 2]] as const) {
+  const { p, hoja } = larga(), trazos = [CRUZ, CRUZ, CRUZ];
+  p.poner(lista.map((x, i) => (i === 15 ? { ...x, trazos } : x))); p.ver([55, 48]);
+  if (antes === 1) conReloj(3, () => { while (!hoja(15)) p.preparar(); });
+  if (antes === 2) while (p.preparar());
+  p.enCurso('m:g15', sitio, OTRO);
+  p.enCurso('m:g15', sitio, null);
+  while (p.preparar());
+  const l = lienzoDe(hoja(15));
+  assert.equal(l.width, 1024, cual);
+  assert.ok(lineas(l).includes('lineTo(1024,768)') && !lineas(l).includes('lineTo(640,480)'), `${cual}: ${lineas(l)}`);
+ }
+});
+test('ir y venir unos pasos no rehace ningún lienzo', () => {
+ for (const x of [70, 100, 113, 130]) {
+  const { p, lienzos, raiz } = larga();
+  p.poner(MUCHAS); ver(p, [x, 48]); ver(p, [x + 5.5, 48]); ver(p, [x, 48]);
+  const antes = lienzos.length;
+  for (let k = 0; k < 4; k++) { ver(p, [x + 5.5, 48]); ver(p, [x, 48]); }
+  assert.equal(lienzos.length, antes, String(x));
+  assert.equal(raiz.children.length, 36);
+ }
+});
+test('muchas en el mismo sitio: la recién llegada, que va encima, se ve entera aunque las demás ya tuvieran hoja', () => {
+ const { p, raiz } = larga(), monton = Array.from({ length: 41 }, (_, i): Pieza => ({ ...MUCHAS[0], id: `m:h${i}` }));
+ p.poner(monton.slice(0, 40)); ver(p, [55, 48]);
+ p.poner(monton); while (p.preparar());
+ const encima = raiz.children.reduce((a, b) => (ordenDe(b) > ordenDe(a) ? b : a));
+ assert.equal(p.tocada(rayoHacia(48))!.id, 'm:h40');
+ assert.equal(lienzoDe(encima).width, 1024);
+ assert.equal(raiz.children.length, 36);
+});
+test('pieza llena que aún no se ha visto: aunque no paren de llegar trazos, acaba por verse y con lo que toca', () => {
+ const { raiz, p } = nuevas(), trazos = Array.from({ length: 60 }, (_, k): Trazo => ({ ...T, puntos: [0, 0, 100 + k, -40], id: `t${k}` }));
+ let n = 0;
+ conReloj(3, () => {
+  p.poner([{ ...P, trazos: trazos.slice(0, 10) }]); p.ver([55, 48]);
+  while (n < 40 && !raiz.children[0]?.visible) { p.preparar(); n++; p.poner([{ ...P, trazos: trazos.slice(n, n + 10) }]); }
+  assert.ok(n < 20, `visible tras ${n}`);
+  while (p.preparar()) assert.equal(raiz.children[0].visible, true);
+ });
+ assert.equal(trazados(lienzoDe(raiz.children[0])), 10 * trazadosDe(T));
+});
