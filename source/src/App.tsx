@@ -10,5 +10,5 @@ export function App(){
  const [hash,setHash]=useState(location.hash);
  useEffect(()=>{const f=()=>setHash(location.hash);addEventListener('hashchange',f);return ()=>removeEventListener('hashchange',f);},[]);
  precargarCalle();
- return <LimiteDeError><React.Suspense fallback={<div className="calle"><p className="calle-mensaje" role="status">Cargando Malasaña…</p></div>}><VistaCalle cruce={ruta(hash).cruce} cargar={cargarZona}/></React.Suspense></LimiteDeError>;
+ return <LimiteDeError><React.Suspense fallback={<div className="calle calle-aire"><p className="calle-mensaje" role="status">Cargando Malasaña…</p></div>}><VistaCalle cruce={ruta(hash).cruce} cargar={cargarZona}/></React.Suspense></LimiteDeError>;
 }

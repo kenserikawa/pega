@@ -28,7 +28,7 @@ function usePulsadas(): ReadonlySet<string> {
   const baja = (e: KeyboardEvent) => { if (!e.ctrlKey && !e.metaKey && !e.altKey) poner(normal(e.key), true); };
   const sube = (e: KeyboardEvent) => poner(normal(e.key), false);
   // `buttons` y no `button`: con dos botones a la vez, el segundo no manda pointerdown ni pointerup.
-  const raton = (e: PointerEvent) => { if (e.pointerType === 'mouse') poner('clic', (e.buttons & 1) === 1); };
+  const raton = (e: PointerEvent) => { if (e.pointerType === 'mouse') { poner('clic', (e.buttons & 1) === 1); poner('central', (e.buttons & 4) === 4); } };
   const gira = () => { poner('rueda', true); clearTimeout(rueda); rueda = setTimeout(() => poner('rueda', false), RUEDA_MS); };
   const nada = () => setPulsadas(p => (p.size ? new Set() : p));
   // En captura: se encienden aunque otro se quede el evento.
@@ -51,12 +51,13 @@ function usePulsadas(): ReadonlySet<string> {
 const RATON: Record<Momento, string> = { aire: 'Girar', calle: 'Mirar', apuntar: 'Elegir pared', crear: 'Pintar' };
 const LETRAS = [['w', 'W'], ['a', 'A'], ['s', 'S'], ['d', 'D']];
 
-function Raton({ clic, rueda }: { clic: boolean; rueda: boolean }) {
+/** `central`: el dibujo señala la rueda, que también es un botón. */
+function Raton({ clic, rueda, central }: { clic: boolean; rueda: boolean; central?: boolean }) {
  return <svg className="calle-raton" viewBox="0 0 28 40" width="28" height="40">
   <rect x="1" y="1" width="26" height="38" rx="13" fill="#fff" />
   {clic && <path d="M14 1A13 13 0 0 0 1 14V17H14Z" fill="currentColor" />}
   <path d="M1 17H27M14 1V17" />
-  <rect x="11.5" y="6" width="5" height="8" rx="2.5" fill={rueda ? 'currentColor' : '#fff'} />
+  <rect x="11.5" y="6" width="5" height="8" rx="2.5" fill={rueda ? 'currentColor' : central ? '#9fb2ee' : '#fff'} />
   <rect x="1" y="1" width="26" height="38" rx="13" />
  </svg>;
 }
@@ -74,7 +75,8 @@ export function Teclas({ momento, mandos }: { momento: Momento; mandos: Mando[] 
     <span className="calle-tecla">{cap('Shift', '⇧ Mayús', 'calle-cap-mayus')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Deprisa' : 'Correr'}</span></span>
     <span className="calle-tecla">{cap(' ', 'Espacio', 'calle-cap-espacio')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Pintar' : 'Saltar'}</span></span>
    </>}
-   <span className="calle-tecla"><Raton clic={pulsadas.has('clic')} rueda={pulsadas.has('rueda') && (momento === 'aire' || momento === 'crear')} /><span className="calle-tecla-nombre">{RATON[momento]}</span></span>
+   <span className="calle-tecla"><Raton clic={pulsadas.has('clic')} rueda={pulsadas.has('rueda') && momento === 'crear'} /><span className="calle-tecla-nombre">{RATON[momento]}</span></span>
+   {!aPie && <span className="calle-tecla"><Raton clic={false} rueda={pulsadas.has('rueda') || pulsadas.has('central')} central /><span className="calle-tecla-nombre">Mover y acercar</span></span>}
   </div>
   <div className="calle-teclas-grupo">
    {mandos.map(m => <button key={m.tecla} className={`calle-tecla${m.principal ? ' calle-tecla-principal' : ''}`} type="button" disabled={m.inactivo} aria-disabled={m.apagado || undefined} onClick={m.al}>
