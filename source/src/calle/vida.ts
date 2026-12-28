@@ -1,15 +1,18 @@
 // La vida de la calle en la web: los árboles, el mobiliario y los locales de OpenStreetMap, que vienen en un fichero aparte. Se pide
 // después de enseñar el barrio y, si no llega, se juega sin él. Se dibuja solo lo que rodea a quien anda, en dos mallas que se
 // rehacen cada pocos metros: la de cerca, que da sombra y lo lleva todo, y la de lejos, que no (el mapa de sombras no llega) y lleva
-// solo los árboles, con menos detalle: cinco dibujos por fotograma.
+// solo los árboles, con menos detalle: cinco dibujos por fotograma. Y las palomas, lo único que se mueve: una malla más, dos dibujos
+// cuando hay alguna.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { type DatosVida, expandirVida } from '../../datos/lib/vida.ts';
 import { AJUSTES } from './ajustes.ts';
+import { Bandada } from './bandada.ts';
 import { dosTonos } from './estilo.ts';
 import { type Grafico, distanciaACaja } from './grafico.ts';
 import { type TrozoVida, filtrarVida, geometriaVida, obstaculosVida, trocearVida, unirVida } from './mobiliario.ts';
-import { type Mundo, ponerObstaculos } from './mundo.ts';
+import { type Mundo, ponerObstaculos, vistaLibre } from './mundo.ts';
+import { type Paloma, Palomas } from './palomas.ts';
 import { dibujarPictogramas } from './pictogramas.ts';
 
 /** Para buscar lo que hay alrededor de un punto sin recorrer el barrio entero. */
@@ -24,7 +27,16 @@ export type OpcionesVida = {
  avisar?: () => void;
  /** Llama a `f` pasados `ms` milisegundos. */
  despues?: (f: () => void, ms: number) => void;
+ /** ¿Ha pedido quien juega que se reduzca el movimiento? Entonces no hay palomas. */
+ quieto?: () => boolean;
+ /** El azar de las palomas, de 0 a 1. */
+ azar?: () => number;
 };
+
+/** Lo que una paloma posada puede apartarse del sitio por el que se pregunta si se ve, y lo que abulta una paloma, en metros. */
+const BULTO = { bandada: 2, paloma: 0.4 };
+/** Cuántas veces cuenta un banco o una fuente frente a un árbol al elegir dónde baja una bandada: les tiran más. */
+const QUERENCIA = 3;
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -39,8 +51,21 @@ function malla(material: THREE.Material, sombra: boolean): THREE.Mesh {
 
 export class Vida {
  readonly raiz = new THREE.Group();
- /** Una malla de un triángulo, oculta, con el material de las de verdad: para estrenar sus programas antes de bajar a la calle. */
+ /** Una malla de un triángulo y una pieza de paloma, ocultas, con el material de las de verdad: para estrenar sus programas antes de bajar a la calle. */
  readonly pruebas: THREE.Object3D[];
+ private readonly bandada = new Bandada();
+ private palomas: Palomas | null = null;
+ private hayPalomas = false;
+ private mundo: Mundo | null = null;
+ /** El reloj de las palomas (ms) y dónde estaba quien anda la última vez, para saber a qué velocidad va. */
+ private reloj: number | null = null;
+ private antes: Punto | null = null;
+ private readonly campo = new THREE.Frustum();
+ private readonly ojo: Punto = [0, 0];
+ private readonly esfera = new THREE.Sphere();
+ private readonly matriz = new THREE.Matrix4();
+ private readonly quieto: () => boolean;
+ private readonly azar: () => number;
  private readonly textura: THREE.Texture;
  private readonly material: THREE.MeshToonMaterial;
  private readonly cerca: THREE.Mesh;
@@ -68,6 +93,9 @@ export class Vida {
   this.ahora = o.ahora ?? (() => performance.now() / 1000);
   this.avisar = o.avisar ?? (() => {});
   this.despues = o.despues ?? ((f, ms) => { setTimeout(f, ms); });
+  const pocoMovimiento = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  this.quieto = o.quieto ?? (() => !!pocoMovimiento?.matches);
+  this.azar = o.azar ?? Math.random;
   // Los pictogramas de las banderolas y las rayas de los toldos, dibujados aquí mismo; casi todo lo demás apunta a su celda blanca.
   // Sin navegador (en las pruebas), un píxel blanco.
   if (typeof document === 'undefined') this.textura = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
@@ -80,11 +108,11 @@ export class Vida {
   this.lejos = malla(this.material, false);
   this.raiz.name = 'vida';
   this.raiz.visible = false;
-  this.raiz.add(this.cerca, this.lejos);
+  this.raiz.add(this.cerca, this.lejos, this.bandada.malla);
   const prueba = malla(this.material, true);
   for (const [nombre, n] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]] as [string, number][]) prueba.geometry.setAttribute(nombre, new THREE.BufferAttribute(new Float32Array(3 * n), n));
   prueba.frustumCulled = false;
-  this.pruebas = [prueba];
+  this.pruebas = [prueba, this.bandada.prueba];
  }
 
  private pedir() {
@@ -116,7 +144,7 @@ export class Vida {
   if (this.destruida) return false;
   if (this.estado === 'sin pedir') { this.pedir(); return false; }
   if (!this.datos) return false;
-  if (mundo && !this.chocan) { ponerObstaculos(mundo, obstaculosVida(this.datos)); this.chocan = true; return true; }
+  if (mundo && !this.chocan) { ponerObstaculos(mundo, obstaculosVida(this.datos)); this.chocan = true; this.mundo = mundo; return true; }
   if (!cerca || (this.centro && lejos(cerca, this.centro) < AJUSTES.vida.paso)) return false;
   const { vista, sombra, paso } = AJUSTES.vida;
   // En dos trabajos: primero lo de cerca, que se guarda; luego lo de lejos, y se cambian las dos a la vez.
@@ -159,17 +187,60 @@ export class Vida {
   this.raiz.visible = !!p;
  }
 
- /** Nada se mueve todavía. */
- animar(_ahora: number, _jugador: { p: Punto } | null, _camara: THREE.Camera): boolean {
-  return false;
+ /** ¿Se ve desde la cámara lo que hay en el suelo en p, a `bulto` metros a la redonda y a `alto` metros sobre el barrio? Las casas tapan (si `tapan`). */
+ private aLaVista(p: Punto, alto: number, bulto: number, tapan: boolean): boolean {
+  this.esfera.center.set(p[0], alto, p[1]);
+  this.esfera.radius = bulto;
+  if (!this.campo.intersectsSphere(this.esfera)) return false;
+  if (!tapan) return true;
+  const d = lejos(this.ojo, p);
+  return vistaLibre(this.mundo!, this.ojo, p, d) >= d - 1e-6;
+ }
+
+ /** Para las palomas: ¿se vería bajar una bandada en p? */
+ private seVe = (p: Punto): boolean => this.aLaVista(p, this.grafico.terreno.cota(p[0], p[1]), BULTO.bandada, true);
+ /** La que vuela se ve por encima de las casas. */
+ private seVeLa = (q: Paloma): boolean => this.aLaVista(q.p, q.y + 0.15, BULTO.paloma, q.estado !== 'vuela');
+
+ private sinPalomas() {
+  if (!this.hayPalomas) return;
+  this.palomas?.vaciar();
+  this.bandada.poner([]);
+  this.hayPalomas = false;
+ }
+
+ /**
+  * Mueve lo que se mueve (las palomas) hasta `ahora` (ms) y devuelve si hace falta otro fotograma: solo si alguna está a la vista.
+  * `jugador`: quien anda por la calle (null desde el aire: no hay palomas). Con «reducir movimiento», tampoco.
+  */
+ animar(ahora: number, jugador: { p: Punto } | null, camara: THREE.Camera): boolean {
+  const dt = this.reloj === null ? 0 : Math.min(0.1, Math.max(0, (ahora - this.reloj) / 1000));
+  this.reloj = ahora;
+  if (!jugador || this.destruida || this.quieto()) { this.sinPalomas(); this.antes = null; return false; }
+  if (!this.palomas) {
+   if (!this.datos || !this.mundo) return false;
+   const d = this.datos, queridas = [...d.bancos.map(b => b.p), ...d.fuentes];
+   this.palomas = new Palomas(this.mundo, [...d.arboles, ...Array.from({ length: QUERENCIA }, () => queridas).flat()], this.azar);
+  }
+  const p = jugador.p, v: Punto = this.antes && dt > 0 ? [(p[0] - this.antes[0]) / dt, (p[1] - this.antes[1]) / dt] : [0, 0];
+  this.antes = [p[0], p[1]];
+  camara.updateMatrixWorld();
+  this.campo.setFromProjectionMatrix(this.matriz.multiplyMatrices(camara.projectionMatrix, camara.matrixWorldInverse));
+  this.ojo[0] = camara.matrixWorld.elements[12];
+  this.ojo[1] = camara.matrixWorld.elements[14];
+  const lista = this.palomas.avanzar(dt, { p, v }, this.seVe);
+  if (lista.length || this.hayPalomas) this.bandada.poner(lista);
+  this.hayPalomas = lista.length > 0;
+  return lista.some(this.seVeLa);
  }
 
  destruir() {
   this.destruida = true;
   this.a_medias?.cerca.dispose();
-  for (const m of [this.cerca, this.lejos, ...this.pruebas as THREE.Mesh[]]) m.geometry.dispose();
+  for (const m of [this.cerca, this.lejos, this.pruebas[0] as THREE.Mesh]) m.geometry.dispose();
   this.material.dispose();
   this.textura.dispose();
+  this.bandada.destruir();
  }
 }
 

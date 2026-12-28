@@ -5,11 +5,12 @@ import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { compactarVida, type DatosVida, gradosARumbo, vidaVacia } from '../../datos/lib/vida.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
+import { azar } from '../calle/casas.ts';
 import { crearGrafico } from '../calle/grafico.ts';
 import { geometriaVida } from '../calle/mobiliario.ts';
 import { crearMundo, moverCuerpo, RADIO_POSTE } from '../calle/mundo.ts';
 import { LLANO } from '../calle/terreno.ts';
-import { Vida } from '../calle/vida.ts';
+import { type OpcionesVida, Vida } from '../calle/vida.ts';
 import { ZONA_PRUEBA } from './zonaPrueba.ts';
 
 const { vista: VISTA, sombra: SOMBRA, paso: PASO, espera: ESPERA } = AJUSTES.vida;
@@ -21,10 +22,11 @@ const triangulos = (o: THREE.Object3D) => (o as THREE.Mesh).geometry.getAttribut
 const respuesta = (cuerpo: unknown, ok = true) => ({ ok, status: ok ? 200 : 404, json: async () => cuerpo }) as Response;
 const tic = () => new Promise<void>(r => setImmediate(r));
 
-function montar(descargar: () => Promise<Response>) {
+function montar(descargar: () => Promise<Response>, mas: OpcionesVida = {}) {
  const avisos: number[] = [], esperas: { f: () => void; ms: number }[] = [], reloj = { t: 1000 };
- const vida = new Vida(crearGrafico(ZONA_PRUEBA), { descargar, ahora: () => reloj.t, avisar: () => avisos.push(reloj.t), despues: (f, ms) => esperas.push({ f, ms }) });
- const mallas = () => vida.raiz.children.filter(x => x.visible && triangulos(x) > 0);
+ const vida = new Vida(crearGrafico(ZONA_PRUEBA), { descargar, ahora: () => reloj.t, avisar: () => avisos.push(reloj.t), despues: (f, ms) => esperas.push({ f, ms }), quieto: () => false, azar: azar(11), ...mas });
+ // Las dos mallas de árboles, muebles y locales (la bandada de palomas va aparte).
+ const mallas = () => vida.raiz.children.slice(0, 2).filter(x => x.visible && triangulos(x) > 0);
  return { vida, avisos, esperas, reloj, mallas };
 }
 const buena = () => Promise.resolve(respuesta(compactarVida(DATOS)));
@@ -36,15 +38,17 @@ test('Vida: al crearla no pide nada ni está lista, y trae su malla de prueba, o
  const { vida, mallas } = montar(() => { pedidas++; return buena(); });
  assert.equal(pedidas, 0, 'el fichero se pide con el primer trabajo de fondo: después de enseñar el barrio');
  assert.equal(mallas().length, 0);
- assert.equal(vida.pruebas.length, 1);
+ assert.equal(vida.pruebas.length, 2, 'la de árboles y muebles, y la de las palomas');
  const prueba = vida.pruebas[0] as THREE.Mesh;
+ assert.ok((vida.pruebas[1] as THREE.InstancedMesh).isInstancedMesh && !vida.pruebas[1].visible);
  assert.equal(prueba.visible, false);
  assert.equal(prueba.frustumCulled, false, 'el ensayo tiene que dibujarla aunque no esté delante');
  assert.ok(prueba.castShadow && prueba.receiveShadow);
  for (const a of ['position', 'normal', 'color', 'uv']) assert.ok(prueba.geometry.getAttribute(a), a);
- assert.equal(vida.raiz.children.length, 2);
- for (const m of vida.raiz.children as THREE.Mesh[]) { assert.equal(m.material, prueba.material); assert.equal(m.receiveShadow, true); assert.equal(m.matrixAutoUpdate, false); }
- assert.deepEqual((vida.raiz.children as THREE.Mesh[]).map(m => m.castShadow), [true, false], 'solo la de cerca da sombra: el mapa de sombras no llega más lejos');
+ assert.equal(vida.raiz.children.length, 3);
+ assert.ok((vida.raiz.children[2] as THREE.InstancedMesh).isInstancedMesh && !vida.raiz.children[2].visible, 'la bandada, vacía');
+ for (const m of vida.raiz.children.slice(0, 2) as THREE.Mesh[]) { assert.equal(m.material, prueba.material); assert.equal(m.receiveShadow, true); assert.equal(m.matrixAutoUpdate, false); }
+ assert.deepEqual((vida.raiz.children as THREE.Mesh[]).map(m => m.castShadow), [true, false, false], 'solo la de cerca da sombra: el mapa de sombras no llega más lejos');
  const mat = prueba.material as THREE.MeshToonMaterial;
  assert.ok(mat.isMeshToonMaterial && mat.vertexColors && mat.map && mat.gradientMap);
  assert.equal(vida.animar(0, null, new THREE.PerspectiveCamera()), false);
@@ -200,4 +204,120 @@ test('Vida: en el navegador, la textura son los pictogramas, dibujados al arranc
   for (const k of ['fillRect', 'strokeRect', 'stroke', 'fill']) assert.ok(llamadas.has(k), k);
   vida.destruir();
  } finally { delete mundo.document; }
+});
+
+// —— Palomas ——
+
+/** Una cámara a la altura de los ojos en `p`, mirando hacia `hacia`. */
+function camaraEn(p: Punto, hacia: Punto): THREE.PerspectiveCamera {
+ const c = new THREE.PerspectiveCamera(65, 16 / 10, 0.1, 500);
+ c.position.set(p[0], 1.6, p[1]);
+ c.lookAt(hacia[0], 1, hacia[1]);
+ c.updateMatrixWorld();
+ return c;
+}
+const bandadaDe = (vida: Vida) => vida.raiz.children[2] as THREE.InstancedMesh;
+/** La vida con su fichero y su mundo, lista para animar; el árbol de DATOS queda a 20 m al sur de YO. */
+async function conMundo(mas: OpcionesVida = {}) {
+ const r = montar(buena, mas), mundo = crearMundo(ZONA_PRUEBA);
+ r.vida.trabajar(null, null);
+ await tic();
+ todo(r.vida, AQUI, mundo);
+ return r;
+}
+const YO: Punto = [100, 80];
+/** Anima `segundos` a diez fotogramas por segundo; devuelve lo que dijo `animar` en cada uno. */
+function animar(vida: Vida, desde: number, segundos: number, camara: THREE.Camera, jugador: { p: Punto } | null = { p: YO }): boolean[] {
+ const r: boolean[] = [];
+ for (let ms = desde; ms < desde + segundos * 1000; ms += 100) r.push(vida.animar(ms, jugador, camara));
+ return r;
+}
+
+/** Dónde está cada paloma de la bandada (su cuerpo, la primera de sus cinco piezas). */
+function cuerpos(vida: Vida): THREE.Vector3[] {
+ const b = bandadaDe(vida), m = new THREE.Matrix4(), r: THREE.Vector3[] = [];
+ for (let i = 0; i < b.count; i += 5) { b.getMatrixAt(i, m); r.push(new THREE.Vector3().setFromMatrixPosition(m)); }
+ return r;
+}
+/** ¿Hay alguna paloma en el campo de la cámara? `holgura`: cuántos metros fuera del campo cuentan todavía. (En la zona de prueba no hay casas que las tapen.) */
+function aLaVista(vida: Vida, camara: THREE.Camera, holgura = 0): boolean {
+ const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camara.projectionMatrix, camara.matrixWorldInverse));
+ return cuerpos(vida).some(p => f.intersectsSphere(new THREE.Sphere(p, holgura)));
+}
+
+test('Vida: las palomas bajan donde no se ven y, mientras no se ven, no piden fotogramas; al mirarlas, sí', async () => {
+ const { vida } = await conMundo(), deEspaldas = camaraEn(YO, [100, 0]);
+ assert.equal(bandadaDe(vida).count, 0);
+ let habia = 0, pedidos = 0;
+ for (let ms = 0; ms < 30000; ms += 100) {
+  const pide = vida.animar(ms, { p: YO }, deEspaldas), hay = bandadaDe(vida).count;
+  if (hay > habia) assert.ok(!aLaVista(vida, deEspaldas), 'una bandada ha bajado a la vista');
+  if (aLaVista(vida, deEspaldas)) assert.equal(pide, true, 'se mueven a la vista: hace falta otro fotograma');
+  if (!aLaVista(vida, deEspaldas, 1)) assert.equal(pide, false, 'nadie las ve: el bucle de dibujo puede dormirse');
+  habia = hay;
+  if (pide) pedidos++;
+ }
+ assert.ok(bandadaDe(vida).count >= 3 * 5 && bandadaDe(vida).visible, `${bandadaDe(vida).count} piezas`);
+ assert.ok(pedidos < 150, `casi siempre fuera de la vista, y se han pedido ${pedidos} fotogramas de 300`);
+ // Al volverse hacia una de ellas, hay que seguir dibujando.
+ const una = cuerpos(vida)[0];
+ assert.equal(vida.animar(30000, { p: YO }, camaraEn(YO, [una.x, una.z])), true);
+ // Desde el aire (sin jugador) se van, y no se pide nada.
+ assert.equal(vida.animar(30100, null, deEspaldas), false);
+ assert.deepEqual([bandadaDe(vida).count, bandadaDe(vida).visible], [0, false]);
+});
+
+test('Vida: mirando hacia el banco y el árbol, y sin otra acera de calle a mano, no baja ninguna (no aparecen de la nada)', async () => {
+ // YO está a 80 m de la única calle de la zona de prueba: fuera de ese banco y ese árbol no hay dónde bajar.
+ const { vida } = await conMundo(), deFrente = camaraEn(YO, [100, 100]);
+ assert.ok(animar(vida, 0, 30, deFrente).every(x => x === false));
+ assert.equal(bandadaDe(vida).count, 0);
+ // Al darles la espalda, bajan.
+ animar(vida, 30000, 15, camaraEn(YO, [100, 0]));
+ assert.ok(bandadaDe(vida).count >= 3 * 5);
+});
+
+test('Vida: con «reducir movimiento» no hay palomas y nunca se pide un fotograma', async () => {
+ const { vida } = await conMundo({ quieto: () => true }), deEspaldas = camaraEn(YO, [100, 0]), deFrente = camaraEn(YO, [100, 100]);
+ assert.ok(animar(vida, 0, 30, deEspaldas).every(x => x === false));
+ assert.equal(vida.animar(30000, { p: YO }, deFrente), false);
+ assert.deepEqual([bandadaDe(vida).count, bandadaDe(vida).visible], [0, false]);
+});
+
+test('Vida: si se activa «reducir movimiento» con palomas en la calle, se van', async () => {
+ let quieto = false;
+ const { vida } = await conMundo({ quieto: () => quieto }), deEspaldas = camaraEn(YO, [100, 0]);
+ animar(vida, 0, 30, deEspaldas);
+ assert.ok(bandadaDe(vida).count > 0);
+ quieto = true;
+ assert.equal(vida.animar(30000, { p: YO }, camaraEn(YO, [100, 100])), false);
+ assert.equal(bandadaDe(vida).count, 0);
+});
+
+test('Vida: sin fichero o sin mundo no hay palomas, y animar no falla', async () => {
+ const sinFichero = montar(() => Promise.resolve(respuesta(null, false)));
+ sinFichero.vida.trabajar(null, null);
+ await tic();
+ assert.ok(animar(sinFichero.vida, 0, 5, camaraEn(YO, [100, 0])).every(x => x === false));
+ const sinMundo = montar(buena);
+ sinMundo.vida.trabajar(null, null);
+ await tic();
+ assert.ok(animar(sinMundo.vida, 0, 5, camaraEn(YO, [100, 0])).every(x => x === false));
+ assert.equal(bandadaDe(sinMundo.vida).count, 0);
+});
+
+test('Vida: al acercarse a una bandada, echa a volar', async () => {
+ const { vida } = await conMundo(), deEspaldas = camaraEn(YO, [100, 0]);
+ animar(vida, 0, 30, deEspaldas);
+ const m = new THREE.Matrix4(), cuerpo = new THREE.Vector3();
+ bandadaDe(vida).getMatrixAt(0, m);
+ cuerpo.setFromMatrixPosition(m);
+ const suelo = cuerpo.y;
+ // De un fotograma a otro, a dos metros de la primera paloma (andando: 1 m/s).
+ const junto: Punto = [cuerpo.x, cuerpo.z - 2];
+ vida.animar(30000, { p: [junto[0], junto[1] - 0.1] }, deEspaldas);
+ animar(vida, 30100, 1.5, deEspaldas, { p: junto });
+ bandadaDe(vida).getMatrixAt(0, m);
+ assert.ok(new THREE.Vector3().setFromMatrixPosition(m).y > suelo + 1, 'ya va por el aire');
+ vida.destruir();
 });
