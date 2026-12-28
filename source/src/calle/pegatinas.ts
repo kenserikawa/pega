@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import type { Pegable, Punto } from '../../datos/lib/tipos.ts';
 import { dosTonos } from './estilo.ts';
 import type { Pegatina } from './guardado.ts';
-import { FAROLA, POSTE_SENAL, SEMAFORO } from './objetos.ts';
+import { FAROLA, POSTE_SENAL, SEGMENTOS, SEMAFORO } from './objetos.ts';
 import { TONO_PAPEL } from './posteres.ts';
-import { LADO_PEGATINA, type SitioObjeto, type Superficie, esquinas, puntoDe, superficies } from './superficies.ts';
+import { LADO_PEGATINA, type Cilindro, type Plana, type SitioObjeto, type Superficie, esquinas, puntoDe, superficies } from './superficies.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 
 /** Una hoja de `lado` px con casillas de 128; `pintar` dibuja la firma en su casilla y llama a `listo` al cargar la imagen. */
@@ -17,7 +17,8 @@ export type FabricaAtlas = (lado: number, tinta: string) => AtlasFirmas;
 const CERCA = 50, MOVERSE = 10;
 const CASILLA = 128, MARGEN_FIRMA = 12, FILO = 2, MARGEN_FILO = 3;
 const LADOS = [512, 1024, 2048], FIRMAS_MAX = (2048 / CASILLA) ** 2;
-const COLUMNAS = 8, TRIANGULOS = COLUMNAS * 2;
+/** Los postes se dibujan como prismas de SEGMENTOS lados, con una arista en el ángulo 0. */
+const ANGULO_LADO = 2 * Math.PI / SEGMENTOS;
 const SEPARACION = 0.001, CAPA = 0.0005;
 const SOLAPE = 0.13; // girada 15°, la caja de la pegatina mide 12,2 cm: más lejos que esto no se tocan
 /** La vista previa: algo transparente, sobre una hoja de tinta que asoma 1 cm. */
@@ -75,26 +76,65 @@ export const atlasDeLienzo: FabricaAtlas = (lado, tinta) => {
 
 type Hoja = { pos: number[]; nor: number[]; uv: number[]; indices: number[] };
 
+/** Un punto de la pegatina: `x`, `y` en metros de la cara (en un cilindro, x es el arco), y `a`, `b` de 0 a 1 dentro de ella. */
+type Vertice = { x: number; y: number; a: number; b: number };
+
+/** Lo que queda de un polígono convexo a un lado de la vertical x = `corte` (`lado` 1: a la derecha; −1: a la izquierda). */
+function recortar(poligono: Vertice[], corte: number, lado: 1 | -1): Vertice[] {
+ const r: Vertice[] = [];
+ poligono.forEach((p, i) => {
+  const q = poligono[(i + 1) % poligono.length], dp = (p.x - corte) * lado, dq = (q.x - corte) * lado;
+  if (dp >= 0) r.push(p);
+  if (dp * dq >= 0) return;
+  const t = dp / (dp - dq), entre = (m: number, n: number) => m + t * (n - m);
+  r.push({ x: corte, y: entre(p.y, q.y), a: entre(p.a, q.a), b: entre(p.b, q.b) });
+ });
+ return r;
+}
+
+const areaDe = (poligono: Vertice[]) => poligono.reduce((s, p, i) => { const q = poligono[(i + 1) % poligono.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2;
+
+/** Corta el cuadrado por las aristas del poste: cada trozo va plano sobre su lado del prisma, así que las capas son paralelas y nunca se cruzan. */
+function enCilindro(c: Cilindro, cuadrado: Vertice[], fuera: number): { trozo: Vertice[]; punto: (p: Vertice) => Punto; normal: (p: Vertice) => Punto }[] {
+ const ancho = c.r * ANGULO_LADO, xs = cuadrado.map(p => p.x), r = c.r + fuera / Math.cos(ANGULO_LADO / 2);
+ const arista = (k: number): Punto => [c.eje[0] + Math.sin(k * ANGULO_LADO) * r, c.eje[1] + Math.cos(k * ANGULO_LADO) * r];
+ const trozos = [];
+ for (let k = Math.floor(Math.min(...xs) / ancho); k * ancho < Math.max(...xs); k++) {
+  const trozo = recortar(recortar(cuadrado, k * ancho, 1), (k + 1) * ancho, -1);
+  if (areaDe(trozo) < 1e-10) continue; // solo roza la arista
+  const [x0, z0] = arista(k), [x1, z1] = arista(k + 1);
+  trozos.push({
+   trozo,
+   punto: (p: Vertice): Punto => { const t = p.x / ancho - k; return [x0 + t * (x1 - x0), z0 + t * (z1 - z0)]; },
+   normal: (p: Vertice): Punto => [Math.sin(p.x / c.r), Math.cos(p.x / c.r)], // como las del poste
+  });
+ }
+ return trozos;
+}
+
+/** En una cara plana, el cuadrado entero. La derecha, mirándola de frente, es [nz, −nx]. */
+function enPlana(c: Plana, cuadrado: Vertice[], fuera: number): ReturnType<typeof enCilindro> {
+ const [nx, nz] = c.normal, [x, , z] = c.centro;
+ return [{ trozo: cuadrado, punto: p => [x + nz * p.x + nx * fuera, z - nx * p.x + nz * fuera], normal: () => c.normal }];
+}
+
 /**
- * Vértices de una pegatina: una rejilla de 8 × 1 que se dobla sobre su superficie.
+ * Vértices de una pegatina pegada a lo que se dibuja: a los lados del prisma del poste, o a la cara plana.
  * `pie`: la altura del terreno al pie del objeto. `fuera`: metros por fuera de la superficie. `uv`: u0, v0, u1, v1.
  */
 export function hoja(s: SitioObjeto, pie: number, fuera: number, uv: [number, number, number, number], lado = LADO_PEGATINA): Hoja {
  const h: Hoja = { pos: [], nor: [], uv: [], indices: [] };
- const p = s.superficie, [a, b, , d] = esquinas(s), k = lado / LADO_PEGATINA;
- const x0 = p.tipo === 'cilindro' ? s.u * p.r : s.u;
- for (let fila = 0; fila < 2; fila++) for (let i = 0; i <= COLUMNAS; i++) {
-  const t = i / COLUMNAS;
-  const x = x0 + (a[0] + t * (b[0] - a[0]) + fila * (d[0] - a[0]) - x0) * k;
-  const y = s.v + (a[1] + t * (b[1] - a[1]) + fila * (d[1] - a[1]) - s.v) * k;
-  const { centro, normal } = puntoDe({ ...s, u: p.tipo === 'cilindro' ? x / p.r : x, v: y }, fuera);
-  h.pos.push(centro[0], pie + centro[1], centro[2]);
-  h.nor.push(normal[0], 0, normal[1]);
-  h.uv.push(uv[0] + t * (uv[2] - uv[0]), fila ? uv[3] : uv[1]);
- }
- for (let i = 0; i < COLUMNAS; i++) {
-  const j = i + COLUMNAS + 1;
-  h.indices.push(i, i + 1, j + 1, i, j + 1, j); // antihorario visto desde fuera
+ const p = s.superficie, k = lado / LADO_PEGATINA, x0 = p.tipo === 'cilindro' ? s.u * p.r : s.u, y0 = p.tipo === 'cilindro' ? 0 : p.centro[1];
+ const cuadrado = esquinas(s).map(([x, y], i): Vertice => ({ x: x0 + (x - x0) * k, y: s.v + (y - s.v) * k, a: i === 1 || i === 2 ? 1 : 0, b: i >= 2 ? 1 : 0 }));
+ for (const { trozo, punto, normal } of p.tipo === 'cilindro' ? enCilindro(p, cuadrado, fuera) : enPlana(p, cuadrado, fuera)) {
+  const base = h.pos.length / 3;
+  for (const v of trozo) {
+   const [x, z] = punto(v), [nx, nz] = normal(v);
+   h.pos.push(x, pie + y0 + v.y, z);
+   h.nor.push(nx, 0, nz);
+   h.uv.push(uv[0] + v.a * (uv[2] - uv[0]), uv[1] + v.b * (uv[3] - uv[1]));
+  }
+  for (let i = 2; i < trozo.length; i++) h.indices.push(base, base + i - 1, base + i); // antihorario visto desde fuera
  }
  return h;
 }
@@ -159,7 +199,7 @@ export class Pegatinas {
  private desde: Punto | null = null;
  private hechoEn: Punto | null = null;    // desde dónde se eligieron las de la malla; null: hay que rehacerla
  private malla: THREE.Mesh | null = null;
- private ids: string[] = [];              // la pegatina de cada TRIANGULOS triángulos de la malla
+ private tramos: { id: string; hasta: number }[] = []; // hasta qué triángulo de la malla (sin incluirlo) llega cada pegatina
  private material: THREE.MeshToonMaterial | null = null;
  private atlas: AtlasFirmas | null = null;
  private lado = 0;
@@ -191,12 +231,11 @@ export class Pegatinas {
    const { sitio } = v, { objeto: id, parte, cara } = sitio.superficie;
    const capa = capasPegatinas([...this.lista, { id: '', firma: v.firma, objeto: id, parte, cara, u: sitio.u, v: sitio.v, giro: sitio.giro, fecha: '' }]).get('')!;
    const pie = this.terreno.cota(...objeto.p), fuera = SEPARACION + CAPA * capa;
-   const geometria = geometriaDe([
-    hoja(sitio, pie, fuera, [0, 0, 1, 1], LADO_PEGATINA + 2 * PREVIA.marco),
-    hoja(sitio, pie, fuera + PREVIA.sobreMarco, [0, 0, 1, 1]),
-   ]);
-   geometria.addGroup(0, TRIANGULOS * 3, 0);
-   geometria.addGroup(TRIANGULOS * 3, TRIANGULOS * 3, 1);
+   const marco = hoja(sitio, pie, fuera, [0, 0, 1, 1], LADO_PEGATINA + 2 * PREVIA.marco);
+   const papel = hoja(sitio, pie, fuera + PREVIA.sobreMarco, [0, 0, 1, 1]);
+   const geometria = geometriaDe([marco, papel]);
+   geometria.addGroup(0, marco.indices.length, 0);
+   geometria.addGroup(marco.indices.length, papel.indices.length, 1);
    if (this.vista?.imagen !== v.imagen) { this.quitarPrevia(); this.vista = this.crearVista(v.imagen); }
    const { malla } = this.vista!;
    malla.geometry.dispose();
@@ -217,7 +256,7 @@ export class Pegatinas {
  tocada(rayo: THREE.Raycaster): { id: string; distancia: number } | null {
   if (!this.malla?.visible) return null;
   const [x] = rayo.intersectObject(this.malla, false);
-  return x ? { id: this.ids[Math.floor(x.faceIndex! / TRIANGULOS)], distancia: x.distance } : null;
+  return x ? { id: this.tramos.find(t => x.faceIndex! < t.hasta)!.id, distancia: x.distance } : null;
  }
 
  destruir(): void {
@@ -265,7 +304,7 @@ export class Pegatinas {
   this.raiz.remove(this.malla);
   this.malla.geometry.dispose();
   this.malla = null;
-  this.ids = [];
+  this.tramos = [];
  }
 
  private quitarAtlas() {
@@ -303,9 +342,10 @@ export class Pegatinas {
   for (const { p } of cercanas) if (firmas.size < FIRMAS_MAX) firmas.add(p.firma);
   this.repartir(firmas);
   const dibujadas = cercanas.filter(x => firmas.has(x.p.firma));
-  const geometria = geometriaDe(dibujadas.map(x => hoja(x.sitio, x.pie, SEPARACION + CAPA * x.capa, uvDe(this.casillas.get(x.p.firma)!, this.lado))));
-  this.ids = dibujadas.map(x => x.p.id);
-  this.malla = new THREE.Mesh(geometria, this.material!);
+  const hojas = dibujadas.map(x => hoja(x.sitio, x.pie, SEPARACION + CAPA * x.capa, uvDe(this.casillas.get(x.p.firma)!, this.lado)));
+  let hasta = 0;
+  this.tramos = dibujadas.map((x, i) => ({ id: x.p.id, hasta: hasta += hojas[i].indices.length / 3 }));
+  this.malla = new THREE.Mesh(geometriaDe(hojas), this.material!);
   this.malla.name = 'pegatinas';
   this.malla.receiveShadow = true;
   this.malla.matrixAutoUpdate = false;

@@ -38,23 +38,92 @@ const mallas = (raiz: THREE.Group) => todas(raiz).filter(m => m.visible && m.nam
 const previas = (raiz: THREE.Group) => todas(raiz).filter(m => m.name === 'previa');
 const triangulos = (m: THREE.Mesh) => m.geometry.index!.count / 3;
 const alturas = (m: THREE.Mesh) => { const a = m.geometry.getAttribute('position'); return Array.from({ length: a.count }, (_, i) => a.getY(i)); };
-/** Lo que se separa del eje de la farola de [0, 10] el vértice más lejano y el más cercano. */
-const radios = (m: THREE.Mesh) => {
- const a = m.geometry.getAttribute('position'), r = Array.from({ length: a.count }, (_, i) => Math.hypot(a.getX(i), a.getZ(i) - 10));
- return [Math.min(...r), Math.max(...r)];
+/** Lo que se separan del eje de la farola de [0, 10] los lados de la malla: el que menos y el que más. */
+const extremos = (m: THREE.Mesh) => {
+ const g = m.geometry, d = separaciones({ pos: Array.from(g.getAttribute('position').array), nor: [], uv: [], indices: Array.from(g.index!.array) }, [0, 10]);
+ return [Math.min(...d) - 0.07 * APOTEMA, Math.max(...d) - 0.07 * APOTEMA];
 };
+/** Los triángulos de unas pegatinas de la columna. */
+const suyos = (...lista: Pegatina[]) => lista.reduce((n, p) => n + hoja({ superficie: columna, u: p.u, v: p.v, giro: p.giro }, 0, 0.001, ENTERA).indices.length / 3, 0);
 
-test('hoja: en la columna, todos los puntos a la misma distancia del eje', () => {
- const h = hoja(encajar(columna, 0.5, 1.5, 0.2)!, 3, 0.001, [0, 0, 1, 1]); // farola en [0, 10], pie a 3 m
- for (let i = 0; i < h.pos.length; i += 3) cerca(Math.hypot(h.pos[i], h.pos[i + 2] - 10), 0.071);
- const ys = h.pos.filter((_, i) => i % 3 === 1);
- assert.ok(Math.min(...ys) > 4.4 && Math.max(...ys) < 4.6);
+type Hoja = ReturnType<typeof hoja>;
+const ENTERA: [number, number, number, number] = [0, 0, 1, 1];
+const LADO_PRISMA = Math.PI / 6, APOTEMA = Math.cos(Math.PI / 12);
+const trianguloDe = (h: Hoja, t: number) => [0, 1, 2].map(k => new THREE.Vector3(...h.pos.slice(h.indices[t + k] * 3, h.indices[t + k] * 3 + 3))) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+const area = (h: Hoja) => { let a = 0; for (let t = 0; t < h.indices.length; t += 3) a += new THREE.Triangle(...trianguloDe(h, t)).getArea(); return a; };
+/** La normal del lado del prisma (12 caras, aristas cada 30° desde +z) en el que cae un triángulo, por su centro. */
+function normalDeLado([a, b, c]: THREE.Vector3[], [x, z]: Punto): THREE.Vector3 {
+ const m = a.clone().add(b).add(c).divideScalar(3), lado = (Math.floor(Math.atan2(m.x - x, m.z - z) / LADO_PRISMA) + 0.5) * LADO_PRISMA;
+ return new THREE.Vector3(Math.sin(lado), 0, Math.cos(lado));
+}
+/** Lo que cada vértice se separa del eje, medido en la normal de su lado. */
+function separaciones(h: Hoja, eje: Punto): number[] {
+ const r: number[] = [];
+ for (let t = 0; t < h.indices.length; t += 3) {
+  const tri = trianguloDe(h, t), n = normalDeLado(tri, eje);
+  for (const p of tri) r.push((p.x - eje[0]) * n.x + (p.z - eje[1]) * n.z);
+ }
+ return r;
+}
+const posteSenal = parte(senal, 'poste');
+
+test('hoja: en un cilindro cada trozo va plano sobre un lado del prisma que se dibuja', () => {
+ for (const [s, eje, r] of [[columna, farola.p, 0.07], [posteSenal, senal.p, 0.038]] as const) for (const giro of [0, 0.2, -0.26]) {
+  const h = hoja({ superficie: s, u: 0.5, v: 1.5, giro }, 3, 0.001, ENTERA);
+  for (const d of separaciones(h, eje)) cerca(d, r * APOTEMA + 0.001);
+  const ys = h.pos.filter((_, i) => i % 3 === 1);
+  assert.ok(Math.min(...ys) > 4.4 && Math.max(...ys) < 4.6);
+ }
+});
+test('hoja: dos solapadas y giradas al revés van paralelas, a medio milímetro', () => {
+ const giro = Math.PI / 12, abajo = hoja({ superficie: posteSenal, u: 0.3, v: 1.5, giro }, 0, 0.001, ENTERA);
+ for (const du of [0, 0.05, 0.13, 0.26, 0.7, -0.4]) {
+  const encima = hoja({ superficie: posteSenal, u: 0.3 + du, v: 1.52, giro: -giro }, 0, 0.0015, ENTERA);
+  let n = 0;
+  for (let t = 0; t < encima.indices.length; t += 3) {
+   const tri = trianguloDe(encima, t), normal = normalDeLado(tri, senal.p), [a, b, c] = tri;
+   for (let i = 1; i < 12; i++) for (let j = 1; i + j < 12; j++) {
+    const p = a.clone().multiplyScalar(1 - (i + j) / 12).addScaledVector(b, i / 12).addScaledVector(c, j / 12);
+    // desde el eje, a la misma altura y en el mismo ángulo: dónde está la de abajo
+    const eje = new THREE.Vector3(senal.p[0], p.y, senal.p[1]), rayo = new THREE.Ray(eje, p.clone().sub(eje).normalize());
+    for (let k = 0; k < abajo.indices.length; k += 3) {
+     const q = rayo.intersectTriangle(...trianguloDe(abajo, k), false, new THREE.Vector3());
+     if (!q) continue;
+     cerca(p.clone().sub(q).dot(normal), 0.0005); n++;
+    }
+   }
+  }
+  assert.ok(n > 300, `solo ${n} puntos con u + ${du}`);
+ }
+});
+test('hoja: el área es la de la pegatina, y en un cilindro la de las cuerdas en vez de los arcos', () => {
+ cerca(area(hoja({ superficie: parte(senal, 'placa:0'), u: 0.02, v: 0, giro: 0.2 }, 0, 0.001, ENTERA)), 0.01, 1e-9);
+ for (const [s, r] of [[columna, 0.07], [posteSenal, 0.038]] as const) for (const u of [0, 0.5, 2]) {
+  const cuerda = 2 * (r + 0.001 / APOTEMA) * Math.sin(Math.PI / 12);
+  cerca(area(hoja({ superficie: s, u, v: 1.5, giro: 0.2 }, 0, 0.001, ENTERA)), 0.01 * cuerda / (r * LADO_PRISMA), 1e-9);
+ }
+});
+test('hoja: la que cruza ±π es continua y mide lo mismo', () => {
+ const en = (u: number) => hoja({ superficie: posteSenal, u, v: 1.5, giro: 0.2 }, 0, 0.001, ENTERA);
+ for (const u of [Math.PI, 3.1, -3.1]) {
+  const h = en(u);
+  cerca(area(h), area(en(0.5)), 1e-9);
+  // continua: ningún triángulo es más ancho que un lado del prisma, y una vuelta entera da la misma hoja
+  for (let t = 0; t < h.indices.length; t += 3) {
+   const [a, b, c] = trianguloDe(h, t);
+   for (const [p, q] of [[a, b], [b, c], [c, a]]) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.0205);
+  }
+  en(u - Math.sign(u) * 2 * Math.PI).pos.forEach((x, i) => cerca(x, h.pos[i], 1e-9));
+ }
+});
+test('hoja: en una cara plana, dos triángulos', () => {
+ assert.equal(hoja({ superficie: parte(senal, 'placa:0'), u: 0, v: 0, giro: 0.2 }, 0, 0.001, ENTERA).indices.length, 6);
 });
 test('hoja: las caras miran hacia fuera', () => {
  for (const s of [columna, parte(senal, 'placa:0', 0), parte(senal, 'placa:0', 1)]) {
   const sitio = encajar(s, 0.15, s === columna ? 1.5 : 0, 0.2)!, h = hoja(sitio, 0, 0.001, [0, 0, 1, 1]);
   const punto = (a: number[], i: number) => new THREE.Vector3(...a.slice(i * 3, i * 3 + 3));
-  assert.equal(h.indices.length, 16 * 3);
+  assert.ok(h.indices.length > 0);
   const [nx, nz] = puntoDe(sitio, 0).normal;
   assert.ok(punto(h.nor, h.indices[0]).dot(new THREE.Vector3(nx, 0, nz)) > 0);
   for (let t = 0; t < h.indices.length; t += 3) {
@@ -102,7 +171,7 @@ test('muchas pegatinas de varias firmas son una sola malla', () => {
  const treinta = Array.from({ length: 30 }, (_, i): Pegatina => ({ ...PEG, id: `s${i}`, firma: `f${i % 3}`, u: i, v: 0.7 + i * 0.05 }));
  p.poner(treinta, muchasFirmas(3)); p.ver([0, 12]);
  assert.equal(mallas(raiz).length, 1); assert.deepEqual(lados, [512]);
- assert.equal(triangulos(mallas(raiz)[0]), 30 * 16);
+ assert.equal(triangulos(mallas(raiz)[0]), suyos(...treinta));
 });
 test('el atlas crece al pasar de 16 firmas y con 300 se quedan las 256 más cercanas', () => {
  // una farola cada 10 cm: la firma f0 es la más cercana y la f299 la más lejana
@@ -120,7 +189,7 @@ test('el atlas crece al pasar de 16 firmas y con 300 se quedan las 256 más cerc
  assert.deepEqual(new Set(pedidas.map(x => x.firma)), new Set(Object.values(muchasFirmas(256))));
  assert.equal(new Set(pedidas.map(x => x.casilla)).size, 256); assert.equal(pedidas.length, 256);
  assert.ok(pedidas.every(x => x.casilla >= 0 && x.casilla < 256));
- assert.equal(triangulos(mallas(raiz)[0]), 256 * 16);
+ assert.equal(triangulos(mallas(raiz)[0]), 256 * suyos(PEG));
 });
 test('con sitio en el atlas, solo se pinta la firma nueva, en la casilla que quedó libre', () => {
  const { p, atlas } = nuevo(), tres = muchasFirmas(3);
@@ -147,15 +216,15 @@ test('se rehace al moverse más de 10 m, y lo que está a 40 m está siempre', (
  const { raiz, p } = nuevo([farola, farolaEn('farola:2', [0, 62])]);
  p.poner([PEG, { ...PEG, id: 's2', objeto: 'farola:2' }], firmas);
  p.ver([0, 11]); const primera = mallas(raiz)[0];
- assert.equal(triangulos(primera), 16); // la segunda está a 51 m
+ assert.equal(triangulos(primera), suyos(PEG)); // la segunda está a 51 m
  p.ver([0, 21]); assert.equal(mallas(raiz)[0], primera);
- p.ver([0, 22]); assert.equal(triangulos(mallas(raiz)[0]), 32);
+ p.ver([0, 22]); assert.equal(triangulos(mallas(raiz)[0]), suyos(PEG, ENCIMA));
  assert.equal(todas(raiz).length, 1);
 });
 test('lo que se pone estando en el aire se ve al bajar al mismo sitio', () => {
  const { raiz, p } = nuevo(); p.poner([PEG], firmas); p.ver([0, 12]); p.ver(null);
  p.poner([PEG, ENCIMA], firmas); assert.equal(mallas(raiz).length, 0);
- p.ver([0, 12]); assert.equal(triangulos(mallas(raiz)[0]), 32);
+ p.ver([0, 12]); assert.equal(triangulos(mallas(raiz)[0]), suyos(PEG, ENCIMA));
 });
 test('la de un objeto que ya no existe no se dibuja ni rompe', () => {
  const { raiz, p } = nuevo();
@@ -193,8 +262,8 @@ test('capasPegatinas: sin tope, y cada una sobre la más alta de las que tapa', 
 });
 test('la primera a 1 mm y cada solapada, medio más fuera', () => {
  const { raiz, p } = nuevo(); p.poner([PEG, ENCIMA], firmas); p.ver([0, 12]);
- const [min, max] = radios(mallas(raiz)[0]);
- cerca(min, 0.071); cerca(max, 0.0715);
+ const [min, max] = extremos(mallas(raiz)[0]);
+ cerca(min, 0.001); cerca(max, 0.0015);
 });
 
 const rayo = () => new THREE.Raycaster(new THREE.Vector3(0, 1.5, 13), new THREE.Vector3(0, 0, -1));
@@ -203,9 +272,18 @@ test('tocada: devuelve la de encima; la oculta no se toca ni se ve', () => {
  const t = p.tocada(rayo())!;
  assert.equal(t.id, 's2'); cerca(t.distancia, 3 - 0.0715, 1e-3);
  p.ocultar('s2');
- assert.equal(p.tocada(rayo())?.id, 's1'); assert.equal(triangulos(mallas(raiz)[0]), 16);
+ assert.equal(p.tocada(rayo())?.id, 's1'); assert.equal(triangulos(mallas(raiz)[0]), suyos(PEG));
  p.mostrar();
- assert.equal(p.tocada(rayo())?.id, 's2'); assert.equal(triangulos(mallas(raiz)[0]), 32);
+ assert.equal(p.tocada(rayo())?.id, 's2'); assert.equal(triangulos(mallas(raiz)[0]), suyos(PEG, ENCIMA));
+});
+test('tocada: acierta aunque cada pegatina tenga un número distinto de triángulos', () => {
+ const { p } = nuevo(), lista = [0, 0.26, -0.26, 0.1, 0].map((giro, i): Pegatina => ({ ...PEG, id: `s${i}`, u: i * 0.13, v: 0.8 + i * 0.3, giro }));
+ assert.ok(new Set(lista.map(x => suyos(x))).size > 1);
+ p.poner(lista, firmas); p.ver([0, 12]);
+ for (const x of lista) for (const [du, dv] of [[0.02, 0.01], [0.5, 0.03], [-0.5, -0.03]]) {
+  const u = x.u + du, d = new THREE.Vector3(Math.sin(u), 0, Math.cos(u));
+  assert.equal(p.tocada(new THREE.Raycaster(new THREE.Vector3(d.x, x.v + dv, 10 + d.z), d.negate()))?.id, x.id);
+ }
 });
 test('tocada: ni al lado, ni por detrás, ni desde el aire', () => {
  const { p } = nuevo(); assert.equal(p.tocada(rayo()), null);
@@ -221,12 +299,12 @@ test('previa: una malla aparte, sobre las que tapa ahí y no más, que no se toc
  const n = cambios.n;
  p.previa({ sitio: sitio(1.5), firma: 'f9', imagen: PNG });
  assert.ok(cambios.n > n); assert.equal(previas(raiz).length, 1); assert.equal(mallas(raiz).length, 1);
- cerca(radios(previas(raiz)[0])[0], 0.072); // capa 2
+ cerca(extremos(previas(raiz)[0])[0], 0.002); // capa 2
  const papel = (previas(raiz)[0].material as THREE.Material[]).find(m => m.transparent)!;
  assert.equal(papel.opacity, 0.82);
  assert.equal(p.tocada(rayo())?.id, 's2');
  p.previa({ sitio: sitio(2.2), firma: 'f9', imagen: PNG });
- assert.equal(previas(raiz).length, 1); cerca(radios(previas(raiz)[0])[0], 0.071); // ahí no tapa ninguna
+ assert.equal(previas(raiz).length, 1); cerca(extremos(previas(raiz)[0])[0], 0.001); // ahí no tapa ninguna
  p.previa(null); assert.equal(previas(raiz).length, 0);
 });
 test('previa: al moverla no se vuelve a cargar la firma; al quitarla o subir se libera todo', () => {

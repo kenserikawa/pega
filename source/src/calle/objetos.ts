@@ -15,7 +15,7 @@ export type TrozoObjetos = {
 };
 
 // Medidas (maqueta v2)
-const SEGMENTOS = 12;
+export const SEGMENTOS = 12;
 export const PLACA = { arriba: 2.45, hueco: 0.05, grueso: 0.03, separacion: 0.02, cara: 0.052, sueloMinimo: 0.9 };
 export const POSTE_SENAL = 0.038;
 export const FAROLA = { rBase: 0.15, base: 0.55, rColumna: 0.07, columna: 3.7, farol: [0.3, 0.45, 0.3], yFarol: 3.95, rRemate: 0.3, remate: 0.28, yRemate: 4.31 };
