@@ -97,6 +97,13 @@ test('piezas: tocada da la pieza y su distancia; por detrás o fuera, null', () 
  p.ver(null);
  assert.equal(p.tocada(rayoHacia(48)), null);
 });
+test('piezas: cada una con la hoja de su tamaño; las antiguas, sin medidas, de 2 × 1,5 m', () => {
+ const { raiz, p, lienzos } = nuevas();
+ p.poner([P, { ...P, id: 'g2', tramo: 1, y: 1.45, ancho: 3, alto: 1.9 }]); p.ver([55, 48]);
+ const mide = raiz.children.map(m => { const { width, height } = ((m as THREE.Mesh).geometry as THREE.PlaneGeometry).parameters; return [width, height]; });
+ assert.deepEqual(mide, [[2, 1.5], [3, 1.9]]);
+ assert.deepEqual(lienzos.map(l => [l.width, l.height]), [[1024, 768], [1536, 973]]);
+});
 test('piezas: al borrar o destruir no queda nada', () => {
  const { raiz, p } = nuevas(); p.poner([P]); p.ver([55, 48]);
  p.poner([]);
@@ -106,8 +113,8 @@ test('piezas: al borrar o destruir no queda nada', () => {
 });
 test('pintarTrazo: un solo punto es un círculo; varios, una línea', () => {
  const a = lienzoFalso(), b = lienzoFalso();
- pintarTrazo(a.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [0, 0] });
- pintarTrazo(b.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [-1000, 750, 1000, -750] });
+ pintarTrazo(a.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [0, 0] }, { width: 1024, height: 768 });
+ pintarTrazo(b.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [-1000, 750, 1000, -750] }, { width: 1024, height: 768 });
  assert.ok(a.hecho.some(x => x.startsWith('arc(512,384,')) && !a.hecho.includes('stroke()'), a.hecho.join());
  assert.ok(b.hecho.includes('moveTo(0,0)') && b.hecho.includes('lineTo(1024,768)') && b.hecho.includes('stroke()'), b.hecho.join());
 });

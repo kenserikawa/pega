@@ -63,8 +63,8 @@ test('zona de pintar: el marco sube con la acera, y la cámara queda a su altura
  const [z, l] = [M, PLANO].map(m => zonaParaPintar(m, { ...RUTA }, [55, 45], [55, 48], []));
  assert.ok(typeof z === 'object' && typeof l === 'object');
  const { centro } = enMundo(z.sitio.tramo, z.sitio.s, z.sitio.y, 0);
- cerca(centro[1], cuesta(centro[0], centro[2]) + 1.25, 0.01);
- const e = distanciaPintar(16 / 10, 65), a = puestoParaPintar(M, RUTA, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, RUTA, l.sitio, [55, 48], e);
+ cerca(centro[1], cuesta(centro[0], centro[2]) + 1.45, 0.01);
+ const e = distanciaPintar(16 / 10, 65, { ancho: 3, alto: 1.9 }), a = puestoParaPintar(M, RUTA, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, RUTA, l.sitio, [55, 48], e);
  cerca(a.camara[1], centro[1]);
  assert.deepEqual([a.pies, a.rumbo, a.camara[0], a.camara[2]], [b.pies, b.rumbo, b.camara[0], b.camara[2]]);
 });

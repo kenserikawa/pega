@@ -7,7 +7,7 @@ import { CABECEO } from './camara.ts';
 import { Entrada, queHaceElClic } from './entrada.ts';
 import { QUIETO } from './fisica.ts';
 import { bajadaHacia } from './mundo.ts';
-import { simplificarTrazo, type Trazo } from './graffiti.ts';
+import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
 import { ALCANCE, enMundo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
 import { aZona, deZona } from './piezas.ts';
 import { Pincel } from './teclado.ts';
@@ -150,7 +150,7 @@ export class Controles {
  private avanzarPincel(dt: number) {
   const q = this.pincel, { sitio, color, grosor } = this.modoCrear!, conTeclado = this.trazo?.puntero === TECLADO;
   if (this.trazo && !conTeclado) return; // se está pintando con el ratón o el dedo
-  const movido = q.avanzar(dt), empieza = this.toqueEspacio && !conTeclado;
+  const movido = q.avanzar(dt, medidas(sitio)), empieza = this.toqueEspacio && !conTeclado;
   this.toqueEspacio = false;
   if (movido || empieza || conTeclado) {
    const p = deZona(sitio, q.x, q.y);

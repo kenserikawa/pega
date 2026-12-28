@@ -1,10 +1,11 @@
 // Los signos sobre la cabeza de la gente (?, !, teléfono, …): planos, de frente a la cámara y con salto al aparecer.
 import * as THREE from 'three';
+import { AMARILLO, NEGRO } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 export type Signo = '?' | '!' | 'telefono' | '…';
-const COLOR: Record<Signo, string> = { '?': '#ffd23f', '!': '#ff3b1f', telefono: '#ff9a1f', '…': '#ffffff' };
-const NEGRO = '#16151c', BORDE = 0.028;
+const COLOR: Record<Signo, string> = { '?': AMARILLO, '!': '#ff3b1f', telefono: '#ff9a1f', '…': '#ffffff' };
+const BORDE = 0.028;
 const LEGIBLE = 7, MAYOR = 3;   // desde esos metros crece con la distancia, hasta tantas veces
 const SALTO_S = 0.28;
 

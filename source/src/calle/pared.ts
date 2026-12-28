@@ -24,7 +24,9 @@ export type Tramo = { edificio: string; indice: number; a: Punto; b: Punto; norm
  /** Con relieve: la acera al pie de la pared no está a 0. */
  terreno?: Terreno };
 /** `s`, a lo largo del tramo; `y`, sobre la acera en ese punto. */
-export type Sitio = { tramo: Tramo; s: number; y: number };
+export type Sitio = { tramo: Tramo; s: number; y: number } & Partial<Medidas>;
+/** Lo que mide la zona donde se pinta, en metros. */
+export type Medidas = { ancho: number; alto: number };
 
 /** Un tramo por lado de la planta; la normal hacia fuera, como en geometriaEdificios. Los lados de largo 0 se saltan sin descontar el índice. */
 export function tramos(e: Edificio, terreno: Terreno = LLANO): Tramo[] {
