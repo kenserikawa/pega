@@ -1,6 +1,6 @@
 # Patrulla más justa: resultado
 
-Rama local `patrulla-justa`, con `main` (152076d, tráfico incluido) dentro. Sin push ni despliegue.
+Rama local `patrulla-justa`, con `main` (524bae2, con tráfico, teclas y cristales) dentro. Sin push ni despliegue.
 
 ## Qué cambia
 
