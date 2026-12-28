@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import type { Zona } from '../../datos/lib/tipos.ts';
+import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Poster } from '../calle/guardado.ts';
 import { CAPA, SEPARACION, tramos } from '../calle/pared.ts';
 import { Brazo } from '../calle/brazo.ts';
 import { poseReposo } from '../calle/poses.ts';
+import type { FabricaAtlas } from '../calle/atlas.ts';
 import { capas, type FabricaHoja, Posteres } from '../calle/posteres.ts';
 
 const ZONA: Zona = {
@@ -19,11 +20,21 @@ const ZONA: Zona = {
 };
 const PNG = 'data:image/png;base64,AAAA';
 
-function nuevo() {
- const raiz = new THREE.Group();
- const fabrica: FabricaHoja = () => ({ textura: new THREE.Texture(), dispose() {} });
- const p = new Posteres(raiz, ZONA.edificios, '#1f3fae', fabrica, () => {});
- return { raiz, p };
+type Hecho = { lado: number; casilla: number; pedidas: { casilla: number; firma: string; listo: () => void }[]; libre: boolean; textura: THREE.Texture };
+function nuevo(edificios = ZONA.edificios) {
+ const raiz = new THREE.Group(), atlas: Hecho[] = [], hojas: { firma: string; libre: boolean }[] = [], cambios = { n: 0 };
+ const fabrica: FabricaHoja = firma => {
+  const h = { firma, libre: false };
+  hojas.push(h);
+  return { textura: new THREE.Texture(), dispose() { h.libre = true; } };
+ };
+ const fabricaAtlas: FabricaAtlas = (lado, casilla) => {
+  const a: Hecho = { lado, casilla, pedidas: [], libre: false, textura: new THREE.Texture() };
+  atlas.push(a);
+  return { textura: a.textura, pintar(casilla, firma, listo) { a.pedidas.push({ casilla, firma, listo }); }, subir() {}, dispose() { a.libre = true; } };
+ };
+ const p = new Posteres(raiz, edificios, '#1f3fae', fabrica, fabricaAtlas, () => { cambios.n++; });
+ return { raiz, p, atlas, hojas, cambios };
 }
 
 const A: Poster = { id: 'pa', firma: 'f1', edificio: 'e', tramo: 0, s: 5, y: 1.5, giro: 0, fecha: '2026-12-27T10:00:00.000Z' };
@@ -48,7 +59,7 @@ test('sin bajar a la calle no se monta nada', () => {
  const { raiz, p } = nuevo(); p.poner([A], { f1: PNG });
  assert.equal(raiz.children.length, 0);
 });
-test('una malla por firma, cada póster en su sitio y el solapado más fuera', () => {
+test('cada póster en su sitio y el solapado más fuera', () => {
  const { raiz, p } = nuevo(); p.poner([A, B], { f1: PNG }); p.ver([55, 48]);
  const [m] = instancias(raiz);
  assert.equal(instancias(raiz).length, 1); assert.equal(m.count, 2);
@@ -184,4 +195,133 @@ test('la mano lleva la brocha y luego baja el papel: el brazo no se queda atrás
  assert.ok(conBrocha > 40, String(conBrocha));
  // Al acabar cada banda de cola la brocha salta a la siguiente, 20 cm más abajo: ahí la mano tarda un instante.
  assert.ok(peor < 0.2 && suma / conBrocha < 0.05, `la mano se separa del mango ${peor} m, y de media ${suma / conBrocha}`);
+});
+
+// ---------- los de mucha gente ----------
+/** Una pared de 1 km en z = 50, con un póster cada metro: el 0 en x = 50,5. */
+const LARGA = [{ id: 'l', planta: [[50, 50], [1050, 50], [1050, 60], [50, 60], [50, 50]] as Punto[], plantas: 3, altura: 9.6 }];
+const enLarga = (i: number, firma = i): Poster => ({ ...A, id: `0,0:p${i}`, firma: `f${firma}`, edificio: 'l', s: i + 0.5 });
+const lista = (n: number, firmas = n) => Array.from({ length: n }, (_, i) => enLarga(i, i % firmas));
+const imagenes = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, `${PNG}${i}`]));
+const frenteA = (i: number): Punto => [50.5 + i, 48];
+const rayoA = (i: number) => new THREE.Raycaster(new THREE.Vector3(50.5 + i, 1.5, 47), new THREE.Vector3(0, 0, 1));
+const casillas = (m: THREE.InstancedMesh) => Array.from(m.geometry.getAttribute('casilla').array).slice(0, m.count);
+/** Qué firma hay pintada en cada casilla. */
+const pintadas = (a: Hecho) => new Map(a.pedidas.map(x => [x.casilla, x.firma]));
+
+test('200 pósters con 60 firmas son una sola malla', () => {
+ const { raiz, p, atlas } = nuevo(LARGA);
+ p.poner(lista(200, 60), imagenes(60)); p.ver(frenteA(0));
+ const [m] = instancias(raiz);
+ assert.equal(raiz.children.length, 1); assert.equal(m.count, 200);
+ assert.deepEqual(atlas.map(a => [a.lado, a.casilla, a.pedidas.length]), [[2048, 256, 60]]);
+ const hay = pintadas(atlas[0]);
+ casillas(m).forEach((c, i) => assert.equal(hay.get(c), `${PNG}${i % 60}`, `póster ${i}`));
+});
+test('con 80 firmas se dibujan las 64 más cercanas; los demás, papel sin firma', () => {
+ const { raiz, p, atlas } = nuevo(LARGA);
+ p.poner(lista(80).reverse(), imagenes(80)); p.ver(frenteA(0));
+ const [m] = instancias(raiz), hay = pintadas(atlas[0]);
+ assert.equal(m.count, 80); assert.equal(hay.size, 64);
+ casillas(m).reverse().forEach((c, i) => assert.equal(i < 64 ? hay.get(c) : c, i < 64 ? `${PNG}${i}` : -1, `póster ${i}`));
+});
+test('con más firmas que casillas, al andar entran las cercanas, y solo se pintan esas', () => {
+ const { raiz, p, atlas } = nuevo(LARGA);
+ p.poner(lista(200), imagenes(200)); p.ver(frenteA(0));
+ const [m] = instancias(raiz), { version } = m.instanceMatrix;
+ p.ver(frenteA(4)); assert.equal(atlas[0].pedidas.length, 64, 'por unos pasos no se vuelve a repartir');
+ p.ver(frenteA(100));
+ assert.equal(atlas.length, 1); assert.ok(instancias(raiz)[0] === m, 'otra malla'); assert.equal(m.instanceMatrix.version, version);
+ const hay = pintadas(atlas[0]), c = casillas(m);
+ for (let i = 80; i < 120; i++) assert.equal(hay.get(c[i]), `${PNG}${i}`);
+ c.forEach((k, i) => assert.ok(k === -1 || hay.get(k) === `${PNG}${i}`, `el póster ${i} lleva la firma de otro`));
+ assert.equal(new Set(c.filter(k => k >= 0)).size, 64);
+});
+test('en el límite no van y vienen: dar unos pasos y volver no pinta nada', () => {
+ const { p, atlas } = nuevo(LARGA);
+ p.poner(lista(200), imagenes(200)); p.ver(frenteA(100));
+ for (const i of [106, 100, 94, 100, 106, 100]) p.ver(frenteA(i));
+ assert.equal(atlas[0].pedidas.length, 64);
+});
+test('añadir uno solo escribe su instancia', () => {
+ const { raiz, p, atlas } = nuevo(LARGA), todas = imagenes(60);
+ p.poner(lista(100, 60), todas); p.ver(frenteA(0));
+ const [m] = instancias(raiz), antes = m.instanceMatrix.array.slice(0, 1600), c = m.geometry.getAttribute('casilla') as THREE.InstancedBufferAttribute;
+ m.instanceMatrix.clearUpdateRanges(); c.clearUpdateRanges(); // como si ya se hubiera dibujado
+ p.poner([...lista(100, 60), enLarga(100, 7)], todas);
+ assert.ok(instancias(raiz)[0] === m, 'otra malla'); assert.equal(raiz.children.length, 1); assert.equal(m.count, 101);
+ assert.deepEqual(m.instanceMatrix.updateRanges, [{ start: 1600, count: 16 }]);
+ assert.deepEqual(c.updateRanges, [{ start: 100, count: 1 }]);
+ assert.deepEqual(m.instanceMatrix.array.slice(0, 1600), antes);
+ assert.equal(atlas[0].pedidas.length, 60);
+});
+test('al no caber se hace una malla mayor y se libera la anterior', () => {
+ const { raiz, p, atlas } = nuevo(LARGA), libres: string[] = [];
+ p.poner(lista(3), imagenes(3)); p.ver(frenteA(0));
+ const [m] = instancias(raiz);
+ m.addEventListener('dispose', () => { libres.push('malla'); }); m.geometry.addEventListener('dispose', () => { libres.push('geometría'); });
+ p.poner(lista(500, 3), imagenes(3));
+ const [n] = instancias(raiz);
+ assert.equal(raiz.children.length, 1); assert.ok(n !== m); assert.equal(n.count, 500); assert.deepEqual(libres.sort(), ['geometría', 'malla']);
+ assert.ok(n.material === m.material); assert.deepEqual(atlas.map(a => a.pedidas.length), [3]);
+ assert.equal(p.tocado(rayoA(499))?.id, '0,0:p499');
+});
+test('tocar devuelve el póster correcto tras quitar otro', () => {
+ const { raiz, p } = nuevo(LARGA);
+ p.poner(lista(50), imagenes(50)); p.ver(frenteA(0));
+ const [m] = instancias(raiz);
+ p.poner(lista(50).filter((_, i) => i !== 10), imagenes(50));
+ assert.ok(instancias(raiz)[0] === m, 'otra malla'); assert.equal(m.count, 49);
+ assert.equal(p.tocado(rayoA(10)), null);
+ for (const i of [0, 9, 11, 49]) assert.equal(p.tocado(rayoA(i))?.id, `0,0:p${i}`);
+});
+test('tocar y ver uno añadido muy lejos del primero', () => {
+ const { raiz, p } = nuevo(LARGA);
+ p.poner([enLarga(0)], imagenes(1)); p.ver(frenteA(0));
+ assert.equal(p.tocado(rayoA(900)), null); // la esfera ya está calculada
+ p.poner([enLarga(0), enLarga(900, 0)], imagenes(1));
+ assert.equal(p.tocado(rayoA(900))?.id, '0,0:p900');
+ const camara = new THREE.PerspectiveCamera(50, 1, 0.2, 600);
+ camara.position.set(950.5, 1.5, 40); camara.lookAt(950.5, 1.5, 50); camara.updateMatrixWorld();
+ const cono = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camara.projectionMatrix, camara.matrixWorldInverse));
+ assert.ok(cono.intersectsObject(instancias(raiz)[0]));
+});
+test('en un montón, cada póster va detrás en la malla de los que tapa, aunque llegue en medio de la lista', () => {
+ const { raiz, p } = nuevo(), C = { ...A, id: 'pc', s: 5.1 };
+ const zs = () => { const [m] = instancias(raiz); return Array.from({ length: m.count }, (_, i) => m.instanceMatrix.array[i * 16 + 14]); };
+ p.poner([A, B], { f1: PNG }); p.ver([55, 48]);
+ p.poner([A, C, B], { f1: PNG });
+ assert.deepEqual(zs(), zs().slice().sort((a, b) => b - a)); assert.equal(new Set(zs()).size, 3);
+ assert.equal(p.tocado(new THREE.Raycaster(new THREE.Vector3(55.1, 1.5, 47), new THREE.Vector3(0, 0, 1)))?.id, 'pb');
+});
+test('el que se está pegando ya tiene su casilla: al secarse no parpadea', () => {
+ const { raiz, p, atlas } = nuevo(LARGA);
+ p.poner(lista(80), imagenes(80)); p.ver(frenteA(0));
+ const mio = { ...enLarga(2), id: 'pmio', firma: 'mia' };
+ p.pegar(mio, `${PNG}mia`, true); p.animar(0);
+ const k = atlas[0].pedidas.at(-1)!;
+ assert.equal(k.firma, `${PNG}mia`);
+ p.animar(7000);
+ const [m] = instancias(raiz);
+ assert.equal(casillas(m).at(-1), k.casilla); assert.equal(atlas[0].pedidas.filter(x => x.firma === k.firma).length, 1);
+});
+test('una firma que carga tarde avisa, salvo con todo destruido; y al destruir se libera todo', () => {
+ const { raiz, p, atlas, hojas, cambios } = nuevo();
+ p.poner([A], { f1: PNG }); p.ver([55, 48]);
+ let n = cambios.n;
+ atlas[0].pedidas[0].listo(); assert.equal(cambios.n, n + 1);
+ p.previa({ sitio: { tramo: tramos(ZONA.edificios[0])[0], s: 8, y: 1.5 }, firma: 'f2', imagen: `${PNG}2` });
+ let libres = 0;
+ const [m] = instancias(raiz);
+ for (const x of [m, m.geometry, m.material as THREE.Material]) (x as THREE.EventDispatcher<{ dispose: object }>).addEventListener('dispose', () => { libres++; });
+ p.destruir();
+ n = cambios.n;
+ for (const x of atlas[0].pedidas) x.listo();
+ assert.deepEqual([cambios.n, libres, raiz.children.length], [n, 3, 0]);
+ assert.ok(atlas.every(a => a.libre) && hojas.length === 1 && hojas[0].libre);
+});
+test('al quedarse sin pósters se libera el atlas', () => {
+ const { p, atlas } = nuevo(); p.poner([A], { f1: PNG }); p.ver([55, 48]);
+ p.poner([], {}); assert.deepEqual(atlas.map(a => a.libre), [true]);
+ p.poner([A], { f1: PNG }); assert.deepEqual(atlas.map(a => a.libre), [true, false]);
 });

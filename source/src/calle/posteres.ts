@@ -1,8 +1,11 @@
 // Los pósters pegados en las fachadas: una hoja de 60 × 60 cm delante de la pared, con la firma sobre papel crema
-// y un filo de tinta. Se dibuja una InstancedMesh por firma, y solo a 150 m o menos de donde se está (o de lo que se mira desde el aire acercado).
+// y un filo de tinta. Los de todos van en una sola InstancedMesh, con las firmas en las casillas de un atlas: si hay más firmas que
+// casillas, las de los pósters más cercanos, y los demás se ven en papel sin firma. Desaparece si no hay ninguno a 150 m o menos de
+// donde se está (o de lo que se mira desde el aire acercado).
 // Mientras se pega, el póster va aparte, con la cola, el rollo, la brocha y el brillo de mojado (pegado.ts).
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
+import { Casillas, type FabricaAtlas, type Papel, type Tarjeta } from './atlas.ts';
 import { ALCANCE_SOLAPE, type Poster } from './guardado.ts';
 import { dosTonos } from './estilo.ts';
 import { CAPA, colocar, enMundo, LADO, pieDe, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
@@ -18,6 +21,13 @@ const CAPAS_MAX = 10;
 const TOLERANCIA = 0.01;     // un póster que habría que correr más de 1 cm ya no cabe donde estaba
 const LIENZO = 512, FIRMA_DESDE = 32, FIRMA_HASTA = 480, FILO = 8;
 export const PAPEL_POSTER = '#f4eedf';
+/** El atlas de las firmas: 64 casillas, a la mitad de tamaño que la hoja. */
+const LADO_ATLAS = 2048, CASILLA = 256, POR_FILA = LADO_ATLAS / CASILLA, A_ESCALA = CASILLA / LIENZO;
+const papelDe = (tinta: string): Papel => ({ fondo: PAPEL_POSTER, tinta, margen: FIRMA_DESDE * A_ESCALA, filo: FILO * A_ESCALA, margenFilo: 0 });
+const SIN_CASILLA = -1;
+const REPARTIR = 5;          // metros que hay que andar para volver a elegir qué firmas llevan casilla
+const YA_TIENE = 0.6;        // la que ya la tiene cuenta como más cercana: así ir y venir unos pasos no las cambia
+const HUECOS = 64;           // los pósters para los que se hace sitio en la malla, al menos
 /** El papel, algo más oscuro que la pared: al sol la luz de viñeta satura a blanco, y así el crema se sigue leyendo. */
 export const TONO_PAPEL = new THREE.Color('#dcdcdc');
 const MOJADO = new THREE.Color('#cfc8b8').multiply(TONO_PAPEL), SECO = TONO_PAPEL;
@@ -63,25 +73,55 @@ export const hojaDeLienzo: FabricaHoja = (firma, tinta, listo) => {
 };
 
 /**
+ * El material de la malla de pósters: cada uno coge del atlas la casilla que dice su atributo `casilla`. El que no tiene coge un
+ * solo punto, entre el filo y la firma de la primera: papel liso.
+ */
+export function materialPoster(map: THREE.Texture | null): THREE.MeshToonMaterial {
+ const m = new THREE.MeshToonMaterial({ map, gradientMap: dosTonos(), color: TONO_PAPEL });
+ const n = POR_FILA.toFixed(1), papel = ((FILO + FIRMA_DESDE) / 2 * A_ESCALA / LADO_ATLAS).toFixed(6);
+ m.onBeforeCompile = s => {
+  s.vertexShader = s.vertexShader
+   .replace('#include <common>', '#include <common>\nattribute float casilla;')
+   .replace('#include <uv_vertex>', `#include <uv_vertex>
+    vMapUv = casilla < 0.0 ? vec2(${papel}, 1.0 - ${papel}) : (vec2(mod(casilla, ${n}), ${n} - 1.0 - floor(casilla / ${n})) + uv) / ${n};`);
+ };
+ return m;
+}
+
+/** Cambia en un atributo por instancia solo lo que no sea igual, y a la tarjeta solo sube ese tramo. */
+function escribir(a: THREE.InstancedBufferAttribute, valores: ArrayLike<number>): void {
+ let desde = 0, hasta = valores.length;
+ while (desde < hasta && a.array[desde] === valores[desde]) desde++;
+ while (hasta > desde && a.array[hasta - 1] === valores[hasta - 1]) hasta--;
+ if (desde === hasta) return;
+ const n = a.itemSize;
+ desde = Math.floor(desde / n) * n; hasta = Math.ceil(hasta / n) * n;
+ for (let i = desde; i < hasta; i++) a.array[i] = valores[i];
+ a.addUpdateRange(desde, hasta - desde);
+ a.needsUpdate = true;
+}
+
+/**
  * Para cada póster, su capa: 0 si no tapa a ninguno anterior del mismo tramo; si no, una más que el más alto de los que tapa.
  * `alto`: la altura real de su centro (en cuesta, dos pósters con la misma `y` no están a la misma altura).
  * Así el más reciente queda siempre por encima, sin parpadeo. Como mucho CAPAS_MAX.
  */
 export function capas(lista: Poster[], alto: (p: Poster) => number = p => p.y): Map<string, number> {
- const r = new Map<string, number>(), altos = lista.map(alto);
- lista.forEach((p, i) => {
-  let capa = 0;
-  for (let j = 0; j < i; j++) {
-   const q = lista[j];
-   if (q.edificio === p.edificio && q.tramo === p.tramo && Math.abs(q.s - p.s) < ALCANCE_SOLAPE && Math.abs(altos[j] - altos[i]) < ALCANCE_SOLAPE)
-    capa = Math.max(capa, (r.get(q.id) ?? 0) + 1);
-  }
+ const r = new Map<string, number>(), porPared = new Map<string, { p: Poster; alto: number }[]>();
+ for (const p of lista) {
+  const clave = `${p.edificio}|${p.tramo}`, suyo = { p, alto: alto(p) };
+  let anteriores = porPared.get(clave), capa = 0;
+  if (!anteriores) porPared.set(clave, anteriores = []);
+  for (const q of anteriores)
+   if (Math.abs(q.p.s - p.s) < ALCANCE_SOLAPE && Math.abs(q.alto - suyo.alto) < ALCANCE_SOLAPE) capa = Math.max(capa, (r.get(q.p.id) ?? 0) + 1);
   r.set(p.id, Math.min(CAPAS_MAX, capa));
- });
+  anteriores.push(suyo);
+ }
  return r;
 }
 
-type Grupo = { malla: THREE.InstancedMesh; ids: string[]; centros: Punto[] };
+/** Un póster en su pared: dónde está y su matriz en la malla. */
+type Puesto = { id: string; firma: string; centro: Punto; matriz: THREE.Matrix4 };
 type Animacion = {
  p: Poster; imagen: string; inicio: number; ms: number; espera: boolean; fase: Fase;
  grupo: THREE.Group; papel: THREE.Mesh; geometria: THREE.PlaneGeometry; uv: THREE.BufferAttribute; material: THREE.MeshToonMaterial;
@@ -96,8 +136,15 @@ export class Posteres {
  private porId: Map<string, Edificio>;
  private lista: Poster[] = [];
  private firmas: Record<string, string> = {};
- private hojas = new Map<string, { hoja: Hoja; material: THREE.MeshToonMaterial }>();
- private grupos: Grupo[] = [];
+ /** Los que se ven, en el orden de la lista: a igual profundidad gana el último, que es el de encima. */
+ private puestos: Puesto[] = [];
+ private malla: THREE.InstancedMesh | null = null;
+ private material: THREE.MeshToonMaterial | null = null;
+ private casillas: Casillas;
+ private repartidoEn: Punto | null = null;
+ /** Las de la vista previa y la animación, más finas que las del atlas. */
+ private hojas = new Map<string, Hoja>();
+ private tramos = new Map<string, Tramo | null>();
  private geometria = new THREE.PlaneGeometry(LADO, LADO);
  private montado = false;
  private desde: Punto | null = null;
@@ -107,16 +154,22 @@ export class Posteres {
  private alCambiar: () => void;
  private animado: Animacion | null = null;
  private piezas: Piezas | null = null;
- private vista: { grupo: THREE.Group; firma: string; materiales: THREE.Material[]; marco: THREE.PlaneGeometry } | null = null;
+ private vista: { grupo: THREE.Group; firma: string; imagen: string; materiales: THREE.Material[]; marco: THREE.PlaneGeometry } | null = null;
  private terreno: Terreno;
 
- constructor(raiz: THREE.Group, edificios: Edificio[], tinta: string, fabrica: FabricaHoja, alCambiar: () => void, terreno: Terreno = LLANO) {
+ constructor(raiz: THREE.Group, edificios: Edificio[], tinta: string, fabrica: FabricaHoja, fabricaAtlas: FabricaAtlas, alCambiar: () => void, terreno: Terreno = LLANO) {
   this.terreno = terreno;
   this.raiz = raiz; this.tinta = tinta; this.fabrica = fabrica; this.alCambiar = alCambiar;
   this.porId = new Map(edificios.map(e => [e.id, e]));
+  this.casillas = new Casillas([LADO_ATLAS], CASILLA, papelDe(tinta), fabricaAtlas, alCambiar);
  }
 
- private tramo(p: Poster): Tramo | null { return tramoDe(this.porId, p.edificio, p.tramo, this.terreno); }
+ private tramo(p: Poster): Tramo | null {
+  const clave = `${p.edificio}|${p.tramo}`;
+  let t = this.tramos.get(clave);
+  if (t === undefined) this.tramos.set(clave, t = tramoDe(this.porId, p.edificio, p.tramo, this.terreno));
+  return t;
+ }
  private alto = (p: Poster): number => { const t = this.tramo(p); return t ? pieDe(t, p.s) + p.y : p.y; };
 
  /** Los pósters que tiene que haber (por id); los que no caben en su pared no se muestran. */
@@ -156,12 +209,13 @@ export class Posteres {
    grupo.position.set(...centro);
    grupo.rotation.y = Math.atan2(normal[0], normal[1]);
    const tinta = new THREE.MeshBasicMaterial({ color: this.tinta });
-   const papel = new THREE.MeshToonMaterial({ map: this.hoja(v.firma, v.imagen).hoja.textura, gradientMap: dosTonos(), color: TONO_PAPEL, transparent: true, opacity: PREVIA.opacidad });
+   const papel = new THREE.MeshToonMaterial({ map: this.hoja(v.firma, v.imagen).textura, gradientMap: dosTonos(), color: TONO_PAPEL, transparent: true, opacity: PREVIA.opacidad });
    const hoja = new THREE.Mesh(this.geometria, papel);
    hoja.position.z = 0.004;
    grupo.add(new THREE.Mesh(marco, tinta), hoja);
-   this.vista = { grupo, firma: v.firma, materiales: [tinta, papel], marco };
+   this.vista = { grupo, firma: v.firma, imagen: v.imagen, materiales: [tinta, papel], marco };
    this.raiz.add(grupo);
+   if (this.montado && this.casillas.de(v.firma) === undefined) this.repartir(); // para que al pegarlo ya esté cargada
   }
   this.alCambiar();
  }
@@ -209,22 +263,24 @@ export class Posteres {
  /** Se está pegando (cola, papel, alisado): no se anda ni se pega otro. El brillo que se seca no bloquea. */
  get bloquea(): boolean { return !!this.animado && this.animado.fase.bloquea; }
 
- /** null: desde el aire, todo oculto. Un punto: se ve cada malla con algún póster a 150 m o menos. */
+ /** null: desde el aire, todo oculto. Un punto: se ven si hay alguno a 150 m o menos. */
  ver(desde: Punto | null): void {
   this.desde = desde ? [desde[0], desde[1]] : null;
   if (!desde) this.quitarPrevia();
   if (!desde && this.animado) this.terminar(); // al subir, el póster queda pegado y seco
+  const r = this.repartidoEn;
   if (desde && !this.montado) { this.montado = true; this.reconstruir(); }
+  else if (desde && (!r || Math.hypot(desde[0] - r[0], desde[1] - r[1]) > REPARTIR)) this.repartir();
   this.aplicarVista();
  }
 
  /** El póster visible más cercano que corta el rayo. */
  tocado(rayo: THREE.Raycaster): { id: string; distancia: number } | null {
   let mejor: { id: string; distancia: number } | null = null;
-  for (const g of this.grupos) {
-   if (!g.malla.visible) continue;
-   for (const x of rayo.intersectObject(g.malla, false))
-    if (x.instanceId !== undefined && (!mejor || x.distance < mejor.distancia)) mejor = { id: g.ids[x.instanceId], distancia: x.distance };
+  if (this.malla?.visible) {
+   // En la última capa puede haber varios a la misma distancia: el de encima es el último.
+   const toques = rayo.intersectObject(this.malla, false).filter((x, _, l) => x.distance - l[0].distance < CAPA / 2);
+   if (toques.length) mejor = { id: this.puestos[Math.max(...toques.map(x => x.instanceId!))].id, distancia: toques[0].distance };
   }
   const a = this.animado;
   if (a && a.papel.visible) {
@@ -234,11 +290,17 @@ export class Posteres {
   return mejor;
  }
 
+ /** Antes de dibujar: lleva a la tarjeta las firmas nuevas. */
+ subir(tarjeta: Tarjeta): void { this.casillas.subir(tarjeta); }
+
  destruir(): void {
   this.quitarAnimacion();
   this.quitarPrevia();
-  this.quitarGrupos();
-  for (const { hoja, material } of this.hojas.values()) { hoja.dispose(); material.dispose(); }
+  this.quitarMalla();
+  this.casillas.soltar();
+  this.material?.dispose();
+  this.material = null;
+  for (const h of this.hojas.values()) h.dispose();
   this.hojas.clear();
   this.geometria.dispose();
   if (this.piezas) for (const x of Object.values(this.piezas)) x.dispose();
@@ -298,7 +360,7 @@ export class Posteres {
   pivote.rotation.z = p.giro;
   grupo.add(pivote);
   const geometria = new THREE.PlaneGeometry(LADO, LADO).translate(0, -LADO / 2, 0);
-  const material = new THREE.MeshToonMaterial({ map: this.hoja(p.firma, imagen).hoja.textura, gradientMap: dosTonos(), color: MOJADO });
+  const material = new THREE.MeshToonMaterial({ map: this.hoja(p.firma, imagen).textura, gradientMap: dosTonos(), color: MOJADO });
   const papel = new THREE.Mesh(geometria, material);
   papel.position.y = LADO / 2;
   papel.receiveShadow = true;
@@ -349,61 +411,82 @@ export class Posteres {
   a.grupo.updateMatrixWorld(true); // para tocarlo antes de que se dibuje
  }
 
- private hoja(firma: string, imagen: string) {
+ private hoja(firma: string, imagen: string): Hoja {
   let h = this.hojas.get(firma);
-  if (!h) {
-   const hoja = this.fabrica(imagen, this.tinta, this.alCambiar);
-   h = { hoja, material: new THREE.MeshToonMaterial({ map: hoja.textura, gradientMap: dosTonos(), color: TONO_PAPEL }) };
-   this.hojas.set(firma, h);
-  }
+  if (!h) this.hojas.set(firma, h = this.fabrica(imagen, this.tinta, this.alCambiar));
   return h;
  }
 
- private quitarGrupos() {
-  for (const g of this.grupos) { this.raiz.remove(g.malla); g.malla.dispose(); }
-  this.grupos = [];
+ private quitarMalla() {
+  if (!this.malla) return;
+  this.raiz.remove(this.malla);
+  this.malla.geometry.dispose();
+  this.malla.dispose();
+  this.malla = null;
  }
 
- /** Rehace las mallas a partir de la lista (cambia poco: al pegar, despegar o cargar). */
+ /** Pone la malla al día con la lista (cambia poco: al pegar, despegar o cargar). Los que siguen en su sitio no se tocan. */
  private reconstruir() {
-  this.quitarGrupos();
   const capa = capas(this.lista, this.alto);
-  const porFirma = new Map<string, { matrices: THREE.Matrix4[]; ids: string[]; centros: Punto[] }>();
-  const giro = new THREE.Quaternion(), girarZ = new THREE.Quaternion(), eje = new THREE.Vector3(0, 0, 1), arriba = new THREE.Vector3(0, 1, 0);
+  const giro = new THREE.Quaternion(), girarZ = new THREE.Quaternion(), eje = new THREE.Vector3(0, 0, 1), arriba = new THREE.Vector3(0, 1, 0), uno = new THREE.Vector3(1, 1, 1);
+  this.puestos = [];
   for (const p of this.lista) {
    if (p.id === this.animado?.p.id) continue; // va aparte hasta que se seque
-   const imagen = this.firmas[p.firma];
    const t = this.tramo(p);
    const c = t && colocar(t, p.s, p.y);
-   if (!imagen || !t || !c || Math.abs(c.s - p.s) > TOLERANCIA || Math.abs(c.y - p.y) > TOLERANCIA) continue;
+   if (!this.firmas[p.firma] || !t || !c || Math.abs(c.s - p.s) > TOLERANCIA || Math.abs(c.y - p.y) > TOLERANCIA) continue;
    const { centro, normal } = enMundo(t, p.s, p.y, SEPARACION + CAPA * (capa.get(p.id) ?? 0));
    giro.setFromAxisAngle(arriba, Math.atan2(normal[0], normal[1])).multiply(girarZ.setFromAxisAngle(eje, p.giro));
-   let f = porFirma.get(p.firma);
-   if (!f) { f = { matrices: [], ids: [], centros: [] }; porFirma.set(p.firma, f); }
-   f.matrices.push(new THREE.Matrix4().compose(new THREE.Vector3(...centro), giro, new THREE.Vector3(1, 1, 1)));
-   f.ids.push(p.id);
-   f.centros.push([centro[0], centro[2]]);
+   this.puestos.push({ id: p.id, firma: p.firma, centro: [centro[0], centro[2]], matriz: new THREE.Matrix4().compose(new THREE.Vector3(...centro), giro, uno) });
   }
-  for (const [firma, f] of porFirma) {
-   const malla = new THREE.InstancedMesh(this.geometria, this.hoja(firma, this.firmas[firma]).material, f.matrices.length);
-   f.matrices.forEach((m, i) => malla.setMatrixAt(i, m));
-   malla.instanceMatrix.needsUpdate = true;
-   malla.computeBoundingSphere();
-   malla.receiveShadow = true;
-   malla.castShadow = false;
-   malla.matrixAutoUpdate = false;
-   malla.name = 'posteres';
-   this.raiz.add(malla);
-   this.grupos.push({ malla, ids: f.ids, centros: f.centros });
+  const cuantos = this.puestos.length, caben = this.malla?.instanceMatrix.count ?? 0;
+  if (!cuantos || cuantos > caben) this.quitarMalla();
+  if (cuantos) {
+   this.malla ??= this.crearMalla(Math.max(HUECOS, 2 * cuantos));
+   const matrices = new Float32Array(cuantos * 16);
+   this.puestos.forEach((x, i) => x.matriz.toArray(matrices, i * 16));
+   escribir(this.malla.instanceMatrix, matrices);
+   this.malla.count = cuantos;
+   this.malla.computeBoundingSphere(); // de ella dependen que se dibuje y que se pueda tocar
   }
-  // Las hojas que ya no usa ningún póster se liberan.
+  this.repartir();
+  // Las hojas que ya no usan ni la vista previa ni la animación se liberan.
   for (const [firma, h] of this.hojas)
-   if (!porFirma.has(firma) && firma !== this.animado?.p.firma && firma !== this.vista?.firma) { h.hoja.dispose(); h.material.dispose(); this.hojas.delete(firma); }
+   if (firma !== this.animado?.p.firma && firma !== this.vista?.firma) { h.dispose(); this.hojas.delete(firma); }
   this.aplicarVista();
+ }
+
+ private crearMalla(caben: number): THREE.InstancedMesh {
+  const geometria = new THREE.PlaneGeometry(LADO, LADO);
+  geometria.setAttribute('casilla', new THREE.InstancedBufferAttribute(new Float32Array(caben).fill(SIN_CASILLA), 1));
+  const malla = new THREE.InstancedMesh(geometria, this.material ??= materialPoster(null), caben);
+  malla.receiveShadow = true;
+  malla.castShadow = false;
+  malla.matrixAutoUpdate = false;
+  malla.name = 'posteres';
+  this.raiz.add(malla);
+  return malla;
+ }
+
+ /** Elige qué firmas llevan casilla: la que se está pegando o a punto, y las de los pósters más cercanos. El resto se queda sin ella. */
+ private repartir() {
+  const desde = this.desde ?? this.repartidoEn, { casillas, vista } = this;
+  if (!desde) return;
+  this.repartidoEn = desde;
+  const lejos = new Map<string, number>();
+  for (const { firma, centro } of this.puestos)
+   lejos.set(firma, Math.min(lejos.get(firma) ?? Infinity, Math.hypot(centro[0] - desde[0], centro[1] - desde[1]) * (casillas.de(firma) === undefined ? 1 : YA_TIENE)));
+  for (const firma of [this.animado?.p.firma, vista?.firma]) if (firma) lejos.set(firma, -1);
+  if (!lejos.size) { casillas.soltar(); return; }
+  const cercanas = [...lejos].sort((a, b) => a[1] - b[1]).slice(0, casillas.tope).map(([firma]) => firma);
+  casillas.repartir(new Set(cercanas), vista ? { ...this.firmas, [vista.firma]: vista.imagen } : this.firmas);
+  if (!this.malla) return;
+  this.material!.map = casillas.textura;
+  escribir(this.malla.geometry.getAttribute('casilla') as THREE.InstancedBufferAttribute, this.puestos.map(x => casillas.de(x.firma) ?? SIN_CASILLA));
  }
 
  private aplicarVista() {
   const d = this.desde;
-  for (const g of this.grupos) g.malla.visible = !!d && g.centros.some(c => Math.hypot(c[0] - d[0], c[1] - d[1]) <= VISTA);
+  if (this.malla) this.malla.visible = !!d && this.puestos.some(({ centro }) => Math.hypot(centro[0] - d[0], centro[1] - d[1]) <= VISTA);
  }
 }

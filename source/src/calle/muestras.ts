@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { dosTonos } from './estilo.ts';
 import { crearMarco } from './marco.ts';
+import { materialPoster } from './posteres.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
 export function crearMuestras(): THREE.Group {
@@ -23,7 +24,9 @@ export function crearMuestras(): THREE.Group {
   x.receiveShadow = true;
   g.add(x);
  }
- g.add(crearMarco({ ancho: 1, alto: 1 }));
+ const posteres = new THREE.InstancedMesh(plano, materialPoster(map), 1); // los pósters pegados: si no había ninguno, el primero puede llegar de otro
+ posteres.receiveShadow = true;
+ g.add(posteres, crearMarco({ ancho: 1, alto: 1 }));
  return g;
 }
 
@@ -31,6 +34,7 @@ export function soltarMuestras(g: THREE.Group): void {
  g.removeFromParent();
  for (const x of g.children as THREE.Mesh[]) {
   x.geometry.dispose();
+  if (x instanceof THREE.InstancedMesh) x.dispose();
   const m = x.material as THREE.MeshBasicMaterial;
   m.map?.dispose();
   m.dispose();

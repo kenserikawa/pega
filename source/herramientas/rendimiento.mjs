@@ -4,6 +4,8 @@
 //   node herramientas/rendimiento.mjs --raiz /otra/copia/del/repositorio       (para comparar versiones)
 //   node herramientas/rendimiento.mjs --memoria 300                            (la memoria durante esos segundos jugando)
 //   node herramientas/rendimiento.mjs --consulta f.js [--normal]               (ejecuta f.js en la calle ancha, o en la normal, y escribe lo que devuelva)
+//   node herramientas/rendimiento.mjs --pose 66.1,230.1,1.0472                   (dónde se mide y hacia dónde se mira, en vez de en los sitios de siempre)
+//   node herramientas/rendimiento.mjs --parametros 'multitud=1'                 (los de la dirección; antes de medir espera a que las pintadas estén preparadas)
 // --movil: 390 × 844 a 2x y la CPU frenada 4 veces (la GPU no se puede frenar: es la de este ordenador).
 // --software: con la GPU emulada; los tiempos de GPU y los fps no valen.
 // Compila la copia que se le diga dejando la escena a mano en globalThis.estrato: la web publicada no lleva nada de esto.
@@ -18,12 +20,13 @@ import { build } from 'esbuild';
 const args = process.argv.slice(2);
 const opcion = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, hay = n => args.includes(n);
 const AQUI = fileURLToPath(new URL('../../', import.meta.url));
-const RAIZ = resolve(opcion('--raiz', AQUI)), MOVIL = hay('--movil'), SEGUNDOS = Number(opcion('--segundos', '5')), MEMORIA = Number(opcion('--memoria', '0'));
+const RAIZ = resolve(opcion('--raiz', AQUI)), MOVIL = hay('--movil'), SEGUNDOS = Number(opcion('--segundos', '5')), MEMORIA = Number(opcion('--memoria', '0')), PARAMETROS = opcion('--parametros', '');
 const PUERTO = Number(process.env.PUERTO ?? 8830), PUERTO_CDP = Number(process.env.PUERTO_CDP ?? 9330);
 const TODAS = ['portada', 'bajada', 'parado', 'andando', 'corriendo', 'gentio', 'persecucion', 'pintar', 'respawn', 'lleno'];
 const ESCENAS = MEMORIA ? ['memoria'] : hay('--consulta') ? ['consulta'] : opcion('--escenas', TODAS.join(',')).split(',');
 /** Alberto Aguilera (ancha, con tráfico y gente) y San Bernardo con Luna (una calle normal). */
-const ANCHA = { p: [-11.5, -519.83], rumbo: -1.7148 }, NORMAL = { p: [66.1, 230.1], rumbo: 1.0472 };
+const POSE = opcion('--pose', '').split(',').map(Number), pose = d => (POSE.length === 3 ? { p: POSE.slice(0, 2), rumbo: POSE[2] } : d);
+const ANCHA = pose({ p: [-11.5, -519.83], rumbo: -1.7148 }), NORMAL = pose({ p: [66.1, 230.1], rumbo: 1.0472 });
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const dir = mkdtempSync(join(tmpdir(), 'estrato-rendimiento-'));
 
@@ -166,7 +169,7 @@ async function abrir(guardado) {
  await hasta(`document.readyState === 'complete' && !!window.__m`);
  await evaluar(`localStorage.clear(); ${guardado ? Object.entries(guardado).map(([k, v]) => `localStorage.setItem('estrato.v2:/:${k}', ${JSON.stringify(JSON.stringify(v))})`).join(';') : ''}`);
  await cdp('Page.navigate', { url: 'about:blank' });
- await cdp('Page.navigate', { url: `http://127.0.0.1:${PUERTO}/index.html#/3d` });
+ await cdp('Page.navigate', { url: `http://127.0.0.1:${PUERTO}/index.html${PARAMETROS && `?${PARAMETROS}`}#/3d` });
  if (!await hasta(`[...document.querySelectorAll('button')].some(b => /Bajar a la calle/.test(b.textContent)) && !!window.estrato`)) throw new Error('La portada no llega: ' + errores.join('\n'));
  await evaluar('__m.preparar()');
 }
@@ -177,6 +180,7 @@ const enCalle = async pose => {
  // Que acabe lo que se prepara en segundo plano, para medir el juego y no la carga.
  await hasta(`(estrato.calentado ?? 'hecho') === 'hecho' && !('haciendoCarteles' in estrato && !estrato.carteles)`, 30);
  await evaluar(`estrato.calle(${JSON.stringify(pose)}); __m.poblar(15)`);
+ if (PARAMETROS) { await espera(3000); await hasta('!estrato.piezas.preparar()'); } // que estén pintadas las pintadas
  await espera(1200);
 };
 const mediana = l => l[Math.floor(l.length / 2)] ?? 0, orden = l => l.slice().sort((a, b) => a - b), pct = (l, p) => { const o = orden(l); return o[Math.min(o.length - 1, Math.ceil(o.length * p) - 1)] ?? 0; };
@@ -234,7 +238,7 @@ const PRUEBAS = {
   return { ...r, llega };
  },
  async parado() { await abrir(); await enCalle(ANCHA); const r = await grabar(dura); await foto('parado'); return r; },
- async andando() { await abrir(); await enCalle(NORMAL); return grabar(async () => { await tecla('keyDown', 'w'); await dura(); await tecla('keyUp', 'w'); }); },
+ async andando() { await abrir(); await enCalle(NORMAL); const r = await grabar(async () => { await tecla('keyDown', 'w'); await dura(); await tecla('keyUp', 'w'); }); await foto('andando'); return r; },
  async corriendo() { await abrir(); await enCalle(ANCHA); return grabar(async () => { await tecla('keyDown', 'w', true); await dura(); await tecla('keyUp', 'w'); }); },
  async gentio() { if (!await conGente()) return null; await enCalle(ANCHA); await evaluar('__m.gentio()'); await espera(1000); return grabar(async () => { await tecla('keyDown', 'w'); await dura(); await tecla('keyUp', 'w'); }); },
  async persecucion() {

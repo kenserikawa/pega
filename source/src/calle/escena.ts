@@ -53,7 +53,8 @@ import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
-import { Pegatinas, atlasDeLienzo } from './pegatinas.ts';
+import { atlasDeLienzo } from './atlas.ts';
+import { Pegatinas } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { Vida } from './vida.ts';
 import { BLANCO, MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
@@ -359,7 +360,7 @@ export class Escena {
   const raizPosteres = new THREE.Group();
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
-  this.posteres = new Posteres(raizPosteres, zona.edificios, TINTA, hojaDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
+  this.posteres = new Posteres(raizPosteres, zona.edificios, TINTA, hojaDeLienzo, atlasDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
   const raizPegatinas = new THREE.Group();
   raizPegatinas.name = 'pegatinas';
   this.escena.add(raizPegatinas);
@@ -1857,7 +1858,7 @@ export class Escena {
   if (this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
   if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();
-  this.piezas.subir(this.renderer);
+  for (const x of [this.piezas, this.posteres, this.pegatinas]) x.subir(this.renderer);
   this.renderer.info.reset();
   this.renderer.shadowMap.needsUpdate = this.modo === 'calle';
   if (this.modo === 'calle') this.ponerReflejos();

@@ -26,7 +26,7 @@ import { normal } from './teclado.ts';
 import { Castigo } from './castigo.ts';
 import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
-import { pegatinasDePrueba } from './prueba.ts';
+import { marcasDePrueba, pegatinasDePrueba } from './prueba.ts';
 import { accionDe, AEREA_DESDE_LA_CALLE, type Momento } from './teclado.ts';
 import { type Mando, Teclas } from './Teclas.tsx';
 import { esFalloDeWebgl } from './webgl.ts';
@@ -127,6 +127,8 @@ const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') !== nul
 const EN_MOTO = new URLSearchParams(location.search).get('patrulla') === 'motos';
 /** Con ?pegatinas=2000, esa cantidad repartida por los objetos a menos de 60 m de donde se baja, sin guardarlas (para medir lo que cuestan). */
 const PEGATINAS = Math.min(10_000, Math.floor(Number(new URLSearchParams(location.search).get('pegatinas'))) || 0);
+/** Con ?multitud=1, 200 pósters y 100 pintadas de otros tantos autores alrededor de donde se baja, sin guardarlos ni mandarlos (para medir lo que cuestan). */
+const MULTITUD = new URLSearchParams(location.search).get('multitud') === '1';
 
 /** Sin crear un contexto de prueba (crear uno cuesta lo suyo): si el navegador tiene WebGL 2 pero no lo da, lo avisa la escena. */
 function hayWebgl2(): boolean {
@@ -202,6 +204,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  const [fase, setFase] = useState<Fase>('nada');
  const { graffiti, descartadas, graffitiActual, cambiar } = useGraffiti();
  const [prueba, setPrueba] = useState<ReturnType<typeof pegatinasDePrueba> | null>(null);
+ const [multitud, setMultitud] = useState<ReturnType<typeof marcasDePrueba> | null>(null);
  const [elegido, setElegido] = useState<Elegido | null>(null);
  const [confirmar, setConfirmar] = useState(false);
  const [apuntado, setApuntado] = useState<Apuntado | null>(null);
@@ -305,15 +308,16 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  // Los pósters y las pegatinas de la escena siguen a lo guardado (al cargar, al pegar y al despegar).
  useEffect(() => {
   if (estado.tipo !== 'lista') return;
-  escena.current?.posteres.poner(datos.posters, datos.firmas);
+  escena.current?.posteres.poner(multitud ? [...multitud.posters, ...datos.posters] : datos.posters, { ...multitud?.firmas, ...datos.firmas });
   escena.current?.pegatinas.poner(prueba ? [...prueba.pegatinas, ...datos.pegatinas] : datos.pegatinas, { ...prueba?.firmas, ...datos.firmas });
- }, [datos, estado.tipo, prueba]);
+ }, [datos, estado.tipo, prueba, multitud]);
  // Solo la primera vez que se baja: al volver a subir y bajar siguen donde estaban.
  useEffect(() => {
   const e = escena.current;
   if (PEGATINAS > 0 && modo === 'calle' && e) setPrueba(p => p ?? pegatinasDePrueba(e.zona.pegables, e.calleActual.p, PEGATINAS));
+  if (MULTITUD && modo === 'calle' && e) setMultitud(x => x ?? marcasDePrueba(e.zona, e.calleActual.p, 200, 100));
  }, [modo]);
- useEffect(() => { if (estado.tipo === 'lista') escena.current?.piezas.poner(graffiti.piezas); }, [graffiti, estado.tipo]);
+ useEffect(() => { if (estado.tipo === 'lista') escena.current?.piezas.poner(multitud ? [...multitud.piezas, ...graffiti.piezas] : graffiti.piezas); }, [graffiti, estado.tipo, multitud]);
  useEffect(() => { if (estado.tipo === 'lista' && descartadas) setNota('Algún graffiti guardado estaba estropeado y no se ha podido recuperar.'); }, [estado.tipo, descartadas]);
  useEffect(() => {
   if (estado.tipo !== 'lista' || !recuperado.current) return;

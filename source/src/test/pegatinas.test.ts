@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { Farola, Pegable, Punto, Semaforo, Senal } from '../../datos/lib/tipos.ts';
 import type { Pegatina } from '../calle/guardado.ts';
-import { type FabricaAtlas, Pegatinas, capasPegatinas, hoja } from '../calle/pegatinas.ts';
+import type { FabricaAtlas } from '../calle/atlas.ts';
+import { Pegatinas, capasPegatinas, hoja } from '../calle/pegatinas.ts';
 import { type SitioObjeto, encajar, puntoDe, superficies } from '../calle/superficies.ts';
 import { LLANO, type Terreno } from '../calle/terreno.ts';
 
@@ -28,7 +29,7 @@ function nuevo(pegables: Pegable[] = [farola], terreno: Terreno = LLANO) {
  const fabrica: FabricaAtlas = lado => {
   const a: Hecho = { lado, pedidas: [], libre: false, textura: new THREE.Texture() };
   lados.push(lado); atlas.push(a);
-  return { textura: a.textura, pintar(casilla, firma, listo) { a.pedidas.push({ casilla, firma, listo }); }, dispose() { a.libre = true; } };
+  return { textura: a.textura, pintar(casilla, firma, listo) { a.pedidas.push({ casilla, firma, listo }); }, subir() {}, dispose() { a.libre = true; } };
  };
  const p = new Pegatinas(raiz, pegables, '#1f3fae', fabrica, () => { cambios.n++; }, terreno);
  return { raiz, p, lados, atlas, cambios };

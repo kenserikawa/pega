@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Obra } from './opiniones.ts';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
+import { subirTrozos, type Tarjeta, type Trozo } from './atlas.ts';
 import { dosTonos } from './estilo.ts';
 import { medidas, type Pieza, type Trazo } from './graffiti.ts';
 import { enMundo, type Medidas, SEPARACION, type Sitio, tramoDe } from './pared.ts';
@@ -45,8 +46,6 @@ export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
  return new THREE.Vector3(centro[0] + (normal[1] * x) / 1000, centro[1] + y / 1000, centro[2] - (normal[0] * x) / 1000);
 }
 
-/** Un trozo del lienzo, en píxeles enteros: x0, y0, x1, y1 (con y hacia abajo). */
-type Trozo = [number, number, number, number];
 const juntar = (a: Trozo, b: Trozo): Trozo => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 
 /**
@@ -433,28 +432,14 @@ export class Piezas {
 
  /**
   * Sube a la tarjeta lo que ha cambiado de cada hoja que se ve, antes de dibujar. Subir la hoja entera (millón y medio de
-  * píxeles) en cada movimiento del dedo costaba más que dibujar la calle. No se usa copyTextureToTexture de Three.js: pregunta
-  * su estado a la tarjeta en cada llamada, y eso obliga a esperarla.
+  * píxeles) en cada movimiento del dedo costaba más que dibujar la calle.
   */
- subir(renderer: Pick<THREE.WebGLRenderer, 'getContext' | 'properties' | 'state'>): void {
+ subir(tarjeta: Tarjeta): void {
   for (const h of this.hojas.values()) {
    if (!h.sucio || !h.malla.visible) continue;
-   const [x, y, x1, y1] = h.sucio, w = x1 - x, a = y1 - y;
+   const z = h.sucio;
    h.sucio = null;
-   if (w <= 0 || a <= 0) continue;
-   const { __webglTexture: suya, __version: version } = renderer.properties.get(h.textura) as { __webglTexture?: WebGLTexture; __version?: number };
-   if (!suya || version !== h.textura.version) continue; // todavía no está en la tarjeta, o va a subirse entera
-   const gl = renderer.getContext() as WebGL2RenderingContext, { state } = renderer, l = this.retal ??= this.crearLienzo();
-   Object.assign(l, { width: w, height: a }); // cambiar el tamaño lo borra
-   this.ctx(l).drawImage(h.lienzo, x, y, w, a, 0, 0, w, a);
-   state.bindTexture(gl.TEXTURE_2D, suya);
-   state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, h.textura.flipY);
-   state.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, h.textura.premultiplyAlpha);
-   state.pixelStorei(gl.UNPACK_ALIGNMENT, h.textura.unpackAlignment);
-   state.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-   gl.texSubImage2D(gl.TEXTURE_2D, 0, x, h.lienzo.height - y1, gl.RGBA, gl.UNSIGNED_BYTE, l); // las texturas empiezan por abajo
-   gl.generateMipmap(gl.TEXTURE_2D);
-   state.unbindTexture();
+   if (z[2] > z[0] && z[3] > z[1]) subirTrozos(tarjeta, h.textura, h.lienzo, [z], this.retal ??= this.crearLienzo());
   }
  }
 

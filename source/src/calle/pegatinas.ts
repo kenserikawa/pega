@@ -4,6 +4,7 @@
 // siempre y alguna se ve hasta 60.
 import * as THREE from 'three';
 import type { Pegable, Punto } from '../../datos/lib/tipos.ts';
+import { type AtlasFirmas, Casillas, type FabricaAtlas, type Papel, type Tarjeta } from './atlas.ts';
 import { dosTonos } from './estilo.ts';
 import type { Pegatina } from './guardado.ts';
 import { FAROLA, POSTE_SENAL, SEGMENTOS, SEMAFORO } from './objetos.ts';
@@ -11,69 +12,15 @@ import { TONO_PAPEL } from './posteres.ts';
 import { LADO_PEGATINA, type Cilindro, type Plana, type SitioObjeto, type Superficie, esquinas, puntoDe, superficies } from './superficies.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 
-/** Una hoja de `lado` px con casillas de 128; `pintar` dibuja la firma en su casilla y llama a `listo` al cargar la imagen. */
-export type AtlasFirmas = { textura: THREE.Texture; pintar(casilla: number, firma: string, listo: () => void): void; dispose(): void };
-export type FabricaAtlas = (lado: number, tinta: string) => AtlasFirmas;
-
 const CERCA = 50, MOVERSE = 10;
-const CASILLA = 128, MARGEN_FIRMA = 12, FILO = 2, MARGEN_FILO = 3;
-const LADOS = [512, 1024, 2048], FIRMAS_MAX = (2048 / CASILLA) ** 2;
+const CASILLA = 128, LADOS = [512, 1024, 2048];
+const papelDe = (tinta: string): Papel => ({ fondo: '#ffffff', tinta, margen: 12, filo: 2, margenFilo: 3 });
 /** Los postes se dibujan como prismas de SEGMENTOS lados, con una arista en el ángulo 0. */
 const ANGULO_LADO = 2 * Math.PI / SEGMENTOS;
 const SEPARACION = 0.001, CAPA = 0.0005;
 const SOLAPE = 0.13; // girada 15°, la caja de la pegatina mide 12,2 cm: más lejos que esto no se tocan
 /** La vista previa: algo transparente, sobre una hoja de tinta que asoma 1 cm. */
 const PREVIA = { opacidad: 0.82, marco: 0.01, sobreMarco: 0.001 };
-
-/** Dónde cae una casilla (por filas, desde arriba a la izquierda) en las UV del atlas: u0, v0, u1, v1. */
-function uvDe(casilla: number, lado: number): [number, number, number, number] {
- const n = lado / CASILLA, x = casilla % n, y = Math.floor(casilla / n);
- return [x / n, 1 - (y + 1) / n, (x + 1) / n, 1 - y / n];
-}
-
-export const atlasDeLienzo: FabricaAtlas = (lado, tinta) => {
- const lienzo = document.createElement('canvas');
- lienzo.width = lienzo.height = lado;
- const c = lienzo.getContext('2d')!, n = lado / CASILLA;
- c.fillStyle = '#ffffff';
- c.fillRect(0, 0, lado, lado);
- const textura = new THREE.CanvasTexture(lienzo);
- textura.colorSpace = THREE.SRGBColorSpace;
- textura.anisotropy = 8;
- const imagenes = new Map<number, HTMLImageElement>();
- const dibujar = (casilla: number, img: HTMLImageElement | null) => {
-  const x = (casilla % n) * CASILLA, y = Math.floor(casilla / n) * CASILLA;
-  c.fillStyle = '#ffffff';
-  c.fillRect(x, y, CASILLA, CASILLA);
-  if (img?.naturalWidth && img.naturalHeight) {
-   const hueco = CASILLA - 2 * MARGEN_FIRMA, k = Math.min(hueco / img.naturalWidth, hueco / img.naturalHeight);
-   const w = img.naturalWidth * k, h = img.naturalHeight * k;
-   c.drawImage(img, x + (CASILLA - w) / 2, y + (CASILLA - h) / 2, w, h);
-  }
-  const d = MARGEN_FILO + FILO / 2;
-  c.strokeStyle = tinta;
-  c.lineWidth = FILO;
-  c.strokeRect(x + d, y + d, CASILLA - 2 * d, CASILLA - 2 * d);
-  textura.needsUpdate = true;
- };
- return {
-  textura,
-  pintar(casilla, firma, listo) {
-   const anterior = imagenes.get(casilla);
-   if (anterior) anterior.onload = null; // la casilla ya es de otra firma
-   const img = new Image();
-   imagenes.set(casilla, img);
-   img.onload = () => { dibujar(casilla, img); listo(); };
-   img.src = firma;
-   dibujar(casilla, null);
-  },
-  dispose() {
-   for (const img of imagenes.values()) img.onload = null;
-   imagenes.clear();
-   textura.dispose();
-  },
- };
-};
 
 type Hoja = { pos: number[]; nor: number[]; uv: number[]; indices: number[] };
 
@@ -202,14 +149,13 @@ export class Pegatinas {
  private malla: THREE.Mesh | null = null;
  private tramos: { id: string; hasta: number }[] = []; // hasta qué triángulo de la malla (sin incluirlo) llega cada pegatina
  private material: THREE.MeshToonMaterial | null = null;
- private atlas: AtlasFirmas | null = null;
- private lado = 0;
- private casillas = new Map<string, number>();
+ private casillas: Casillas;
  private vista: Vista | null = null;
 
  constructor(raiz: THREE.Group, pegables: Pegable[], tinta: string, fabrica: FabricaAtlas, alCambiar: () => void, terreno: Terreno = LLANO) {
   this.raiz = raiz; this.tinta = tinta; this.fabrica = fabrica; this.alCambiar = alCambiar; this.terreno = terreno;
   this.porId = new Map(pegables.map(o => [o.id, o]));
+  this.casillas = new Casillas(LADOS, CASILLA, papelDe(tinta), fabrica, alCambiar);
  }
 
  /** Las pegatinas que tiene que haber. Las de un objeto, parte o cara que ya no existe no se dibujan. */
@@ -260,10 +206,16 @@ export class Pegatinas {
   return x ? { id: this.tramos.find(t => x.faceIndex! < t.hasta)!.id, distancia: x.distance } : null;
  }
 
+ /** Antes de dibujar: lleva a la tarjeta las firmas nuevas. */
+ subir(tarjeta: Tarjeta): void {
+  this.casillas.subir(tarjeta);
+  this.vista?.atlas.subir(tarjeta);
+ }
+
  destruir(): void {
   this.quitarPrevia();
   this.quitarMalla();
-  this.quitarAtlas();
+  this.casillas.soltar();
   this.material?.dispose();
   this.material = null;
  }
@@ -276,7 +228,7 @@ export class Pegatinas {
  }
 
  private crearVista(imagen: string): Vista {
-  const atlas = this.fabrica(CASILLA, this.tinta);
+  const atlas = this.fabrica(CASILLA, CASILLA, papelDe(this.tinta));
   atlas.pintar(0, imagen, () => { if (this.vista?.atlas === atlas) this.alCambiar(); });
   const materiales = [
    new THREE.MeshBasicMaterial({ color: this.tinta }),
@@ -308,13 +260,6 @@ export class Pegatinas {
   this.tramos = [];
  }
 
- private quitarAtlas() {
-  this.atlas?.dispose();
-  this.atlas = null;
-  this.lado = 0;
-  this.casillas.clear();
- }
-
  /** Cada pegatina en su superficie, tal como se guardó. */
  private colocar(): Puesta[] {
   const capas = capasPegatinas(this.lista), puestas: Puesta[] = [];
@@ -338,41 +283,21 @@ export class Pegatinas {
   this.puestas ??= this.colocar();
   const lejos = (x: Puesta) => Math.hypot(x.centro[0] - desde[0], x.centro[1] - desde[1]);
   const cercanas = this.puestas.filter(x => x.p.id !== this.oculta && this.firmas[x.p.firma] && lejos(x) <= CERCA).sort((a, b) => lejos(a) - lejos(b));
-  if (!cercanas.length) { this.quitarAtlas(); return; }
+  if (!cercanas.length) { this.casillas.soltar(); return; }
   const firmas = new Set<string>();
-  for (const { p } of cercanas) if (firmas.size < FIRMAS_MAX) firmas.add(p.firma);
-  this.repartir(firmas);
+  for (const { p } of cercanas) if (firmas.size < this.casillas.tope) firmas.add(p.firma);
+  this.casillas.repartir(firmas, this.firmas);
+  this.material ??= new THREE.MeshToonMaterial({ gradientMap: dosTonos(), color: TONO_PAPEL, map: this.casillas.textura });
+  this.material.map = this.casillas.textura;
   // Las de encima, después: a partir de unos 29 m la profundidad ya no distingue dos capas, y a igual profundidad gana la última.
   const dibujadas = cercanas.filter(x => firmas.has(x.p.firma)).sort((a, b) => a.capa - b.capa);
-  const hojas = dibujadas.map(x => hoja(x.sitio, x.pie, SEPARACION + CAPA * x.capa, uvDe(this.casillas.get(x.p.firma)!, this.lado)));
+  const hojas = dibujadas.map(x => hoja(x.sitio, x.pie, SEPARACION + CAPA * x.capa, this.casillas.uv(x.p.firma)));
   let hasta = 0;
   this.tramos = dibujadas.map((x, i) => ({ id: x.p.id, hasta: hasta += hojas[i].indices.length / 3 }));
-  this.malla = new THREE.Mesh(geometriaDe(hojas), this.material!);
+  this.malla = new THREE.Mesh(geometriaDe(hojas), this.material);
   this.malla.name = 'pegatinas';
   this.malla.receiveShadow = true;
   this.malla.matrixAutoUpdate = false;
   this.raiz.add(this.malla);
- }
-
- /** Da casilla a cada firma. Si no caben en el atlas se hace uno mayor; si caben, solo se pintan las nuevas. */
- private repartir(firmas: Set<string>) {
-  const lado = LADOS.find(l => (l / CASILLA) ** 2 >= firmas.size)!;
-  if (!this.atlas || lado > this.lado) {
-   this.quitarAtlas();
-   this.atlas = this.fabrica(lado, this.tinta);
-   this.lado = lado;
-   this.material ??= new THREE.MeshToonMaterial({ gradientMap: dosTonos(), color: TONO_PAPEL, map: this.atlas.textura });
-   this.material.map = this.atlas.textura;
-  }
-  const atlas = this.atlas;
-  for (const f of this.casillas.keys()) if (!firmas.has(f)) this.casillas.delete(f);
-  const usadas = new Set(this.casillas.values());
-  let libre = 0;
-  for (const f of firmas) {
-   if (this.casillas.has(f)) continue;
-   while (usadas.has(libre)) libre++;
-   this.casillas.set(f, libre);
-   atlas.pintar(libre++, this.firmas[f], () => { if (this.atlas === atlas) this.alCambiar(); });
-  }
  }
 }
