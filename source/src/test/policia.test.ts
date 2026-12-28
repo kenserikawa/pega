@@ -5,7 +5,7 @@ import { crearJugador } from '../calle/fisica.ts';
 import { poseEncogido, poseReposo } from '../calle/poses.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import { Muneco } from '../calle/muneco.ts';
-import { Peaton } from '../calle/peaton.ts';
+import { ASPECTOS, Peaton } from '../calle/peaton.ts';
 import { Policia } from '../calle/policia.ts';
 import { ZONA_PRUEBA as ZONA } from './zonaPrueba.ts';
 
@@ -81,4 +81,15 @@ test('signos: sobre la cabeza se lee lo que piensa cada uno', () => {
  assert.equal(ver({ animo: 'pasa', nota: 1 }), '…');
  assert.equal(ver({ animo: 'pasa', nota: 1 }, 2), null, 'y se va');
  assert.equal(ver({ porra: 0.5, golpe: 0 }), '!', 'el secreta');
+});
+
+test('la figura de quien se fue sirve para otro con el mismo aspecto, y empieza de cero', () => {
+ const p = new Peaton(jugador, 1, '#1f3fae'), a = crearJugador(M, [48, 48], 0), camara = new THREE.PerspectiveCamera();
+ p.poner({ ...a, animo: 'visto' }, 0.1, camara);
+ assert.equal(p.signo, '!');
+ p.estrenar(1 + ASPECTOS);
+ assert.equal(p.numero, 1 + ASPECTOS);
+ assert.equal(p.signo, null);
+ assert.equal(p.grupo.getObjectByName('marca')!.visible, false);
+ assert.throws(() => p.estrenar(2));
 });

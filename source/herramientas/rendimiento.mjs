@@ -3,7 +3,7 @@
 //   node herramientas/rendimiento.mjs [--movil] [--escenas parado,corriendo] [--segundos 5] [--salida f.json] [--perfil] [--fotos carpeta]
 //   node herramientas/rendimiento.mjs --raiz /otra/copia/del/repositorio       (para comparar versiones)
 //   node herramientas/rendimiento.mjs --memoria 300                            (la memoria durante esos segundos jugando)
-//   node herramientas/rendimiento.mjs --consulta f.js                          (ejecuta f.js en la calle ancha y escribe lo que devuelva)
+//   node herramientas/rendimiento.mjs --consulta f.js [--normal]               (ejecuta f.js en la calle ancha, o en la normal, y escribe lo que devuelva)
 // --movil: 390 × 844 a 2x y la CPU frenada 4 veces (la GPU no se puede frenar: es la de este ordenador).
 // --software: con la GPU emulada; los tiempos de GPU y los fps no valen.
 // Compila la copia que se le diga dejando la escena a mano en globalThis.estrato: la web publicada no lleva nada de esto.
@@ -271,7 +271,7 @@ const PRUEBAS = {
   });
  },
  async lleno() { await abrir(LLENO); await enCalle(ANCHA); await espera(2500); const r = await grabar(async () => { await tecla('keyDown', 'w'); await dura(); await tecla('keyUp', 'w'); }); await foto('lleno'); return r; },
- async consulta() { await abrir(); await enCalle(ANCHA); return { consulta: await evaluar(`(async () => {${readFileSync(opcion('--consulta'), 'utf8')}})()`, true) }; },
+ async consulta() { await abrir(); await enCalle(hay('--normal') ? NORMAL : ANCHA); return { consulta: await evaluar(`(async () => {${readFileSync(opcion('--consulta'), 'utf8')}})()`, true) }; },
  async memoria() {
   await abrir(LLENO); await enCalle(ANCHA);
   const puntos = [];

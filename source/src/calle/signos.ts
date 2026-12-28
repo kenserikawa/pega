@@ -63,6 +63,9 @@ export class Marca {
   this.grupo.quaternion.copy(cuerpo.quaternion).invert().multiply(camara.quaternion);
  }
 
+ /** Como recién hecha: el próximo signo aparece con su salto. */
+ olvidar(): void { this.actual = null; this.grupo.visible = false; }
+
  dispose(): void {
   for (const g of this.formas.values()) for (const x of g.children) (x as THREE.Mesh).geometry.dispose();
   for (const m of this.materiales) m.dispose();

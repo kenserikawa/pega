@@ -13,9 +13,12 @@ const CALLA_S = 1.5, CORRE_S = 2; // lo que duran el «…» de quien pasa de ti
 /** Lo que lleva uno que pasea, o la porra y el golpe si es el secreta. */
 type Como = Omit<Transeunte, 'id' | 'animo' | 'nota' | 'telefono'> & Partial<Transeunte & Agente>;
 
+/** Cuántas figuras distintas hay: la del número n es la de n + ASPECTOS (seis tonos, y mochila, gorro o bolso). */
+export const ASPECTOS = 6;
+
 export class Peaton {
  readonly muneco: Muneco;
- readonly numero: number;
+ numero: number;
  private animador = new Animador();
  private materiales: THREE.Material[] = [];
  private cosas: THREE.Object3D[] = [];
@@ -49,6 +52,17 @@ export class Peaton {
   this.muneco.hueso('manoD').add(this.porra);
   this.muneco.grupo.add(this.marca.grupo);
   this.cosas.push(this.porra);
+ }
+
+ /** La figura pasa a ser la de otro con el mismo aspecto, sin nada de lo que hacía el anterior. */
+ estrenar(numero: number): void {
+  if ((numero - this.numero) % ASPECTOS) throw new Error(`La figura ${this.numero} no sirve para ${numero}`);
+  this.numero = numero;
+  this.animador = new Animador();
+  this.antes = undefined;
+  this.desde = 0;
+  this.signo = null;
+  this.marca.olvidar();
  }
 
  get grupo(): THREE.Group { return this.muneco.grupo; }
