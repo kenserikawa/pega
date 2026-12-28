@@ -63,7 +63,7 @@ son unos 10 m de ventaja perdidos. Por eso el vigilante corre algo menos que la 
 
 | | |
 |---|---|
-| Corre / ronda | 6,5 / 1,2 m/s |
+| Corre / ronda | 7 / 1,2 m/s (de partida, 6,5: la simulación dejaba escapar demasiado) |
 | Ve | 18 m, 60° a cada lado (9 m si vas agachado) |
 | Tarda en darse cuenta | 1,2 s de lejos, 0,4 s a menos de 5 m |
 | Se rinde | 6 s sin verte |

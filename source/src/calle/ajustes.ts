@@ -56,7 +56,7 @@ export const AJUSTES = {
   * notarte `darseCuenta` segundos de lejos y `deCerca` a menos de `cerca` metros. Se rinde tras `sinVerte` segundos. Si te echa, durante
   * `vigilado` segundos tarda la mitad en darse cuenta.
   */
- vigilante: { corre: 6.5, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
+ vigilante: { corre: 7, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */

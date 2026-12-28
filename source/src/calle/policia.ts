@@ -7,6 +7,8 @@ import { ABIERTOS } from './cuerpo.ts';
 import { Animador, posePorra } from './poses.ts';
 
 const UNIFORME = '#9db0ec';
+/** El del vigilante de un recinto: que no se confunda con la policía. */
+export const UNIFORME_VIGILANTE = '#c9a36a';
 /** El eje en que la porra gira dentro de la mano (el del codo). */
 const BISAGRA = new THREE.Vector3(0, Math.sin(ABIERTOS), Math.cos(ABIERTOS));
 
@@ -36,9 +38,9 @@ export class Policia {
  private porra: THREE.Group;
  private materiales: THREE.Material[] = [];
 
- constructor(jugador: Muneco, tinta: string) {
+ constructor(jugador: Muneco, tinta: string, uniforme = UNIFORME) {
   const toon = (color: string) => { const m = new THREE.MeshToonMaterial({ color, gradientMap: dosTonos() }); this.materiales.push(m); return m; };
-  this.muneco = jugador.gemelo(toon(UNIFORME));
+  this.muneco = jugador.gemelo(toon(uniforme));
   this.muneco.grupo.name = 'policia';
   const azul = toon(tinta), blanco = toon('#ffffff');
   // Las piezas se miden desde el hueso: la cabeza empieza a 1,47 m y su centro está 18 cm más arriba. Miran a +x.

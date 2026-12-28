@@ -61,7 +61,8 @@ function Raton({ clic, rueda }: { clic: boolean; rueda: boolean }) {
  </svg>;
 }
 
-export function Teclas({ momento, mandos }: { momento: Momento; mandos: Mando[] }) {
+/** `espacio`: lo que hace ahora esa tecla a pie de calle. */
+export function Teclas({ momento, mandos, espacio }: { momento: Momento; mandos: Mando[]; espacio: string }) {
  const pulsadas = usePulsadas(), luz = encendidas(pulsadas, momento);
  const cap = (k: string, rotulo: string, clase = '') => <kbd key={k} className={`calle-cap ${clase}${luz.has(k) ? ' calle-pulsada' : ''}`}>{rotulo}</kbd>;
  const aPie = momento !== 'aire';
@@ -72,7 +73,7 @@ export function Teclas({ momento, mandos }: { momento: Momento; mandos: Mando[] 
    {aPie && <>
     <span className="calle-tecla"><span className="calle-wasd">{LETRAS.map(([k, r]) => cap(k, r, `calle-cap-${k}`))}</span><span className="calle-tecla-nombre">{momento === 'crear' ? 'Mover' : 'Andar'}</span></span>
     <span className="calle-tecla">{cap('Shift', '⇧ Mayús', 'calle-cap-mayus')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Deprisa' : 'Correr'}</span></span>
-    <span className="calle-tecla">{cap(' ', 'Espacio', 'calle-cap-espacio')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Pintar' : 'Saltar'}</span></span>
+    <span className="calle-tecla">{cap(' ', 'Espacio', 'calle-cap-espacio')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Pintar' : espacio}</span></span>
    </>}
    <span className="calle-tecla"><Raton clic={pulsadas.has('clic')} rueda={pulsadas.has('rueda') && (momento === 'aire' || momento === 'crear')} /><span className="calle-tecla-nombre">{RATON[momento]}</span></span>
   </div>

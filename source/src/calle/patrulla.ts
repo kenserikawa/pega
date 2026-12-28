@@ -221,8 +221,12 @@ export class Patrulla {
   if (x.espera !== null) this.espera = x.espera;
  }
 
- /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio. */
- llamar(p: Punto): void { if (this.fase === 'calma' && !this.vetado(p)) this.llamada = [p[0], p[1]]; }
+ /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio. Devuelve si va a ir. */
+ llamar(p: Punto): boolean {
+  if (this.fase !== 'calma' || this.vetado(p)) return false;
+  this.llamada = [p[0], p[1]];
+  return true;
+ }
 
  /** Un transeúnte resulta ser policía y va a por ti, sin coche ni aviso. */
  secreta(j: Jugador, p: Punto): void {

@@ -1,4 +1,6 @@
 // El grafo de Three.js de la zona, en trozos de 200 m. Se construye sin WebGL (sirve en Node).
+import type { Valla } from '../../datos/lib/recintos.ts';
+import { geometriaRejas } from './reja.ts';
 import * as THREE from 'three';
 import type { Pegable, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja, dentroDePoligono } from '../../datos/lib/plano.ts';
@@ -8,7 +10,7 @@ import type { Materiales } from './estilo.ts';
 import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, pasosPoligonos, pasosSuelo } from './geometria.ts';
 import { type Tramo, construirObjetos } from './objetos.ts';
 import { type Terreno, terrenoDe } from './terreno.ts';
-import { type Fachada, fachadasACalle } from './trazos.ts';
+import { CAPA_TRAZOS, type Fachada, fachadasACalle } from './trazos.ts';
 
 export const LADO_TROZO = 200;
 export type Caja = [Punto, Punto];
@@ -72,7 +74,7 @@ export function crearGrafico(zona: Zona): Grafico {
  * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales y las cebras. La calzada es un plano
  * hundido bajo todo el barrio, que se ve por los huecos de la acera. Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
  */
-export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales): Generator<void, void, void> {
+export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = []): Generator<void, void, void> {
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
  const hay = zona.aceras.length > 0, t = terrenoDe(zona);
  poner(malla(yield* pasosSuelo(zona.limite, t), hay ? m.calzada : m.suelo, { recibe: true, y: hay ? -BORDILLO : 0 }));
@@ -97,6 +99,13 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales): Generator<v
  }
  const cebras = geometriaCebras(zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)), t);
  if (!vacia(cebras)) poner(malla(cebras, m.cebra, { recibe: true }));
+ for (const grupo of agrupar(vallas, ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], LADO_TROZO).values()) {
+  yield;
+  const x = malla(geometriaRejas(grupo, t), m.tinta);
+  x.name = 'rejas';
+  x.layers.set(CAPA_TRAZOS); // ya son de tinta: con el contorno de cómic se empastarían
+  g.raiz.add(x);
+ }
 }
 
 /** La ciudad entera de una vez, sin objetos ni fachadas (Node y tests). */

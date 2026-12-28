@@ -60,6 +60,10 @@ export class Vigilante {
   return { ...crearJugador(this.m, p, this.rumbo), porra: 0, golpe: 0 };
  }
 
+ /** Corriendo a por ti, o ya te tiene. */
+ get teSigue(): boolean { return this.fase === 'persigue' || this.fase === 'reduce'; }
+ get puestos(): Punto[] { return this.caza?.puestos ?? []; }
+
  /** Para las pruebas: lo pone en otra parte. */
  poner(j: Jugador): void { this.agente = { ...j, porra: 0, golpe: 0 }; this.rumbo = j.rumbo; }
 

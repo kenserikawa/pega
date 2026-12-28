@@ -5,13 +5,17 @@ import { Arrastre } from './arrastre.ts';
 
 const RADIO = 60, POMO = 26;          // px: el joystick mide 120 y el pomo no se sale de él
 
+/** Agacharse: `si`, si ya lo está. */
+type Sigilo = { si: boolean; al: () => void };
 /** Graffiti y sticker: si ahora no se puede, casi transparentes; al tocarlos dicen por qué o llevan a una pared. */
 type Crear = { alGraffiti: () => void; hayGraffiti: boolean; alSticker: () => void; haySticker: boolean };
 
 const LATA = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M7 22V11a4 4 0 0 1 8 0v11zM9.5 7V4h3v3M7 14h8" /><path d="M17 5h.01M20 3h.01M20 7h.01" strokeWidth="2.6" strokeLinecap="round" /></svg>;
 const PEGATINA = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M3 3h18v11l-7 7H3zM21 14h-7v7" /></svg>;
 
-export function Mandos({ alMover, alMirar, alSaltar, crear }: { alMover: (x: number, y: number) => void; alMirar: (dx: number, dy: number) => void; alSaltar: () => void; crear: Crear | null }) {
+const AGACHADO = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="16" cy="6" r="2.5" /><path d="M13 9 7 13l6 2-3 6M7 13l-2 6M13 10l3 4h3" /></svg>;
+
+export function Mandos({ alMover, alMirar, alSaltar, salto, sigilo, crear }: { alMover: (x: number, y: number) => void; alMirar: (dx: number, dy: number) => void; alSaltar: () => void; salto: string; sigilo: Sigilo | null; crear: Crear | null }) {
  const dedo = useRef<number | null>(null);
  const [pomo, setPomo] = useState<[number, number]>([0, 0]);
  const mover = useRef(alMover);
@@ -65,12 +69,13 @@ export function Mandos({ alMover, alMirar, alSaltar, crear }: { alMover: (x: num
    <span style={{ transform: `translate(${pomo[0]}px, ${pomo[1]}px)` }} />
   </div>
   <div className="calle-mandos-derecha">
+  {sigilo && <button className="calle-boton calle-redondo calle-agacharse" type="button" aria-pressed={sigilo.si} {...deArrastre(sigilo.al)}>{AGACHADO}{sigilo.si ? 'De pie' : 'Agacharse'}</button>}
   {crear && <>
    <button className="calle-boton calle-redondo calle-graffiti" type="button" aria-disabled={!crear.hayGraffiti} {...deArrastre(crear.alGraffiti)}>{LATA}Graffiti</button>
    <button className="calle-boton calle-redondo calle-sticker" type="button" aria-disabled={!crear.haySticker} {...deArrastre(crear.alSticker)}>{PEGATINA}Sticker</button>
   </>}
   {/* Salta al tocar, sin esperar a levantar el dedo; detail 0 es una pulsación con teclado o lector de pantalla. */}
-  <button className="calle-boton calle-saltar" type="button" onPointerDown={alSaltar} onClick={e => { if (e.detail === 0) alSaltar(); }}>Saltar</button>
+  <button className="calle-boton calle-saltar" type="button" onPointerDown={alSaltar} onClick={e => { if (e.detail === 0) alSaltar(); }}>{salto}</button>
   </div>
  </div>;
 }
