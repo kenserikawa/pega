@@ -641,7 +641,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    { tecla: 'e', rotulo: 'E', nombre: 'Color →', al: () => alColor(1), soloTeclado: true },
    { tecla: 'z', rotulo: 'Z', nombre: 'Más fino', al: () => alBoquilla(-1), soloTeclado: true },
    { tecla: 'x', rotulo: 'X', nombre: 'Más grueso', al: () => alBoquilla(1), soloTeclado: true },
-   { tecla: 'Escape', rotulo: 'Esc', nombre: 'Salir', al: dejar, principal: true },
+   { tecla: 'Escape', rotulo: 'Esc', nombre: 'Salir', al: dejar, principal: true, soloTeclado: true },
   ],
   calle: () => [
    // Solo mientras te persiguen a pie: una lata bien tirada deja a un policía fuera de juego un rato.
@@ -652,16 +652,17 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    ...deQuitar(),
   ],
  }[momento]();
- return <div className={`calle${modo === 'aire' ? ' calle-aire' : ''}${mandos ? ' calle-con-mandos' : ''}${TACTIL ? '' : ' calle-escritorio'}`}>
+ // Pintando, en pantalla solo la paleta, una línea de aviso (lo más urgente que haya) y el marco.
+ const pintandoAhora = enCalle && fase === 'crear';
+ return <div className={`calle${modo === 'aire' ? ' calle-aire' : ''}${mandos ? ' calle-con-mandos' : ''}${TACTIL ? '' : ' calle-escritorio'}${pintandoAhora ? ' calle-pintando' : ''}`}>
   <canvas ref={lienzo} className="calle-lienzo" aria-label="Malasaña en 3D" />
   {capturado && <span className="calle-punto" aria-hidden="true" />}
   {/* Con pantalla táctil, los mandos arriba (abajo están el joystick y Saltar); en escritorio, abajo y con su tecla.
       Tras pulsar un botón se le quita el foco: si no, Espacio lo pulsaría otra vez en vez de saltar. */}
   <header className="calle-barra" onClick={e => { if (e.detail) (e.target as Element).closest('button')?.blur(); }}>
-   {TACTIL && momento === 'crear' && <strong className="calle-rotulo">Creando</strong>}
    {TACTIL && momento && acciones.filter(m => !m.soloTeclado).map(m => <button key={m.tecla} className={m.principal ? 'calle-boton calle-principal' : 'calle-boton'} type="button" disabled={m.inactivo} aria-disabled={m.apagado || undefined} onClick={m.al}>{m.nombre}</button>)}
    {/* En el aire no sale: su sitio es el de la brújula. */}
-   {estado.tipo === 'lista' && momento !== 'aire' && <button className="calle-boton calle-sonido" type="button" aria-pressed={!silencio} aria-label="Sonido" title={silencio ? 'Poner el sonido (N)' : 'Quitar el sonido (N)'} onClick={alSilencio}>
+   {estado.tipo === 'lista' && momento !== 'aire' && !pintandoAhora && <button className="calle-boton calle-sonido" type="button" aria-pressed={!silencio} aria-label="Sonido" title={silencio ? 'Poner el sonido (N)' : 'Quitar el sonido (N)'} onClick={alSilencio}>
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor" />{silencio ? <path d="M15.5 9.5l5 5m0-5l-5 5" /> : <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}</svg>
     {!TACTIL && <kbd aria-hidden="true">N</kbd>}
    </button>}
@@ -673,16 +674,16 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2).</p>}
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}
   {/* La nota (pasajera, y a veces de que algo no se pudo guardar) pasa por delante del aviso fijo, que vuelve al irse. */}
-  {(nota || aviso) && <p className="calle-aviso" role="status">{nota ?? aviso}</p>}
+  {(nota || aviso) && !(pintandoAhora && (alerta || testigo)) && <p className="calle-aviso" role="status">{nota ?? aviso}</p>}
   {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
    ? <p className="calle-pista" role="status">{!apuntado ? 'Por aquí no hay dónde pegar: acércate a una pared, una farola o una señal.'
     : apuntado.blanco.tipo === 'objeto' ? `Tu pegatina quedará así · ${TACTIL ? 'toca otro sitio' : 'mueve el ratón'} para cambiarla`
     : apuntado.flecha === null ? `Tu póster quedará así · ${TACTIL ? 'toca otra pared' : 'mueve el ratón'} para cambiarlo de sitio`
      : <><span className="calle-flecha" aria-hidden="true" style={{ transform: `rotate(${apuntado.flecha}rad)` }}>↑</span> Acércate a la pared marcada: {apuntado.metros} m</>}</p>
    : fase === 'crear'
-    ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra por la pared para pintar · la rueda cambia la boquilla'}</p>
+    ? !graffiti.piezas.some(p => p.id === pintando.current?.id) && !alerta && !testigo && !nota && !aviso && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra por la pared para pintar · la rueda cambia la boquilla'}</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
-  {enCalle && fase === 'crear' && <Crear numeros={!TACTIL} color={color} grosor={grosor} alColor={setColor} alBoquilla={setGrosor} />}
+  {enCalle && fase === 'crear' && <Crear numeros={!TACTIL} color={color} grosor={grosor} alColor={setColor} alBoquilla={setGrosor} alSalir={TACTIL ? dejar : undefined} />}
   {enCalle && <div ref={barra} className="calle-stamina" style={{ visibility: fase === 'nada' ? undefined : 'hidden' }} aria-hidden="true"><span>Stamina</span><svg viewBox="0 0 24 24"><circle cx="15.5" cy="4" r="2.5" />{[5, 2.2].map(g => <path key={g} d="M13.5 8 9.5 13l4 3-1 5M9.5 13l-2 4H3M13.5 8 9 7.5 6.5 10.5M13.5 8l2.5 3.5h4" fill="none" stroke={g === 5 ? undefined : '#ffd23f'} strokeWidth={g} />)}</svg><i /></div>}
   {enCalle && escena.current && <MinimapaCalle escena={escena.current} visible={fase === 'nada'} alAbrir={abrirMapa} />}
   {enCalle && escena.current && fase === 'mapa' && <MapaAmpliado escena={escena.current} alCerrar={cerrarMapa} />}

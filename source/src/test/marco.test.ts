@@ -12,6 +12,8 @@ test('marco: rayas iguales con hueco entre ellas, y raya en las dos puntas', () 
 test('marco: rodea la zona por fuera, sin taparla', () => {
  const g = crearMarco({ ancho: 3, alto: 1.9 }).geometry, p = g.getAttribute('position');
  g.computeBoundingBox();
- assert.ok(Math.abs(g.boundingBox!.max.x - 1.547) < 1e-6 && Math.abs(g.boundingBox!.max.y - 0.997) < 1e-6);
+ assert.ok(Math.abs(g.boundingBox!.max.x - 1.524) < 1e-6 && Math.abs(g.boundingBox!.max.y - 0.974) < 1e-6);
+ // Fino: no llega a 3 cm con su borde.
+ assert.ok(g.boundingBox!.max.x - 1.5 < 0.03);
  for (let i = 0; i < p.count; i++) assert.ok(Math.abs(p.getX(i)) > 1.48 || Math.abs(p.getY(i)) > 0.93, `${p.getX(i)} ${p.getY(i)}`);
 });

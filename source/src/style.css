@@ -94,7 +94,6 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @media (max-width:839px){.calle-escritorio .calle-stamina{top:3px;right:12px;width:110px}.calle-escritorio .calle-stamina span{display:none}.calle-escritorio .calle-stamina i{height:9px}}
 
 /* Pintar en la pared y la patrulla */
-.calle-rotulo{padding:0 14px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;border:2px dashed var(--tinta);background:#fff;text-transform:uppercase;letter-spacing:.06em}
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
 .calle-crear .calle-paint-colores button,.calle-crear-boquillas button{width:42px;height:42px}
 .calle-crear-boquillas{display:flex;gap:6px}
@@ -166,3 +165,11 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @media (max-width:839px){.calle-escritorio .calle-mapa{--lado:132px}}
 /* En vertical, los avisos se apartan: huyendo es cuando más falta hace el mapa. */
 @media (max-width:599px){.calle:has(.calle-mapa) :is(.calle-alerta,.calle-aviso){left:156px;right:12px;max-width:none}.calle:has(.calle-mapa) .calle-alerta{width:auto;font-size:13px}}
+
+/* Pintando: solo la paleta, una línea de aviso arriba y el marco; el ojo, pequeño y en la esquina. */
+.calle-pintando .calle-creditos{display:none}
+.calle-pintando:not(.calle-escritorio) .calle-crear{bottom:max(12px,env(safe-area-inset-bottom))}
+.calle.calle-pintando :is(.calle-alerta,.calle-aviso,.calle-pista){top:max(10px,env(safe-area-inset-top));bottom:auto;left:12px;right:68px;width:auto;max-width:none;margin:0;padding:6px 10px;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calle-pintando .calle-viendo{position:absolute;left:0;right:0;bottom:0;height:3px;margin:0}
+.calle-pintando .calle-ojo{top:max(8px,env(safe-area-inset-top));left:auto;right:12px;bottom:auto;margin:0;width:44px;height:28px}
+.calle-crear-boquillas button.calle-crear-salir{box-sizing:border-box;width:auto;height:42px;margin-left:10px;padding:0 12px;border:2px solid var(--tinta);background:var(--tinta);color:#fff;font:inherit;text-transform:uppercase;letter-spacing:.06em;cursor:pointer}
