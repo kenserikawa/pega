@@ -115,14 +115,15 @@ test('las partes de un edificio que están a menos de una planta comparten base;
 
 test('fachadas en cuesta: la puerta a la altura de la acera y otra fila de ventanas en el lado bajo', () => {
  const e = edificio('catastro:A_part1', caja4(0, 5, 60, 20)), t = crearTerreno(CUESTA, [e]), base = t.base(e);
- const [f] = fachadasACalle([e], ZONA_PRUEBA.calles, t), s = trazosFachada(f);
+ // Con la casa fijada (comercio abajo y balcones arriba): el dibujo de cada parcela sale de su semilla.
+ const [f0] = fachadasACalle([e], ZONA_PRUEBA.calles, t), f = { ...f0, casa: { ...f0.casa, vano: 3.2, hueco: 'balcon' as const, comercial: true } }, s = trazosFachada(f);
  let filas = 0, bajos = 0;
  for (let k = 0; k < s.length; k += 6) {
   if (s[k + 1] !== s[k + 4]) continue; // solo los horizontales
   const y = s[k + 1], suelo = t.cota((s[k] + s[k + 3]) / 2, 5);
   assert.ok(y > suelo - 0.02 && y < base + e.altura, `trazo a ${y} con el suelo a ${suelo}`);
   if (y < suelo + 0.4) bajos++;
-  // La línea del balcón está a 0,08 m del suelo de su planta: aquí, de una planta por debajo de la base.
+  // La losa del balcón está a 0,08 m del suelo de su planta: aquí, de una planta por debajo de la base.
   const planta = (y - 0.08 - base) / 3.2;
   if (Math.abs(planta - Math.round(planta)) < 1e-9 && planta < 0.5) { filas++; assert.ok(y >= suelo + 2.8, 'ventana encima de la puerta'); }
  }
