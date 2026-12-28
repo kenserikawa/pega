@@ -163,7 +163,7 @@ test('el indicador dice cuánta gente hay o qué pasa', () => {
  assert.deepEqual(letrero(vista('rechazada'), null), { tipo: 'clave', texto: 'Clave incorrecta' });
 });
 test('una lista que no cambia sigue siendo la misma', () => {
- const a = { id: 'a' }, antes = [a], f = { x: '1' };
+ const a = { id: 'a' }, antes = [a], f: Record<string, string> = { x: '1' };
  assert.equal(igualQue(antes, [a]), antes);
  assert.notEqual(igualQue(antes, [{ id: 'a' }]), antes);
  assert.equal(igualQue(antes, [a, a]).length, 2);
@@ -175,7 +175,7 @@ test('una lista que no cambia sigue siendo la misma', () => {
 
 const SITIO = { edificio: 'e'.repeat(80), tramo: 9999, s: 123.45678901234567, y: 1.2345678901234567, ancho: 2.9876543210987654, alto: 1.8765432109876543 };
 const PIEZA = 'g' + 'A'.repeat(22);
-const trazo = (n: number): Trazo => ({ color: '#16151c', grosor: 110, puntos: Array.from({ length: n * 2 }, (_, i) => -4000 - (i % 1000)) });
+const trazo = (n: number): Trazo => ({ color: '#16151c', grosor: 110, puntos: Array.from({ length: n * 2 }, (_, i) => (i % 2 ? 800 - (Math.floor(i / 2) % 40) : 1000 + (Math.floor(i / 2) % 100) * 2)) });
 test('un trazo largo se reparte en marcas que caben, sin perder ningún punto', () => {
  for (const n of [1, 2, 599, 600, 601, 1199, 1200, 5000]) {
   const t = trazo(n), marcas = marcasDeTrazo(PIEZA, SITIO, t);
@@ -188,6 +188,20 @@ test('un trazo largo se reparte en marcas que caben, sin perder ningún punto', 
   assert.deepEqual(marcas.flatMap((m, i) => (i ? m.puntos.slice(2) : m.puntos)), t.puntos);
  }
  assert.equal(marcasDeTrazo(PIEZA, SITIO, trazo(600)).length, 1);
+});
+
+test('un trazo de más de 60 m también se reparte, y no se rechaza nada', () => {
+ const largo = (p: number[]) => p.reduce((l, _, i) => (i % 2 || i < 2 ? l : l + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])), 0);
+ // relleno de lado a lado de la zona más grande, 200 veces: medio kilómetro
+ const t: Trazo = { color: '#16151c', grosor: 110, puntos: Array.from({ length: 200 }, (_, i) => [i % 2 ? 1494 : -1494, 938 - (i % 100) * 18]).flat() };
+ const marcas = marcasDeTrazo(PIEZA, SITIO, t);
+ assert.ok(marcas.length >= 10);
+ for (const m of marcas) {
+  assert.deepEqual(leerMarca(m), m);
+  assert.ok(largo(m.puntos) <= LIMITES.trazoLargo && m.puntos.length >= 4);
+ }
+ marcas.slice(1).forEach((m, i) => assert.deepEqual(m.puntos.slice(0, 2), marcas[i].puntos.slice(-2), 'sin huecos'));
+ assert.deepEqual(marcas.flatMap((m, i) => (i ? m.puntos.slice(2) : m.puntos)), t.puntos);
 });
 
 // ——— lo que la calle pregunta a Compartido ———

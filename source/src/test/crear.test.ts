@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Edificio } from '../../datos/lib/tipos.ts';
 import type { Escena } from '../calle/escena.ts';
 import { medidas, type Trazo } from '../calle/graffiti.ts';
+import { marcasDeTrazo } from '../comun/marcas.ts';
 import { enMundo, type Sitio, tramos } from '../calle/pared.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { cabeCamara, crearMundo, libre } from '../calle/mundo.ts';
@@ -111,6 +112,40 @@ test('trazo: al salirse de la zona se termina, y al volver empieza otro', () => 
  const { trazos, evento } = montar();
  evento('pointerdown', 200, 200); evento('pointermove', 260, 200); evento('pointermove', 399, 200); evento('pointermove', 260, 220); evento('pointermove', 200, 220); evento('pointerup', 200, 220);
  assert.deepEqual(trazos.map(t => t.puntos.length), [4, 4]);
+});
+/** Un dedo inquieto: `n` puntos por la zona, con curvas cerradas. */
+const garabato = (n: number, semilla: number) => Array.from({ length: n }, (_, i): [number, number] =>
+ [200 + 55 * Math.sin(i / (7 + semilla)) + 18 * Math.sin(i * 0.9 + semilla), 200 + 35 * Math.cos(i / (11 + semilla)) + 14 * Math.cos(i * 1.1)]);
+test('trazo: con la calle compartida se corta al pintar, y lo que se ve es lo que se guarda', () => {
+ for (const semilla of [0, 1, 2, 3]) {
+  const { c, trazos, enCurso, evento } = montar(), puntos = garabato(2500, semilla), vistos: Trazo[] = [];
+  c.porMarcas = true;
+  evento('pointerdown', ...puntos[0]);
+  for (const p of puntos.slice(1)) {
+   const antes = trazos.length, suyo = enCurso.at(-1)!;
+   const copia = { ...suyo, puntos: [...suyo.puntos] };
+   evento('pointermove', ...p);
+   if (trazos.length > antes) vistos.push(copia);
+   assert.ok(enCurso.at(-1), 'se sigue pintando');
+  }
+  evento('pointerup', 0, 0);
+  assert.ok(trazos.length > 3, String(trazos.length));
+  for (const [i, t] of trazos.entries()) {
+   assert.equal(marcasDeTrazo('g', { edificio: 'e', tramo: 0, s: 5, y: 1.25, ancho: 2, alto: 1.5 }, t).length, 1, 'cada uno es una sola marca');
+   if (i) assert.deepEqual(t.puntos.slice(0, 2), trazos[i - 1].puntos.slice(-2), 'sigue donde acaba el anterior');
+   // las motas y los goteos dependen de dónde empieza y de lo que mide
+   if (vistos[i]) assert.deepEqual(vistos[i].puntos.slice(0, 2).map(Math.round), t.puntos.slice(0, 2));
+   if (vistos[i]) assert.deepEqual(vistos[i].puntos.slice(-2).map(Math.round), t.puntos.slice(-2));
+  }
+ }
+});
+test('trazo: sin compartir no se corta nunca', () => {
+ const { trazos, evento } = montar(), [primero, ...puntos] = garabato(2500, 0);
+ evento('pointerdown', ...primero);
+ for (const p of puntos) evento('pointermove', ...p);
+ evento('pointerup', 0, 0);
+ assert.equal(trazos.length, 1);
+ assert.ok(marcasDeTrazo('g', { edificio: 'e', tramo: 0, s: 5, y: 1.25, ancho: 2, alto: 1.5 }, trazos[0]).length > 3);
 });
 test('mano: con el ratón sigue al puntero sin pintar, solo dentro de la zona', () => {
  const { trazos, enCurso, mano, evento } = montar();

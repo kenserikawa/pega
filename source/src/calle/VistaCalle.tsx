@@ -225,6 +225,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  /** La calle de todos; null si todo se queda en este navegador. */
  const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null), red = compartida?.red;
  useEffect(() => { if (red) red.alAvisar = setNota; }, [red]);
+ useEffect(() => { if (controles.current) controles.current.porMarcas = !!red; }, [red, estado.tipo]);
  const avisado = useRef<boolean | null>(null), trasAviso = useRef(() => {});
  avisado.current ??= leerAviso();
  const [elegido, setElegido] = useState<Elegido | null>(null);

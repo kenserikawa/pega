@@ -10,6 +10,7 @@ import { Entrada, queHaceElClic } from './entrada.ts';
 import { QUIETO } from './fisica.ts';
 import { Mirada } from './mirada.ts';
 import { bajadaHacia } from './mundo.ts';
+import { Corte } from '../comun/marcas.ts';
 import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
 import { ALCANCE, enMundo, type Golpe, paredEnRayo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
 import { aZona, deZona } from './piezas.ts';
@@ -73,6 +74,8 @@ export class Controles {
  /** Pintando en una pared: arrastrar pinta, y ni la cámara ni el muñeco se mueven. */
  modoCrear: { id: string; sitio: Sitio; color: string; grosor: number } | null = null;
  alTrazo: ((t: Trazo) => void) | null = null;
+ /** Con la calle compartida, un trazo largo se corta mientras se pinta en los que se van a guardar: se ve ya como quedará. */
+ porMarcas = false;
  /** La rueda al pintar: 1, más grueso; −1, más fino. */
  alBoquilla: ((pasos: number) => void) | null = null;
  /** En modo pegar, dónde está el ratón desde que se movió por primera vez; con él capturado cuenta el centro. */
@@ -81,7 +84,7 @@ export class Controles {
  private sinSeguir = 0; // s
  /** Si la vista previa sigue ya al ratón: entonces la cámara no debe girarse sola. */
  get siguiendo(): boolean { return this.cursor !== null; }
- private trazo: { puntero: number; id: string; sitio: Sitio; color: string; grosor: number; puntos: number[] | null } | null = null;
+ private trazo: { puntero: number; id: string; sitio: Sitio; color: string; grosor: number; puntos: number[] | null; corte?: Corte } | null = null;
  /** El ratón se ha capturado (true) o soltado (false). */
  alCapturar: ((si: boolean) => void) | null = null;
  private punteros = new Map<number, Puntero>();
@@ -183,10 +186,22 @@ export class Controles {
  }
 
  private pintarEn(p: THREE.Vector3) {
-  const t = this.trazo!;
-  (t.puntos ??= []).push(...aZona(t.sitio, p)!);
-  this.escena.piezas.enCurso(t.id, t.sitio, { color: t.color, grosor: t.grosor, puntos: t.puntos });
+  const t = this.trazo!, punto = aZona(t.sitio, p)!;
+  if (!t.puntos) this.empezarEn(t, []);
+  if (t.corte && !t.corte.cabe(t.puntos!, ...punto)) {
+   const ultimo = t.puntos!.slice(-2);
+   this.terminarTrazo();
+   this.empezarEn(t, ultimo);
+   t.corte.cabe(ultimo, ...punto);
+  }
+  t.puntos!.push(...punto);
+  this.escena.piezas.enCurso(t.id, t.sitio, { color: t.color, grosor: t.grosor, puntos: t.puntos! });
   this.escena.apuntarMano([p.x, p.y, p.z]);
+ }
+
+ private empezarEn(t: NonNullable<Controles['trazo']>, puntos: number[]) {
+  t.puntos = puntos;
+  t.corte = this.porMarcas ? new Corte() : undefined;
  }
 
  /** El pincel del teclado: se mueve por la zona y, con Espacio, pinta. */

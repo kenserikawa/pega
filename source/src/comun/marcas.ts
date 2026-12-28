@@ -1,10 +1,11 @@
 // Qué es una marca válida (póster, pegatina o trazo de graffiti): lo decide igual el navegador que el servidor,
 // al que le puede llegar cualquier cosa. Sin DOM ni Three.js.
 import { esObjeto, esSitioPegatina, esSitioPoster, MAX_POR_OBJETO, propia } from '../calle/guardado.ts';
-import { esMedida, esSitioPieza, esTrazo, type Trazo } from '../calle/graffiti.ts';
+import { esMedida, esSitioPieza, esTrazo, simplificarTrazo, type Trazo } from '../calle/graffiti.ts';
 import type { Medidas } from '../calle/pared.ts';
 
-export const LIMITES = { pegar: 10, trazos: 300, firmas: 5, trazoBytes: 8192, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
+/** `trazoLargo`, en mm: rellenar de lado a lado la zona más grande con la boquilla ancha son unos 50 m. */
+export const LIMITES = { pegar: 10, trazos: 300, firmas: 5, trazoBytes: 8192, trazoLargo: 60_000, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
 
 type Pared = { edificio: string; tramo: number; s: number; y: number };
 export type MarcaPoster = { tipo: 'poster'; id: string; firma: string; giro: number } & Pared;
@@ -23,6 +24,21 @@ const CAMPOS = {
 
 const casa = (x: unknown, re: RegExp) => typeof x === 'string' && re.test(x);
 
+/** Lo que un punto puede salirse de su pieza, en mm: al pintar no se sale nada, pero se guarda redondeado. */
+const MARGEN = 1;
+/** Lo que se calcula al dibujarlo crece con lo que mide, no con lo que ocupa: sin tope, 8 KB dan para kilómetros. */
+function cabeEnPieza({ ancho, alto, puntos }: Medidas & { puntos: number[] }): boolean {
+ const x = ancho * 500 + MARGEN, y = alto * 500 + MARGEN;
+ let largo = 0;
+ for (let i = 0; i < puntos.length; i += 2) {
+  if (Math.abs(puntos[i]) > x || Math.abs(puntos[i + 1]) > y) return false;
+  if (i) largo += tramo(puntos, i);
+ }
+ return largo <= LIMITES.trazoLargo;
+}
+/** Lo que hay del punto anterior al que empieza en `i`. */
+const tramo = (p: number[], i: number) => Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+
 /** Una copia solo con los campos conocidos, o null si no es válida. */
 export function leerMarca(x: unknown): Marca | null {
  if (!esObjeto(x) || !propia(x, 'tipo')) return null;
@@ -39,7 +55,7 @@ export function leerMarca(x: unknown): Marca | null {
   // cada número ocupa al menos dos bytes: una lista más larga no cabe, y así ni se recorre
   if (!Array.isArray(m.puntos) || m.puntos.length > LIMITES.trazoBytes / 2) return null;
   m.puntos = Array.from(m.puntos); // los huecos pasan a undefined, que no vale
-  if (!casa(m.pieza, ID.pieza) || !esSitioPieza(m) || !esMedida(m.ancho) || !esMedida(m.alto) || !esTrazo(m)) return null;
+  if (!casa(m.pieza, ID.pieza) || !esSitioPieza(m) || !esMedida(m.ancho) || !esMedida(m.alto) || !esTrazo(m) || !cabeEnPieza(m as unknown as MarcaTrazo)) return null;
  } else if (!casa(m.firma, ID.firma) || !(tipo === 'poster' ? esSitioPoster(m) : esSitioPegatina(m))) return null;
  return new TextEncoder().encode(JSON.stringify(m)).length <= LIMITES.trazoBytes ? m as Marca : null;
 }
@@ -49,10 +65,46 @@ const PUNTOS_MARCA = 600;
 
 /** Lo pintado de una vez en `pieza`, en las marcas que hagan falta para que quepa: cada una sigue donde acaba la anterior. */
 export function marcasDeTrazo(pieza: string, sitio: Pared & Medidas, { color, grosor, puntos }: Trazo): MarcaTrazo[] {
- const { edificio, tramo, s, y, ancho, alto } = sitio, marcas: MarcaTrazo[] = [], cuantos = puntos.length / 2;
- for (let i = 0; !i || i < cuantos - 1; i += PUNTOS_MARCA - 1)
-  marcas.push({ tipo: 'trazo', id: idMarca('t'), pieza, edificio, tramo, s, y, ancho, alto, color, grosor, puntos: puntos.slice(2 * i, 2 * (i + PUNTOS_MARCA)) });
+ const { edificio, tramo: indice, s, y, ancho, alto } = sitio, marcas: MarcaTrazo[] = [];
+ let desde = 0;
+ do {
+  let hasta = desde + 2, largo = 0;
+  // siempre avanza: dentro de una pieza, ningún tramo llega al tope él solo
+  while (hasta < puntos.length && hasta - desde < 2 * PUNTOS_MARCA) {
+   largo += tramo(puntos, hasta);
+   if (largo > LIMITES.trazoLargo && hasta > desde + 2) break;
+   hasta += 2;
+  }
+  marcas.push({ tipo: 'trazo', id: idMarca('t'), pieza, edificio, tramo: indice, s, y, ancho, alto, color, grosor, puntos: puntos.slice(desde, hasta) });
+  desde = hasta - 2;
+ } while (desde + 2 < puntos.length);
  return marcas;
+}
+
+/**
+ * Dónde cortar lo que se está pintando, sin simplificar todavía, para que cada parte sea luego una sola marca: si se cortase al
+ * soltar, los goteos y las motas, que salen de dónde empieza el trazo, cambiarían. Uno por trazo.
+ */
+export class Corte {
+ /** Con margen: un punto más puede cambiar unos cuantos de los que quedan, y redondear alarga hasta milímetro y medio cada tramo. */
+ private static readonly PUNTOS = PUNTOS_MARCA * 0.9;
+ private static readonly LARGO = LIMITES.trazoLargo - 1.5 * PUNTOS_MARCA;
+
+ private largo = 0;
+ /** Con cuántos puntos hay que volver a contar los que quedan al simplificar: hacerlo en cada uno sería caro. */
+ private revisar = Corte.PUNTOS;
+
+ /** Si a `puntos` se le puede añadir otro. Hay que preguntarlo por cada uno. */
+ cabe(puntos: number[], x: number, y: number): boolean {
+  const n = puntos.length;
+  if (!n) return true;
+  this.largo += Math.hypot(x - puntos[n - 2], y - puntos[n - 1]);
+  if (this.largo > Corte.LARGO && n > 2) return false;
+  if (n / 2 < this.revisar) return true;
+  const quedan = simplificarTrazo([...puntos, x, y]).length / 2;
+  this.revisar = n / 2 + Math.max(1, Corte.PUNTOS - quedan);
+  return quedan <= Corte.PUNTOS;
+ }
 }
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');

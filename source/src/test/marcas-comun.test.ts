@@ -1,6 +1,8 @@
 // Qué marca se acepta: lo mismo en el navegador y en el servidor, donde lo que llega es hostil.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { AJUSTES } from '../calle/ajustes.ts';
+import { rociar } from '../calle/spray.ts';
 import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
 
 const firma = 'f' + 'A'.repeat(43);
@@ -50,13 +52,14 @@ test('no acepta campos heredados ni trucos con __proto__', () => {
 
 test('8 KB como mucho, contados en bytes UTF-8', () => {
  const bytes = (m: unknown) => new TextEncoder().encode(JSON.stringify(m)).length;
- const conPuntos = (base: MarcaTrazo, n: number): MarcaTrazo => ({ ...base, puntos: Array(n).fill(-5000) });
+ const conPuntos = (base: MarcaTrazo, n: number): MarcaTrazo => ({ ...base, puntos: Array(n).fill(-4000) });
+ const grande = { ...trazo, ancho: 10, alto: 10 };
  let n = 2;
- while (bytes(conPuntos(trazo, n + 2)) <= LIMITES.trazoBytes) n += 2;
- assert.notEqual(leerMarca(conPuntos(trazo, n)), null);
- assert.equal(leerMarca(conPuntos(trazo, n + 2)), null);
+ while (bytes(conPuntos(grande, n + 2)) <= LIMITES.trazoBytes) n += 2;
+ assert.notEqual(leerMarca(conPuntos(grande, n)), null);
+ assert.equal(leerMarca(conPuntos(grande, n + 2)), null);
  // los mismos caracteres, pero el nombre del edificio ocupa el doble en bytes
- const largo = { ...trazo, edificio: 'n'.repeat(80) };
+ const largo = { ...grande, edificio: 'n'.repeat(80) };
  let k = 2;
  while (bytes(conPuntos(largo, k + 2)) <= LIMITES.trazoBytes) k += 2;
  const corto = conPuntos(largo, k);
@@ -64,6 +67,45 @@ test('8 KB como mucho, contados en bytes UTF-8', () => {
  assert.ok(JSON.stringify(ancho).length <= LIMITES.trazoBytes && bytes(ancho) > LIMITES.trazoBytes);
  assert.notEqual(leerMarca(corto), null);
  assert.equal(leerMarca(ancho), null);
+});
+
+test('los puntos, dentro de su pieza, con un milímetro para el redondeo', () => {
+ const en = (...puntos: number[]) => leerMarca({ ...trazo, ancho: 2.9876543, alto: 1.8765432, puntos });
+ for (const x of [-1494, 1494]) for (const y of [-938, 938]) assert.notEqual(en(x, y), null, `${x}, ${y}`);
+ for (const [x, y] of [[1496, 0], [-1496, 0], [0, 940], [0, -940], [5000, 5000]]) {
+  assert.equal(en(x, y), null, `${x}, ${y}`);
+  assert.equal(en(0, 0, x, y), null);
+ }
+});
+
+test('el recorrido, 60 m como mucho', () => {
+ const vueltas = (n: number, ...mas: number[]) => leerMarca({ ...trazo, puntos: [...Array.from({ length: n + 1 }, (_, i) => [i % 2 ? 1000 : -1000, 0]).flat(), ...mas] });
+ assert.equal(LIMITES.trazoLargo, 60_000);
+ assert.notEqual(vueltas(30), null);
+ assert.equal(vueltas(30, -999, 0), null);
+ assert.equal(vueltas(600), null);
+});
+
+/** Los recorridos aceptados que más motas y puntos de curva dan: hasta llenar los 8 KB o los 60 m. */
+const PEORES: Record<string, (i: number) => [number, number]> = {
+ zigzag: i => (i % 2 ? [1500, 950] : [-1500, -950]),
+ cuadrado: i => ([[950, 950], [950, -950], [-950, -950], [-950, 950]] as [number, number][])[i % 4],
+ octógono: i => [Math.round(949 * Math.cos((i * Math.PI) / 4 + 0.01)), Math.round(949 * Math.sin((i * Math.PI) / 4 + 0.01))],
+ 'eses de 50 mm': i => [Math.round(-1450 + (i % 58) * 50), Math.round(25 * Math.sin(i * 0.9)) + Math.floor(i / 58)],
+ 'puntitos de 1 mm': i => [i % 1000, i % 2],
+};
+test('el peor trazo que se acepta es barato de rociar con cualquier boquilla', () => {
+ for (const [nombre, f] of Object.entries(PEORES)) for (const grosor of [1, ...AJUSTES.boquillas.map(b => b.grosor), 1000]) {
+  let m: MarcaTrazo | null = null;
+  for (let i = 0, puntos: number[] = []; ; i++) {
+   puntos = [...puntos, ...f(i)];
+   const cabe = leerMarca({ ...trazo, grosor, puntos }) as MarcaTrazo | null;
+   if (!cabe) break;
+   m = cabe;
+  }
+  const { linea, motas } = rociar(m!);
+  assert.ok(motas.length < 75_000 && linea.length / 2 < 10_000, `${nombre}, ${grosor}: ${motas.length} motas y ${linea.length / 2} puntos`);
+ }
 });
 
 test('los ids no se repiten y pasan la validación', () => {
