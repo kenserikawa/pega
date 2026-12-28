@@ -8,6 +8,7 @@ import { type Aire, type Barrio, type Caja, centroDeCaja, limitarCentro, reencua
 import { entreMedias, acercar, camaraDetras, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
+import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
 import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
@@ -25,6 +26,7 @@ import { Muneco } from './muneco.ts';
 import { Animador, poseEncogido, poseReposo } from './poses.ts';
 import { Peaton } from './peaton.ts';
 import { Policia } from './policia.ts';
+import { sitiosCarteles } from './rotulos.ts';
 import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
@@ -123,6 +125,9 @@ export class Escena {
  private bajada: { pose: Pose; ms: number } | null = null;
  private muneco: Muneco | null = null;
  private creandoMuneco: Generator<void, Muneco> | null = null;
+ /** Los nombres de las calles en las fachadas; se buscan sus sitios a ratos, en segundo plano. */
+ private carteles: Carteles | null = null;
+ private haciendoCarteles: Generator<void, Carteles> | null = null;
  private animador = new Animador();
  /** Pintando: la cámara y el muñeco van a su puesto (`t` de 0 a 1) y, al salir, la cámara vuelve detrás (`entra` a false). */
  /** Adónde se ha mandado la mano. */
@@ -248,6 +253,21 @@ export class Escena {
   this.escena.add(this.muneco.grupo);
  }
 
+ /** Un tramo de la preparación de los carteles de calle: buscar sus sitios y, al final, dibujarlos. */
+ private prepararCarteles() {
+  const zona = this.zona, mundo = this.mundo();
+  this.haciendoCarteles ??= (function* () {
+   const lista = yield* sitiosCarteles(zona, mundo);
+   return new Carteles(lista, yield* dibujarAtlas(lista));
+  })();
+  const r = medido('carteles', () => this.haciendoCarteles!.next());
+  if (!r.done) return;
+  this.haciendoCarteles = null;
+  this.carteles = r.value;
+  this.escena.add(this.carteles.malla);
+  if (this.modo === 'calle') { this.carteles.ver(this.calleActual.p); this.pedirDibujo(); }
+ }
+
  private trazos(): TrozoTrazos[] {
   return this.grafico.trazos ?? medido('fachadas', () => prepararTrazos(this.grafico, this.zona));
  }
@@ -292,6 +312,8 @@ export class Escena {
   }
   if (!this.mundoHecho) { this.mundo(); return true; }
   if (!this.muneco) { this.crearMuneco(); return true; }
+  // Con una bajada pedida, los carteles esperan: no hacen falta para llegar.
+  if (!this.carteles && !this.bajada) { this.prepararCarteles(); return true; }
   const cerca = foco ?? this.centro();
   if (this.calentado !== 'hecho' && this.pasoDeCalentar(cerca)) return true;
   const o = masCercanoPendiente(g.objetos, cerca, t => !t.mallas);
@@ -328,7 +350,7 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : [])].filter(x => !x.visible);
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : [])].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   const sombra = this.renderer.shadowMap.needsUpdate;
   this.renderer.shadowMap.needsUpdate = pasada === 'sombra';
@@ -877,6 +899,7 @@ export class Escena {
    for (const o of this.grafico.objetos) for (const x of o.mallas ?? []) x.visible = false;
    for (const t of this.grafico.trazos ?? []) if (t.objeto) t.objeto.visible = false;
    this.posteres.ver(null);
+   this.carteles?.ver(null);
   }
  }
 
@@ -934,6 +957,7 @@ export class Escena {
   }
   this.posteres.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.piezas.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
  }
 
@@ -1004,6 +1028,7 @@ export class Escena {
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();
   this.piezas.destruir();
+  this.carteles?.destruir();
   this.quitarMarco();
   this.coche?.dispose();
   for (const x of [...this.policias, ...this.peatones.values()]) x.dispose();
