@@ -7,15 +7,15 @@ import type { Escena } from '../calle/escena.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import type { Sitio } from '../calle/pared.ts';
 import type { SitioObjeto } from '../calle/superficies.ts';
-import { ZONA_PRUEBA, farola } from './zonaPrueba.ts';
+import { ZONA_PRUEBA, caja4, edificio, farola } from './zonaPrueba.ts';
 
 Object.assign(globalThis, { document: Object.assign(new EventTarget(), { pointerLockElement: null }) });
 for (const k of ['addEventListener', 'removeEventListener'] as const) (globalThis as Record<string, unknown>)[k] ??= () => {};
 const { Controles } = await import('../calle/controles.ts');
 
 /** En [55, z] y mirando a la manzana (su fachada está en z = 50), con un lienzo de 800 × 800 y el toque en el centro. */
-function montar({ z = 47, y = 1.5, pegables = [] as Pegable[], pared = true, pegatina = null as number | null, poster = null as number | null } = {}) {
- const zona = { ...ZONA_PRUEBA, pegables }, mundo = crearMundo(zona), p: Punto = [55, z];
+function montar({ z = 47, y = 1.5, pegables = [] as Pegable[], pared = true, pegatina = null as number | null, poster = null as number | null, esquina = false } = {}) {
+ const zona = { ...ZONA_PRUEBA, pegables, edificios: [...ZONA_PRUEBA.edificios, ...(esquina ? [edificio('esquina', caja4(50, 47.8, 55.2, 48.2))] : [])] }, mundo = crearMundo(zona), p: Punto = [55, z];
  const camara = new THREE.PerspectiveCamera(65, 1, 0.1, 600);
  camara.position.set(55, y, z); camara.lookAt(55, y, 50);
  const ciudad = pared ? [new THREE.Mesh(new THREE.BoxGeometry(10, 9.6, 10).translate(55, 4.8, 55))] : [];
@@ -58,6 +58,13 @@ test('pegar: detrás de un edificio, en la pared', () => {
  const a = montar({ pegables: [farola([55, 50.5])] });
  a.c.modoPegar = true; a.tocar();
  assert.equal(a.objetos.length, 0); assert.equal(a.paredes.length, 1);
+});
+test('pegar: con la esquina de un edificio entre el muñeco y la farola se dice, y no se elige nada', () => {
+ for (const pared of [true, false]) {
+  const a = montar({ pegables: [farola([55, 49])], esquina: true, pared }); // la cámara la ve: la esquina no está en `ciudad`
+  a.c.modoPegar = true; a.tocar();
+  assert.deepEqual(a.avisos, ['Eso lo tapa un edificio.']); assert.equal(a.objetos.length + a.paredes.length, 0);
+ }
 });
 test('pegar: mientras nadie recoja los objetos, solo en las paredes, como antes', () => {
  const a = montar({ pegables: [farola([55, 49])] });

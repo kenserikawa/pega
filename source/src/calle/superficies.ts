@@ -305,19 +305,27 @@ export function superficieTocada(pegables: Pegable[], terreno: Terreno, rayo: Ra
  return { superficie, u, v, distancia, frente, metros: Math.hypot(centro[0] - desde[0], centro[2] - desde[1]) };
 }
 
-/** Dónde queda la pegatina al tocar. `radianes`: lo que ocupan 24 px. `tope`: a qué distancia tapa un edificio (Infinity si no hay). */
-export function objetoTocado(pegables: Pegable[], terreno: Terreno, rayo: Rayo, radianes: number, tope: number, desde: Punto, giro: number): Impacto | 'lejos' | 'no-cabe' | null {
- const t = superficieTocada(pegables, terreno, rayo, radianes, tope, desde);
+/** Si desde `desde` se ve la pegatina, sin un edificio en medio. Se mira hasta su cara, no hasta el pie del objeto: una señal de pared tiene su fachada a 5 cm por detrás. */
+export function aLaVista(m: Mundo, desde: Punto, sitio: SitioObjeto): boolean {
+ const { centro } = puntoDe(sitio, 0), cara: Punto = [centro[0], centro[2]], d = Math.hypot(cara[0] - desde[0], cara[1] - desde[1]);
+ return vistaLibre(m, desde, cara, d) === d;
+}
+
+/** Dónde queda la pegatina al tocar. `radianes`: lo que ocupan 24 px. `tope`: a qué distancia tapa un edificio (Infinity si no hay). 'tapada': la cámara lo ve, pero desde `desde` hay un edificio en medio. */
+export function objetoTocado(m: Mundo, pegables: Pegable[], rayo: Rayo, radianes: number, tope: number, desde: Punto, giro: number): Impacto | 'lejos' | 'no-cabe' | 'tapada' | null {
+ const t = superficieTocada(pegables, m.terreno, rayo, radianes, tope, desde);
  if (!t) return null;
  if (t.metros > ALCANCE) return 'lejos';
  const s = t.superficie, u = s.tipo === 'cilindro' && t.frente !== undefined ? sinCanto(t.u, t.frente, s.r, giro) : t.u;
  const sitio = encajar(s, u, t.v, giro);
- return sitio ? { sitio, distancia: t.distancia } : 'no-cabe';
+ if (!sitio) return 'no-cabe';
+ return aLaVista(m, desde, sitio) ? { sitio, distancia: t.distancia } : 'tapada';
 }
 
 /**
  * Los sitios de un objeto que se proponen a quien está en `desde`, por orden: el poste, del lado de quien mira, o una cara que se
- * vea. En una señal cuyo poste solo admite la pegatina por debajo de POSTE_BAJO va antes la cara de una placa, si está a ALCANCE.
+ * vea. En una señal cuyo poste solo admite la pegatina por debajo de POSTE_BAJO va antes la cara de una placa, si está a
+ * ALCANCE y se mira a VISIBLE o menos.
  */
 function sitiosAMano(o: Pegable, desde: Punto, giro: number): SitioObjeto[] {
  const caras = superficies(o), alto = (s: SitioObjeto) => puntoDe(s, 0).centro[1], altura = (s: SitioObjeto) => Math.abs(alto(s) - A_MANO.altura);
@@ -328,8 +336,10 @@ function sitiosAMano(o: Pegable, desde: Punto, giro: number): SitioObjeto[] {
  if (poste && !bajo) return [poste];
  const cara = mejor(caras.map(s => {
   if (s.tipo !== 'plana' || (desde[0] - s.centro[0]) * s.normal[0] + (desde[1] - s.centro[2]) * s.normal[1] <= 0) return null;
-  const sitio = encajar(s, 0, 0, giro), c = sitio && puntoDe(sitio, 0).centro;
-  return c && bajo && Math.hypot(c[0] - desde[0], c[2] - desde[1]) > ALCANCE ? null : sitio;
+  const sitio = encajar(s, 0, 0, giro);
+  if (!sitio || !bajo) return sitio;
+  const { centro: c } = puntoDe(sitio, 0), dx = desde[0] - c[0], dz = desde[1] - c[2], d = Math.hypot(dx, dz);
+  return d <= ALCANCE && dx * s.normal[0] + dz * s.normal[1] >= d * Math.cos(VISIBLE) ? sitio : null;
  }));
  return [cara, poste].filter(s => s !== null);
 }
@@ -344,11 +354,8 @@ export function objetoAMano(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: 
   if (Math.abs(Math.atan2(Math.sin(giro), Math.cos(giro))) <= A_MANO.angulo) cercanos.push({ o, metros });
  }
  for (const { o } of cercanos.sort((a, b) => a.metros - b.metros)) {
-  for (const sitio of sitiosAMano(o, desde, giro)) {
-   // se mira hasta la cara, no hasta el pie: una señal de pared tiene su fachada a 5 cm por detrás
-   const { centro } = puntoDe(sitio, 0), cara: Punto = [centro[0], centro[2]], d = Math.hypot(cara[0] - desde[0], cara[1] - desde[1]);
-   if (vistaLibre(m, desde, cara, d) === d) return sitio;
-  }
+  const sitio = sitiosAMano(o, desde, giro).find(s => aLaVista(m, desde, s));
+  if (sitio) return sitio;
  }
  return null;
 }

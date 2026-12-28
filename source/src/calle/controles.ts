@@ -411,9 +411,10 @@ export class Controles {
   const { origin: o, direction: d } = this.rayo.ray, rayo: Rayo = { origen: [o.x, o.y, o.z], dir: [d.x, d.y, d.z] };
   const { zona: { pegables }, grafico: { terreno }, camara, calleActual: { p } } = this.escena;
   const radianes = (MARGEN_DEDO_PX / this.lienzo.getBoundingClientRect().height) * camara.fov * GRADO;
-  const r = objetoTocado(pegables, terreno, rayo, radianes, tope, p, this.giro);
+  const r = objetoTocado(this.escena.mundo(), pegables, rayo, radianes, tope, p, this.giro);
   if (r === 'lejos') this.avisarLejos(superficieTocada(pegables, terreno, rayo, radianes, tope, p)!.metros);
   else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe la pegatina.');
+  else if (r === 'tapada') this.alAvisar?.('Eso lo tapa un edificio.');
   else if (r) this.alElegirObjeto(r.sitio);
   return r !== null;
  }

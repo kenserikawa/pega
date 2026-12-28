@@ -2,7 +2,7 @@
 import type { Pegable, Punto } from '../../datos/lib/tipos.ts';
 import type { Mundo } from './mundo.ts';
 import { ALCANCE, enMundo, type Sitio } from './pared.ts';
-import { objetoAMano, puntoDe, type SitioObjeto } from './superficies.ts';
+import { aLaVista, objetoAMano, puntoDe, type SitioObjeto } from './superficies.ts';
 import { paredParaPoster, posterAMano } from './zonas.ts';
 
 export type Blanco = { tipo: 'pared'; sitio: Sitio } | { tipo: 'objeto'; sitio: SitioObjeto };
@@ -19,6 +19,9 @@ export function metrosA(b: Blanco, p: Punto): number {
  return Math.hypot(c[0] - p[0], c[2] - p[1]);
 }
 
+/** Si se puede pegar desde `p`: a ALCANCE o menos y, si es un objeto, sin un edificio en medio. */
+const alcanza = (m: Mundo, b: Blanco, p: Punto) => metrosA(b, p) <= ALCANCE && (b.tipo === 'pared' || aLaVista(m, p, b.sitio));
+
 /** Sin contar lo tocado: el objeto que se tiene delante, la pared a mano, un objeto a mano aunque no se mire y, si no, la pared a la que se llega andando. */
 export function elegirBlanco(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: number, giro: number): Propuesta | null {
  const aqui = { metros: 0, camino: null, desde: [desde[0], desde[1]] as Punto, rumbo };
@@ -33,15 +36,15 @@ export function elegirBlanco(m: Mundo, pegables: Pegable[], desde: Punto, rumbo:
 }
 
 /**
- * Lo que se propone ahora, con lo propuesto `antes`. Lo tocado vale mientras siga a ALCANCE. Lo demás solo se vuelve a elegir
+ * Lo que se propone ahora, con lo propuesto `antes`. Lo tocado vale mientras siga a ALCANCE y a la vista. Lo demás solo se vuelve a elegir
  * al andar más de MOVERSE o al quedar fuera de alcance; girarse solo sirve para proponer un objeto al que se mira (si no,
  * al buscar otro sitio con la vista la cámara volvería sola al de antes). Un objeto no se cambia por una pared mientras siga
  * delante. Si no cambia, `blanco` es el mismo.
  */
 export function proponer(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: number, giro: number, tocado: Blanco | null, antes: Propuesta | null): Propuesta | null {
- if (tocado && metrosA(tocado, desde) <= ALCANCE) return { blanco: tocado, metros: 0, camino: null, desde: [desde[0], desde[1]], rumbo };
+ if (tocado && alcanza(m, tocado, desde)) return { blanco: tocado, metros: 0, camino: null, desde: [desde[0], desde[1]], rumbo };
  if (!antes) return elegirBlanco(m, pegables, desde, rumbo, giro);
- const aMano = !antes.camino && metrosA(antes.blanco, desde) <= ALCANCE;
+ const aMano = !antes.camino && alcanza(m, antes.blanco, desde);
  if ((aMano || antes.camino) && Math.hypot(desde[0] - antes.desde[0], desde[1] - antes.desde[1]) <= MOVERSE) {
   const da = rumbo - antes.rumbo;
   if (Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) <= GIRARSE) return antes;

@@ -335,7 +335,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    const c = e.calleActual, antes = propuesta?.blanco ?? null;
    propuesta = proponer(e.mundo(), e.zona.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta);
    const blanco = propuesta?.blanco ?? null, camino = propuesta?.camino ?? null;
-   if (blanco !== elegida.current) elegida.current = null; // lo tocado ha quedado lejos
+   if (blanco !== elegida.current) elegida.current = null; // lo tocado ha quedado lejos o detrás de un edificio
    if (blanco !== antes) {
     const { datos: d } = actual.current, quieto = Math.hypot(...e.jugador.v) < 0.1, firma = { firma: d.actual, imagen: d.firmas[d.actual] };
     e.posteres.previa(blanco?.tipo === 'pared' ? { sitio: blanco.sitio, ...firma } : null);

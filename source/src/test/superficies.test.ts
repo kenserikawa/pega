@@ -78,12 +78,13 @@ test('encajar: detrás de una placa triangular se desliza en altura hasta caber,
 });
 
 type V3 = [number, number, number];
+const VACIO = crearMundo({ ...ZONA_PRUEBA, edificios: [] });
 const R = 0.02;
 const hacia = (o: V3, a: V3): Rayo => {
  const d = a.map((x, i) => x - o[i]), l = Math.hypot(...d);
  return { origen: o, dir: d.map(x => x / l) as V3 };
 };
-const tocar = (pegables: Pegable[], o: V3, a: V3, desde: Punto = [o[0], o[2]], tope = Infinity, radianes = R) => objetoTocado(pegables, LLANO, hacia(o, a), radianes, tope, desde, 0);
+const tocar = (pegables: Pegable[], o: V3, a: V3, desde: Punto = [o[0], o[2]], tope = Infinity, radianes = R, m = VACIO) => objetoTocado(m, pegables, hacia(o, a), radianes, tope, desde, 0);
 const donde = (r: ReturnType<typeof objetoTocado>) => { assert.ok(r && typeof r === 'object', String(r)); return `${r.sitio.superficie.objeto} ${r.sitio.superficie.parte}/${r.sitio.superficie.cara}`; };
 
 test('objetoTocado: en la columna, donde se toca', () => {
@@ -102,14 +103,14 @@ test('objetoTocado: fallar por poco vale; por mucho, no', () => {
 test('objetoTocado: al rozar un poste, la esquina de fuera queda a 75° o menos de quien toca, con su giro; si no cabe, centrada', () => {
  const senalA: Senal = { ...senal(), p: [0, 10] }, tope = 75 * Math.PI / 180;
  for (const giro of [0, GIRO_PEGATINA, -GIRO_PEGATINA]) for (const lado of [1, -1]) for (const [o, r, y] of [[farola, 0.07, 1.5], [farola, 0.15, 0.4], [senalA, 0.038, 1]] as [Pegable, number, number][]) {
-  const caso = `r ${r} giro ${giro} lado ${lado}`, x = objetoTocado([o], LLANO, hacia([0, y, 13], [lado * (r + 0.03), y, 10]), R, Infinity, [0, 13], giro) as Impacto;
+  const caso = `r ${r} giro ${giro} lado ${lado}`, x = objetoTocado(VACIO, [o], hacia([0, y, 13], [lado * (r + 0.03), y, 10]), R, Infinity, [0, 13], giro) as Impacto;
   assert.ok(x && typeof x === 'object', caso);
   const fuera = Math.max(...esquinas(x.sitio).map(([a]) => a * lado / r));
   if (r === 0.038) cerca(x.sitio.u, 0); // la pegatina da casi la vuelta: no hay lado que elegir
   else { assert.ok(x.sitio.u * lado > 0, caso); cerca(fuera, tope); }
  }
  // de lleno, justo donde se toca, aunque sea cerca del canto
- const u = 1.2, x = objetoTocado([farola], LLANO, hacia([0, 1.5, 13], [Math.sin(u) * 0.07, 1.5, 10 + Math.cos(u) * 0.07]), R, Infinity, [0, 13], GIRO_PEGATINA) as Impacto;
+ const u = 1.2, x = objetoTocado(VACIO, [farola], hacia([0, 1.5, 13], [Math.sin(u) * 0.07, 1.5, 10 + Math.cos(u) * 0.07]), R, Infinity, [0, 13], GIRO_PEGATINA) as Impacto;
  cerca(x.sitio.u, u);
 });
 test('objetoTocado: rozar la columna justo por encima de la base es la columna; la base se acierta por su tapa', () => {
@@ -166,7 +167,7 @@ test('objetoTocado: al tocar las luces de peatones de lado se propone, como much
  for (let grados = -80; grados <= 80; grados += 5)
   for (const dy of [-PEATONES.dy, 0, PEATONES.dy]) for (const dx of [-0.1, 0, 0.1]) for (const giro of [-GIRO_PEGATINA, 0, GIRO_PEGATINA]) {
    const a = grados * Math.PI / 180, ojo: V3 = [5 + Math.sin(a) * 3, 1.6, z - Math.cos(a) * 3];
-   const r = objetoTocado([s], LLANO, hacia(ojo, [5 + dx, PEATONES.y + dy, z]), 0.034, Infinity, [ojo[0], ojo[2]], giro);
+   const r = objetoTocado(VACIO, [s], hacia(ojo, [5 + dx, PEATONES.y + dy, z]), 0.034, Infinity, [ojo[0], ojo[2]], giro);
    vistas.add(r && typeof r === 'object' ? donde(r) : String(r));
   }
  assert.deepEqual([...vistas].sort(), ['null', `${s.id} peatones/1`, `${s.id} peatones/2`]);
@@ -196,12 +197,22 @@ test('objetoTocado: rozar una placa vale, y se pega en el borde rozado', () => {
 });
 test('objetoTocado: en cuesta', () => {
  const cuesta: Terreno = { ...LLANO, llano: false, cota: () => 7 };
- const x = objetoTocado([farola], cuesta, hacia([0, 8.6, 13], [0, 8.5, 10.07]), R, Infinity, [0, 13], 0) as Impacto;
+ const x = objetoTocado({ ...VACIO, terreno: cuesta }, [farola], hacia([0, 8.6, 13], [0, 8.5, 10.07]), R, Infinity, [0, 13], 0) as Impacto;
  cerca(x.sitio.v, 1.5); assert.equal(x.sitio.superficie.parte, 'columna');
- assert.equal(objetoTocado([farola], cuesta, hacia([0, 1.6, 13], [0, 1.5, 10.07]), R, Infinity, [0, 13], 0), null);
+ assert.equal(objetoTocado({ ...VACIO, terreno: cuesta }, [farola], hacia([0, 1.6, 13], [0, 1.5, 10.07]), R, Infinity, [0, 13], 0), null);
 });
 
-const VACIO = crearMundo({ ...ZONA_PRUEBA, edificios: [] });
+test('objetoTocado: con la esquina de un edificio entre quien toca y el objeto, «tapada», aunque la cámara lo vea', () => {
+ const m = crearMundo({ ...ZONA_PRUEBA, edificios: [edificio('e', caja4(-5, 11, 0.5, 12))] }), ojo: V3 = [3, 1.6, 13], a: V3 = [0, 1.5, 10.07];
+ assert.equal(tocar([farola], ojo, a, [0, 13], Infinity, R, m), 'tapada');
+ assert.equal(donde(tocar([farola], ojo, a, [0, 13])), 'farola:1 columna/0');
+ assert.equal(donde(tocar([farola], ojo, a, [2, 12], Infinity, R, m)), 'farola:1 columna/0'); // ya la ve
+});
+test('objetoTocado: una señal de pared, con su fachada a 5 cm, se toca igual', () => {
+ const m = crearMundo({ ...ZONA_PRUEBA, edificios: [edificio('e', caja4(5, -10, 15, -0.05))] }), { y } = disponerPlacas(senal('pared'))[0];
+ for (const p of [[10, 1.5], [11.4, 0.6], [10, 1], [8.7, 0.5], [12, 3]] as Punto[])
+  assert.equal(donde(tocar([senal('pared')], [p[0], y, p[1]], [10, y, 0.05], p, Infinity, R, m)), 'senal:1 placa:0/0', `${p}`);
+});
 test('objetoAMano: de cara a la farola se propone a 1,5 m, por el lado de quien mira', () => {
  const s = objetoAMano(VACIO, [farola], [0, 11.5], Math.PI, 0.1)!;
  assert.equal(s.superficie.parte, 'columna');
@@ -243,6 +254,11 @@ test('objetoAMano: en una señal con el poste tapado por varias placas, la cara 
  for (const [p, cara] of [[[10, 1.5], 0], [[11, 0.8], 0], [[10, -1.5], 1], [[9, -0.8], 1]] as [Punto, number][]) assert.equal(que(varias, p), `placa:1/${cara}`, `${p}`);
  assert.equal(que(una, [10, 1.5]), 'poste/0'); assert.equal(que(una, [10, -1.5]), 'poste/0');
  assert.equal(que(varias, [11.5, 0.035]), 'poste/0');  // de canto: entre las dos caras
+ // a más de 75° de la cara se vería aplastada: el poste
+ for (const [g, sitio] of [[70, 'placa:1/0'], [80, 'poste/0'], [100, 'poste/0'], [110, 'placa:1/1']] as [number, string][])
+  assert.equal(que(varias, [10 + 1.5 * Math.sin(g * Math.PI / 180), 0.035 + 1.5 * Math.cos(g * Math.PI / 180)]), sitio, `${g}°`);
+ // en una de pared no hay poste: vale la placa, también de lado
+ assert.match(que({ ...varias, soporte: 'pared' }, [11.5, 0.3])!, /^placa:/);
  assert.equal(que(varias, [10, -3.99]), 'poste/0');    // el poste, a 3,99 m; la cara de atrás, a más de 4
  assert.equal(que(varias, [10, -3.9]), 'placa:1/1');
 });

@@ -7,7 +7,7 @@ import { crearMundo } from '../calle/mundo.ts';
 import { ALCANCE } from '../calle/pared.ts';
 import { posterAMano } from '../calle/zonas.ts';
 import { objetoAMano } from '../calle/superficies.ts';
-import { ZONA_PRUEBA, farola } from './zonaPrueba.ts';
+import { ZONA_PRUEBA, caja4, edificio, farola } from './zonaPrueba.ts';
 
 // La fachada de la manzana está en z = 50 y se está delante de ella; rumbo 0 la mira, π le da la espalda.
 const M = crearMundo(ZONA_PRUEBA), GIRO = 0.1, ESPALDA = Math.PI;
@@ -41,6 +41,17 @@ test('proponer: lo tocado manda mientras siga a 4 m, sea pared u objeto; tocar l
  const lejos: Punto = [55, 41]; // a 9 m de la pared y a 4,4 de la farola
  assert.ok(metrosA(delObjeto, lejos) > ALCANCE);
  assert.equal(que(proponer(M, [f], lejos, 0, GIRO, delObjeto, c)), 'pared con flecha');
+});
+test('proponer: el objeto tocado se suelta al quedar detrás de una esquina, aunque siga a 4 m', () => {
+ const f = farola([55, 45.5]), tocado = objeto(f, [57, 45.5]), conEsquina = crearMundo({ ...ZONA_PRUEBA, edificios: [...ZONA_PRUEBA.edificios, edificio('e', caja4(54, 43, 56, 44.5))] });
+ for (const [m, sigue] of [[M, true], [conEsquina, false]] as const) {
+  let antes: Propuesta | null = null;
+  // bordea la esquina a pasos cortos; el último es de pocos centímetros
+  for (const z of [45.5, 45, 44.5, 44, 43.5, 43.1, 43]) antes = proponer(m, [f], [56.8, z], ESPALDA, GIRO, tocado, antes);
+  assert.ok(metrosA(tocado, [56.8, 43]) < ALCANCE);
+  assert.equal(antes?.blanco === tocado, sigue);
+  assert.equal(que(antes) === 'f', sigue);
+ }
 });
 test('proponer: sin moverse más de 0,5 m no cambia; después, se elige otra vez', () => {
  const f = farola([55, 44.6]), a = proponer(M, [f], [55, 47], ESPALDA, GIRO, null, null)!;
