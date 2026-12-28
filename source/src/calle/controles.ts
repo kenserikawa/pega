@@ -71,7 +71,7 @@ export class Controles {
  /** Un toque en un graffiti fuera del modo pegar: su id. */
  alTocarPieza: ((id: string) => void) | null = null;
  /** Pintando en una pared: arrastrar pinta, y ni la cámara ni el muñeco se mueven. */
- modoCrear: { sitio: Sitio; color: string; grosor: number } | null = null;
+ modoCrear: { id: string; sitio: Sitio; color: string; grosor: number } | null = null;
  alTrazo: ((t: Trazo) => void) | null = null;
  /** La rueda al pintar: 1, más grueso; −1, más fino. */
  alBoquilla: ((pasos: number) => void) | null = null;
@@ -81,7 +81,7 @@ export class Controles {
  private sinSeguir = 0; // s
  /** Si la vista previa sigue ya al ratón: entonces la cámara no debe girarse sola. */
  get siguiendo(): boolean { return this.cursor !== null; }
- private trazo: { puntero: number; sitio: Sitio; color: string; grosor: number; puntos: number[] | null } | null = null;
+ private trazo: { puntero: number; id: string; sitio: Sitio; color: string; grosor: number; puntos: number[] | null } | null = null;
  /** El ratón se ha capturado (true) o soltado (false). */
  alCapturar: ((si: boolean) => void) | null = null;
  private punteros = new Map<number, Puntero>();
@@ -144,8 +144,8 @@ export class Controles {
 
  private empezarTrazo(e: PointerEvent) {
   if (this.trazo) return; // el segundo dedo no pinta
-  const { sitio, color, grosor } = this.modoCrear!;
-  this.trazo = { puntero: e.pointerId, sitio, color, grosor, puntos: null };
+  const { id, sitio, color, grosor } = this.modoCrear!;
+  this.trazo = { puntero: e.pointerId, id, sitio, color, grosor, puntos: null };
   this.escena.ponerPincel(null);
   this.pintarHasta(e.clientX, e.clientY);
  }
@@ -185,19 +185,19 @@ export class Controles {
  private pintarEn(p: THREE.Vector3) {
   const t = this.trazo!;
   (t.puntos ??= []).push(...aZona(t.sitio, p)!);
-  this.escena.piezas.enCurso(t.sitio, { color: t.color, grosor: t.grosor, puntos: t.puntos });
+  this.escena.piezas.enCurso(t.id, t.sitio, { color: t.color, grosor: t.grosor, puntos: t.puntos });
   this.escena.apuntarMano([p.x, p.y, p.z]);
  }
 
  /** El pincel del teclado: se mueve por la zona y, con Espacio, pinta. */
  private avanzarPincel(dt: number) {
-  const q = this.pincel, { sitio, color, grosor } = this.modoCrear!, conTeclado = this.trazo?.puntero === TECLADO;
+  const q = this.pincel, { id, sitio, color, grosor } = this.modoCrear!, conTeclado = this.trazo?.puntero === TECLADO;
   if (this.trazo && !conTeclado) return; // se está pintando con el ratón o el dedo
   const movido = q.avanzar(dt, medidas(sitio)), empieza = this.toqueEspacio && !conTeclado;
   this.toqueEspacio = false;
   if (movido || empieza || conTeclado) {
    const p = deZona(sitio, q.x, q.y);
-   if (empieza) this.trazo = { puntero: TECLADO, sitio, color, grosor, puntos: null };
+   if (empieza) this.trazo = { puntero: TECLADO, id, sitio, color, grosor, puntos: null };
    if (this.trazo && (movido || empieza)) this.pintarEn(p); else this.escena.apuntarMano([p.x, p.y, p.z]);
    this.escena.ponerPincel(p, grosor);
   }
@@ -211,7 +211,7 @@ export class Controles {
   const puntos = simplificarTrazo(t.puntos);
   t.puntos = null;
   this.alTrazo?.({ color: t.color, grosor: t.grosor, puntos });
-  this.escena.piezas.enCurso(t.sitio, null);
+  this.escena.piezas.enCurso(t.id, t.sitio, null);
  }
 
  /** Descarta el trazo a medias. */
@@ -220,7 +220,7 @@ export class Controles {
   this.trazo = null;
   this.toqueEspacio = false;
   this.pincel = new Pincel();
-  if (t?.puntos) this.escena.piezas.enCurso(t.sitio, null);
+  if (t?.puntos) this.escena.piezas.enCurso(t.id, t.sitio, null);
  }
 
  // ---------- punteros ----------

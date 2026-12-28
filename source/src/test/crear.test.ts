@@ -67,11 +67,11 @@ function montar() {
   modo: 'calle', volando: false, pegando: false, camara, alPaso: null as ((dt: number) => boolean) | null,
   calleActual: { p: [55, 48], rumbo: 1, cabeceo: 0 }, dejarDeMirar() {}, ponerPincel() {}, apuntarMano: (p: number[] | null) => { mano.push(p); }, despertar() {},
   avanzarCalle: (o: unknown) => { ordenes.push(o); return false; },
-  piezas: { enCurso: (_: Sitio, t: Trazo | null) => enCurso.push(t) },
+  piezas: { enCurso: (id: string, _: Sitio, t: Trazo | null) => { assert.equal(id, 'g1'); enCurso.push(t); } },
  };
  const lienzo = Object.assign(new EventTarget(), { setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }) });
  const c = new Controles(escena as unknown as Escena, lienzo as unknown as HTMLCanvasElement), trazos: Trazo[] = [];
- c.modoCrear = { sitio: SITIO, color: '#f96358', grosor: 50 };
+ c.modoCrear = { id: 'g1', sitio: SITIO, color: '#f96358', grosor: 50 };
  c.alTrazo = t => trazos.push(t);
  const evento = (tipo: string, x: number, y: number, id = 1, pointerType = 'touch') => lienzo.dispatchEvent(Object.assign(new Event(tipo), { clientX: x, clientY: y, pointerId: id, pointerType, button: 0 }));
  return { c, escena, lienzo, mano, trazos, enCurso, ordenes, evento };

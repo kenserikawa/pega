@@ -29,6 +29,8 @@ function nuevas() {
 }
 /** Mira desde ahí y deja que se prepare todo lo que toca. */
 const ver = (p: Piezas, desde: Punto) => { p.ver(desde); while (p.preparar()); };
+/** El lienzo que se ve de una hoja. */
+const lienzoDe = (m: THREE.Object3D) => ((m as THREE.Mesh).material as THREE.MeshToonMaterial).map!.image as ReturnType<typeof lienzoFalso>;
 const trazados = (l: { hecho: string[] }) => l.hecho.filter(x => x === 'stroke()').length;
 const rayoHacia = (z: number) => new THREE.Raycaster(new THREE.Vector3(55.5, 1.5, z), new THREE.Vector3(0, 0, z < 50 ? 1 : -1));
 
@@ -70,24 +72,28 @@ test('piezas: una pared que ya no existe no se monta ni rompe', () => {
  p.poner([{ ...P, edificio: 'x' }, { ...P, id: 'g2', tramo: 9 }, { ...P, id: 'g3', s: 9.9 }]); ver(p, [55, 48]);
  assert.equal(raiz.children.length, 0);
 });
-test('piezas: un trazo nuevo no repinta los anteriores; quitar uno, sí', () => {
- const { p, lienzos } = nuevas(); p.poner([P]); ver(p, [55, 48]);
+test('piezas: un trazo nuevo no repinta los anteriores; quitar uno, sí, en otro lienzo y sin que deje de verse', () => {
+ const { raiz, p, lienzos } = nuevas(); p.poner([P]); ver(p, [55, 48]);
  const uno = trazados(lienzos[0]);
  p.poner([{ ...P, trazos: [{ ...T }, T] }]);
  assert.equal(trazados(lienzos[0]), 2 * uno);
  p.poner([P]);
- assert.equal(trazados(lienzos[0]), 3 * uno);
+ assert.equal(raiz.children[0].visible, true);
+ assert.equal(lienzoDe(raiz.children[0]), lienzos[0], 'hasta acabar la nueva, la de antes');
+ while (p.preparar());
+ assert.equal(lienzoDe(raiz.children[0]), lienzos[1]);
+ assert.deepEqual(lienzos.map(trazados), [2 * uno, uno]);
 });
 test('piezas: el trazo en curso se ve en una pared sin pieza, y si se descarta desaparece', () => {
  const { raiz, p } = nuevas(); p.poner([]); ver(p, [55, 48]);
  const sitio: Sitio = { tramo: tramos(E)[0], s: 5, y: 1.25 };
- p.enCurso(sitio, T);
+ p.enCurso('g1', sitio, T);
  assert.equal(raiz.children.length, 1);
- p.enCurso(sitio, null);
+ p.enCurso('g1', sitio, null);
  assert.equal(raiz.children.length, 0);
- p.enCurso(sitio, T);
+ p.enCurso('g1', sitio, T);
  p.poner([P]);
- p.enCurso(sitio, null);
+ p.enCurso('g1', sitio, null);
  assert.equal(raiz.children.length, 1);
 });
 test('piezas: tocada da la pieza y su distancia; por detrás o fuera, null', () => {
@@ -149,7 +155,7 @@ test('piezas: al alejarse se sueltan las que quedan a más de 190 m; al volver, 
 });
 test('piezas: pintar sobre una guardada que aún no estaba lista no esconde lo que tenía', () => {
  const { raiz, p, lienzos } = nuevas(); p.poner([P]); p.ver([55, 48]);
- p.enCurso({ tramo: tramos(E)[0], s: 5, y: 1.25 }, { ...T, puntos: [300, 300, 400, 400] });
+ p.enCurso('g1', { tramo: tramos(E)[0], s: 5, y: 1.25 }, { ...T, puntos: [300, 300, 400, 400] });
  assert.equal(raiz.children.length, 1);
  assert.ok(trazados(lienzos[0]) >= 2 * trazadosDe(T), 'lo guardado y lo nuevo');
 });
@@ -187,7 +193,7 @@ test('piezas: si se pinta encima o cambia mientras se prepara, no falta ni sobra
  try {
   for (const x of [a, b]) { x.p.poner([{ ...P, trazos }]); x.p.ver([55, 48]); assert.equal(x.p.preparar(), true); }
  } finally { performance.now = reloj; }
- a.p.enCurso({ tramo: tramos(E)[0], s: 5, y: 1.25 }, T);
+ a.p.enCurso('g1', { tramo: tramos(E)[0], s: 5, y: 1.25 }, T);
  assert.equal(a.raiz.children[0].visible, true);
  assert.equal(trazados(a.lienzos[0]), trazados(entera.lienzos[0]) * 10 / 9, 'los nueve y el que se está pintando');
  b.p.poner([{ ...P, trazos: trazos.slice(5) }]);
@@ -219,12 +225,12 @@ test('piezas: al pintar se sube solo lo que cambia, y nada si la hoja va a subir
  const gl = { texSubImage2D: (_t: number, _n: number, x: number, y: number, _f: number, _k: number, l: { width: number; height: number }) => { subidas.push([x, y, l.width, l.height]); }, generateMipmap() {} };
  const renderer = { getContext: () => gl, state: { bindTexture() {}, pixelStorei() {}, unbindTexture() {} }, properties: { get: () => (version < 0 ? {} : { __webglTexture: {}, __version: version }) } } as unknown as THREE.WebGLRenderer;
  p.poner([P]); ver(p, [55, 48]);
- p.enCurso(sitio, T); p.subir(renderer);
+ p.enCurso('g1', sitio, T); p.subir(renderer);
  assert.equal(subidas.length, 0, 'sin estrenar: la sube Three.js entera');
  version = (((raiz.children[0] as THREE.Mesh).material as THREE.MeshToonMaterial).map!).version;
  p.subir(renderer);
  assert.equal(subidas.length, 0, 'sin cambios no se sube nada');
- p.enCurso(sitio, { ...T, puntos: [...T.puntos, 200, -40] }); p.subir(renderer);
+ p.enCurso('g1', sitio, { ...T, puntos: [...T.puntos, 200, -40] }); p.subir(renderer);
  assert.equal(subidas.length, 1);
  const [x, y, w, h] = subidas[0], { width, height } = lienzos[0];
  assert.ok(w * h < width * height / 20, `${w} × ${h}`);
@@ -232,4 +238,163 @@ test('piezas: al pintar se sube solo lo que cambia, y nada si la hoja va a subir
  // La punta nueva, en (200, −40) mm: en la textura, contando desde abajo.
  const X = width / 2 + 200 * 0.512, Y = height / 2 - 40 * 0.512;
  assert.ok(x < X && x + w > X && y < Y && y + h > Y);
+});
+
+// ---------- piezas de mucha gente ----------
+const ordenDe = (m: THREE.Object3D) => m.renderOrder;
+/** Cuarenta en la misma pared y en el mismo sitio, o repartidas cada 3 m por una pared larga. */
+const LARGA: Edificio = { ...E, id: 'l', planta: [[50, 50], [200, 50], [200, 60], [50, 60], [50, 50]] };
+const MUCHAS = Array.from({ length: 40 }, (_, i): Pieza => ({ ...P, id: `m:g${i}`, edificio: 'l', s: 5 + i * 3 }));
+function larga() {
+ const raiz = new THREE.Group(), lienzos: ReturnType<typeof lienzoFalso>[] = [];
+ const p = new Piezas(raiz, [LARGA], () => {}, () => { const l = lienzoFalso(); lienzos.push(l); return l as unknown as HTMLCanvasElement; });
+ /** El ancho de lienzo de lo que hay montado, por número de pieza (según dónde está). */
+ const anchos = () => new Map(raiz.children.map(m => [Math.round((m.position.x - 55) / 3), lienzoDe(m).width]));
+ return { raiz, p, lienzos, anchos, hoja: (i: number) => raiz.children.find(m => Math.round((m.position.x - 55) / 3) === i)! };
+}
+const cuantas = (a: Map<number, number>, ancho: number) => [...a.values()].filter(x => x === ancho).length;
+const conReloj = (paso: number, f: () => void) => {
+ const reloj = performance.now;
+ let t = 0;
+ performance.now = () => (t += paso);
+ try { f(); } finally { performance.now = reloj; }
+};
+const OTRO: Trazo = { ...T, puntos: [300, 300, 400, 400] };
+
+test('dos piezas en el mismo sitio se ven las dos, la última encima', () => {
+ const { raiz, p } = nuevas(), Q: Pieza = { ...P, id: 'm:g1' };
+ p.poner([P, Q]); ver(p, [55, 48]);
+ assert.deepEqual(raiz.children.map(m => m.visible), [true, true]);
+ assert.equal(p.tocada(rayoHacia(48))!.id, 'm:g1');
+ const antes = raiz.children.map(ordenDe);
+ assert.notEqual(antes[0], antes[1]);
+ p.poner([Q, P]);
+ assert.equal(p.tocada(rayoHacia(48))!.id, 'g1');
+ const luego = raiz.children.map(ordenDe);
+ assert.equal(Math.sign(luego[0] - luego[1]), -Math.sign(antes[0] - antes[1]), 'al cambiar el orden de la lista, cambia cuál va encima');
+ // Detrás de lo demás transparente (la cola y la vista previa de los pósters van en 0) y delante de los reflejos (−1).
+ for (const o of [...antes, ...luego]) assert.ok(o > -1 && o < 0, String(o));
+ assert.equal(p.cerca([55, 48], 10).length, 1, 'para la gente es una sola pintada');
+});
+test('orden: creciente según la lista, y la recién empezada, encima de todas', () => {
+ const { p, hoja } = larga();
+ p.poner(MUCHAS.slice(0, 5)); ver(p, [55, 48]);
+ p.enCurso('m:g9', { tramo: tramos(LARGA)[0], s: 5 + 9 * 3, y: 1.25 }, T);
+ const o = [0, 1, 2, 3, 4, 9].map(i => ordenDe(hoja(i)));
+ assert.ok(o.every((x, i) => !i || x > o[i - 1]), String(o));
+});
+test('pintar en una no toca la otra', () => {
+ const { raiz, p } = nuevas(), Q: Pieza = { ...P, id: 'm:g1' }, sitio: Sitio = { tramo: tramos(E)[0], s: 5, y: 1.25 };
+ p.poner([P, Q]); ver(p, [55, 48]);
+ const [a, b] = [...raiz.children].sort((x, y) => ordenDe(x) - ordenDe(y)), hecho = lienzoDe(b).hecho.length, trazos = trazados(lienzoDe(a));
+ p.enCurso('g1', sitio, OTRO);
+ p.poner([{ ...P, trazos: [T, OTRO] }, Q]);
+ p.enCurso('g1', sitio, null);
+ assert.equal(raiz.children.length, 2);
+ assert.ok(trazados(lienzoDe(a)) > trazos);
+ assert.equal(lienzoDe(b).hecho.length, hecho);
+});
+test('12 cercanas enteras, 24 a un cuarto de lado y el resto sin lienzo', () => {
+ const { p, lienzos, anchos, raiz } = larga();
+ p.poner(MUCHAS); ver(p, [55, 48]);
+ const a = anchos();
+ assert.equal(raiz.children.length, 36);
+ assert.equal(lienzos.length, 36);
+ for (let i = 0; i < 40; i++) assert.equal(a.get(i), i < 12 ? 1024 : i < 36 ? 256 : undefined, String(i));
+ assert.deepEqual([...new Set(lienzos.map(l => `${l.width}x${l.height}`))], ['1024x768', '256x192']);
+ // Al andar cambian, pero nunca hay más; y a menos de 5 m del último reparto, no.
+ p.ver([59, 48]);
+ assert.deepEqual(anchos(), a);
+ for (let x = 60; x <= 175; x += 6) {
+  ver(p, [x, 48]);
+  assert.deepEqual([cuantas(anchos(), 1024), cuantas(anchos(), 256)], [12, 24], String(x));
+ }
+ assert.equal(anchos().get(39), 1024);
+ assert.equal(anchos().get(0), undefined);
+});
+test('en pequeño, el trazo va a la misma escala que el lienzo', () => {
+ const [grande, pequena] = [1, 1 / 4].map(escala => {
+  const l = lienzoFalso();
+  pintarTrazo(l.getContext() as unknown as CanvasRenderingContext2D, { ...T, puntos: [-1000, 750, 1000, -750] }, { width: 1024 * escala, height: 768 * escala }, undefined, escala);
+  return l.hecho;
+ });
+ assert.ok(grande.includes('lineTo(1024,768)') && pequena.includes('lineTo(256,192)'), pequena.join());
+ const z = trozoDe(rociar(T), { width: 256, height: 192 }, undefined, 1 / 4)!, e = trozoDe(rociar(T), { width: 1024, height: 768 })!;
+ z.forEach((v, i) => assert.ok(Math.abs(v - e[i] / 4) <= 3, `${z} ${e}`));
+});
+test('al acercarse a una pequeña se rehace entera sin dejar hueco', () => {
+ const trazos = Array.from({ length: 9 }, (_, k): Trazo => ({ ...T, puntos: [0, 0, 100 + k, -40] })), { p, anchos, hoja } = larga();
+ p.poner(MUCHAS.map(x => ({ ...x, trazos }))); ver(p, [55, 48]);
+ const pequena = lienzoDe(hoja(20));
+ assert.equal(pequena.width, 256);
+ let veces = 0;
+ conReloj(3, () => {
+  p.ver([115, 48]);
+  while (lienzoDe(hoja(20)) === pequena) {
+   assert.equal(hoja(20).visible, true);
+   assert.equal(trazados(lienzoDe(hoja(20))), 9 * trazadosDe(T), 'se ve la pequeña, con todo');
+   assert.equal(p.preparar(), true);
+   veces++;
+  }
+ });
+ assert.ok(veces >= 3, String(veces));
+ assert.equal(anchos().get(20), 1024);
+ assert.equal(trazados(lienzoDe(hoja(20))), 9 * trazadosDe(T));
+ assert.equal(hoja(20).visible, true);
+});
+test('la que se está pintando siempre va entera', () => {
+ const { p, anchos, hoja } = larga(), sitio = (i: number): Sitio => ({ tramo: tramos(LARGA)[0], s: 5 + i * 3, y: 1.25 });
+ // Una lejana que ya estaba, en pequeño: crece al momento con lo que tenía, y luego se afina.
+ const lista = MUCHAS.slice(0, 38);
+ p.poner(lista); ver(p, [55, 48]);
+ assert.equal(anchos().get(30), 256);
+ p.enCurso('m:g30', sitio(30), OTRO);
+ assert.equal(anchos().get(30), 1024);
+ assert.ok(lienzoDe(hoja(30)).hecho.some(x => x.startsWith('drawImage(')), 'lo que tenía, ampliado');
+ assert.deepEqual([cuantas(anchos(), 1024), cuantas(anchos(), 256)], [12, 24]);
+ while (p.preparar());
+ const conLosDos = lista.map((x, i) => (i === 30 ? { ...x, trazos: [T, OTRO] } : x));
+ p.poner(conLosDos); p.enCurso('m:g30', sitio(30), null); while (p.preparar());
+ assert.equal(anchos().get(30), 1024, 'entre un trazo y otro, también');
+ // Una nueva, que aún no está en la lista: también cuenta entre las doce.
+ p.enCurso('m:g38', sitio(38), T);
+ p.poner(conLosDos); // llega algo de otro mientras tanto
+ assert.equal(anchos().get(38), 1024);
+ assert.equal(hoja(38).visible, true);
+ assert.deepEqual([cuantas(anchos(), 1024), cuantas(anchos(), 256)], [12, 24]);
+ p.enCurso('m:g38', sitio(38), null);
+ assert.equal(anchos().get(38), undefined);
+});
+test('pieza llena: al desaparecer el primer trazo se ve lo de antes con lo nuevo encima, hasta que está rehecha', () => {
+ const { raiz, p, lienzos } = nuevas(), sitio: Sitio = { tramo: tramos(E)[0], s: 5, y: 1.25 }, uno = trazadosDe(T);
+ const trazos = Array.from({ length: 12 }, (_, k): Trazo => ({ ...T, puntos: [0, 0, 100 + k, -40], id: `t${k}` }));
+ p.poner([{ ...P, trazos: trazos.slice(0, 10) }]); ver(p, [55, 48]);
+ const antes = lienzoDe(raiz.children[0]);
+ conReloj(3, () => {
+  p.enCurso('g1', sitio, trazos[10]);
+  p.poner([{ ...P, trazos: trazos.slice(1, 11) }]);
+  p.enCurso('g1', sitio, null);
+  assert.equal(lienzoDe(raiz.children[0]), antes);
+  assert.equal(p.preparar(), true);
+  // Otro trazo con la mitad por rehacer, y sin soltar el dedo mientras se acaba: no se pierde ni se empieza de cero.
+  p.enCurso('g1', sitio, trazos[11]);
+  let veces = 0;
+  while (p.preparar()) { veces++; assert.equal(raiz.children[0].visible, true); }
+  assert.ok(veces >= 3 && veces < 10, String(veces));
+  p.poner([{ ...P, trazos: trazos.slice(2, 12) }]);
+  p.enCurso('g1', sitio, null);
+  while (p.preparar()) assert.equal(raiz.children[0].visible, true);
+ });
+ assert.notEqual(lienzoDe(raiz.children[0]), antes);
+ assert.equal(trazados(lienzoDe(raiz.children[0])), 10 * uno, 'los diez que quedan, una vez cada uno');
+ assert.equal(p.preparar(), false);
+ assert.ok(lienzos.length < 8, String(lienzos.length));
+});
+test('una pieza que cambia de sitio con el mismo id se vuelve a montar donde toca', () => {
+ const { raiz, p } = nuevas(); p.poner([P]); ver(p, [55, 48]);
+ p.poner([{ ...P, s: 6 }]); while (p.preparar());
+ assert.equal(raiz.children.length, 1);
+ assert.ok(Math.abs(raiz.children[0].position.x - 56) < 1e-6);
+ p.poner([{ ...P, s: 9.9 }]);
+ assert.equal(raiz.children.length, 0);
 });

@@ -331,7 +331,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  // Pintar: los controles pintan en vez de mirar, y al salir (como sea) la cámara vuelve detrás del muñeco.
  useEffect(() => {
   const c = controles.current;
-  if (c) c.modoCrear = fase === 'crear' && pintando.current ? { sitio: pintando.current.sitio, color, grosor } : null;
+  if (c) c.modoCrear = fase === 'crear' && pintando.current ? { ...pintando.current, color, grosor } : null;
   escena.current?.ponerLata(color, grosor);
  }, [fase, color, grosor, estado.tipo]);
  useEffect(() => {

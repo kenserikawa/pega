@@ -285,6 +285,7 @@ export function trazosDesdeElAire(calle: LineSegments2, material: LineMaterial):
  g.boundingBox = de.boundingBox;
  const l = new LineSegments2(g, material);
  l.layers.set(CAPA_TRAZOS);
+ l.renderOrder = -1; // debajo de los graffitis, que no tapan con la profundidad
  return l;
 }
 
