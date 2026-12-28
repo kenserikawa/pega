@@ -21,7 +21,8 @@ import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces } from './estilo.ts';
-import { cojear, type Jugador, crearJugador, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
+import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
+import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
@@ -211,6 +212,10 @@ export class Escena {
  private estaban = new Map<number, { p: Punto; rumbo: number }>();
  private atropello: Atropello | null = null;
  private cojera = 0;
+ private stamina = new Stamina();
+ private moviendose = false;
+ /** Al cambiar la stamina (de 0 a 1), o al echar a andar o pararse. */
+ alStamina: ((valor: number, moviendose: boolean) => void) | null = null;
  /** Segundos que lleva un coche en marcha empujándolo: si no se aparta, acaba en el suelo. */
  private arrastre = 0;
  private carriles: ReturnType<typeof pasosCarriles> | null = null;
@@ -496,6 +501,9 @@ export class Escena {
   this.caida = this.golpe = 0;
   this.atropello = null;
   this.cojera = this.inmune = this.arrastre = 0;
+  this.stamina = new Stamina();
+  this.moviendose = false;
+  this.alStamina?.(1, false);
   this.estaban.clear();
   this.trafico?.vaciar();
   this.brazo = new Brazo();
@@ -517,6 +525,10 @@ export class Escena {
   this.cojera = Math.max(0, this.cojera - dt);
   this.inmune = Math.max(0, this.inmune - dt);
   if (this.atropello) o = QUIETO; else if (this.cojera) o = cojear(o);
+  const habia = this.stamina.valor, antes = this.moviendose;
+  this.moviendose = !!(o.dir[0] || o.dir[1]);
+  if (this.stamina.avanzar(o.corre, dt)) o = { ...o, velocidad: ESPRINTAR };
+  if (this.stamina.valor !== habia || this.moviendose !== antes) this.alStamina?.(this.stamina.valor, this.moviendose);
   const m = this.mundo(), c = this.calleActual;
   if (!this.atropello) this.jugador = pasoJugador(m, this.jugador, o, dt);
   this.avanzarTrafico(dt);
@@ -556,7 +568,7 @@ export class Escena {
   this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
   this.avanzarReaparicion(dt);
-  return ronda || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  return ronda || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- el tráfico y los atropellos ----------

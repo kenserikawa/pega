@@ -6,10 +6,11 @@
 // A los --segundos (45) para y cuenta lo hecho («de» dice cuántas eran).
 import type { Punto } from '../datos/lib/tipos.ts';
 import { AJUSTES } from '../src/calle/ajustes.ts';
-import { crearJugador, pasoJugador, QUIETO } from '../src/calle/fisica.ts';
+import { crearJugador, ESPRINTAR, type Orden, pasoJugador, QUIETO } from '../src/calle/fisica.ts';
 import { crearMundo, libre } from '../src/calle/mundo.ts';
 import { tramos } from '../src/calle/pared.ts';
 import { Patrulla, type Suceso } from '../src/calle/patrulla.ts';
+import { Stamina } from '../src/calle/stamina.ts';
 import { crearRed, rutaHasta } from '../src/calle/red.ts';
 import { puestoParaPintar, zonaParaPintar } from '../src/calle/zonas.ts';
 import { zonaReal } from '../src/test/zonaReal.ts';
@@ -75,9 +76,10 @@ function recto(a: Punto, b: Punto): boolean {
 /** Una patrulla desde el aviso. `camino` null: se queda. Devuelve cómo acaba y a los cuántos segundos. */
 export function partida(pies: Punto, azar: number, camino: Punto[] | null, reaccion: number): { fin: Suceso | 'nada'; t: number } {
  const x = new Patrulla(M, rutaDe, () => azar, [0, 0]);
+ const stamina = new Stamina();
  let j = crearJugador(M, pies, 0), k = 0, meta = 0, mira = 0, avisado = false;
  for (let t = 0; t < 60; t += avisado ? DT : 0) {
-  let o = QUIETO;
+  let o: Orden = QUIETO;
   if (avisado && camino && t >= reaccion) {
    if (t >= mira || lejos(j.p, camino[k]) < 1) {
     mira = t + 0.25; // cada cuánto levanta la vista: va recto al punto más lejano del camino que tiene despejado
@@ -89,6 +91,7 @@ export function partida(pies: Punto, azar: number, camino: Punto[] | null, reacc
    const q = camino[k], d = lejos(j.p, q);
    if (d > 0.5) o = { dir: [(q[0] - j.p[0]) / d, (q[1] - j.p[1]) / d], corre: true, saltar: false };
   }
+  if (stamina.avanzar(o.corre, DT)) o = { ...o, velocidad: ESPRINTAR };
   j = pasoJugador(M, j, o, DT);
   const s = x.avanzar(DT, { p: j.p, v: j.v, creando: !camino || t < reaccion });
   if (!avisado) { if (!s.includes('aviso')) return { fin: 'nada', t: 0 }; avisado = true; }
