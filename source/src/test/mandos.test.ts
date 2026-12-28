@@ -36,9 +36,9 @@ test('Controles.arrastrar: mira igual que arrastrar el dedo por el lienzo', () =
  const escena = { modo: 'calle', volando: false, pegando: false, alPaso: null, calleActual: { p: [0, 0], rumbo: 0, cabeceo: 0 }, dejarDeMirar() {}, despertar() {}, avanzarCalle: () => false };
  const c = new Controles(escena as unknown as Escena, Object.assign(new EventTarget(), { setPointerCapture() {} }) as unknown as HTMLCanvasElement);
  c.arrastrar(50, 0);
- assert.ok(Math.abs(escena.calleActual.rumbo - 12.5 * GRADO) < 1e-9, `${escena.calleActual.rumbo / GRADO}°`);
+ assert.ok(Math.abs(escena.calleActual.rumbo + 12.5 * GRADO) < 1e-9, `${escena.calleActual.rumbo / GRADO}°`);
  escena.volando = true; c.arrastrar(50, 0);
- assert.ok(Math.abs(escena.calleActual.rumbo - 12.5 * GRADO) < 1e-9, 'volando no mira');
+ assert.ok(Math.abs(escena.calleActual.rumbo + 12.5 * GRADO) < 1e-9, 'volando no mira');
 });
 test('el bloque de botones de la derecha no se queda con el dedo: solo sus botones', () => {
  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');

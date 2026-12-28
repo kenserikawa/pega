@@ -51,10 +51,11 @@ test('un pico falso del ratón capturado no da un bandazo', () => {
  a.capturar(true); a.evento('pointermove', 0, { movementX: 1500 }); a.pasos(60); a.capturar(false);
  assert.ok(Math.abs(a.escena.calleActual.rumbo) < 16 * GRADO, `${a.escena.calleActual.rumbo / GRADO}°`);
 });
-test('con el dedo, la vista sigue pegada al dedo: al momento y como siempre', () => {
+test('con el dedo, la vista va al momento hacia donde va el dedo, como con el ratón: a la derecha y abajo', () => {
  const a = montar();
- a.evento('pointerdown', 0, { pointerType: 'touch' }); a.evento('pointermove', 50, { pointerType: 'touch' });
- assert.ok(Math.abs(a.escena.calleActual.rumbo - 12.5 * GRADO) < 1e-9);
+ a.evento('pointerdown', 0, { pointerType: 'touch' }); a.evento('pointermove', 50, { pointerType: 'touch', clientY: 20 });
+ assert.ok(Math.abs(a.escena.calleActual.rumbo + 12.5 * GRADO) < 1e-9, `${a.escena.calleActual.rumbo / GRADO}°`);
+ assert.ok(Math.abs(a.escena.calleActual.cabeceo + 5 * GRADO) < 1e-9, `${a.escena.calleActual.cabeceo / GRADO}°`);
 });
 
 test('girando en la zona real, la cámara no salta al topar con una pared ni la atraviesa', () => {

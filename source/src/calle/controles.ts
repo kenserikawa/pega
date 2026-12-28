@@ -257,9 +257,8 @@ export class Controles {
    return;
   }
   if (this.punteros.size !== 1 || Math.hypot(p.x - p.x0, p.y - p.y0) < TOQUE.px) return;
-  // Se arrastra el mundo: hacia la derecha la vista gira a la izquierda; hacia abajo, mira arriba.
-  // Con el ratón, no: la vista va hacia donde va él, igual que capturado.
-  if (this.escena.modo === 'calle') { if (e.pointerType === 'mouse') this.mirarConRaton(dx, dy, MIRAR); else this.mirar(dx * MIRAR, dy * MIRAR); }
+  // En la calle la vista va hacia donde va el dedo o el ratón: a la derecha, a la derecha; hacia abajo, abajo.
+  if (this.escena.modo === 'calle') { if (e.pointerType === 'mouse') this.mirarConRaton(dx, dy, MIRAR); else this.mirar(dx, dy); }
   else if (p.mapa) this.moverMapa([p.x - dx, p.y - dy], [p.x, p.y]);
   else {
    this.interaccion();
@@ -278,13 +277,13 @@ export class Controles {
   this.escena.despertar();
  }
 
- /** Gira la cámara alrededor del muñeco. */
- private mirar(rumbo: number, cabeceo: number) {
+ /** Lo que se mueve el dedo (px) gira la cámara alrededor del muñeco, al momento. */
+ private mirar(dx: number, dy: number) {
   if (this.escena.modo !== 'calle') return;
   this.interaccion();
   const c = this.escena.calleActual;
   this.escena.dejarDeMirar();
-  this.girar(c, rumbo, cabeceo);
+  this.girar(c, -dx * MIRAR, -dy * MIRAR);
   this.escena.despertar();
  }
 
@@ -537,7 +536,7 @@ export class Controles {
  /** Un arrastre del dedo que empezó en un botón de los mandos (Graffiti, Sticker): mira igual que arrastrando por el lienzo. */
  arrastrar(dx: number, dy: number) {
   if (this.escena.volando || this.pausado || this.modoCrear) return;
-  this.mirar(dx * MIRAR, dy * MIRAR);
+  this.mirar(dx, dy);
  }
 
  /** Un fotograma a pie de calle. Mientras se pega un póster (o con el Paint abierto) no se anda, pero quien esté en el aire cae. */
