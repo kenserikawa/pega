@@ -12,7 +12,12 @@ export type Casa = { semilla: number; vano: number; hueco: Hueco; alta: Alta; co
 /** Un vano de una fachada: su centro y su ancho, en metros desde `a`. */
 export type Vano = { centro: number; ancho: number; bajo: Bajo };
 
+/** Lo que da vida a un hueco: un toldo, ropa tendida hasta el vano de al lado, un aparato de aire o unas macetas. */
+export type Adorno = 'toldo' | 'ropa' | 'aire' | 'macetas';
+
 export const PLANTAS_ALTA = 10, METROS_POR_PORTAL = 35;
+/** Qué parte de los huecos lleva cada adorno. Pocos: cada uno gasta tinta, y la tinta es lo que se dibuja en cada fotograma. */
+export const ADORNOS: Record<Adorno, number> = { toldo: 0.03, ropa: 0.008, aire: 0.01, macetas: 0.025 };
 const ANCHOS = [2.8, 3.2, 3.7];
 const COMERCIAL = 0.7, PERSIANA = 0.25, ARCO = 0.25;
 
@@ -64,4 +69,18 @@ export function vanosDe(f: { a: Punto; b: Punto; semilla: number; casa: Casa; po
   vanos.push({ centro: ancho * (i + 0.5), ancho, bajo: portal.has(i) ? 'portal' : !f.casa.comercial ? 'reja' : suerte < PERSIANA ? 'persiana' : 'escaparate' });
  }
  return vanos;
+}
+
+/**
+ * El adorno de un hueco según su suerte (de 0 a 1): la ropa necesita un vano al lado y las macetas, una barandilla;
+ * las partes altas no llevan nada.
+ */
+export function adornoDe(suerte: number, hueco: Hueco | Alta, ultimoVano: boolean): Adorno | null {
+ if (hueco === 'franja' || hueco === 'ventanal') return null;
+ let r = suerte;
+ if (r < ADORNOS.toldo) return 'toldo';
+ if ((r -= ADORNOS.toldo) < ADORNOS.ropa) return ultimoVano ? null : 'ropa';
+ if ((r -= ADORNOS.ropa) < ADORNOS.aire) return 'aire';
+ if ((r -= ADORNOS.aire) < ADORNOS.macetas) return hueco === 'ventana' ? null : 'macetas';
+ return null;
 }

@@ -130,7 +130,7 @@ test('persianas: una de cada siete ventanas la tiene a medio bajar (el cristal a
   for (const c of altos) {
    const y = Math.floor(c.y0 / 3.2) * 3.2;
    assert.ok(es(c.y0, y + 1), 'la persiana baja desde arriba: el cristal empieza en el alféizar');
-   if (es(c.y1, y + 2.5)) continue;
+   if (es(c.y1, y + 2.5) || horizontal(f, c.y1, c.s0 - 0.12, c.s1 + 0.12)) continue; // abierta del todo, o con toldo
    medias++;
    assert.ok(c.y1 > y + 1.5 && c.y1 < y + 2.1, `persiana a ${c.y1 - y}`);
    assert.equal(horizontal(f, c.y1, c.s0, c.s1), 1, 'la línea de la persiana');
@@ -138,6 +138,54 @@ test('persianas: una de cada siete ventanas la tiene a medio bajar (el cristal a
  }
  assert.ok(medias / ventanas > 0.11 && medias / ventanas < 0.19, `${medias} de ${ventanas} a medio bajar`);
  assert.ok(cerradas / ventanas > 0.05 && cerradas / ventanas < 0.09, `${cerradas} de ${ventanas} bajadas`);
+});
+test('balcones con vida, en ventanas: algún toldo (el cristal acaba donde empieza), ropa tendida hacia el vano siguiente y algún aparato de aire', () => {
+ let huecos = 0, toldos = 0, cuerdas = 0, aires = 0;
+ for (const semilla of SEMILLAS) {
+  const f = fachada({ hueco: 'ventana' }, { semilla }), cristales = cristalesFachada(f);
+  for (const planta of [1, 2]) for (const [i, c] of CENTROS.entries()) {
+   const y = planta * 3.2;
+   huecos++;
+   if (horizontal(f, y + 1.75, c - 0.62, c + 0.62)) {
+    toldos++;
+    assert.equal(horizontal(f, y + 2.5, c - 0.5, c + 0.5), 1, 'el toldo arranca en el dintel');
+    assert.equal(lineas(f).filter(l => es(l.y0, y + 1.75) && es(l.y1, y + 2.5) && !es(l.s0, l.s1) && l.s0 > c - 0.7 && l.s1 < c + 0.7).length, 2, 'sus dos lados, abiertos hacia abajo');
+    assert.equal(vertical(f, c - 0.5, y + 1, y + 2.5), 0, 'el marco no se ve a través del toldo');
+    assert.equal(vertical(f, c - 0.5, y + 1, y + 1.75), 1);
+    assert.ok(cristales.some(x => es(x.y0, y + 1) && es(x.y1, y + 1.75) && es(x.s0, c - 0.5)), 'el cristal acaba en el toldo');
+   }
+   if (horizontal(f, y + 0.8, c + 0.72, c + 3.2 - 0.72)) {
+    cuerdas++;
+    assert.ok(i < 2, 'en el último vano no hay a dónde tender');
+    const prendas = lineas(f).filter(l => es(l.s0, l.s1) && es(l.y1, y + 0.8) && l.s0 > c + 0.72 && l.s0 < c + 3.2 - 0.72);
+    assert.equal(prendas.length, 4, 'dos prendas colgando: dos lados cada una');
+    for (const l of prendas) assert.ok(l.y0 > y + 0.2 && l.y0 < y + 0.6);
+   }
+   if (horizontal(f, y + 0.45, c - 0.35, c + 0.35) && horizontal(f, y + 0.9, c - 0.35, c + 0.35)) { aires++; assert.equal(vertical(f, c - 0.35, y + 0.45, y + 0.9), 1); }
+  }
+  assert.equal(lineas(f).filter(l => !es(l.s0, l.s1) && !es(l.y0, l.y1) && l.y0 > 3.2 && l.y1 - l.y0 < 0.5).length, 0, 'macetas en una ventana sin barandilla');
+ }
+ const parte = (n: number) => n / huecos;
+ assert.ok(parte(toldos) > 0.015 && parte(toldos) < 0.05, `${toldos} toldos en ${huecos} huecos`);
+ assert.ok(cuerdas > 0 && parte(cuerdas) < 0.02, `${cuerdas} cuerdas`);
+ assert.ok(aires > 0 && parte(aires) < 0.03, `${aires} aparatos de aire`);
+});
+test('balcones con vida, en balcones: macetas sobre la barandilla y el toldo sobre la puerta', () => {
+ let huecos = 0, macetas = 0, toldos = 0;
+ for (const semilla of SEMILLAS) {
+  const f = fachada({ hueco: 'balcon' }, { semilla });
+  for (const planta of [1, 2]) for (const c of CENTROS) {
+   const y = planta * 3.2;
+   huecos++;
+   // La mata: cuatro trazos en zigzag que salen de la barandilla, dentro del ancho del balcón.
+   const mata = lineas(f).filter(l => !es(l.s0, l.s1) && !es(l.y0, l.y1) && l.y0 >= y + 1.05 - 1e-9 && l.y1 < y + 1.45 && l.s0 > c - 0.72 && l.s1 < c + 0.72);
+   assert.ok(mata.length === 0 || mata.length === 4, `${mata.length} trazos de mata`);
+   if (mata.length) macetas++;
+   if (horizontal(f, y + 1.85, c - 0.62, c + 0.62)) toldos++;
+  }
+ }
+ assert.ok(macetas / huecos > 0.012 && macetas / huecos < 0.045, `${macetas} balcones con macetas de ${huecos}`);
+ assert.ok(toldos > 0);
 });
 test('partes altas (10 plantas o más): ventanal ancho con parteluz, o una franja con un solo cristal por planta', () => {
  const ventanal = fachada({ alta: 'ventanal' }, { plantas: 12 }), franja = fachada({ alta: 'franja' }, { plantas: 12 });

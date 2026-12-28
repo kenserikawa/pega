@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { type Casa, casaDe, METROS_POR_PORTAL, parcela, repartirPortales, vanosDe } from '../calle/casas.ts';
+import { ADORNOS, adornoDe, type Casa, casaDe, METROS_POR_PORTAL, parcela, repartirPortales, vanosDe } from '../calle/casas.ts';
 
 const suma = (l: number[]) => l.reduce((a, b) => a + b, 0);
 const fachada = (largo: number, casa: Casa, portales: number, semilla = 7) =>
@@ -81,4 +81,27 @@ test('vanosDe: misma fachada, mismos vanos; y con un solo portal no siempre cae 
  const sitios = new Set<number>();
  for (let s = 0; s < 50; s++) sitios.add(vanosDe(fachada(40, casa, 1, s)).findIndex(x => x.bajo === 'portal'));
  assert.ok(sitios.size > 1 && sitios.size <= 3, `${[...sitios]}`);
+});
+
+test('adornoDe: en unos pocos huecos hay toldo, ropa tendida, un aparato de aire o macetas', () => {
+ const N = 10000, cuenta: Record<string, number> = { toldo: 0, ropa: 0, aire: 0, macetas: 0, nada: 0 };
+ for (let i = 0; i < N; i++) cuenta[adornoDe((i + 0.5) / N, 'balcon', false) ?? 'nada']++;
+ for (const k of ['toldo', 'ropa', 'aire', 'macetas'] as const) {
+  assert.ok(ADORNOS[k] > 0.005 && ADORNOS[k] <= 0.05, `${k}: ${ADORNOS[k]}`);
+  assert.ok(Math.abs(cuenta[k] / N - ADORNOS[k]) < 0.002, `${k}: ${cuenta[k]} de ${N}`);
+ }
+ assert.ok(cuenta.nada / N > 0.9, 'la mayoría de los huecos no lleva nada');
+});
+
+test('adornoDe: ni ropa en el último vano, ni macetas sin barandilla, ni nada en las partes altas', () => {
+ const vistos = new Set<string>();
+ for (let i = 0; i < 2000; i++) {
+  const r = (i + 0.5) / 2000;
+  assert.notEqual(adornoDe(r, 'balcon', true), 'ropa');
+  assert.notEqual(adornoDe(r, 'ventana', false), 'macetas');
+  assert.equal(adornoDe(r, 'franja', false), null);
+  assert.equal(adornoDe(r, 'ventanal', false), null);
+  for (const h of ['corrido', 'mixto', 'ventana'] as const) vistos.add(`${h}:${adornoDe(r, h, false)}`);
+ }
+ for (const k of ['corrido:macetas', 'mixto:macetas', 'corrido:ropa', 'ventana:toldo', 'ventana:ropa', 'ventana:aire']) assert.ok(vistos.has(k), k);
 });

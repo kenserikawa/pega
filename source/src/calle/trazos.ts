@@ -6,7 +6,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import type { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
-import { azar, type Casa, casaDe, hash, parcela, PLANTAS_ALTA, repartirPortales, vanosDe, type Vano } from './casas.ts';
+import { adornoDe, azar, type Casa, casaDe, hash, parcela, PLANTAS_ALTA, repartirPortales, vanosDe, type Vano } from './casas.ts';
 import { abierto, areaConSigno } from './geometria.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 
@@ -28,6 +28,8 @@ export const FUERA = 0.03, ANCHO_TRAZO = 0.045;
 export const FUERA_CRISTAL = 0.015;
 /** De cada hueco con persiana: los que la tienen bajada del todo y los que la tienen a medio bajar. */
 const BAJADA = 0.07, A_MEDIAS = 0.15;
+/** El toldo: lo que baja desde el dintel y lo que se abre a cada lado. La cuerda de tender, sobre el suelo de su planta. */
+const TOLDO = { alto: 0.75, vuelo: 0.12 }, CUERDA = 0.8;
 
 /** Un cristal en una fachada: de s0 a s1 metros desde `a` y de y0 a y1 de altura. `bajo`: escaparate de la planta baja. */
 export type Cristal = { s0: number; y0: number; s1: number; y1: number; bajo: boolean };
@@ -164,10 +166,20 @@ function escribirTrazos(f: Fachada, segmento: Segmento, cristal?: AlCristal) {
 
  // Las plantas de arriba, según el hueco de la casa (o el de las partes altas).
  const tipo = f.plantas >= PLANTAS_ALTA ? casa.alta : casa.hueco;
- /** Un hueco con su persiana: casi siempre subida; a veces a medio bajar (el cristal acaba en ella) o bajada del todo (sin cristal). */
- const hueco = (s0: number, y0: number, s1: number, y1: number) => {
-  marco(s0, y0, s1, y1);
+ /**
+  * Un hueco con su persiana: casi siempre subida; a veces a medio bajar (el cristal acaba en ella) o bajada del todo (sin cristal).
+  * Con toldo, el hueco solo se ve por debajo de él.
+  */
+ const hueco = (s0: number, y0: number, s1: number, y1: number, toldo: boolean) => {
   const r = rnd();
+  if (toldo) {
+   const y = y1 - TOLDO.alto, v = TOLDO.vuelo;
+   seg(s0, y0, s0, y); seg(s1, y, s1, y0);
+   seg(s0, y1, s1, y1); seg(s0, y1, s0 - v, y); seg(s1, y1, s1 + v, y); seg(s0 - v, y, s1 + v, y);
+   cristal?.(s0, y0, s1, y, false);
+   return;
+  }
+  marco(s0, y0, s1, y1);
   if (r < BAJADA) { seg(s0, y0 + (y1 - y0) / 3, s1, y0 + (y1 - y0) / 3); seg(s0, y0 + ((y1 - y0) * 2) / 3, s1, y0 + ((y1 - y0) * 2) / 3); return; }
   if (r >= BAJADA + A_MEDIAS) { cristal?.(s0, y0, s1, y1, false); return; }
   const y = y1 - (y1 - y0) * (0.3 + (0.3 * (r - BAJADA)) / A_MEDIAS);
@@ -206,13 +218,33 @@ function escribirTrazos(f: Fachada, segmento: Segmento, cristal?: AlCristal) {
     const w = vanos[i].ancho / 2 - 0.45;
     rect(c - w, y0 + 0.9, c + w, y0 + 2.5); seg(c, y0 + 0.9, c, y0 + 2.5);
     cristal?.(c - w, y0 + 0.9, c + w, y0 + 2.5, false);
-   } else if (ventana) {
-    hueco(c - 0.5, y0 + 1, c + 0.5, y0 + 2.5);
+    continue;
+   }
+   const adorno = adornoDe(rnd(), ventana ? 'ventana' : 'balcon', i + 1 >= vanos.length || primeras[i + 1] > p);
+   if (ventana) {
+    hueco(c - 0.5, y0 + 1, c + 0.5, y0 + 2.5, adorno === 'toldo');
     seg(c - 0.62, y0 + 1, c + 0.62, y0 + 1);
    } else {
     // El hueco del balcón baja hasta la losa; la losa y la barandilla, de cada uno o corridas.
-    hueco(c - 0.5, y0 + 0.08, c + 0.5, y0 + 2.6);
+    hueco(c - 0.5, y0 + 0.08, c + 0.5, y0 + 2.6, adorno === 'toldo');
     if (tipo !== 'corrido') { seg(c - 0.72, y0 + 0.08, c + 0.72, y0 + 0.08); seg(c - 0.72, y0 + 1.05, c + 0.72, y0 + 1.05); }
+   }
+   if (adorno === 'ropa') {
+    // Una cuerda hasta el hueco de al lado, con dos prendas colgando.
+    const s = c + 0.72, largo = vanos[i].ancho - 1.44, y = y0 + CUERDA, w = Math.min(0.4, largo * 0.3);
+    seg(s, y, s + largo, y);
+    for (const [donde, cae] of [[0.12, 0.45], [0.55, 0.3]]) {
+     const x = s + largo * donde;
+     seg(x, y, x, y - cae); seg(x, y - cae, x + w, y - cae); seg(x + w, y - cae, x + w, y);
+    }
+   } else if (adorno === 'aire') {
+    // El aparato: bajo el alféizar de la ventana o en el suelo del balcón.
+    const y = y0 + (ventana ? 0.45 : 0.14);
+    rect(c - 0.35, y, c + 0.35, y + 0.45); seg(c - 0.35, y + 0.225, c + 0.35, y + 0.225);
+   } else if (adorno === 'macetas') {
+    // Una mata que asoma por encima de la barandilla, a un lado.
+    const x = c - 0.66, y = y0 + 1.05;
+    seg(x, y, x + 0.11, y + 0.3); seg(x + 0.11, y + 0.3, x + 0.22, y + 0.04); seg(x + 0.22, y + 0.04, x + 0.33, y + 0.34); seg(x + 0.33, y + 0.34, x + 0.44, y);
    }
   }
   if (tipo === 'corrido') tramos(p, (primero, ultimo) => {
