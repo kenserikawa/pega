@@ -1,0 +1,67 @@
+// La vida de la calle (assets/zonas/<zona>-vida.json): lo que OpenStreetMap sabe del barrio además de sus calles —árboles, bancos,
+// papeleras, bocas de metro, paradas, aparcabicis, fuentes y locales—, en metros locales como el fichero de zona. Lo lee también la web.
+import type { Punto } from './tipos.ts';
+
+export const TIPOS_LOCAL = ['bar', 'cafe', 'restaurante', 'tienda', 'alimentacion', 'ropa', 'libros', 'farmacia', 'peluqueria'] as const;
+export type TipoLocal = (typeof TIPOS_LOCAL)[number];
+/** Algo que mira hacia un lado: `rumbo` en radianes (como en la zona), siempre un número entero de grados. */
+export type Orientado = { p: Punto; rumbo: number };
+/** Un local: el centro de su vano en la pared, hacia dónde da, qué es y si saca mesas a la calle. */
+export type Local = Orientado & { tipo: TipoLocal; terraza: boolean };
+export type DatosVida = { version: 1; arboles: Punto[]; bancos: Orientado[]; papeleras: Punto[]; metros: Punto[]; buses: Punto[]; bicis: Orientado[]; fuentes: Punto[]; locales: Local[]; mesas: Orientado[] };
+/**
+ * El fichero: cada lista, una fila de enteros. Los puntos, en decímetros y como diferencia con el anterior (x, z); los orientados
+ * añaden el rumbo en grados; los locales, además, el tipo (su número en TIPOS_LOCAL) más 16 si tienen terraza.
+ */
+export type VidaCompacta = { version: 1; arboles: number[]; bancos: number[]; papeleras: number[]; metros: number[]; buses: number[]; bicis: number[]; fuentes: number[]; locales: number[]; mesas: number[] };
+
+const PUNTOS = ['arboles', 'papeleras', 'metros', 'buses', 'fuentes'] as const, ORIENTADOS = ['bancos', 'bicis', 'mesas'] as const;
+const TERRAZA = 16;
+
+export const gradosARumbo = (g: number): number => (g * Math.PI) / 180;
+export const rumboAGrados = (r: number): number => ((Math.round((r * 180) / Math.PI) % 360) + 360) % 360;
+export const vidaVacia = (): DatosVida => ({ version: 1, arboles: [], bancos: [], papeleras: [], metros: [], buses: [], bicis: [], fuentes: [], locales: [], mesas: [] });
+
+function compactar<T>(lista: T[], punto: (x: T) => Punto, mas: (x: T) => number[]): number[] {
+ const fila: number[] = [];
+ let x = 0, z = 0;
+ for (const e of lista) {
+  const p = punto(e), a = Math.round(p[0] * 10), b = Math.round(p[1] * 10);
+  fila.push(a - x, b - z, ...mas(e));
+  x = a; z = b;
+ }
+ return fila;
+}
+
+function expandir<T>(fila: unknown, paso: number, que: string, hacer: (p: Punto, mas: number[]) => T): T[] {
+ if (!Array.isArray(fila) || fila.length % paso !== 0 || !fila.every(Number.isInteger)) throw new Error(`Fichero de vida: «${que}» no es una fila de enteros de ${paso} en ${paso}`);
+ const lista: T[] = [];
+ let x = 0, z = 0;
+ for (let i = 0; i < fila.length; i += paso) {
+  x += fila[i]; z += fila[i + 1];
+  lista.push(hacer([x / 10 || 0, z / 10 || 0], fila.slice(i + 2, i + paso)));
+ }
+ return lista;
+}
+
+export function compactarVida(v: DatosVida): VidaCompacta {
+ const c = { version: 1 } as VidaCompacta;
+ for (const k of PUNTOS) c[k] = compactar(v[k], p => p, () => []);
+ for (const k of ORIENTADOS) c[k] = compactar(v[k], o => o.p, o => [rumboAGrados(o.rumbo)]);
+ c.locales = compactar(v.locales, l => l.p, l => [rumboAGrados(l.rumbo), TIPOS_LOCAL.indexOf(l.tipo) + (l.terraza ? TERRAZA : 0)]);
+ return c;
+}
+
+/** Lanza si `x` no es un fichero de vida: quien lo pide decide qué hacer sin él. */
+export function expandirVida(x: unknown): DatosVida {
+ if (!x || typeof x !== 'object' || (x as VidaCompacta).version !== 1) throw new Error('Fichero de vida: no lo es, o es de otra versión');
+ const c = x as VidaCompacta, v = vidaVacia();
+ for (const k of PUNTOS) v[k] = expandir(c[k], 2, k, p => p);
+ for (const k of ORIENTADOS) v[k] = expandir(c[k], 3, k, (p, [g]) => ({ p, rumbo: gradosARumbo(g) }));
+ v.locales = expandir(c.locales, 4, 'locales', (p, [g, t]) => {
+  const tipo = TIPOS_LOCAL[t % TERRAZA];
+  if (!tipo || t < 0 || t >= 2 * TERRAZA) throw new Error(`Fichero de vida: tipo de local ${t}`);
+  return { p, rumbo: gradosARumbo(g), tipo, terraza: t >= TERRAZA };
+ });
+ return v;
+}
