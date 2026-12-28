@@ -40,7 +40,7 @@ export const AJUSTES = {
   */
  trafico: { coches: 10, aparece: [45, 210] as [number, number], cerca: 110, niebla: 150, lejos: 230, seVa: 130, estrecha: 30 / 3.6, ancha: 50 / 3.6, anchoAncha: 10, acelera: 2.5, frena: 3.5, apura: 8, haciaTi: 0.7 },
  /** El sprint, corriendo con stamina: a `velocidad` m/s, `dura` segundos. Se recarga entera en `recarga` segundos, tras `espera` sin correr. */
- stamina: { velocidad: 8, dura: 3, espera: 1, recarga: 6 },
+ stamina: { velocidad: 8, dura: 15, espera: 1, recarga: 6 },
  /**
   * Los atropellos, en km/h: por debajo de `empujon` solo te aparta y por encima de `muerte` te mata; entre medias cojeas `cojera` segundos a
   * `cojeando` m/s. De refilón (con la esquina) el golpe cuenta `refilon` veces.

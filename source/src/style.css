@@ -74,7 +74,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-stamina{position:absolute;z-index:12;left:max(16px,env(safe-area-inset-left));bottom:calc(182px + env(safe-area-inset-bottom));width:120px;display:flex;align-items:center;pointer-events:none;opacity:0;transition:opacity .5s .3s}
 .calle-stamina-visible{opacity:1;transition:opacity .12s}
 .calle-stamina span{display:none}
-.calle-stamina svg{position:relative;z-index:1;flex:none;width:28px;height:28px;margin-right:-12px;fill:#ffd23f;stroke:#16151c;stroke-width:2;stroke-linejoin:round}
+.calle-stamina svg{position:relative;z-index:1;flex:none;width:28px;height:28px;margin-right:3px;fill:#ffd23f;stroke:#16151c;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .calle-stamina i{display:block;box-sizing:border-box;flex:1;height:14px;overflow:hidden;border:2px solid #16151c;border-radius:8px;background:rgba(255,255,255,.9)}
 .calle-stamina i::after{content:"";display:block;height:100%;background:#ffd23f;transform:scaleX(var(--queda,1));transform-origin:left}
 .calle-escritorio .calle-stamina{top:16px;right:16px;bottom:auto;left:auto;width:170px;display:block;color:#16151c}
