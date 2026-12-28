@@ -41,6 +41,16 @@ export const AJUSTES = {
   * `rodar`, cómo se les ve moverse: las ruedas de delante tuercen hasta `tuerce` rad, la caja cabecea hasta `cabeceo` rad con una frenada de `frenada` m/s², y todo ello tarda `suave` s en asentarse.
   */
  trafico: { coches: 10, aparece: [45, 210] as [number, number], cerca: 110, niebla: 150, lejos: 230, seVa: 130, estrecha: 30 / 3.6, ancha: 50 / 3.6, anchoAncha: 10, acelera: 2.5, frena: 3.5, apura: 8, haciaTi: 0.7, rodar: { tuerce: 0.5, cabeceo: 0.022, frenada: 3.5, suave: 0.18 } },
+ /**
+  * La lata de spray, en segundos: lo que tarda en salir de la mochila (`saca`), en agitarse dos veces (`agita`) y en volver a ella (`guarda`);
+  * lo que dura cambiarle el tapón al cambiar de boquilla (`tapon`) y bajarla y subir otra al cambiar de color (`cambio`).
+  */
+ lata: { saca: 0.36, agita: 0.5, guarda: 0.32, tapon: 0.34, cambio: 0.46 },
+ /**
+  * El sonido: `volumen` general (de 0 a 1) y el `siseo` del spray, que va de `fina` Hz con la boquilla más fina a `ancha` con la más ancha,
+  * con esa `fuerza`.
+  */
+ sonido: { volumen: 0.5, siseo: { fina: 6200, ancha: 2600, fuerza: 0.8 } },
  /** El sprint, corriendo con stamina: a `velocidad` m/s, `dura` segundos. Se recarga entera en `recarga` segundos, tras `espera` sin correr. */
  stamina: { velocidad: 8, dura: 15, espera: 1, recarga: 6 },
  /**

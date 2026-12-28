@@ -266,6 +266,17 @@ export function poseEncogido(p: Pose, k: number, golpe: number): Pose {
 export function poseTelefono(p: Pose, k: number): Pose {
  return mezclar(p, { ...p, brazoD: 32 * G, codoD: 142 * G, abreD: 34 * G }, k);
 }
+/**
+ * El brazo derecho con la lata: a la mochila por encima del hombro (`saca`), agitándola delante del pecho (`agita`, de −1 a 1), y lo que
+ * pesa todo ello sobre la postura que traía (`peso`).
+ */
+export function poseLata(p: Pose, g: { peso: number; saca: number; agita: number }): Pose {
+ if (g.peso <= 0) return p;
+ // Delante del pecho, con el codo doblado: de ahí sale hacia la mochila y ahí se agita, con el antebrazo arriba y abajo.
+ const o: Pose = { ...p, brazoD: 0.6, codoD: 1.75 + 0.42 * g.agita, abreD: 0.22, torso: p.torso - 0.05 * g.agita };
+ const atras: Pose = { ...o, brazoD: 2.95, codoD: 2.45, abreD: 0.3, torso: p.torso - 0.22, tronco: p.tronco + 0.05 };
+ return mezclar(p, mezclar(o, atras, g.saca), g.peso);
+}
 /** Con la porra en alto (`alto`) y dando el golpe hacia el suelo (`golpe`), los dos de 0 a 1. */
 export function posePorra(p: Pose, alto: number, golpe: number): Pose {
  if (alto <= 0) return p;

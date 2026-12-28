@@ -28,7 +28,9 @@ import { estadoLuces, proximoCambio } from './luces.ts';
 import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, moverCuerpo, sitioDePie, sobreCalzada } from './mundo.ts';
 import { TIEMPOS } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
-import { Animador, poseEncogido, poseLevantarse, poseReposo } from './poses.ts';
+import { Animador, poseEncogido, poseLata, poseLevantarse, poseReposo } from './poses.ts';
+import { Lata } from './lata.ts';
+import { golpeDe, type Sonido } from './sonido.ts';
 import { seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
@@ -172,6 +174,16 @@ export class Escena {
  private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean } | null = null;
  private marco: THREE.Mesh | null = null;
  private pincel: THREE.Mesh | null = null;
+ /** La lata con la que pinta, que sale de la mochila, y el color y la boquilla elegidos. */
+ private lata: Lata | null = null;
+ private pinta = { color: '#ff5e57', grosor: AJUSTES.boquillas[1].grosor };
+ private pisadas = 0;
+ /** Algo suena: un paso con las latas en la mochila (`fuerza` según lo deprisa que va) o un gesto con la lata. `n`, cuál de la serie. */
+ alSonido: ((s: Sonido, fuerza: number, n: number) => void) | null = null;
+ /** El spray: en cada fotograma a pie de calle, el grosor (mm) de la boquilla con la que se está pintando, o 0. */
+ alSpray: ((grosor: number) => void) | null = null;
+ /** Con qué boquilla se está pintando ahora mismo (0, con ninguna): lo dicen los controles. */
+ rocia: (() => number) | null = null;
  /** Pegando un póster: el muñeco va a su puesto (`t` de 0 a 1) y entonces empieza la animación, que sigue con la mano. */
  private pegado: { sitio: Sitio; pies: Punto; de: Punto; t: number; s: number } | null = null;
  private red: Red | null = null;
@@ -316,6 +328,13 @@ export class Escena {
   if (!r.done) return;
   this.creandoMuneco = null;
   this.muneco = r.value;
+  // La mochila de las latas, con su propio material (se desvanece con él), y la lata, guardada.
+  const f = figurasDe(this.muneco), mochila = new THREE.Mesh(f.complemento(1)!.geometria, Object.assign(f.cosas.clone(), { transparent: true }));
+  mochila.name = 'mochila'; mochila.castShadow = true;
+  this.muneco.llevar('pecho', mochila);
+  this.lata = new Lata(f.cosas);
+  this.lata.alSonar = (s, n) => this.alSonido?.(s, 1, n);
+  this.escena.add(this.lata.grupo);
   void this.muneco.reflejo; // hecho ya: así su programa se compila al calentar la calle, con lo demás
   this.muneco.grupo.visible = false;
   this.escena.add(this.muneco.grupo);
@@ -554,12 +573,34 @@ export class Escena {
   const pintando = !!this.creacion?.entra && this.creacion.t >= 1; // anda de lado sin soltar la mano de la pared
   const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' }, dt);
   j.rumbo = b.rumbo;
+  // Las latas de la mochila suenan a cada paso, más cuanto más deprisa; en el aire, tirado o parado, nada.
+  if (this.animador.pisadas !== this.pisadas) {
+   this.pisadas = this.animador.pisadas;
+   if (j.estado === 'suelo' && !this.atropello && !this.caida) this.alSonido?.('paso', golpeDe(velocidad), this.pisadas);
+  }
+  const spray = this.rocia?.() ?? 0, lata = this.lata;
+  this.alSpray?.(spray);
+  if (spray) lata?.apurar();
+  const gesto = lata?.avanzar(dt) ?? null, cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0];
   if (this.atropello) this.avanzarAtropello(this.atropello, dt);
   else {
-   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : b.pose);
+   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : gesto ? poseLata(b.pose, gesto) : b.pose);
    this.muneco?.colocar(this.pies(), j.rumbo, this.caida);
   }
-  if (!this.caida && !this.atropello) this.muneco?.alcanzar(b.punto, b.peso, j.rumbo);
+  if (!this.caida && !this.atropello) {
+   // Al cambiar de boquilla la mano trae la lata hacia la cara; al cambiar de color, la baja a por otra.
+   const fuera = gesto ? 0.2 * gesto.sube + 0.12 * gesto.baja : 0, alto = gesto ? 0.1 * gesto.sube - 0.5 * gesto.baja : 0;
+   this.muneco?.alcanzar([b.punto[0] + n[0] * fuera, b.punto[1] + alto, b.punto[2] + n[1] * fuera], b.peso * (1 - (gesto?.peso ?? 0)), j.rumbo);
+  }
+  if (lata?.fuera && this.muneco && gesto) {
+   if (this.atropello || this.caida) lata.quitar();
+   else {
+    const mano = this.muneco.hueso('manoD');
+    mano.updateWorldMatrix(true, false);
+    // En el puño; echa hacia la pared, y mientras la saca y la agita, hacia donde mira el cuerpo.
+    lata.colocar(new THREE.Vector3(0, -0.07, 0).applyMatrix4(mano.matrixWorld), cr && gesto.peso < 0.5 ? [-n[0], -n[1]] : [Math.sin(j.rumbo), Math.cos(j.rumbo)], gesto.agita * gesto.peso);
+   }
+  }
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
   const cerca = alrededor(m, c.p, RADIO_CAMARA + (this.atropello ? 4 : 0));
@@ -577,7 +618,7 @@ export class Escena {
   this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente;
   this.avanzarReaparicion(dt);
-  return ronda || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  return ronda || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- el tráfico y los atropellos ----------
@@ -747,6 +788,7 @@ export class Escena {
    this.creacion.entra = false;
    this.quitarMarco();
    this.apuntarMano(null);
+   this.lata?.guardar(sinMovimiento());
    // Con la patrulla encima, mirando a la pared no se podría echar a correr.
    const x = this.patrulla?.alerta ? this.patrulla.estado : null, viene = x && (x.agentes[0]?.p ?? x.coche?.p);
    c.rumbo = viene ? rumboDeHuida(this.mundo(), c.p, this.creacion.puesto.rumbo, viene) : this.creacion.puesto.rumbo;
@@ -763,6 +805,7 @@ export class Escena {
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
   this.ponerMarco(sitio);
+  this.lata?.sacar(this.pinta.color, this.pinta.grosor, sinMovimiento());
   this.prepararPatrulla();
   this.despertar();
  }
@@ -850,6 +893,8 @@ export class Escena {
 
  private dejarDeCrear() {
   if (this.creacion) this.brazo.apuntar(null);
+  // Si se iba ya de la pared, la lata acaba de guardarse sola; si no (se sube al mapa, lo atropellan), desaparece.
+  if (this.creacion?.entra) this.lata?.quitar();
   this.creacion = null;
   this.quitarMarco();
  }
@@ -932,6 +977,13 @@ export class Escena {
   this.pegado = null;
   this.brazo.apuntar(null);
   this.posteres.empezar();
+ }
+
+ /** El color y la boquilla elegidos: la lata que lleva (o que sacará) es esa. */
+ ponerLata(color: string, grosor: number) {
+  this.pinta = { color, grosor };
+  this.lata?.poner(color, grosor, sinMovimiento());
+  this.despertar();
  }
 
  /** Dónde está el pincel que se mueve con el teclado, con su grosor en mm; null lo quita. */
@@ -1324,6 +1376,8 @@ export class Escena {
   this.coche?.dispose();
   for (const x of [...this.policias, ...this.peatones.values()]) x.dispose();
   this.flota?.dispose();
+  this.lata?.dispose();
+  ((this.muneco?.grupo.getObjectByName('mochila') as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose(); // la forma es de todos (Figuras)
   if (this.muneco) figurasDe(this.muneco).dispose();
   soltarSignos();
   this.muneco?.dispose();

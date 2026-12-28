@@ -1,0 +1,156 @@
+// El sonido del juego, hecho con Web Audio: nada se descarga. Las latas que suenan en la mochila a cada paso, el roce de sacar y guardar
+// la lata, la bolita al agitarla, el clic del tapón y el siseo del spray. Hay un solo AudioContext, que no se crea hasta el primer toque
+// o la primera tecla; calla con la pestaña oculta y con el silencio puesto, que se recuerda.
+import { AJUSTES } from './ajustes.ts';
+
+export type Sonido = 'paso' | 'sacar' | 'guardar' | 'bolita' | 'clic';
+/** Dónde se recuerda el silencio: aparte de lo pintado y lo pegado (estrato.v2:…), que no se toca. */
+export const CLAVE_SILENCIO = 'agua.silencio';
+const { sonido: S } = AJUSTES;
+
+/** Cómo suena el spray con una boquilla de `grosor` mm: más agudo y estrecho la fina, más grave, ancho y fuerte la ancha. */
+export function siseoDe(grosor: number): { hz: number; q: number; fuerza: number } {
+ const [fina, , ancha] = AJUSTES.boquillas.map(b => b.grosor), k = Math.max(0, Math.min(1, Math.log(grosor / fina) / Math.log(ancha / fina)));
+ return { hz: S.siseo.fina * Math.pow(S.siseo.ancha / S.siseo.fina, k), q: 2.4 - 1.4 * k, fuerza: 0.55 + 0.45 * k };
+}
+/** Lo fuerte que suenan las latas con un paso a `v` m/s: nada parado, a medias andando y del todo corriendo. */
+export const golpeDe = (v: number): number => (v < 0.3 ? 0 : Math.max(0.25, Math.min(1, v / 7)));
+
+type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+
+export class Sonidos {
+ private ctx: AudioContext | null = null;
+ private salida: GainNode | null = null;
+ private ruido: AudioBuffer | null = null;
+ private spray: { fuente: AudioBufferSourceNode; filtro: BiquadFilterNode; gana: GainNode } | null = null;
+ private rocia = 0;
+ private callado: boolean;
+ private almacen: Almacen;
+ private crear: () => AudioContext;
+ private oculta: () => boolean;
+ private enDiferido: boolean;
+
+ /** `crear`, `almacen` y `oculta` se pueden dar desde fuera (las pruebas); si no, los del navegador. `enDiferido`: el contexto no suena en vivo, se graba (OfflineAudioContext). */
+ constructor(o: { crear?: () => AudioContext; almacen?: Almacen; oculta?: () => boolean; enDiferido?: boolean } = {}) {
+  this.enDiferido = !!o.enDiferido;
+  this.crear = o.crear ?? (() => new AudioContext());
+  this.oculta = o.oculta ?? (() => document.hidden);
+  let a: Almacen = null;
+  try { a = o.almacen !== undefined ? o.almacen : localStorage; } catch { /* sin permiso para guardar: no se recuerda */ }
+  this.almacen = a;
+  let guardado: string | null = null;
+  try { guardado = a?.getItem(CLAVE_SILENCIO) ?? null; } catch { /* como si no hubiera nada */ }
+  this.callado = guardado === '1';
+ }
+
+ get silencio(): boolean { return this.callado; }
+
+ /** El primer toque o la primera tecla: desde aquí puede sonar. Llamarlo más veces no hace nada (ni otro AudioContext). */
+ despertar(): void {
+  if (this.callado) return;
+  if (!this.ctx) {
+   try { this.ctx = this.crear(); } catch { return; } // sin Web Audio no suena, y nada más
+   const c = this.ctx, n = c.sampleRate;
+   this.salida = c.createGain();
+   this.salida.gain.value = S.volumen;
+   this.salida.connect(c.destination);
+   // Un segundo de ruido blanco: de él salen el siseo, el roce y el golpe de cada cosa.
+   this.ruido = c.createBuffer(1, n, n);
+   const d = this.ruido.getChannelData(0);
+   let x = 22222;
+   for (let i = 0; i < n; i++) { x = (x * 16807) % 2147483647; d[i] = x / 1073741823.5 - 1; }
+  }
+  this.alVer();
+ }
+
+ /** Con la pestaña oculta (o en silencio) el reloj del sonido se para; al volver, sigue. */
+ alVer(): void {
+  const c = this.ctx;
+  if (!c) return;
+  if (this.enDiferido) return;
+  if (this.oculta() || this.callado) { this.cortar(); if (c.state === 'running') void c.suspend(); } else if (c.state === 'suspended') void c.resume();
+ }
+
+ /** Pone o quita el silencio, y lo recuerda. */
+ silenciar(si: boolean): void {
+  this.callado = si;
+  try { if (si) this.almacen?.setItem(CLAVE_SILENCIO, '1'); else this.almacen?.removeItem(CLAVE_SILENCIO); } catch { /* no se recuerda */ }
+  if (si) this.alVer(); else this.despertar();
+ }
+
+ private get suena(): boolean { return !!this.ctx && !this.callado && !this.oculta() && (this.enDiferido || this.ctx.state === 'running'); }
+
+ /** Un golpe de ruido filtrado que se apaga: `hz` puede ir de una nota a otra (el roce). */
+ private soplo(t: number, dura: number, hz: number | [number, number], q: number, fuerza: number, tipo: BiquadFilterType = 'bandpass'): void {
+  const c = this.ctx!, f = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), [de, a] = typeof hz === 'number' ? [hz, hz] : hz;
+  f.buffer = this.ruido; f.loop = true;
+  b.type = tipo; b.Q.value = q;
+  b.frequency.setValueAtTime(de, t); b.frequency.exponentialRampToValueAtTime(a, t + dura);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(fuerza, t + Math.min(0.012, dura / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
+  f.connect(b).connect(g).connect(this.salida!);
+  f.start(t, (t * 7.3) % 0.8); f.stop(t + dura + 0.02);
+ }
+ /** Una nota que se apaga enseguida: el metal de una lata. */
+ private tin(t: number, hz: number, dura: number, fuerza: number): void {
+  const c = this.ctx!, o = c.createOscillator(), g = c.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * 0.985, t + dura);
+  g.gain.setValueAtTime(fuerza, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
+  o.connect(g).connect(this.salida!);
+  o.start(t); o.stop(t + dura + 0.02);
+ }
+
+ /** Un sonido suelto. `fuerza`, de 0 a 1 (los pasos: golpeDe). `n`: cuál de la serie, para que no suenen todos iguales. */
+ sonar(s: Sonido, fuerza = 1, n = 0): void {
+  if (!this.suena || fuerza <= 0) return;
+  const t = this.ctx!.currentTime + 0.005, vario = 1 + 0.07 * Math.sin(n * 2.4);
+  if (s === 'paso') {
+   // Dos latas que se tocan dentro de la mochila: un golpe sordo y dos notas de metal, la segunda un pelo después.
+   this.soplo(t, 0.05, 900 * vario, 1.2, 0.9 * fuerza);
+   this.tin(t, 2350 * vario, 0.05, 0.3 * fuerza);
+   this.tin(t + 0.035 + 0.01 * (n % 3), 3150 / vario, 0.04, 0.2 * fuerza);
+  } else if (s === 'sacar' || s === 'guardar') {
+   // La tela de la mochila: un roce que sube al sacar y baja al guardar, y la lata que toca a las otras.
+   this.soplo(t, 0.2, s === 'sacar' ? [700, 2600] : [2400, 600], 0.9, 0.8);
+   this.tin(t + (s === 'sacar' ? 0.02 : 0.17), 2700, 0.05, 0.12);
+  } else if (s === 'bolita') {
+   // La bolita contra el fondo de la lata: seca, con el eco corto del bote medio lleno.
+   this.soplo(t, 0.03, 2100 * vario, 5, 1.6);
+   this.tin(t, 1250 * vario, 0.045, 0.35);
+  } else {
+   // El tapón: sale y entra.
+   this.soplo(t, 0.012, 3800, 1.5, 0.45, 'highpass');
+   this.soplo(t + 0.09, 0.016, 2600, 2, 0.6);
+   this.tin(t + 0.09, 1500, 0.03, 0.1);
+  }
+ }
+
+ /** El siseo del spray mientras se pinta con una boquilla de `grosor` mm; 0 lo corta. Se puede llamar en cada fotograma. */
+ rociar(grosor: number): void {
+  if (grosor === this.rocia) return;
+  if (!grosor || !this.suena) { this.cortar(); return; }
+  const c = this.ctx!, t = c.currentTime, x = siseoDe(grosor);
+  if (!this.spray) {
+   const fuente = c.createBufferSource(), filtro = c.createBiquadFilter(), gana = c.createGain();
+   fuente.buffer = this.ruido; fuente.loop = true;
+   filtro.type = 'bandpass';
+   gana.gain.setValueAtTime(0.0001, t);
+   fuente.connect(filtro).connect(gana).connect(this.salida!);
+   fuente.start(t);
+   this.spray = { fuente, filtro, gana };
+  }
+  this.rocia = grosor;
+  this.spray.filtro.frequency.setTargetAtTime(x.hz, t, 0.01); this.spray.filtro.Q.setTargetAtTime(x.q, t, 0.01);
+  this.spray.gana.gain.setTargetAtTime(S.siseo.fuerza * x.fuerza, t, 0.012);
+ }
+ /** Se suelta: el siseo se apaga en un momento, sin chasquido. */
+ private cortar(): void {
+  const s = this.spray;
+  this.spray = null; this.rocia = 0;
+  if (!s || !this.ctx) return;
+  const t = this.ctx.currentTime;
+  s.gana.gain.cancelScheduledValues(t); s.gana.gain.setTargetAtTime(0, t, 0.012);
+  s.fuente.stop(t + 0.1);
+ }
+
+ destruir(): void { this.cortar(); void this.ctx?.close(); this.ctx = null; }
+}

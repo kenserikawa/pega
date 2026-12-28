@@ -17,6 +17,18 @@ function DibujoBoquilla({ cual }: { cual: number }) {
  </svg>;
 }
 
+/** La lata que se lleva en la mano, por si el muñeco queda fuera de cuadro: del color elegido y con el tapón de la boquilla. Se agita al sacarla y da un salto al cambiarla. */
+function DibujoLata({ color, cual }: { color: string; cual: number }) {
+ const a = 5 + cual * 1.5;
+ return <svg className="calle-crear-lata" viewBox="0 0 24 44" width="22" height="40" aria-hidden="true" stroke="currentColor" strokeWidth="2">
+  <g key={`${color}${cual}`}>
+   <rect x={12 - a} y="2" width={2 * a} height="7" fill={color} />
+   <path d="M5 13q0-4 7-4t7 4v28H5z" fill="#fff" />
+   <rect x="5" y="19" width="14" height="13" fill={color} />
+  </g>
+ </svg>;
+}
+
 /** `numeros`: cada color dice la tecla que lo elige. */
 export function Crear({ numeros, color, grosor, alColor, alBoquilla }: { numeros: boolean; color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void }) {
  return <section className="calle-crear" aria-label="Pintar">
@@ -24,6 +36,7 @@ export function Crear({ numeros, color, grosor, alColor, alBoquilla }: { numeros
    {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => alColor(c)}>{numeros && <kbd className="calle-numero" aria-hidden="true">{i + 1}</kbd>}</button>)}
   </div>
   <div className="calle-crear-boquillas" role="group" aria-label="Boquilla">
+   <DibujoLata color={color} cual={Math.max(0, AJUSTES.boquillas.findIndex(b => b.grosor === grosor))} />
    {AJUSTES.boquillas.map((b, i) => <button key={b.nombre} type="button" title={`Boquilla ${b.nombre.toLowerCase()}`} aria-label={`Boquilla ${b.nombre.toLowerCase()}`} aria-pressed={grosor === b.grosor} onClick={() => alBoquilla(b.grosor)}><DibujoBoquilla cual={i} /></button>)}
   </div>
  </section>;

@@ -7,6 +7,7 @@ import { Muneco } from '../../src/calle/muneco.ts';
 import { PAPEL, SOMBRA, SUELO, TINTA } from '../../src/calle/paleta.ts';
 import { Peaton } from '../../src/calle/peaton.ts';
 import { Policia } from '../../src/calle/policia.ts';
+import { type Sonido, Sonidos } from '../../src/calle/sonido.ts';
 import { LLANO } from '../../src/calle/terreno.ts';
 import { Flota } from '../../src/calle/turismo.ts';
 import { Animador } from '../../src/calle/poses.ts';
@@ -101,6 +102,16 @@ function ver(o: Ver = {}): string {
  contornos.render(renderer, escena, camara, false);
  return `${renderer.info.render.calls} dibujos · ${renderer.info.render.triangles} triángulos`;
 }
+/** Graba un sonido sin que suene y dice cómo es: cuánto dura, lo fuerte que es (RMS y pico) y por dónde anda de agudo (Hz, por cruces por cero). */
+async function oir(que: string, valor = 1): Promise<{ dura: number; rms: number; pico: number; hz: number }> {
+ const off = new OfflineAudioContext(1, 44100, 44100), s = new Sonidos({ crear: () => off as unknown as AudioContext, almacen: null, oculta: () => false, enDiferido: true });
+ s.despertar();
+ if (que === 'spray') s.rociar(valor); else s.sonar(que as Sonido, valor, 1);
+ const d = (await off.startRendering()).getChannelData(0), fin = que === 'spray' ? d.length : d.findLastIndex(x => Math.abs(x) > 1e-4) + 1;
+ let suma = 0, pico = 0, cruces = 0;
+ for (let i = 1; i < fin; i++) { suma += d[i] * d[i]; pico = Math.max(pico, Math.abs(d[i])); if ((d[i] >= 0) !== (d[i - 1] >= 0)) cruces++; }
+ return { dura: +(fin / 44100).toFixed(3), rms: +Math.sqrt(suma / Math.max(1, fin)).toFixed(4), pico: +pico.toFixed(3), hz: Math.round(cruces / 2 / (fin / 44100)) };
+}
 const q = new URLSearchParams(location.search);
-(window as unknown as { banco: unknown }).banco = { ver, figuraDe, ANDARES, SILUETAS };
+(window as unknown as { banco: unknown }).banco = { ver, oir, figuraDe, ANDARES, SILUETAS };
 document.title = ver({ modo: q.get('modo') ?? 'gente', t: Number(q.get('t') ?? 0), vista: q.get('vista') ?? 'lado' });

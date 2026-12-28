@@ -17,6 +17,8 @@ import { COLORES, Paint } from './Paint.tsx';
 import { ALCANCE, enMundo, type Sitio } from './pared.ts';
 import { conParedAMano, distanciaPintar, type NoPintar, paredParaPoster, posterAMano, zonaParaPintar } from './zonas.ts';
 import { AJUSTES } from './ajustes.ts';
+import { Sonidos } from './sonido.ts';
+import { normal } from './teclado.ts';
 import { Castigo } from './castigo.ts';
 import { encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
@@ -161,6 +163,21 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), Math.max(3000, nota.length * 70)); return () => clearTimeout(t); }, [nota]);
  const controles = useRef<Controles | null>(null), aguja = useRef<SVGGElement>(null);
  const barra = useRef<HTMLDivElement>(null);
+ // El sonido: uno para toda la vista. No hay AudioContext hasta el primer toque o la primera tecla.
+ const sonidos = useRef<Sonidos | null>(null);
+ sonidos.current ??= new Sonidos();
+ const [silencio, setSilencio] = useState(sonidos.current.silencio);
+ const alSilencio = () => setSilencio(s => { sonidos.current!.silenciar(!s); return !s; });
+ useEffect(() => {
+  const s = sonidos.current!, toque = () => s.despertar(), ver = () => s.alVer();
+  // La N quita y pone el sonido en cualquier momento, salvo escribiendo.
+  const tecla = (e: KeyboardEvent) => {
+   s.despertar();
+   if (normal(e.key) === 'n' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof Element && e.target.matches('input, textarea, select'))) alSilencio();
+  };
+  addEventListener('pointerdown', toque, true); addEventListener('keydown', tecla, true); document.addEventListener('visibilitychange', ver);
+  return () => { removeEventListener('pointerdown', toque, true); removeEventListener('keydown', tecla, true); document.removeEventListener('visibilitychange', ver); s.destruir(); sonidos.current = null; };
+ }, []);
  const { datos, actual, guardar } = usePegado();
  const recuperado = useRef(actual.current.modo === 'recuperado');
  const [fase, setFase] = useState<Fase>('nada');
@@ -214,6 +231,8 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
    e.conTrafico = !SIN_TRAFICO;
    e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
+   e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
+   e.alSpray = g => sonidos.current?.rociar(g);
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
    if (ATROPELLO) (window as unknown as { estrato: Escena }).estrato = e;
    e.suerteTestigo = SUERTE_TESTIGO;
@@ -271,6 +290,7 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
  useEffect(() => {
   const c = controles.current;
   if (c) c.modoCrear = fase === 'crear' && pintando.current ? { sitio: pintando.current.sitio, color, grosor } : null;
+  escena.current?.ponerLata(color, grosor);
  }, [fase, color, grosor, estado.tipo]);
  useEffect(() => {
   if (fase !== 'crear') return;
@@ -544,6 +564,10 @@ export function VistaCalle({ cruce, cargar }: { cruce: number | null; cargar: ()
   <header className="calle-barra" onClick={e => { if (e.detail) (e.target as Element).closest('button')?.blur(); }}>
    {TACTIL && momento === 'crear' && <strong className="calle-rotulo">Creando</strong>}
    {TACTIL && momento && acciones.filter(m => !m.soloTeclado).map(m => <button key={m.tecla} className={m.principal ? 'calle-boton calle-principal' : 'calle-boton'} type="button" disabled={m.inactivo} aria-disabled={m.apagado || undefined} onClick={m.al}>{m.nombre}</button>)}
+   {estado.tipo === 'lista' && <button className="calle-boton calle-sonido" type="button" aria-pressed={!silencio} aria-label="Sonido" title={silencio ? 'Poner el sonido (N)' : 'Quitar el sonido (N)'} onClick={alSilencio}>
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor" />{silencio ? <path d="M15.5 9.5l5 5m0-5l-5 5" /> : <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}</svg>
+    {!TACTIL && <kbd aria-hidden="true">N</kbd>}
+   </button>}
    {medida && <span className="calle-medida">{medida}</span>}
   </header>
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
