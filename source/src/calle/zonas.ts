@@ -162,29 +162,66 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
 
 // ---------- la cámara de pintar ----------
 
-/** Dónde se planta el muñeco: a un lado de la zona (metros desde su borde), para no taparla, y a un paso de la pared. */
-const A_UN_LADO = 0.15, A_UN_PASO = 0.65, MEDIO_CUERPO = 0.25;
+/** Dónde se planta el muñeco: a un lado de la zona (metros desde su borde, en los ajustes), para no taparla, y a un paso de la pared. */
+const A_UN_LADO = AJUSTES.pintar.aparte, A_UN_PASO = 0.65, MEDIO_CUERPO = 0.25;
 /** Hasta dónde llega la zona en la pantalla (de 0, el centro, a 1, el borde): arriba van los avisos y abajo los colores. */
-const OCUPA = { ancho: 0.9, alto: 0.66 };
+const OCUPA = AJUSTES.pintar;
+const RAD = Math.PI / 180;
 
-/** A cuántos metros de la pared, y de frente a ella, cabe la zona entera; en una pantalla ancha, también el muñeco. */
+/** Dónde queda la cámara respecto al centro de la zona, a `d` metros de él: [a la derecha, arriba, hacia fuera de la pared]. `lado`: 1, a la derecha; −1, a la izquierda; 0, de frente. */
+export function camaraPintar(d: number, lado: number): [number, number, number] {
+ const a = OCUPA.deLado * RAD * lado, b = OCUPA.deArriba * RAD * Math.abs(lado);
+ return [d * Math.sin(a) * Math.cos(b), d * Math.sin(b), d * Math.cos(a) * Math.cos(b)];
+}
+
+/** Hasta dónde llegan en la pantalla las esquinas de la zona vista desde `camaraPintar(d, lado)` mirando a su centro: [a lo ancho, a lo alto], de 0 (el centro) a 1 (el borde). */
+export function ocupaPintar(aspecto: number, fov: number, zona: Medidas, d: number, lado = 1): [number, number] {
+ const c = camaraPintar(d, lado), alto = Math.tan((fov * Math.PI) / 360), ancho = alto * aspecto;
+ // Los ejes de la cámara: hacia delante (al centro), a su derecha y arriba.
+ const f = [-c[0] / d, -c[1] / d, -c[2] / d], lr = Math.hypot(f[2], f[0]), r = [-f[2] / lr, 0, f[0] / lr];
+ const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+ let x = 0, y = 0;
+ for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+  const v = [(sx * zona.ancho) / 2 - c[0], (sy * zona.alto) / 2 - c[1], -c[2]], z = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
+  x = Math.max(x, Math.abs(v[0] * r[0] + v[1] * r[1] + v[2] * r[2]) / (z * ancho));
+  y = Math.max(y, Math.abs(v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / (z * alto));
+ }
+ return [x, y];
+}
+
+/**
+ * A cuántos metros del centro de la zona se pone la cámara para que quepa entera, con pared alrededor, vista algo de lado;
+ * en una pantalla ancha, también el muñeco.
+ */
 export function distanciaPintar(aspecto: number, fov: number, zona: Medidas): number {
  const alto = Math.tan((fov * Math.PI) / 360), ancho = alto * aspecto;
- const d = Math.max(zona.ancho / 2 / (ancho * OCUPA.ancho), zona.alto / 2 / (alto * OCUPA.alto));
+ let d = Math.max(zona.ancho / 2 / (ancho * OCUPA.ancho), zona.alto / 2 / (alto * OCUPA.alto));
+ // De lado, el borde cercano se ve más grande: se aleja lo justo (al centímetro) para que siga cabiendo.
+ for (let k = 0; k < 400; k++) { const [x, y] = ocupaPintar(aspecto, fov, zona, d); if (x <= OCUPA.ancho && y <= OCUPA.alto) break; d += 0.01; }
+ d = Math.ceil(d * 100 - 1e-6) / 100;
  return aspecto > 1.2 ? Math.max(d, A_UN_PASO + (zona.ancho / 2 + A_UN_LADO + MEDIO_CUERPO) / ancho) : d;
 }
 
-/** La cámara y dónde se planta el muñeco. */
-export type Puesto = { camara: [number, number, number]; rumbo: number; pies: Punto };
+/** La cámara, a dónde mira (el centro de la zona) y dónde se planta el muñeco. `rumbo`: de frente a la pared, hacia donde mira él. */
+export type Puesto = { camara: [number, number, number]; mira: [number, number, number]; rumbo: number; pies: Punto };
 
-/** Desde dónde se pinta: la cámara, de frente al centro de la zona; el muñeco, a la izquierda si cabe (pinta con la derecha). */
+/**
+ * Desde dónde se pinta: la cámara, mirando al centro de la zona desde su derecha y algo por encima (la mano que pinta no queda detrás
+ * del cuerpo); si ahí no cabe, desde la izquierda, y si tampoco, de frente y tan lejos como quepa. El muñeco, a la izquierda si cabe (pinta con la derecha).
+ */
 export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia: number): Puesto {
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
  const borde = medidas(sitio).ancho / 2, l = borde + A_UN_LADO, z = A_UN_PASO;
  const pies = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)].find(p => libre(m, p) && !cruzaValla(m, desde, p)) ?? [desde[0], desde[1]];
+ const rumbo = Math.atan2(-n[0], -n[1]), mira: [number, number, number] = [centro[0], centro[1], centro[2]];
+ for (const lado of [1, -1]) {
+  const [x, y, z] = camaraPintar(distancia, lado), c = en(x, z);
+  // Con sitio para ella y sin una esquina de por medio: se ve el centro de la zona.
+  if (cabeCamara(m, c, centro[1] + y, 0.2) && sitioCamara(m, sitio, z) === z && vistaLibre(m, c, en(0, 0.1), Math.hypot(x, z - 0.1)) === Math.hypot(x, z - 0.1)) return { camara: [c[0], centro[1] + y, c[1]], mira, rumbo, pies };
+ }
  const c = en(0, sitioCamara(m, sitio, distancia) ?? Math.min(FRENTE, distancia));
- return { camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(-n[0], -n[1]), pies };
+ return { camara: [c[0], centro[1], c[1]], mira, rumbo, pies };
 }
 
 /** Al pintar: la mano le queda cómoda entre estos metros a la derecha del cuerpo, y él se mueve a esa velocidad como mucho. */

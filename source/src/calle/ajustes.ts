@@ -4,6 +4,12 @@ export const AJUSTES = {
  mapa: { paraElTiempo: true },
  /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
  zona: { ancho: 2, alto: 1.5, anchoMax: 3, altoMax: 1.9, abajo: 0.5 },
+ /**
+  * El encuadre al pintar: la zona llega hasta `ancho` y `alto` de la pantalla (de 0, el centro, a 1, el borde), para que se vea pared alrededor;
+  * la cámara se pone `deLado` grados a la derecha de la perpendicular (la mano que pinta no queda detrás del cuerpo) y `deArriba` por encima, mirando al centro de la zona.
+  * El muñeco espera con el eje del cuerpo a `aparte` metros del borde de la zona, fuera de ella, hasta que se empieza a pintar.
+  */
+ pintar: { ancho: 0.76, alto: 0.52, deLado: 12, deArriba: 4, aparte: 0.4 },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */
  esquina: { cruce: 1071 },
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */

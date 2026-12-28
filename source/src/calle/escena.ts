@@ -88,6 +88,8 @@ const VIGILANTE_LEJOS = 160;  // m a los que su ronda se queda parada
 const OIR = 9;               // m a los que se lee lo que dice alguien que no sale en pantalla
 const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
+/** Para girar la cámara de pintar hacia el centro de la zona sin crear objetos en cada fotograma. */
+const ARRIBA = new THREE.Vector3(0, 1, 0), GIRO_PINTAR = new THREE.Quaternion(), MATRIZ_PINTAR = new THREE.Matrix4(), DESDE_PINTAR = new THREE.Vector3(), HACIA_PINTAR = new THREE.Vector3();
 /** Al bajar, entre estas alturas (m) la mesa azul de la maqueta se vuelve el cielo de papel de la calle. */
 const MAQUETA = { desde: 40, hasta: 100 };
 /** De la altura de la cámara a su distancia a lo mirado (la inclinación de la vista aérea, en aire.ts). */
@@ -1764,7 +1766,7 @@ export class Escena {
   if (cr) {
    const k = suave(cr.t);
    this.camara.position.lerp(new THREE.Vector3(...cr.puesto.camara), k);
-   this.camara.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, cr.puesto.rumbo + Math.PI, 0, 'YXZ')), k);
+   this.camara.quaternion.slerp(GIRO_PINTAR.setFromRotationMatrix(MATRIZ_PINTAR.lookAt(DESDE_PINTAR.set(...cr.puesto.camara), HACIA_PINTAR.set(...cr.puesto.mira), ARRIBA)), k);
    // Va por delante de lo que pinta: casi transparente, solo con su silueta.
    this.muneco?.opacidad(1 - (1 - TRANSLUCIDO) * k, true);
   }
