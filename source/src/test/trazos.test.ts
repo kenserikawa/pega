@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
 import * as THREE from 'three';
-import { CAPA_TRAZOS, crearCristales, cristalesFachada, FUERA_CRISTAL, fachadasACalle, trazosFachada } from '../calle/trazos.ts';
+import { materialAristas, materialTrazosAire } from '../calle/aristas.ts';
+import { CAPA_TRAZOS, crearCristales, crearTrazos, cristalesFachada, FUERA_CRISTAL, fachadasACalle, trazosDesdeElAire, trazosFachada } from '../calle/trazos.ts';
 
 const cuadrado = (l: number): Punto[] => [[0, 0], [l, 0], [l, l], [0, l], [0, 0]];
 const edificio = (l: number): Edificio => ({ id: 'catastro:e1', planta: cuadrado(l), plantas: 3, altura: 9.6 });
@@ -83,4 +84,17 @@ test('crearCristales: cada cara mira a la calle, vaya la planta en un sentido o 
    assert.ok(cara.z < 0, `triángulo ${t / 3}: ${cara.toArray()}`); // la calle está en −z
   }
  }
+});
+test('trazosDesdeElAire: comparte los datos con los de la calle, en su capa', () => {
+ const f = fachadasACalle([edificio(9.6)], [CALLE]), calle = crearTrazos(f, materialAristas('#1f3fae')), aire = trazosDesdeElAire(calle, materialTrazosAire('#1f3fae'));
+ assert.equal(aire.geometry.getAttribute('instanceStart'), calle.geometry.getAttribute('instanceStart'));
+ assert.equal(aire.geometry.instanceCount, calle.geometry.instanceCount);
+ assert.ok(aire.layers.isEnabled(CAPA_TRAZOS) && !aire.layers.isEnabled(0));
+ assert.ok(aire.geometry.boundingSphere!.radius > 0);
+});
+test('materialTrazosAire: los cambios al sombreador de Three.js entran todos', () => {
+ const m = materialTrazosAire('#1f3fae', 2), s = { vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: {} };
+ m.onBeforeCompile(s as never, null as never);
+ assert.ok(/offset \*= max\( ancho/.test(s.vertexShader) && /varying float vTinta/.test(s.vertexShader) && /clipEnd\.w \) > \d/.test(s.vertexShader));
+ assert.ok(/varying float vTinta/.test(s.fragmentShader) && /opacity \* vTinta/.test(s.fragmentShader));
 });

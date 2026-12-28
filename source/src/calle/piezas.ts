@@ -1,5 +1,5 @@
 // Los graffitis en las fachadas: una hoja transparente por pieza, de lo que mida su zona, delante de los trazos de la pared y
-// detrás de los pósters. Solo se ven a pie de calle, a 150 m o menos, como los pósters;
+// detrás de los pósters. Solo se ven a 150 m o menos de donde se está (o de lo que se mira desde el aire), como los pósters;
 // las demás no gastan memoria: cada lienzo son de 3 a 6 MB.
 import * as THREE from 'three';
 import type { Obra } from './opiniones.ts';
@@ -190,7 +190,7 @@ export class Piezas {
   return this.aDistancia(h.sitio) <= VISTA;
  }
 
- /** Metros desde donde se está; infinito desde el aire. */
+ /** Metros desde donde se está; infinito si no se enseña ninguna. */
  private aDistancia({ tramo, s, y }: Sitio): number {
   const d = this.desde;
   if (!d) return Infinity;

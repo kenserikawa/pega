@@ -21,7 +21,7 @@ Desde el aire hoy solo se puede acercar al doble que la vista inicial y siempre 
 ## No objetivos
 
 - Desplazar la vista arrastrando (solo se mueve con el zoom). Si hace falta, más adelante.
-- Dibujar ventanas u objetos desde el aire: a 150 m los edificios con contorno y sombreado se leen bien (prueba del 26-12).
+- ~~Dibujar ventanas u objetos desde el aire: a 150 m los edificios con contorno y sombreado se leen bien (prueba del 26-12).~~ Ya no vale: el 28-12-2026 el usuario pidió verlos, porque la vista aérea es la portada y desde ahí se elige dónde caer (ver el final).
 - Zoom con teclado.
 
 ## Antiobjetivos
@@ -54,3 +54,11 @@ Desde el aire hoy solo se puede acercar al doble que la vista inicial y siempre 
 - **El zoom se limita a la forma del barrio, no a su caja.** El polígono de Malasaña ocupa el 61 % de su caja: con la caja se podía acercar del todo a una esquina vacía y ver la pantalla en blanco. `centro` se limita al polígono del barrio encogido por `s` alrededor del centro de la caja; si queda fuera, va al punto más cercano de su borde.
 - **«Bajar a la calle» con la vista movida baja a la acera más cercana a lo que se mira**, como al tocar una calle desde el aire (`puntoDeAcera`), mirando a lo largo de la calle: hacia donde más se ve y, entre las vistas casi igual de largas, la más parecida al rumbo de la vista aérea. (Mirar hacia el punto dejaba ante una pared: lo mirado suele caer dentro de una manzana.) Solo hay 13 cruces y el más cercano solía quedar fuera de pantalla. Si ahí no hay acera a mano, al cruce más cercano. Volver a la última posición sigue teniendo preferencia si está igual o más cerca de lo mirado.
 - Detalles: la preparación en segundo plano en el aire se centra en lo mirado; `Caja` se importa de `grafico.ts`; el rayo del zoom actualiza la matriz de la cámara; tests más estrictos (llegar al borde, anclaje, alejar hacia un punto).
+
+## Cambio del 28-12-2026: objetos y fachadas desde el aire (pedido por el usuario)
+
+- **Dos escalas, sin duplicar.** Al entrar en un móvil son unos 2,5 m por píxel y una farola mide 0,14 m de ancho: de lejos, una marca en tinta de unos 11 px en el sitio del objeto; con la cámara a menos de 240 m de su trozo, el objeto de verdad. Vuelve la marca a los 280 m.
+- **Las marcas se adelgazan** hasta 10 px de separación con la cámara a 600 m o más; a 200 m o menos salen todas. Hay dos variantes, silueta y punto con su sombra (`?marcas=`).
+- **Puertas, ventanas y escaparates, solo de cerca:** se desvanecen entre 180 y 340 m. Con el desvanecido de las aristas (350–1.800 m) las fachadas quedaban grises, y de lejos no se distinguía ninguna ventana.
+- **Graffitis y pósters**, solo con la vista acercada, a 150 m o menos de lo que se mira.
+- Sigue fuera: coches y gente desde arriba, leyenda y filtros.

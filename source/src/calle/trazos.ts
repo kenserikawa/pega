@@ -154,6 +154,20 @@ export function crearTrazos(fachadas: Fachada[], material: LineMaterial): LineSe
  return l;
 }
 
+/** Los mismos trazos para la vista aérea: comparten sus datos con los de la calle y no llevan los remates, que ahí no se notan. */
+export function trazosDesdeElAire(calle: LineSegments2, material: LineMaterial): LineSegments2 {
+ const g = new LineSegmentsGeometry(), de = calle.geometry;
+ g.setAttribute('instanceStart', de.getAttribute('instanceStart'));
+ g.setAttribute('instanceEnd', de.getAttribute('instanceEnd'));
+ g.instanceCount = de.instanceCount;
+ g.setIndex([2, 4, 3, 4, 5, 3]);
+ g.boundingSphere = de.boundingSphere;
+ g.boundingBox = de.boundingBox;
+ const l = new LineSegments2(g, material);
+ l.layers.set(CAPA_TRAZOS);
+ return l;
+}
+
 /**
  * Un solo objeto con los cristales de todas las fachadas dadas, FUERA_CRISTAL por delante de la pared y mirando afuera.
  * Solo lleva las esquinas: la normal y el brillo los saca el sombreador (materialCristal). Va en la capa de los trazos.

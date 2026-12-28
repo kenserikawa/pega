@@ -1,5 +1,5 @@
 // Los pósters pegados en las fachadas: una hoja de 60 × 60 cm delante de la pared, con la firma sobre papel crema
-// y un filo de tinta. Se dibuja una InstancedMesh por firma, y solo a pie de calle a 150 m o menos.
+// y un filo de tinta. Se dibuja una InstancedMesh por firma, y solo a 150 m o menos de donde se está (o de lo que se mira desde el aire acercado).
 // Mientras se pega, el póster va aparte, con la cola, el rollo, la brocha y el brillo de mojado (pegado.ts).
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
