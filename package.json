@@ -2,7 +2,7 @@
   "name": "pega",
   "version": "1.0.0",
   "private": true,
-  "description": "¡Agua! · Malasaña en 3D: pósters, graffiti y patrulla.",
+  "description": "Paint & Run · Malasaña en 3D: pósters, graffiti y patrulla.",
   "scripts": {
     "serve": "python3 -m http.server 8080",
     "build": "npm --prefix source ci && npm --prefix source run build",

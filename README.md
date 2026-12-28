@@ -1,6 +1,6 @@
-# ¡Agua! · Malasaña en 3D
+# Paint & Run · Malasaña en 3D
 
-Antes se llamaba Estrato: los ficheros `assets/estrato*` y las claves `estrato.v2:…` de `localStorage` conservan ese nombre (cambiar las claves borraría lo pintado y pegado).
+Antes se llamaba ¡Agua! y, al principio, Estrato: los ficheros `assets/estrato*` y `assets/agua.webmanifest` y las claves `estrato.v2:…` y `agua.silencio` de `localStorage` conservan esos nombres (cambiar las claves borraría lo pintado y pegado).
 
 Malasaña a pie de calle, en 3D. La web ya está compilada en la raíz (`index.html` y `assets/`): no hace falta instalar nada ni compilar para servirla.
 
@@ -63,7 +63,7 @@ El mapa 2D de toda la ciudad (buscador de cruces, Paint de la firma y pegatinas 
 
 ## Datos y código
 
-**Origen de los datos: Ayuntamiento de Madrid.** [Tráfico. Cruces semaforizados (CSV)](https://datos.madrid.es/dataset/300275-0-cruces-semaforizados/resource/300275-0-cruces-semaforizados-csv). Licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ¡Agua! es un prototipo independiente del Ayuntamiento.
+**Origen de los datos: Ayuntamiento de Madrid.** [Tráfico. Cruces semaforizados (CSV)](https://datos.madrid.es/dataset/300275-0-cruces-semaforizados/resource/300275-0-cruces-semaforizados-csv). Licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Paint & Run es un prototipo independiente del Ayuntamiento.
 
 ### Zona en 3D: Malasaña
 
