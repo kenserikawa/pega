@@ -173,3 +173,18 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-pintando .calle-viendo{position:absolute;left:0;right:0;bottom:0;height:3px;margin:0}
 .calle-pintando .calle-ojo{top:max(8px,env(safe-area-inset-top));left:auto;right:12px;bottom:auto;margin:0;width:44px;height:28px}
 .calle-crear-boquillas button.calle-crear-salir{box-sizing:border-box;width:auto;height:42px;margin-left:10px;padding:0 12px;border:2px solid var(--tinta);background:var(--tinta);color:#fff;font:inherit;text-transform:uppercase;letter-spacing:.06em;cursor:pointer}
+/* El HUD en un móvil en vertical: arriba, el minimapa en la esquina con la calle a su lado y los avisos debajo de ella; abajo, solo los mandos (los créditos quedan en la vista aérea y en el menú). */
+@media (orientation:portrait) and (max-width:599px){
+.calle:not(.calle-escritorio) .calle-mapa{--lado:104px;top:max(10px,env(safe-area-inset-top));width:auto;flex-direction:row;align-items:flex-start;gap:8px}
+.calle:not(.calle-escritorio) .calle-mapa span{margin-top:8px;max-width:calc(100vw - 196px);font-size:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calle:not(.calle-escritorio,.calle-pintando):has(.calle-mapa) :is(.calle-alerta,.calle-aviso){top:calc(62px + env(safe-area-inset-top));left:124px;right:12px;padding:6px 8px}
+.calle:not(.calle-escritorio,.calle-pintando):has(.calle-alerta) .calle-aviso{top:calc(124px + env(safe-area-inset-top));left:12px}
+.calle-con-mandos .calle-creditos{display:none}
+/* Lo que se puede hacer ahora (tirar una lata, coger la bici, quitar algo) va sobre los botones de la derecha, al alcance del pulgar: arriba ya está el minimapa. */
+.calle-con-mandos:not(.calle-aire,.calle-pintando) .calle-barra{bottom:calc(182px + env(safe-area-inset-bottom));flex-direction:column;flex-wrap:nowrap;align-items:flex-end;justify-content:flex-end;padding-bottom:0;padding-right:max(16px,env(safe-area-inset-right))}
+.calle-con-mandos:not(.calle-aire,.calle-pintando) .calle-barra .calle-sonido{order:-1;margin:0 -4px auto 0}
+.calle-con-mandos:not(.calle-aire,.calle-pintando):has(.calle-barra .calle-boton:not(.calle-sonido)) .calle-pista{bottom:calc(240px + env(safe-area-inset-bottom))}
+.calle-con-mandos .calle-mandos{bottom:max(14px,env(safe-area-inset-bottom))}
+.calle-con-mandos .calle-stamina{bottom:calc(142px + env(safe-area-inset-bottom))}
+.calle-con-mandos .calle-pista{bottom:calc(180px + env(safe-area-inset-bottom))}
+}
