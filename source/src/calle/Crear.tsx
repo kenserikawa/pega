@@ -17,10 +17,11 @@ function DibujoBoquilla({ cual }: { cual: number }) {
  </svg>;
 }
 
-export function Crear({ color, grosor, alColor, alBoquilla }: { color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void }) {
+/** `numeros`: cada color dice la tecla que lo elige. */
+export function Crear({ numeros, color, grosor, alColor, alBoquilla }: { numeros: boolean; color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void }) {
  return <section className="calle-crear" aria-label="Pintar">
   <div className="calle-paint-colores" role="group" aria-label="Colores">
-   {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => alColor(c)} />)}
+   {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => alColor(c)}>{numeros && <kbd className="calle-numero" aria-hidden="true">{i + 1}</kbd>}</button>)}
   </div>
   <div className="calle-crear-boquillas" role="group" aria-label="Boquilla">
    {AJUSTES.boquillas.map((b, i) => <button key={b.nombre} type="button" title={`Boquilla ${b.nombre.toLowerCase()}`} aria-label={`Boquilla ${b.nombre.toLowerCase()}`} aria-pressed={grosor === b.grosor} onClick={() => alBoquilla(b.grosor)}><DibujoBoquilla cual={i} /></button>)}

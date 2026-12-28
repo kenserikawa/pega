@@ -12,12 +12,26 @@ const TECLAS: Record<Momento, Record<string, Accion>> = {
  crear: { q: 'color-antes', e: 'color-despues', z: 'fino', x: 'grueso', f: 'cancelar', Escape: 'cancelar' },
 };
 
-const normal = (k: string) => (k.length === 1 ? k.toLowerCase() : k);
+export const normal = (k: string) => (k.length === 1 ? k.toLowerCase() : k);
 
 export function accionDe(tecla: string, momento: Momento): Accion | null {
  const k = normal(tecla);
  if (momento === 'crear' && /^[1-9]$/.test(k) && +k <= COLORES) return { color: +k - 1 };
  return TECLAS[momento][k] ?? null;
+}
+
+/** Las teclas que se dibujan encendidas: las pulsadas y las que hacen lo mismo que ellas. Andando, ← y → giran la cámara: no son A y D. */
+export function encendidas(pulsadas: Iterable<string>, momento: Momento): Set<string> {
+ const r = new Set<string>();
+ for (const k of pulsadas) {
+  r.add(k);
+  if (k === 'ArrowUp') r.add('w');
+  if (k === 'ArrowDown') r.add('s');
+  if (momento === 'crear' && k === 'ArrowLeft') r.add('a');
+  if (momento === 'crear' && k === 'ArrowRight') r.add('d');
+  if (momento === 'apuntar' && k === 'Enter') r.add('e');
+ }
+ return r;
 }
 
 const VELOCIDAD = 800;      // mm/s; con Mayúsculas, el doble
