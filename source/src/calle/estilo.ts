@@ -134,6 +134,9 @@ export function encenderLuces(m: Materiales, estado: EstadoLuces): void {
  on.forEach((encendida, i) => colores[i].set(encendida ? ENCENDIDO[i] : APAGADO[i]));
 }
 
+/** La profundidad y el stencil suavizados solo hacen falta mientras se dibuja: copiarlos al acabar era una quinta parte del tiempo de GPU. */
+const SIN_COPIAR = { resolveDepthBuffer: false, resolveStencilBuffer: false };
+
 /**
  * Contornos de viñeta (maqueta v2): una pasada de color, otra de normales con profundidad,
  * y una composición que pinta tinta donde salta la profundidad o la normal. Solo a pie de calle: desde el aire los
@@ -200,7 +203,7 @@ export class Contornos {
   if (this.rtColor && this.rtColor.width === w && this.rtColor.height === h) return;
   this.rtColor?.dispose(); this.rtNormal?.dispose();
   // Con stencil: los reflejos de los escaparates lo usan para pintar cada píxel una sola vez (reflejos.ts).
-  this.rtColor = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType, stencilBuffer: true });
+  this.rtColor = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType, stencilBuffer: true, ...SIN_COPIAR });
   this.rtNormal = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h) });
  }
 
