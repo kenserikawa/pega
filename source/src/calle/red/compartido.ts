@@ -18,8 +18,8 @@ export type Vista = {
 
 /** Lo que gasta cada cosa: cada clase tiene su cupo, y va de una en una para que llegue en orden. */
 type Clase = 'pegar' | 'trazos' | 'quitar' | 'firmas';
-/** `de`: el póster, la pegatina o la pieza que cambia. */
-type EnCola = { p: Pendiente; cuadro: string; de: string };
+/** `de`: el póster, la pegatina o la pieza que cambia. `duda`: un borrado que aún no se sabe si hay que enviar; mientras, nada de esa cosa sale. */
+type EnCola = { p: Pendiente; cuadro: string; de: string; duda?: boolean };
 type EnCuadro = Pick<Vista, 'posters' | 'pegatinas' | 'piezas'> & { cuadro: Cuadro };
 
 /** Lo pendiente va encima de todo lo del servidor. */
@@ -96,6 +96,9 @@ export class Compartido {
  private visto = false;
  private repasado = false;
  private turno = 0;
+ /** De qué servidor es lo que se tiene, y si en esta conexión ya se sabe que es el mismo: hasta entonces no se pide nada. */
+ private servidor: string | null = null;
+ private identificado = false;
 
  /** Lo que está por enviar o sin contestar, por orden. */
  private cola: EnCola[] = [];
@@ -160,8 +163,7 @@ export class Compartido {
 
  /** Se ve ya; la promesa acaba cuando está guardada. `imagen`: la firma como data URL, si es póster o pegatina. */
  async marcar(m: Marca, imagen?: string): Promise<void> {
-  this.orden = Math.max(this.orden + 1, this.reloj.ahora());
-  const e = this.enCola({ orden: this.orden, id: m.id, marca: m });
+  const e = this.enCola({ orden: this.siguiente(), id: m.id, marca: m });
   if (!e) return this.alAvisar(TEXTOS.sitio);
   if (this.cola.some(x => x.p.id === m.id)) return;
   const firma = firmaDe(e.p), mia = idEnCalle(e.cuadro, m.id);
@@ -185,34 +187,32 @@ export class Compartido {
 
  /** Un póster, una pegatina o, de una pieza, los trazos propios. `id`: el de la Vista. */
  async quitar(id: string): Promise<void> {
-  await this.listo;
   const cuadro = id.slice(0, Math.max(0, id.indexOf(':'))), de = idDeMarca(id);
+  // entra ya en la cola, en su sitio: lo que se ponga ahí a partir de ahora va detrás, y se queda
+  const q: EnCola = { p: { orden: this.siguiente(), id: 'q' + idMarca('p').slice(1), quitar: de, cuadro }, cuadro, de, duda: true };
+  const anterior = (x: EnCola) => x.cuadro === cuadro && x.de === de && x.p.orden < q.p.orden;
+  this.cola.push(q);
+  this.cambio(cuadro);
+  await this.listo;
   // lo que no ha salido no hace falta que salga
-  const sinSalir = this.cola.filter(x => x.cuadro === cuadro && x.de === de && 'marca' in x.p && !x.p.enviada);
+  const sinSalir = this.cola.filter(x => anterior(x) && 'marca' in x.p && !x.p.enviada);
   for (const e of sinSalir) this.dejar(e);
   const seguro = this.conAlmacen(async a => {
    let r = true;
    for (const e of sinSalir) r = await a.quitarPendiente(e.p.id) && r;
    return r;
   });
-  this.hechos.delete(cuadro);
-  const hay = this.propias(this.enCuadro(cuadro).cuadro, cuadro, de).length > 0;
-  if (hay) this.pedirQuitar(cuadro, de);
-  this.cambio(cuadro);
+  const hay = this.propias(this.montar(cuadro, q.p.orden), cuadro, de).length > 0;
+  // si no lo hay, puede haber salido de otra pestaña, o estar saliendo de esta
+  if (hay || !await seguro) {
+   q.duda = false;
+   void this.conAlmacen(a => a.ponerPendiente(q.p));
+  } else this.dejar(q);
   this.enviar();
-  // puede haber salido de otra pestaña, o estar saliendo de esta
-  if (!await seguro && !hay) this.pedirQuitar(cuadro, de);
   await this.fila;
  }
 
- private pedirQuitar(cuadro: string, de: string) {
-  this.orden = Math.max(this.orden + 1, this.reloj.ahora());
-  const e: EnCola = { p: { orden: this.orden, id: 'q' + idMarca('p').slice(1), quitar: de, cuadro }, cuadro, de };
-  this.cola.push(e);
-  void this.conAlmacen(a => a.ponerPendiente(e.p));
-  this.cambio(cuadro);
-  this.enviar();
- }
+ private siguiente(): number { return this.orden = Math.max(this.orden + 1, this.reloj.ahora()); }
 
  /** `id`: el de la Vista. En una pieza, si tiene algún trazo mío. */
  esMia(id: string): boolean {
@@ -245,7 +245,8 @@ export class Compartido {
  }
 
  private async cargar() {
-  const [pendientes, mias] = await this.conAlmacen(async a => [await a.pendientes(), await a.mias()] as const);
+  const [servidor, pendientes, mias] = await this.conAlmacen(async a => [await a.servidor(), await a.pendientes(), await a.mias()] as const);
+  this.servidor = servidor;
   for (const id of mias) this.mias.add(id);
   for (const p of pendientes) {
    if (this.cola.some(e => e.p.id === p.id)) continue;
@@ -279,11 +280,11 @@ export class Compartido {
  private volcar() {
   this.reloj.quitar(this.guardado);
   this.guardado = null;
-  const cuadros = [...this.porGuardar], ids = this.porSoltar;
+  const cuadros = [...this.porGuardar], ids = this.porSoltar, { servidor } = this;
   this.porGuardar = new Map();
   this.porSoltar = [];
   void this.conAlmacen(async a => {
-   for (const [k, s] of cuadros) await a.ponerCuadro(k, s.n, s.cuadro);
+   for (const [k, s] of cuadros) await a.ponerCuadro(k, s.n, s.cuadro, servidor!); // si hay algo que guardar, es que ha saludado
    for (const id of ids) await a.quitarPendiente(id);
   });
  }
@@ -302,13 +303,19 @@ export class Compartido {
   return todas(c).filter(m => grupo(m) === de && this.mias.has(idEnCalle(cuadro, m.id))).map(m => m.id);
  }
 
+ /** Lo que ha contado el servidor de un cuadro y, encima, lo de uno; con `hasta`, solo lo que se pidió antes de ese orden. */
+ private montar(k: string, hasta = Infinity): Cuadro {
+  const c = copia(this.cuadros.get(k)?.cuadro ?? vacio());
+  [...this.confirmadas, ...this.cola].forEach(({ p, cuadro, de }, i) => {
+   if (cuadro === k && p.orden < hasta) aplicar(c, 'quitar' in p ? { n: N_PENDIENTE + i, quita: this.propias(c, k, de) } : { n: N_PENDIENTE + i, marca: p.marca });
+  });
+  return c;
+ }
+
  private enCuadro(k: string): EnCuadro {
   const ya = this.hechos.get(k);
   if (ya) return ya;
-  const c = copia(this.cuadros.get(k)?.cuadro ?? vacio());
-  [...this.confirmadas, ...this.cola].forEach(({ p, cuadro, de }, i) => {
-   if (cuadro === k) aplicar(c, 'quitar' in p ? { n: N_PENDIENTE + i, quita: this.propias(c, k, de) } : { n: N_PENDIENTE + i, marca: p.marca });
-  });
+  const c = this.montar(k);
   const hecho: EnCuadro = {
    cuadro: c,
    posters: c.posters.map(({ id, firma, edificio, tramo, s, y, giro }) => ({ id: idEnCalle(k, id), firma, edificio, tramo, s, y, giro, fecha: '' })),
@@ -377,7 +384,7 @@ export class Compartido {
   this.reloj.quitar(this.despertador);
   this.despertador = null;
   if (this.estado !== 'conectada') return;
-  if (this.faltaVer && this.nueve.length && this.nueve.every(k => this.cuadros.has(k))) this.ver();
+  if (this.identificado && this.faltaVer && this.nueve.length && this.nueve.every(k => this.cuadros.has(k))) this.ver();
   if (this.visto && this.repasado && this.conexion.espera() === 0) this.enviarCola();
   this.pedirFirmas();
   const ahora = this.reloj.ahora(), esperas = Object.values(this.cerrado).map(t => t - ahora).concat(this.conexion.espera()).filter(ms => ms > 0);
@@ -413,6 +420,7 @@ export class Compartido {
    // lo de una misma cosa, en orden: si no, borrarla podría llevarse lo que se pinte después
    if (delante.has(lugar)) continue;
    delante.add(lugar);
+   if (e.duda) continue;
    if (this.enVuelo.has(clase)) continue;
    // si detrás va su borrado, no espera a tener cupo ni firma: solo hace falta saber si llegó
    if (!this.condenada(e)) {
@@ -468,7 +476,7 @@ export class Compartido {
   this.estado = e;
   this.turno++;
   this.gente = 0;
-  this.visto = this.repasado = false;
+  this.visto = this.repasado = this.identificado = false;
   this.faltaVer = true;
   this.enVuelo.clear();
   this.pedidos.clear();
@@ -483,7 +491,7 @@ export class Compartido {
  private async repasar() {
   const { turno } = this;
   await this.listo;
-  const antes = new Set(this.cola.map(e => e.p.id));
+  const antes = new Set(this.cola.filter(e => !e.duda).map(e => e.p.id)); // los que dudan aún no están guardados
   const [guardados, mias] = await this.conAlmacen(async a => [new Set((await a.pendientes()).map(p => p.id)), await a.mias()] as const);
   if (turno !== this.turno) return;
   for (const id of mias) this.mias.add(id);
@@ -494,8 +502,34 @@ export class Compartido {
   this.enviar();
  }
 
+ /**
+  * Si es otro servidor (o el mismo, con la base vacía), lo que se tenía ya no está en ninguna parte: se tira antes de preguntar
+  * nada, porque su n no tiene que ver con la de este. Lo pendiente se queda, y se envía al nuevo.
+  */
+ private async identificar(servidor: string) {
+  const { turno } = this;
+  await this.listo; // hasta entonces no se sabe de quién es lo guardado
+  await this.conAlmacen(a => a.esDe(servidor));
+  if (turno !== this.turno) return;
+  if (servidor !== this.servidor) this.olvidar();
+  this.servidor = servidor;
+  this.identificado = true;
+  this.enviar();
+ }
+
+ private olvidar() {
+  for (const k of this.cuadros.keys()) this.cuadros.set(k, { n: 0, cuadro: vacio() });
+  this.porGuardar.clear();
+  this.confirmadas = [];
+  for (const id of this.mias) if (id[0] === 'f') this.mias.delete(id); // se vuelven a subir
+  this.cerrado = { pegar: 0, trazos: 0, quitar: 0, firmas: 0 };
+  this.hechos.clear();
+  this.cambio();
+ }
+
  private recibir(m: DelServidor) {
   switch (m.t) {
+   case 'hola': void this.identificar(m.servidor); return;
    case 'gente': this.gente = m.cuantos; this.cambio(); return;
    case 'firma': void this.recibirFirma(m.id, m.imagen); return;
    case 'cuadro': this.recibirCuadro(m); break;

@@ -262,6 +262,24 @@ test('sin clave no se entra', async () => {
  assert.deepEqual(await nadie.manda({ ...hola, clave: '' }), { t: 'fuera', motivo: 'clave' });
 });
 
+test('el servidor dice quién es: el mismo mientras dure la base, sin escribir por conexión', async () => {
+ const m = new Mundo(), quien = (c: Cliente) => c.de('hola').map(x => x.servidor), ana = await m.cliente().entra();
+ const [id] = quien(ana);
+ assert.match(id, /^[\w-]{22}$/);
+ const escritas = m.base.escritas();
+ let leidas = m.base.leidas;
+ assert.deepEqual(quien(await m.cliente().entra()), [id]);
+ assert.equal(m.base.leidas, leidas, 'despierto ya lo sabe');
+ for (const vez of ['despertar', 'reiniciar'] as const) {
+  m[vez]();
+  leidas = m.base.leidas;
+  for (let i = 0; i < 3; i++) assert.deepEqual(quien(await m.cliente().entra()), [id]);
+  assert.equal(m.base.leidas - leidas, 1, vez);
+ }
+ assert.equal(m.base.escritas(), escritas);
+ assert.notDeepEqual(quien(await new Mundo().cliente().entra()), [id]);
+});
+
 test('reenviar la misma marca no la repite', async () => {
  const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
  const p = poster(await ana.conFirma());
@@ -329,6 +347,43 @@ test('volver sin novedades con el objeto recién despierto lee una fila por cuad
  assert.equal(ana.cuadro(A).posters.length, 4);
  assert.deepEqual(ana.cuadro(A), await deCero(m));
  assert.deepEqual(ana.cuadro(B), antes.get(B)!.cuadro);
+});
+
+for (const [que, hacer] of Object.entries({
+ 'que alguien borre algo': async (m: Mundo, ana: Cliente) => {
+  const firma = await ana.conFirma(), p = poster(firma);
+  await ana.marca(poster(firma, { s: 20 }));
+  await ana.marca(p);
+  assert.equal((await ana.quita(p.id))?.t, 'hecho');
+ },
+ 'que un tope eche algo': async (m: Mundo, ana: Cliente) => {
+  const firma = await ana.conFirma();
+  for (let i = 0; i < 10; i++) assert.equal((await ana.marca(poster(firma)))?.t, 'hecho');
+  const berta = await m.cliente().entra(A);
+  assert.equal((await berta.marca(poster(firma)))?.t, 'hecho');
+  assert.equal(ana.cuadro(A).posters.length, 10);
+  berta.sale();
+ },
+ 'borrar algo ya tapado': async (m: Mundo, ana: Cliente) => {
+  const firma = await ana.conFirma(), p = poster(firma), berta = await m.cliente().entra(A);
+  await ana.marca(p);
+  for (let i = 0; i < 10; i++) assert.equal((await berta.marca(poster(firma)))?.t, 'hecho');
+  assert.equal((await ana.quita(p.id))?.t, 'hecho');
+  berta.sale();
+ },
+})) test(`tras ${que} y un reinicio, volver sin novedades lee una fila, y con el cuadro atrasado llega bien`, async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ await ana.marca(trazo(idMarca('g')));
+ const atrasada = ana.vuelve();
+ await hacer(m, ana);
+ const alDia = structuredClone(ana.vistos.get(A)!);
+ m.reiniciar();
+ const otra = await ana.vuelve().entra(), leidas = m.base.leidas;
+ await otra.mira(A);
+ assert.equal(m.base.leidas - leidas, 1);
+ assert.deepEqual(otra.de('cuadro'), [{ t: 'cuadro', cuadro: A, n: alDia.n, completo: null, novedades: [] }]);
+ assert.deepEqual(otra.vistos.get(A), alDia);
+ for (const c of [atrasada, m.cliente()]) assert.deepEqual((await c.entra(A)).vistos.get(A), alDia);
 });
 
 test('quien llevaba mucho sin venir recibe el cuadro entero', async () => {
@@ -479,15 +534,15 @@ for (const reinicio of [false, true]) test(`quitar un póster ya tapado lo borra
 for (const reinicio of [false, true]) test(`quitar de una pieza los trazos propios ya tapados los borra de verdad${reinicio ? ', también tras un reinicio' : ''}`, async () => {
  const m = new Mundo(), pieza = idMarca('g');
  let ana = await m.cliente().entra(A);
- const suyo = trazo(pieza, { puntos: [4321, 1234] });
+ const suyo = trazo(pieza, { puntos: [1437, -913] });
  await ana.marca(suyo);
  await pintar(m, pieza, 300);
  assert.equal(ana.cuadro(A).trazos.length, 300);
  assert.ok(!ids(ana.cuadro(A).trazos).includes(suyo.id));
  if (reinicio) { m.reiniciar(); ana = await ana.vuelve().entra(A); }
- assert.ok(m.base.todo().includes('4321'));
+ assert.ok(m.base.todo().includes('1437,-913'));
  assert.deepEqual(await ana.quita(pieza), { t: 'hecho', id: 'q-' + pieza, cuadro: A, novedad: null });
- assert.ok(!m.base.todo().includes('4321'));
+ assert.ok(!m.base.todo().includes('1437,-913'));
  const nueva = await m.cliente().entra(A);
  assert.ok(!nueva.textos.join().includes(suyo.id));
  assert.equal(nueva.cuadro(A).trazos.length, 300);
@@ -498,7 +553,7 @@ test('un cuadro lleno no admite más, y rechazarlo no cuesta nada', async () => 
  const m = new Mundo(), pieza = idMarca('g');
  m.maxCuadro = 20_000;
  m.reiniciar();
- const ana = await m.cliente().entra(A, B), grande = { puntos: Array(1000).fill(-5000) }; // unos 6 KB
+ const ana = await m.cliente().entra(A, B), grande = { puntos: Array(1200).fill(-900) }; // unos 6 KB
  const puestos = Array.from({ length: 3 }, () => trazo(pieza, grande));
  for (const t of puestos) assert.equal((await ana.marca(t))?.t, 'hecho');
  const antes = m.base.todo(), otro = trazo(pieza, grande);
@@ -634,7 +689,7 @@ test('un trazo que cambia el sitio de su pieza se rechaza', async () => {
 
 test('un cuadro de más de 1 MB se parte y se lee igual', async () => {
  const m = new Mundo(), pieza = idMarca('g');
- const { autor } = await pintar(m, pieza, 160, { puntos: Array(1300).fill(-5000) });
+ const { autor } = await pintar(m, pieza, 160, { puntos: Array(1560).fill(-900) });
  const partes = m.base.exec('SELECT parte, hasta, LENGTH(CAST(datos AS BLOB)) AS peso FROM cuadros WHERE cuadro = ? ORDER BY parte', A);
  assert.ok(partes.length >= 2);
  assert.deepEqual(partes.map(p => p.parte), partes.map((_, i) => i));
@@ -808,7 +863,7 @@ test('lo que se escribe también cuenta para los 40 MB', async () => {
  const c = await m.cliente().entra(), mira = (i: number) => { c.vistos.set(`${i},9`, { n: 1, cuadro: vacio() }); return c.mira(`${i},9`); };
  for (let i = 0; i < 5; i++) await mira(i);
  await c.mira(A);
- for (let i = 0; i < 5; i++) assert.equal((await c.marca(trazo(pieza, { puntos: Array(1300).fill(-5000) })))?.t, 'hecho');
+ for (let i = 0; i < 5; i++) assert.equal((await c.marca(trazo(pieza, { puntos: Array(1560).fill(-900) })))?.t, 'hecho');
  leidos.length = 0;
  await mira(4);
  await mira(0);

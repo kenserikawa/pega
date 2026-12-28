@@ -1,19 +1,15 @@
 // La capa de Cloudflare: el Worker mira quién llama y se lo pasa al objeto de la zona, que guarda los datos y las
-// conexiones. Lo que hace el servidor está en barrio.ts.
+// conexiones. Quién puede entrar está en puerta.ts, y lo que hace el servidor, en barrio.ts.
 import { DurableObject } from 'cloudflare:workers';
 import textoZona from '../../assets/zonas/malasana.json';
 import { expandirZona, type ZonaCompacta } from '../../source/datos/lib/compacto.ts';
 import { leerDelNavegador } from '../../source/src/comun/protocolo.ts';
 import { indiceDe, type Indice } from '../../source/src/comun/sitio.ts';
 import { Barrio, type Conexion, type Ficha, type Sql } from './barrio.ts';
+import { type Ajustes, claveDe, llenaPara, rechazo, ZONA } from './puerta.ts';
 
-interface Env {
+interface Env extends Ajustes {
  ZONA: DurableObjectNamespace<Zona>;
- /** Sin ella no entra nadie, salvo con ABIERTO. */
- CLAVE?: string;
- ABIERTO?: string;
- /** Desde qué webs se puede entrar, separadas por comas. */
- ORIGENES?: string;
  DEPURAR?: string;
  /** «ninguna», solo en local: wrangler dev no sabe de jurisdicciones. */
  JURISDICCION?: string;
@@ -21,19 +17,12 @@ interface Env {
 /** Lo que se guarda con cada socket mientras el objeto duerme. */
 type Guardado = Ficha & { sal: string };
 
-const ZONA = 'malasana';
 const CABECERA_IP = 'x-ip';
-const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-const IP_LOCAL = ['127.0.0.1', '::1'];
-const MAX_POR_IP = 20;
 
 export default {
  async fetch(peticion: Request, env: Env): Promise<Response> {
-  if (new URL(peticion.url).pathname !== '/' + ZONA) return new Response('No existe', { status: 404 });
-  if (peticion.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Solo WebSocket', { status: 426 });
-  const origen = peticion.headers.get('origin') ?? '';
-  const origenes = (env.ORIGENES ?? '').split(',').map(o => o.trim()).filter(Boolean);
-  if (!origenes.includes(origen) && !LOCAL.test(origen)) return new Response('Origen no permitido', { status: 403 });
+  const no = rechazo(peticion.url, peticion.headers, env);
+  if (no) return new Response(no.texto, { status: no.status });
   const dentro = new Request(peticion);
   // siempre, para que nadie pueda traerla puesta
   dentro.headers.set(CABECERA_IP, peticion.headers.get('cf-connecting-ip') ?? '');
@@ -78,7 +67,7 @@ export class Zona extends DurableObject<Env> {
    transaccion: f => ctx.storage.transactionSync(f),
   };
   this.barrio = new Barrio(sql, zonaPerezosa(), {
-   clave: env.ABIERTO === 'si' ? null : env.CLAVE ?? '',
+   clave: claveDe(env),
    ahora: () => Date.now(),
    conexiones: () => this.abiertas(),
   });
@@ -90,8 +79,7 @@ export class Zona extends DurableObject<Env> {
   const ficha: Ficha = { autor: null, cuadros: [], ip: await huella(this.sal, ip) };
   const { 0: cliente, 1: ws } = new WebSocketPair();
   // sin ningún await desde aquí: dos que llegan a la vez se cuentan bien
-  const lleno = !IP_LOCAL.includes(ip) && this.abiertas().filter(c => c.ficha.ip === ficha.ip).length >= MAX_POR_IP;
-  if (lleno) {
+  if (llenaPara(ip, ficha.ip, this.abiertas())) {
    ws.accept();
    ws.send(JSON.stringify({ t: 'fuera', motivo: 'lleno' }));
    ws.close(1000);

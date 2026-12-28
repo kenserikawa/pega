@@ -1,15 +1,26 @@
-// Lo compartido que se guarda en este navegador, en la base «agua» de IndexedDB: los cuadros ya vistos, las firmas, lo que está
-// por enviar y qué es de uno. Ningún método rechaza: lo que el disco no admite se queda en memoria.
+// Lo compartido que se guarda en este navegador, en una base de IndexedDB por servidor y ruta: los cuadros ya vistos, las firmas,
+// lo que está por enviar y qué es de uno. Ningún método rechaza: lo que el disco no admite se queda en memoria.
 import { copia, type Cuadro } from '../../comun/cuadros.ts';
 import type { Marca } from '../../comun/marcas.ts';
+import { claveLocal } from '../guardado.ts';
+import { SERVIDOR } from './servidor.ts';
 
 /** `enviada`: salió, y no se sabe si llegó. */
 export type Pendiente = { orden: number; id: string; enviada?: boolean } & ({ marca: Marca } | { quitar: string; cuadro: string });
 
 /** Las imágenes, como data URL. */
 export interface Almacen {
+ /** De qué servidor (el id que dice al saludar) son los cuadros guardados; null si aún no se sabe. */
+ servidor(): Promise<string | null>;
+ /**
+  * Lo guardado pasa a ser de ese servidor. Si era de otro, fuera los cuadros y el apunte de qué firmas se han subido, que habrá
+  * que subir otra vez. Se queda lo que sigue valiendo: las imágenes (su id es su contenido), lo pendiente y qué marcas son de
+  * uno (sus ids no se repiten, y si el servidor se rehízo con una copia de las de antes, siguen siendo suyas).
+  */
+ esDe(servidor: string): Promise<void>;
  cuadro(k: string): Promise<{ n: number; cuadro: Cuadro } | null>;
- ponerCuadro(k: string, n: number, c: Cuadro): Promise<void>;
+ /** Si lo guardado ya es de otro servidor (lo ha visto antes otra pestaña), no hace nada. */
+ ponerCuadro(k: string, n: number, c: Cuadro, servidor: string): Promise<void>;
  firma(id: string): Promise<string | null>;
  /** Si entre todas pasan de MAX_FIRMAS, fuera las menos usadas que no estén en pendientes. */
  ponerFirma(id: string, imagen: string): Promise<void>;
@@ -48,18 +59,29 @@ export function sobrantes(fichas: Ficha[], intocables: Set<string>, tope = MAX_F
 const firmasDe = (lista: Pendiente[]) => new Set(lista.flatMap(p => ('marca' in p && p.marca.tipo !== 'trazo' ? [p.marca.firma] : [])));
 const porOrden = (lista: Iterable<Pendiente>) => [...lista].sort((a, b) => a.orden - b.orden);
 
+/** Entre lo que es de uno: una firma, y no una marca (que lleva delante su cuadro). */
+const esFirma = (id: string) => id[0] === 'f';
+
 class EnMemoria implements Almacen {
  readonly cuadros = new Map<string, { n: number; cuadro: Cuadro }>();
  /** La menos usada, la primera. */
  readonly firmas = new Map<string, string>();
  readonly porEnviar = new Map<string, Pendiente>();
  readonly propias = new Set<string>();
+ private suyo: string | null = null;
 
+ async servidor() { return this.suyo; }
+ async esDe(servidor: string) {
+  if (servidor === this.suyo) return;
+  this.suyo = servidor;
+  this.cuadros.clear();
+  for (const id of this.propias) if (esFirma(id)) this.propias.delete(id);
+ }
  async cuadro(k: string) {
   const g = this.cuadros.get(k);
   return g ? { n: g.n, cuadro: copia(g.cuadro) } : null;
  }
- async ponerCuadro(k: string, n: number, c: Cuadro) { this.cuadros.set(k, { n, cuadro: copia(c) }); }
+ async ponerCuadro(k: string, n: number, c: Cuadro, servidor: string) { if (servidor === this.suyo) this.cuadros.set(k, { n, cuadro: copia(c) }); }
  async firma(id: string) {
   const imagen = this.firmas.get(id);
   if (imagen === undefined) return null;
@@ -99,12 +121,19 @@ export function conRespaldo(disco: Almacen): Almacen {
  const sinGuardar = new Set<string>(), sinBorrar = new Set<string>();
  /** Las que ya no son mías y en el disco no se han podido quitar. */
  const ajenas = new Set<string>();
+ /** Lo del disco es de otro servidor y no se ha podido quitar: ni sus cuadros ni sus firmas subidas valen. */
+ let discoAjeno = false;
  const cabe = (f: () => Promise<void>) => f().then(() => true, () => false);
  return {
-  cuadro: async k => await memoria.cuadro(k) ?? disco.cuadro(k).catch(() => null),
-  ponerCuadro: async (k, n, c) => {
-   if (await cabe(() => disco.ponerCuadro(k, n, c))) memoria.cuadros.delete(k);
-   else await memoria.ponerCuadro(k, n, c);
+  servidor: async () => await memoria.servidor() ?? disco.servidor().catch(() => null),
+  esDe: async servidor => {
+   await memoria.esDe(servidor);
+   discoAjeno = !await cabe(() => disco.esDe(servidor));
+  },
+  cuadro: async k => await memoria.cuadro(k) ?? (discoAjeno ? null : disco.cuadro(k).catch(() => null)),
+  ponerCuadro: async (k, n, c, servidor) => {
+   if (!discoAjeno && await cabe(() => disco.ponerCuadro(k, n, c, servidor))) memoria.cuadros.delete(k);
+   else await memoria.ponerCuadro(k, n, c, servidor);
   },
   firma: async id => await memoria.firma(id) ?? disco.firma(id).catch(() => null),
   ponerFirma: async (id, imagen) => {
@@ -140,7 +169,7 @@ export function conRespaldo(disco: Almacen): Almacen {
    return soloAqui ? enMemoria : enDisco ?? enMemoria;
   },
   mias: async () => {
-   for (const id of await disco.mias().catch(() => [])) if (!ajenas.has(id)) memoria.propias.add(id);
+   for (const id of await disco.mias().catch(() => [])) if (!ajenas.has(id) && !(discoAjeno && esFirma(id))) memoria.propias.add(id);
    return memoria.mias();
   },
   ponerMia: async id => {
@@ -161,7 +190,7 @@ const pedir = <T>(r: IDBRequest<T>) => new Promise<T>((si, no) => {
 });
 
 /** `usos`: el peso y el último uso de cada firma, aparte para no tener que leer las imágenes. */
-const TIENDAS = ['cuadros', 'firmas', 'usos', 'pendientes', 'mias'] as const;
+const TIENDAS = ['cuadros', 'firmas', 'usos', 'pendientes', 'mias', 'ajustes'] as const;
 type Tienda = typeof TIENDAS[number];
 
 class EnDisco implements Almacen {
@@ -179,9 +208,20 @@ class EnDisco implements Almacen {
   return r;
  }
 
+ servidor() { return this.en(['ajustes'], 'readonly', async (t): Promise<string | null> => await pedir(t('ajustes').get('servidor')) ?? null); }
+ esDe(servidor: string) {
+  return this.en(['ajustes', 'cuadros', 'mias'], 'readwrite', async t => {
+   if (await pedir(t('ajustes').get('servidor')) === servidor) return;
+   await pedir(t('ajustes').put(servidor, 'servidor'));
+   await pedir(t('cuadros').clear());
+   for (const id of await pedir(t('mias').getAllKeys())) if (esFirma(String(id))) await pedir(t('mias').delete(id));
+  });
+ }
  cuadro(k: string) { return this.en(['cuadros'], 'readonly', async t => await pedir(t('cuadros').get(k)) ?? null); }
- ponerCuadro(k: string, n: number, cuadro: Cuadro) {
-  return this.en(['cuadros'], 'readwrite', async t => { await pedir(t('cuadros').put({ n, cuadro }, k)); });
+ ponerCuadro(k: string, n: number, cuadro: Cuadro, servidor: string) {
+  return this.en(['ajustes', 'cuadros'], 'readwrite', async t => {
+   if (await pedir(t('ajustes').get('servidor')) === servidor) await pedir(t('cuadros').put({ n, cuadro }, k));
+  });
  }
  async firma(id: string): Promise<string | null> {
   const imagen: string | undefined = await this.en(['firmas'], 'readonly', t => pedir(t('firmas').get(id)));
@@ -222,6 +262,9 @@ class EnDisco implements Almacen {
  quitarMia(id: string) { return this.en(['mias'], 'readwrite', async t => { await pedir(t('mias').delete(id)); }); }
 }
 
+/** Una por servidor y por ruta, como lo de `localStorage`: con otro servidor, ni los cuadros ni lo pendiente son los mismos. */
+export const nombreDeBase = (ruta: string, servidor: string): string => claveLocal(ruta, `calle:${servidor}`);
+
 /** En memoria si IndexedDB falta, falla, está bloqueada por otra pestaña o no contesta. */
 export function abrirAlmacen(): Promise<Almacen> {
  return new Promise(listo => {
@@ -230,7 +273,7 @@ export function abrirAlmacen(): Promise<Almacen> {
   const enMemoria = () => { if (!resuelto) acabar(almacenEnMemoria()); };
   const tarde = setTimeout(enMemoria, ABRIR_MS);
   try {
-   const r = indexedDB.open('agua', 1);
+   const r = indexedDB.open(nombreDeBase(location.pathname, SERVIDOR), 1);
    r.onupgradeneeded = () => {
     for (const t of TIENDAS) r.result.createObjectStore(t, t === 'pendientes' || t === 'usos' ? { keyPath: 'id' } : undefined);
    };

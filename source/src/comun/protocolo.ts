@@ -19,7 +19,8 @@ export type DelNavegador =
  | { t: 'nada' };
 
 export type DelServidor =
- | { t: 'hola' }
+ /** `servidor`: cuál es, sorteado al crearse su base; si cambia, lo que se tenía guardado ya no vale. */
+ | { t: 'hola'; servidor: string }
  | { t: 'fuera'; motivo: 'clave' | 'version' | 'lleno' | 'prisa' }
  /** `completo` sustituye a lo que se tenía, y ya está en `n`; si es null, a lo que se tenía se le aplican las novedades y queda en `n`. */
  | { t: 'cuadro'; cuadro: string; n: number; completo: Cuadro | null; novedades: Novedad[] }
@@ -33,7 +34,7 @@ export type DelServidor =
  | { t: 'gente'; cuantos: number };
 
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
-const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, SECRETO = /^[\w-]{22}$/;
+const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, BITS_128 = /^[\w-]{22}$/;
 const MOTIVOS = ['clave', 'version', 'lleno', 'prisa'];
 
 const esTexto = (x: unknown): x is string => typeof x === 'string';
@@ -57,7 +58,7 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
   case 'hola':
    // de otra versión no se sabe qué más trae, pero hay que poder decirle que no vale
    if (esCuenta(x.version) && x.version !== VERSION) return { t: 'hola', version: x.version, secreto: '', clave: '' };
-   return x.version === VERSION && esTexto(x.secreto) && SECRETO.test(x.secreto) && esTexto(x.clave)
+   return x.version === VERSION && esTexto(x.secreto) && BITS_128.test(x.secreto) && esTexto(x.clave)
     ? { t: 'hola', version: VERSION, secreto: x.secreto, clave: x.clave } : null;
   case 'ver': {
    if (!esObjeto(x.cuadros)) return null;
@@ -104,7 +105,7 @@ export function leerDelServidor(texto: string): DelServidor | null {
  const x = leerObjeto(texto);
  if (!x) return null;
  switch (x.t) {
-  case 'hola': return { t: 'hola' };
+  case 'hola': return esTexto(x.servidor) && BITS_128.test(x.servidor) ? { t: 'hola', servidor: x.servidor } : null;
   case 'fuera': return MOTIVOS.includes(x.motivo as string) ? { t: 'fuera', motivo: x.motivo as 'clave' } : null;
   case 'cuadro': {
    if (!esCuadro(x.cuadro) || !esCuenta(x.n) || !Array.isArray(x.novedades)) return null;

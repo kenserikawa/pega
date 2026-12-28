@@ -1,7 +1,7 @@
 // El servidor de una zona: guarda las marcas por cuadros de 200 m, las reparte a quien los mira y las borra. No sabe nada
 // de Cloudflare: recibe la base de datos, el reloj y las conexiones.
 import { aplicar, copia, type Cuadro, cuadroDe, type Novedad, vacio } from '../../source/src/comun/cuadros.ts';
-import { idFirma, ladoImagen, LIMITES, type Marca, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
+import { idFirma, idMarca, ladoImagen, LIMITES, type Marca, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
 import { type DelNavegador, type DelServidor, idDePeticion, leerDelNavegador, VERSION } from '../../source/src/comun/protocolo.ts';
 import { type Indice, posicionDe } from '../../source/src/comun/sitio.ts';
 
@@ -83,6 +83,8 @@ export class Barrio {
  /** La última n dada y hasta cuál están reservadas; iguales, hay que reservar más. */
  private n = 0;
  private tope = 0;
+ /** Se lee como mucho una vez cada vez que despierta, y al presentarse alguien: para lo demás no hace falta. */
+ private quien: string | null = null;
 
  constructor(sql: Sql, zona: Indice, opciones: Opciones) {
   this.sql = sql;
@@ -179,12 +181,20 @@ export class Barrio {
   const { clave } = this.opciones;
   if (m.version !== VERSION) return this.echar(c, 'version');
   if (clave !== null && (!clave || m.clave !== clave)) return this.echar(c, 'clave');
-  const autor = await hash(m.secreto);
+  const autor = await hash(m.secreto), servidor = this.quienSoy(); // si falla la base, que vuelva a conectar
   if (this.estado(c).expulsada) return;
   c.ficha.autor = autor;
   c.guardarFicha();
-  this.enviar(c, { t: 'hola' });
+  this.enviar(c, { t: 'hola', servidor });
   this.contarGente();
+ }
+
+ /** Sorteado una sola vez, con la base: si se vacía o se cambia por otra, los navegadores tiran lo que tenían de la anterior. */
+ private quienSoy(): string {
+  if (this.quien) return this.quien;
+  const [fila] = this.sql.exec("SELECT valor FROM ajustes WHERE clave = 'servidor'"), quien = fila ? String(fila.valor) : idMarca('p').slice(1);
+  if (!fila) this.sql.exec("INSERT INTO ajustes (clave, valor) VALUES ('servidor', ?)", quien);
+  return this.quien = quien;
  }
 
  private ver(c: Conexion, cuadros: Record<string, number>) {

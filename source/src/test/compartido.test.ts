@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { Barrio, type Conexion as DelBarrio, type Ficha, type Sql } from '../../../servidor/src/barrio.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { type Almacen, almacenEnMemoria, conRespaldo, type Pendiente, sobrantes } from '../calle/red/almacen.ts';
+import { type Almacen, almacenEnMemoria, conRespaldo, nombreDeBase, type Pendiente, sobrantes } from '../calle/red/almacen.ts';
 import { alFotograma, Compartido, idDeMarca, idEnCalle, urlDeFirma, type Vista } from '../calle/red/compartido.ts';
 import { Conexion, type EstadoRed, type Reloj } from '../calle/red/conexion.ts';
 import { vacio } from '../comun/cuadros.ts';
@@ -115,10 +115,13 @@ class Enchufe implements DelBarrio {
 class Servidor {
  readonly reloj: RelojFalso;
  readonly db = new DatabaseSync(':memory:');
- readonly barrio: Barrio;
+ barrio: Barrio;
+ private abrir: () => Barrio;
  dentro: Enchufe[] = [];
  enchufes: Enchufe[] = [];
  caido = false;
+ /** Quien contesta ahora en su dirección. */
+ sustituto: Servidor | null = null;
  /** Ni acepta ni rechaza a quien llama. */
  mudo = false;
  /** Lo que se pierde por el camino, a la vuelta y a la ida. */
@@ -137,9 +140,13 @@ class Servidor {
     try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
    },
   };
-  this.barrio = new Barrio(sql, ZONA, { clave: opciones.clave ?? null, maxCuadro: opciones.maxCuadro, ahora: () => reloj.ms, conexiones: () => this.dentro });
+  this.abrir = () => new Barrio(sql, ZONA, { clave: opciones.clave ?? null, maxCuadro: opciones.maxCuadro, ahora: () => reloj.ms, conexiones: () => this.dentro });
+  this.barrio = this.abrir();
  }
- crear = () => {
+ /** El objeto se cae, con todas sus conexiones: queda la base de datos. */
+ reiniciar() { this.cortar(); this.barrio = this.abrir(); }
+ crear = (): WebSocket => {
+  if (this.sustituto) return this.sustituto.crear();
   const e = new Enchufe(this);
   this.enchufes.push(e);
   return e as unknown as WebSocket;
@@ -186,7 +193,7 @@ class Navegador {
  /** Se cierra la pestaña. */
  cierra() { this.conexion.apagar(); this.red.alCambiar = () => {}; }
  /** Se vuelve a abrir la web en el mismo navegador. */
- recarga() { this.cierra(); return new Navegador(this.s, { almacen: this.almacen, secreto: this.secreto }); }
+ recarga(s = this.s) { this.cierra(); return new Navegador(s, { almacen: this.almacen, secreto: this.secreto }); }
  pasa(ms = 100) { return this.s.reloj.avanza(ms); }
 }
 
@@ -461,6 +468,41 @@ test('quitar lo propio lo quita para todos; de un graffiti compartido, solo lo m
  assert.deepEqual([n.v.pendientes, (await n.almacen.pendientes()).length], [0, 0]);
 });
 
+test('lo que se pinta justo después de borrar una pieza se queda', async () => {
+ // lo de antes, según hasta dónde había llegado
+ const casos: Record<string, (s: Servidor, n: Navegador) => Promise<Navegador>> = {
+  'ya en el servidor': async (_, n) => { await n.pasa(3000); return n; },
+  'recién confirmado': async (_, n) => { await n.pasa(50); return n; },
+  'saliendo': async (_, n) => n,
+  'enviado y sin contestar': async (s, n) => { s.pierde = m => m.t === 'hecho'; await n.pasa(); return n; },
+  'sin salir': async (s, n) => { s.caido = true; s.cortar(); await n.pasa(); return n; },
+  'sin salir, y recién recargado': async (s, n) => { s.caido = true; s.cortar(); await n.pasa(); const m = n.recarga(); m.red.mover(EN_A); m.conexion.encender(); return m; },
+ };
+ for (const [caso, llevar] of Object.entries(casos)) for (const pausa of [0, 1]) {
+  const s = new Servidor(), otro = await new Navegador(s).entra(), g = idMarca('g'), b = trazo(g);
+  let n = await new Navegador(s).entra();
+  if (caso.startsWith('sin salir')) { s.caido = true; s.cortar(); }
+  void n.red.marcar(trazo(g));
+  void n.red.marcar(trazo(g));
+  n = await llevar(s, n);
+  const borrado = n.red.quitar(idEnCalle(A, g));
+  if (pausa) await Promise.resolve();
+  void n.red.marcar(b);
+  assert.deepEqual(n.red.piezas().flatMap(p => p.trazos.map(t => t.id)).filter(id => id === b.id), [b.id], caso);
+  await borrado;
+  await n.pasa(200);
+  assert.deepEqual(trazosDe(n.v), [b.id], `${caso}: al momento`);
+  s.pierde = null;
+  s.caido = false;
+  s.cortar();
+  await n.pasa(70_000);
+  await otro.pasa(5000);
+  for (const x of [n, otro]) assert.deepEqual(trazosDe(x.v), [b.id], `${caso}, ${pausa}`);
+  assert.deepEqual([n.v.pendientes, (await n.almacen.pendientes()).length], [0, 0], caso);
+  assert.deepEqual(trazosDe((await n.recarga().entra()).v), [b.id], `${caso}: al recargar`);
+ }
+});
+
 test('borrar algo que aún no se había enviado no lo envía', async () => {
  const s = new Servidor(), n = new Navegador(s), t = trazo(idMarca('g')), queda = trazo(idMarca('g'), { s: 9 });
  n.red.mover(EN_A);
@@ -572,7 +614,7 @@ test('una respuesta a cuando se tenía más que ahora no deja un hueco', async (
  const m = await n.recarga().entra();
  m.red.mover(EN_C);
  await m.pasa(5000);
- await m.almacen.ponerCuadro(A, 0, vacio()); // otra pestaña, que iba por detrás
+ await m.almacen.ponerCuadro(A, 0, vacio(), 'uno'); // otra pestaña, que iba por detrás
  m.red.mover(EN_A);
  await m.pasa();
  m.enchufes[0].llega(JSON.stringify({ t: 'cuadro', cuadro: A, n: ultima, completo: null, novedades: [] }));
@@ -929,11 +971,55 @@ test('abrir y «ver» también tienen un plazo', async () => {
  await n.pasa(27_000);
  assert.deepEqual([n.v.estado, n.enchufes.length], ['conectada', 4]);
  s.traga = null;
- await n.pasa(20_000);
+ await n.pasa(30_000);
+ assert.equal(n.enchufes.length, 4, 'a «ver» se le da más tiempo');
+ await n.pasa(40_000);
  assert.equal(n.enchufes.length, 5);
  assert.equal(n.v.estado, 'conectada');
  await n.pasa(60_000);
  assert.equal(n.enchufes.length, 5, 'contestado todo, no se corta');
+});
+
+test('si «ver» falla siempre, se vuelve a conectar cada vez más tarde', async t => {
+ t.mock.method(console, 'error', () => {});
+ const s = new Servidor(), n = await new Navegador(s).entra();
+ await n.red.marcar(trazo(idMarca('g')));
+ await n.pasa(3000);
+ s.fallar = /SELECT n FROM marcas|SELECT hasta/;
+ // despierta sin nada leído
+ s.reiniciar();
+ const antes = n.enchufes.length;
+ await n.pasa(600_000);
+ const veces = n.enchufes.length - antes;
+ assert.ok(veces >= 10 && veces <= 17, `${veces} conexiones en 10 minutos`);
+ // en cuanto contesta, se olvida la espera
+ s.fallar = null;
+ await n.pasa(60_000);
+ assert.equal(n.v.estado, 'conectada');
+ s.cortar();
+ await n.pasa(1100);
+ assert.equal(n.v.estado, 'conectada');
+});
+
+test('un cuadro que tarda en llegar no se pide otra vez', async () => {
+ const s = new Servidor(), n = new Navegador(s), t = trazo(idMarca('g'));
+ const tarde: string[] = [];
+ s.pierde = m => m.t === 'cuadro' && !!tarde.push(JSON.stringify(m));
+ n.red.mover(EN_A);
+ n.conexion.encender();
+ await n.pasa(100);
+ await n.red.marcar(t); // su respuesta va detrás de los cuadros: tampoco cuentan para ella los 20 s
+ s.pierde = m => m.t === 'hecho' && !!tarde.push(JSON.stringify(m));
+ for (let i = 0; i < 3; i++) {
+  await n.pasa(50_000);
+  assert.equal(n.enchufes.length, 1);
+  n.enchufes[0].llega(tarde.shift()!);
+ }
+ s.pierde = null;
+ await n.pasa(59_000);
+ assert.equal(n.enchufes.length, 1, 'aún faltan seis');
+ await n.pasa(3000);
+ assert.equal(n.enchufes.length, 2);
 });
 
 test('como mucho un cambio por fotograma, y con la pestaña oculta no se pierde el último', async () => {
@@ -974,20 +1060,21 @@ test('si el disco falla, se sigue en memoria y sin perder nada', async () => {
  let roto = false;
  const fragil = new Proxy(disco, { get: (o, k) => (...a: unknown[]) => (roto ? Promise.reject(new Error('sin sitio')) : (o as unknown as Record<PropertyKey, (...a: unknown[]) => unknown>)[k](...a)) });
  const a = conRespaldo(fragil);
+ await a.esDe('uno');
  await a.ponerPendiente(pendiente(1));
  await a.ponerPendiente(pendiente(2));
- await a.ponerCuadro(A, 3, vacio());
+ await a.ponerCuadro(A, 3, vacio(), 'uno');
  roto = true;
  await a.ponerPendiente(pendiente(3));
  await a.quitarPendiente(marcas[0].id);
- await a.ponerCuadro(A, 7, vacio());
+ await a.ponerCuadro(A, 7, vacio(), 'uno');
  await a.ponerFirma('f1', 'imagen');
  await a.ponerMia('x');
  assert.deepEqual([ids(await a.pendientes()), (await a.cuadro(A))?.n, await a.firma('f1'), [...await a.mias()]], [[dos, tres], 7, 'imagen', ['x']]);
  assert.equal(await a.cuadro(B), null);
  roto = false;
  assert.deepEqual([ids(await a.pendientes()), (await a.cuadro(A))?.n, await a.firma('f1'), [...await a.mias()]], [[dos, tres], 7, 'imagen', ['x']]);
- await a.ponerCuadro(A, 8, vacio());
+ await a.ponerCuadro(A, 8, vacio(), 'uno');
  assert.equal((await a.cuadro(A))?.n, 8);
 
  // y con lo compartido encima, todo sigue funcionando
@@ -997,4 +1084,92 @@ test('si el disco falla, se sigue en memoria y sin perder nada', async () => {
  await n.entra();
  assert.equal(n.v.posters.length, 1);
  assert.equal(s.guardadas().filter(id => id[0] === 'p').length, 1);
+});
+
+// ——— otro servidor en la misma dirección, o el mismo vacío ———
+
+test('si el servidor es otro, lo que había deja de verse y lo pendiente se envía', async () => {
+ for (const abierta of [false, true]) {
+  const reloj = new RelojFalso(), s = new Servidor(reloj), n = await new Navegador(s).entra(), f = await firmaDe();
+  const viejo = poster(f.id), pintado = trazo(idMarca('g'), { s: 12 });
+  await n.red.marcar(viejo, f.imagen);
+  await n.red.marcar(pintado);
+  await n.pasa(3000);
+  // otro ha llegado más lejos en la numeración que lo que este tenía
+  const nuevo = new Servidor(reloj), otro = await new Navegador(nuevo).entra(), g = await firmaDe(2), suyo = poster(g.id, { s: 30 });
+  for (let i = 0; i < 5; i++) await otro.red.marcar(trazo(idMarca('g'), { s: 40 + i * 4 }));
+  await otro.red.marcar(suyo, g.imagen);
+  await otro.pasa(3000);
+  s.caido = true;
+  s.cortar();
+  const sinSalir = poster(f.id, { s: 20 }), otroTrazo = trazo(pintado.pieza, { s: 12 });
+  await n.red.marcar(sinSalir, f.imagen);
+  await n.red.marcar(otroTrazo);
+  await n.pasa(100);
+  assert.equal(n.v.posters.length, 2, 'sin conexión se sigue viendo lo de antes');
+  let m = n;
+  if (abierta) { s.sustituto = nuevo; s.caido = false; } else m = n.recarga(nuevo);
+  if (!abierta) await m.entra(); else await m.pasa(5000);
+  m.vistas = m.vistas.slice(-1);
+  await m.pasa(5000);
+  assert.deepEqual(ids(m.v.posters).sort(), [suyo, sinSalir].map(p => idEnCalle(A, p.id)).sort());
+  assert.equal(trazosDe(m.v).length, 6);
+  assert.ok(trazosDe(m.v).includes(otroTrazo.id) && !trazosDe(m.v).includes(pintado.id));
+  assert.ok(m.vistas.every(v => !ids(v.posters).includes(idEnCalle(A, viejo.id))));
+  assert.equal(m.v.pendientes, 0);
+  assert.deepEqual(m.de('firma').filter(x => x.id === f.id).length, abierta ? 2 : 1, 'la firma se sube al nuevo');
+  assert.deepEqual(m.avisos, []);
+  assert.equal(m.red.esMia(idEnCalle(A, sinSalir.id)), true);
+  // y lo guardado ya es solo lo nuevo
+  await m.pasa(3000);
+  const c = (await m.almacen.cuadro(A))!.cuadro;
+  assert.deepEqual([c.posters.length, c.trazos.length], [2, 6]);
+ }
+});
+
+test('el mismo servidor no obliga a bajar nada otra vez', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ await n.red.marcar(t);
+ await n.pasa(3000);
+ s.reiniciar();
+ const m = await n.recarga().entra(), [pedido] = m.de('ver');
+ assert.ok(pedido.cuadros[A] > 0);
+ assert.deepEqual(trazosDe(m.v), [t.id]);
+});
+
+test('con dos pestañas, la segunda también se entera de que el servidor es otro', async () => {
+ const reloj = new RelojFalso(), s = new Servidor(reloj), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ const m = await new Navegador(s, { almacen: n.almacen, secreto: n.secreto }).entra();
+ await n.red.marcar(t);
+ await n.pasa(3000);
+ const nuevo = new Servidor(reloj);
+ s.sustituto = nuevo;
+ s.cortar();
+ await n.pasa(10_000);
+ for (const x of [n, m]) assert.deepEqual([x.v.estado, trazosDe(x.v)], ['conectada', []]);
+ // lo que una pestaña guarde aún del de antes no se mezcla
+ await n.almacen.ponerCuadro(A, 9, { ...vacio(), trazos: [{ ...t, n: 9 }] }, 'el de antes');
+ assert.notEqual((await n.almacen.cuadro(A))?.n, 9);
+});
+
+test('si lo de otro servidor no se puede borrar del disco, no se usa', async () => {
+ const disco = almacenEnMemoria();
+ await disco.esDe('uno');
+ await disco.ponerCuadro(A, 3, vacio(), 'uno');
+ await disco.ponerMia('f1');
+ await disco.ponerMia(A + ':t1');
+ const fragil = new Proxy(disco, { get: (o, k) => (...a: unknown[]) => (k === 'esDe' ? Promise.reject(new Error('no')) : (o as unknown as Record<PropertyKey, (...a: unknown[]) => unknown>)[k](...a)) });
+ const a = conRespaldo(fragil);
+ assert.deepEqual([await a.servidor(), (await a.cuadro(A))?.n], ['uno', 3]);
+ await a.mias();
+ await a.esDe('dos');
+ assert.deepEqual([await a.servidor(), await a.cuadro(A), [...await a.mias()]], ['dos', null, [A + ':t1']]);
+ await a.ponerCuadro(A, 1, vacio(), 'dos');
+ assert.equal((await a.cuadro(A))?.n, 1);
+});
+
+test('la base de datos del navegador es de esta web y de ese servidor', () => {
+ const a = nombreDeBase('/pega/', 'wss://uno/malasana');
+ assert.equal(nombreDeBase('/pega/index.html', 'wss://uno/malasana'), a);
+ assert.equal(new Set([a, nombreDeBase('/otra/', 'wss://uno/malasana'), nombreDeBase('/pega/', 'wss://dos/malasana')]).size, 3);
 });
