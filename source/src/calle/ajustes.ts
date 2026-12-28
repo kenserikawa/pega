@@ -7,6 +7,11 @@ export const AJUSTES = {
   * semáforos, gente y sonido parados); como con el mapa, en una partida con más gente no debe pararlo.
   */
  menu: { cruce: 1071, paraElTiempo: true },
+ /**
+  * La obra: el objetivo en local. Una pieza en cada calle de una lista, en orden; la primera obra tiene `primera` calles y las siguientes, `calles`.
+  * Una pieza cuenta si lleva `metros` de trazo como poco y su pared está a `cerca` m o menos del borde de la calle que toca.
+  */
+ obra: { primera: 4, calles: 6, metros: 4, cerca: 10 },
  /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
  zona: { ancho: 2, alto: 1.5, anchoMax: 3, altoMax: 1.9, abajo: 0.5 },
  /**

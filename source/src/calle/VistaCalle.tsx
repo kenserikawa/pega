@@ -1,5 +1,5 @@
 // Malasaña en 3D: carga la zona, monta la escena y pone la barra, los pósters y los créditos.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Cruce, Zona } from '../../datos/lib/tipos.ts';
 import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
@@ -17,7 +17,9 @@ import type { SucesoVigilante } from './vigilante.ts';
 import type { EstadoPatrulla, Suceso } from './patrulla.ts';
 import { type Mundo, bajadaALaCalle, poseCruce } from './mundo.ts';
 import { COLORES, Paint } from './Paint.tsx';
-import { enMundo, type Sitio } from './pared.ts';
+import { enMundo, SEPARACION, type Sitio } from './pared.ts';
+import { avanzarObra, callesDeObra, conVisto, guardarObra, haciaCalle, leerObra, metrosDePieza, type Obra, otraObra, planDeObras } from './obra.ts';
+import { LeccionRejas, ObraEnCalle, ObraEnMenu } from './Obra.tsx';
 import { conParedAMano, distanciaPintar, type NoPintar, posterAMano, zonaParaPintar } from './zonas.ts';
 import { type Blanco, metrosA, proponer, type Propuesta } from './apuntar.ts';
 import { objetoAMano, type SitioObjeto } from './superficies.ts';
@@ -348,7 +350,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  }, [fase, color, grosor, estado.tipo]);
  useEffect(() => {
   if (fase !== 'crear') return;
-  return () => { controles.current?.soltarTrazo(); escena.current?.crear(null); pintando.current = null; };
+  return () => { controles.current?.soltarTrazo(); escena.current?.crear(null); if (pintando.current) alDejarPieza.current(pintando.current); pintando.current = null; };
  }, [fase]);
  // Andando se mira cada poco si aquí se puede pintar o pegar, para decirlo en los botones.
  useEffect(() => {
@@ -597,6 +599,38 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const lanzar = () => { const r = escena.current?.lanzarLata(); if (r === 'nadie') setNota('Ningún policía a tiro: tienes que verlo, a menos de ' + AJUSTES.latas.alcance + ' m.'); else if (r === 'sin-latas') setNota('No te quedan latas.'); };
  /** Se abre a pie de calle, sin nada a medias. Al cerrarlo, el ratón vuelve a mirar si es lo que hacía. */
  const mirabaConRaton = useRef(false);
+ // La obra: el objetivo. Va en su clave; el plan de calles sale del barrio, fuera de la carga.
+ const claveObra = claveLocal(location.pathname, 'obra');
+ const [obra, setObra] = useState(() => leerObra(almacenLocal(), claveObra)), obraActual = useRef(obra);
+ const ponerObra = (o: Obra) => { obraActual.current = o; setObra(o); guardarObra(almacenLocal(), claveObra, o); };
+ const [plan, setPlan] = useState<string[] | null>(null);
+ useEffect(() => {
+  if (estado.tipo !== 'lista' || !zona) return;
+  const t = setTimeout(() => setPlan(planDeObras(zona.calles, zona.limite, zona.edificios, zona.cruces.find(k => k.id === AJUSTES.menu.cruce)?.p ?? zona.cruces[0]?.p ?? [0, 0])), 0);
+  return () => clearTimeout(t);
+ }, [estado.tipo, zona]);
+ const callesObra = useMemo(() => (plan ? callesDeObra(plan, obra.numero) : []), [plan, obra.numero]);
+ const tocaCalle = callesObra[obra.hechas.length] ?? null;
+ const [finObra, setFinObra] = useState(false);
+ /** Al salir de «Pintar»: si la pieza está en la calle que toca y tiene trazo de sobra, cuenta. */
+ const alDejarPieza = useRef<(x: { sitio: Sitio; id: string }) => void>(() => {});
+ alDejarPieza.current = x => {
+  const pieza = graffitiActual.current.piezas.find(p => p.id === x.id);
+  if (!pieza || !zona || !tocaCalle) return;
+  const { centro } = enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, SEPARACION);
+  const r = avanzarObra(obraActual.current, callesObra.length, { id: x.id, metros: metrosDePieza(pieza), lejos: haciaCalle(zona.calles, tocaCalle, [centro[0], centro[2]])?.d ?? null });
+  if (r.paso === 'poco') setNota(`Para la obra, la pieza de ${tocaCalle} tiene que ser más grande.`);
+  if (r.paso !== 'hecha' && r.paso !== 'terminada') return;
+  ponerObra(r.obra);
+  if (r.paso === 'terminada') setFinObra(true);
+  else setNota(`${tocaCalle}, hecha: ${r.obra.hechas.length} de ${callesObra.length}. Ahora, ${callesObra[r.obra.hechas.length]}.`);
+ };
+ // El final: en cuanto se ha salido de pintar y no hay nadie detrás, el menú con la obra terminada.
+ useEffect(() => { if (finObra && fase === 'nada' && !alerta) { setFinObra(false); mirabaConRaton.current = false; setMenu(true); } }, [finObra, fase, alerta]);
+ // La primera reja que se tiene delante se explica una vez, con dibujos.
+ const [leccion, setLeccion] = useState(false);
+ useEffect(() => { if (valla && !obraActual.current.visto.includes('rejas')) { ponerObra(conVisto(obraActual.current, 'rejas')); setLeccion(true); } }, [valla]);
+ useEffect(() => { if (!leccion) return; const t = setTimeout(() => setLeccion(false), 9000); return () => clearTimeout(t); }, [leccion]);
  const abrirMenu = () => { const e = escena.current; if (fase !== 'nada' || !e || e.volando || e.pegando) return; mirabaConRaton.current = capturado; setElegido(null); setConfirmar(false); setMenu(true); };
  const cerrarMenu = () => { setMenu(false); if (controles.current) controles.current.pausado = false; if (mirabaConRaton.current && modo === 'calle') controles.current?.recapturar(); };
  /** «Jugar»: en la calle, seguir; desde el aire, bajar en un toque (la primera vez, al cruce del menú; después, adonde se estaba). */
@@ -697,7 +731,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
   {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} />}
   {estado.tipo === 'cargando' && (carga ?? <p className="calle-mensaje" role="status">Cargando Malasaña…</p>)}
-  {estado.tipo === 'lista' && menu && <Menu pausa={modo === 'calle'} alJugar={jugar} alCerrar={cerrarMenu} />}
+  {estado.tipo === 'lista' && menu && <Menu pausa={modo === 'calle'} alJugar={jugar} alCerrar={cerrarMenu}>
+   <ObraEnMenu numero={obra.numero} calles={callesObra} hechas={obra.hechas.length} alOtra={() => ponerObra(otraObra(obraActual.current))} />
+  </Menu>}
+  {enCalle && fase === 'nada' && !menu && tocaCalle && !alerta && !testigo && escena.current && zona && <ObraEnCalle escena={escena.current} calles={zona.calles} calle={tocaCalle} hechas={obra.hechas.length} total={callesObra.length} />}
+  {enCalle && leccion && !menu && fase === 'nada' && <LeccionRejas />}
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2).</p>}
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}
   {/* La nota (pasajera, y a veces de que algo no se pudo guardar) pasa por delante del aviso fijo, que vuelve al irse. */}

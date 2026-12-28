@@ -209,3 +209,26 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-con-mandos:not(.calle-aire,.calle-pintando) .calle-barra .calle-menu-boton{position:absolute;top:max(10px,env(safe-area-inset-top));right:calc(max(16px,env(safe-area-inset-right)) + 48px);margin:0}
 .calle:not(.calle-escritorio) .calle-mapa span{max-width:calc(100vw - 250px);white-space:normal}
 }
+/* La obra: en la calle, la calle que toca (amarillo: señala algo que hacer), bajo el minimapa; en el menú, la lista. Y la lección de las rejas. */
+.calle-obra{position:absolute;z-index:3;left:max(12px,env(safe-area-inset-left));top:calc(240px + env(safe-area-inset-top));max-width:min(70vw,300px);margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:4px 8px;background:#ffd23f;border:2px solid #16151c;color:#16151c;font-size:12px;pointer-events:none}
+.calle-obra b{padding:0 4px;background:#16151c;color:#ffd23f}
+.calle-obra i{font-style:normal;white-space:nowrap}
+.calle-obra .calle-flecha{font-size:16px;vertical-align:-2px}
+.calle-obra-aqui i{padding:0 4px;background:#16151c;color:#fff;text-transform:uppercase;letter-spacing:.04em}
+.calle-escritorio .calle-obra{left:16px;top:222px}
+@media (max-width:839px){.calle-escritorio .calle-obra{top:186px}}
+@media (max-height:480px){.calle:not(.calle-escritorio) .calle-obra{top:calc(176px + env(safe-area-inset-top))}}
+@media (orientation:portrait) and (max-width:599px){.calle:not(.calle-escritorio) .calle-obra{left:124px;right:12px;top:calc(62px + env(safe-area-inset-top));max-width:none;width:fit-content}
+.calle:not(.calle-escritorio):has(.calle-obra) .calle-aviso{top:calc(124px + env(safe-area-inset-top));left:12px}}
+.calle-menu-obra{margin-top:6px;padding-top:12px;border-top:2px solid #16151c}
+.calle-menu-obra h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 4px;font:800 16px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;text-transform:uppercase}
+.calle-menu-obra h2 span{font-size:12px;font-weight:650}
+.calle-menu-obra p{margin:0 0 8px}
+.calle-menu-obra ol{margin:0 0 4px;padding:0 0 0 26px;font-size:13px;line-height:1.7}
+.calle-menu-obra li.calle-hecha{text-decoration:line-through;opacity:.55}
+.calle-menu-obra li.calle-toca{font-weight:800}
+.calle-menu-obra li.calle-toca::marker{color:#d3122c}
+.calle-menu-obra .calle-boton{width:100%;margin-top:8px}
+.calle-leccion{position:absolute;z-index:11;left:0;right:0;top:calc(132px + env(safe-area-inset-top));width:max-content;max-width:calc(100% - 24px);margin:0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#ffd23f;border:2px solid #16151c;box-shadow:3px 3px 0 #16151c;color:#16151c;font-size:20px;pointer-events:none}
+.calle-leccion svg{display:block;width:60px;height:50px}
+.calle-escritorio .calle-leccion{top:70px}
