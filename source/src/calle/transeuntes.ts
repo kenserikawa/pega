@@ -79,8 +79,8 @@ export class Transeuntes {
  devolver(id: number, j: Jugador): void { this.fuera.delete(id); this.meter({ ...j }, id, 'pasa'); }
 
  /** El más cercano de los que pueden verte ahora mismo y aún no han decidido: conviene parar. */
- testigo(p: Punto): Transeunte | null {
-  const r = this.todos.filter(x => x.a.animo === 'visto' || x.a.animo === 'llama' || (x.a.animo === 'pasea' && this.puedeVer(x.a, p)));
+ testigo(p: Punto, agachado = false): Transeunte | null {
+  const r = this.todos.filter(x => x.a.animo === 'visto' || x.a.animo === 'llama' || (x.a.animo === 'pasea' && this.puedeVer(x.a, p, agachado)));
   const grado = (x: Interno) => (x.a.animo === 'llama' ? 0 : x.a.animo === 'visto' ? 1 : 2);
   return r.sort((a, b) => grado(a) - grado(b) || b.a.nota - a.a.nota || lejos(a.a.p, p) - lejos(b.a.p, p))[0]?.a ?? null;
  }

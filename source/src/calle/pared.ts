@@ -3,7 +3,7 @@
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { abierto, areaConSigno } from './geometria.ts';
-import { edificiosCerca, type Mundo } from './mundo.ts';
+import { cruzaValla, edificiosCerca, type Mundo } from './mundo.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 
 export const LADO = 0.6;          // póster de 60 × 60 cm
@@ -70,7 +70,7 @@ export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number): [number,
 }
 
 /** Qué pared se ha tocado y dónde queda el póster; 'lejos' a más de ALCANCE; 'no-cabe' si la pared es estrecha; 'tapada' si otro edificio no deja sitio; null si no es una pared. */
-export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, number], normal: Punto): Sitio | 'lejos' | 'no-cabe' | 'tapada' | null {
+export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, number], normal: Punto): Sitio | 'lejos' | 'no-cabe' | 'tapada' | 'reja' | null {
  const p: Punto = [punto[0], punto[2]];
  let mejor: Tramo | null = null, dMejor = TOQUE;
  for (const e of edificiosCerca(m, p))
@@ -81,6 +81,7 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
   }
  if (!mejor) return null;
  if (Math.hypot(desde[0] - p[0], desde[1] - p[1]) > ALCANCE) return 'lejos';
+ if (cruzaValla(m, desde, [p[0] + mejor.normal[0] * 0.02, p[1] + mejor.normal[1] * 0.02])) return 'reja';
  const ux = (mejor.b[0] - mejor.a[0]) / mejor.largo, uz = (mejor.b[1] - mejor.a[1]) / mejor.largo;
  const s = Math.min(mejor.largo, Math.max(0, (p[0] - mejor.a[0]) * ux + (p[1] - mejor.a[1]) * uz));
  if (mejor.largo < LADO + 2 * MARGEN) return 'no-cabe';

@@ -415,6 +415,7 @@ export class Controles {
    const r = sitioTocado(this.escena.mundo(), this.escena.calleActual.p, [i.point.x, i.point.y, i.point.z], [n.x, n.z]);
    if (r === 'lejos') this.alAvisar?.(`Estás a ${Math.ceil(Math.hypot(i.point.x - this.escena.calleActual.p[0], i.point.z - this.escena.calleActual.p[1]))} m: acércate a ${ALCANCE} m o menos.`);
    else if (r === 'tapada') this.alAvisar?.('Esa pared la tapa otro edificio.');
+   else if (r === 'reja') this.alAvisar?.('Hay una reja en medio.');
    else if (r === 'no-cabe') this.alAvisar?.('Aquí no cabe el póster.');
    else if (r) this.alElegirPared?.(r);
    return;

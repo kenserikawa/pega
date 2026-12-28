@@ -74,7 +74,7 @@ export class Vigilante {
  }
 
  /** Lo ha dejado sin que te vayas (te ha matado un coche, por ejemplo). */
- abandonar(): void { if (this.caza) this.dejar(); }
+ abandonar(): void { if (this.caza) this.dejar(); this.nota = 0; this.ve = false; }
 
  private paso(dt: number, j: Quien, sucesos: SucesoVigilante[]) {
   const dentro = j.recinto !== null && j.recinto === this.recinto;

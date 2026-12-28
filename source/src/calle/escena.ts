@@ -9,7 +9,7 @@ import { contornoMaqueta, Maqueta } from './maqueta.ts';
 import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
-import { abrirOjo } from './ojo.ts';
+import { abrirOjo, loQueSabe } from './ojo.ts';
 import { RECINTOS, VALLAS } from './recintosMalasana.ts';
 import { RONDAS } from './rondas.ts';
 import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
@@ -522,6 +522,7 @@ export class Escena {
   this.atropello = null;
   this.trepada = null;
   this.ponerAgachado(false);
+  this.dejarloLosVigilantes();
   this.cojera = this.inmune = this.arrastre = 0;
   this.stamina = new Stamina();
   this.moviendose = false;
@@ -775,6 +776,7 @@ export class Escena {
   }
   this.dejarDeCrear();
   this.dejarDePegar();
+  this.ponerAgachado(false);
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
@@ -844,7 +846,7 @@ export class Escena {
   }
   this.escupitajos.avanzar(dt);
   this.frases.poner(gente.flatMap(a => (a.dicho && this.seOye(a, p) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : [])), AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
-  this.alTestigo?.(atento ? x.testigo(p) : null, sucesos);
+  this.alTestigo?.(atento ? x.testigo(p, this.agachado) : null, sucesos);
   return true;
  }
 
@@ -1104,10 +1106,10 @@ export class Escena {
    figura.poner(v.agente, dt);
    figura.opacidad(this.opacidadEn(v.agente));
   });
-  const colado = this.colado && !this.caida && !this.reaparicion, gente = this.transeuntes?.gente ?? [];
+  const colado = this.colado && !this.caida && !this.reaparicion, gente = loQueSabe(this.transeuntes?.gente ?? []);
   this.alOjo?.(this.caida || this.reaparicion || this.atropello ? null : abrirOjo({
-   colado, notas: [...gente.map(a => (a.animo === 'pasea' || a.animo === 'visto' ? a.nota : 0)), ...this.vigilantes.map(x => x.v.nota)],
-   descubierto: this.perseguido || (colado && (!!this.patrulla?.alerta || gente.some(a => a.animo === 'llama'))),
+   colado, notas: [...gente.notas, ...this.vigilantes.map(x => x.v.nota)],
+   descubierto: this.perseguido || gente.descubierto || (colado && !!this.patrulla?.alerta),
   }));
   return cerca;
  }
@@ -1211,6 +1213,7 @@ export class Escena {
   if (!va) return anima ? PEGAR_MS : 0;
   const sitio = { tramo: t, s: p.s, y: p.y }, de: Punto = [...this.calleActual.p], pies = puestoParaPegar(this.mundo(), sitio, de);
   const metros = Math.hypot(pies[0] - de[0], pies[1] - de[1]), s = metros < 0.05 ? 0 : Math.max(0.3, metros / 3);
+  this.ponerAgachado(false);
   this.pegado = { sitio, pies, de, t: 0, s };
   this.despertar();
   return s * 1000 + PEGAR_MS;

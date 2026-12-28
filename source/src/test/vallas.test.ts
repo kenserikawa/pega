@@ -10,6 +10,9 @@ import { Persecucion } from '../calle/persecucion.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { crearRed, rutaHasta } from '../calle/red.ts';
 import { pasosCarriles } from '../calle/trafico.ts';
+import { distanciaPintar, posterAMano, puestoParaPegar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { medidas } from '../calle/graffiti.ts';
+import { enMundo, sitioTocado } from '../calle/pared.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const Z = zonaReal(), M = crearMundo(Z, VALLAS, RECINTOS), SIN = crearMundo(Z), PATIO: Punto = [-19, 34];
@@ -48,6 +51,20 @@ test('vallas: quien cae pegado a una se levanta en su lado', () => {
   const q: Punto = [p[0] + u[0] * 0.55, p[1] + u[1] * 0.55]; // a 5 cm de la reja
   assert.equal(cruzaValla(M, p, sitioDePie(M, q)), false, String(p));
  }
+});
+test('vallas: pintando o pegando junto a una no se cruza al otro lado', () => {
+ let pega = 0, pinta = 0;
+ for (const d of [0.6, 1.5]) for (const { p } of juntoAVallas(d)) {
+  const a = posterAMano(M, p), b = zonaParaPintar(M, p, []);
+  if (a) { pega++; assert.equal(cruzaValla(M, p, puestoParaPegar(M, a.sitio, p)), false, `pegar ${p}`); const c = enMundo(a.sitio.tramo, a.sitio.s, a.sitio.y, 0.02).centro; assert.equal(cruzaValla(M, p, [c[0], c[2]]), false, `póster ${p}`); }
+  if (typeof b !== 'string') { pinta++; assert.equal(cruzaValla(M, p, puestoParaPintar(M, b.sitio, p, distanciaPintar(1.6, 65, medidas(b.sitio))).pies), false, `pintar ${p}`); }
+  // Tocando una pared del otro lado de la reja.
+  const s = SIN && posterAMano(SIN, p);
+  if (!s) continue;
+  const c = enMundo(s.sitio.tramo, s.sitio.s, s.sitio.y, 0.02).centro;
+  if (cruzaValla(M, p, [c[0], c[2]])) assert.equal(sitioTocado(M, p, c, s.sitio.tramo.normal), 'reja');
+ }
+ assert.ok(pega > 100 && pinta > 100, `${pega} ${pinta}`);
 });
 test('recintos: dentro no hay acera a la que bajar ni donde aparezca gente', () => {
  assert.notEqual(recintoEn(M, PATIO), null);

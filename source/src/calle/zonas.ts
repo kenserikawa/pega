@@ -3,7 +3,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
-import { cabeCamara, libre, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { cabeCamara, cruzaValla, libre, type Mundo, puntosDeAcera, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import type { Terreno } from './terreno.ts';
 import { buscarAndando } from './patrulla.ts';
@@ -59,8 +59,14 @@ function* aMano(m: Mundo, desde: Punto, rumbo?: number): Generator<Toque> {
  toques.sort((a, b) => orden(a) - orden(b));
  for (const x of toques) {
   const delante: Punto = [x.p[0] + x.t.normal[0] * 0.1, x.p[1] + x.t.normal[1] * 0.1], d = lejos(desde, delante);
-  if (vistaLibre(m, desde, delante, d) === d) yield x;
+  if (vistaLibre(m, desde, delante, d) === d && !cruzaValla(m, desde, delante)) yield x;
  }
+}
+
+/** ¿Hay una reja entre `desde` y la pared, ahí? */
+function tras(m: Mundo, desde: Punto, sitio: Sitio): boolean {
+ const { centro } = enMundo(sitio.tramo, sitio.s, sitio.y, 0.02);
+ return cruzaValla(m, desde, [centro[0], centro[2]]);
 }
 
 export function posterAMano(m: Mundo, desde: Punto): { sitio: Sitio; metros: number } | null {
@@ -70,7 +76,7 @@ export function posterAMano(m: Mundo, desde: Punto): { sitio: Sitio; metros: num
   // Al no caber donde se tocó, se corre a lo largo de la pared: que siga estando a mano.
   const { a, b, largo } = sitio.tramo, k = sitio.s / largo;
   const metros = lejos(desde, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
-  if (metros <= ALCANCE) return { sitio, metros };
+  if (metros <= ALCANCE && !tras(m, desde, sitio)) return { sitio, metros };
  }
  return null;
 }
@@ -175,7 +181,7 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
  const borde = medidas(sitio).ancho / 2, l = borde + A_UN_LADO, z = A_UN_PASO;
- const pies = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)].find(p => libre(m, p)) ?? [desde[0], desde[1]];
+ const pies = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)].find(p => libre(m, p) && !cruzaValla(m, desde, p)) ?? [desde[0], desde[1]];
  const c = en(0, sitioCamara(m, sitio, distancia) ?? Math.min(FRENTE, distancia));
  return { camara: [c[0], centro[1], c[1]], rumbo: Math.atan2(-n[0], -n[1]), pies };
 }
@@ -195,7 +201,7 @@ export function puestoParaPegar(m: Mundo, sitio: Sitio, desde: Punto): Punto {
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  for (const [x, z] of [[-0.5, 0.5], [-0.5, 0.65], [-0.25, 0.5], [0.5, 0.5], [0.5, 0.65], [0, 0.5], [0, 0.7]]) {
   const p: Punto = [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
-  if (libre(m, p)) return p;
+  if (libre(m, p) && !cruzaValla(m, desde, p)) return p;
  }
  return [desde[0], desde[1]];
 }
