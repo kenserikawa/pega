@@ -31,6 +31,8 @@ export type OpcionesVida = {
  quieto?: () => boolean;
  /** El azar de las palomas, de 0 a 1. */
  azar?: () => number;
+ /** ¿Cabe algo en p? Lo del fichero que caiga donde no (dentro de un monumento) no se pone. */
+ vale?: (p: Punto) => boolean;
 };
 
 /** Lo que una paloma posada puede apartarse del sitio por el que se pregunta si se ve, y lo que abulta una paloma, en metros. */
@@ -83,6 +85,7 @@ export class Vida {
  private destruida = false;
  private readonly grafico: Grafico;
  private readonly descargar: () => Promise<Response>;
+ private readonly vale: ((p: Punto) => boolean) | undefined;
  private readonly ahora: () => number;
  private readonly avisar: () => void;
  private readonly despues: (f: () => void, ms: number) => void;
@@ -90,6 +93,7 @@ export class Vida {
  constructor(grafico: Grafico, o: OpcionesVida = {}) {
   this.grafico = grafico;
   this.descargar = o.descargar ?? (() => fetch(new URL('assets/zonas/malasana-vida.json', document.baseURI)));
+  this.vale = o.vale;
   this.ahora = o.ahora ?? (() => performance.now() / 1000);
   this.avisar = o.avisar ?? (() => {});
   this.despues = o.despues ?? ((f, ms) => { setTimeout(f, ms); });
@@ -119,6 +123,7 @@ export class Vida {
   this.estado = 'pidiendo';
   const fin = (d: DatosVida | null, fallo?: unknown) => {
    if (this.destruida) return;
+   if (d && this.vale) d = filtrarVida(d, this.vale);
    if (!d) console.warn('No se pudo traer la vida de la calle (árboles, mobiliario y comercios): se juega sin ella', fallo);
    this.datos = d;
    this.trozos = d ? trocearVida(d, CELDA) : [];

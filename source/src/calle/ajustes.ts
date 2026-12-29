@@ -96,6 +96,8 @@ export const AJUSTES = {
   * Se cogen al pasar a `alcance` metros. Si no cabe otra, se cae una: hasta que no te `aparta`s esos metros no se vuelve a coger. Contando las caídas, nunca hay más de `maximo`. Se dibujan a `tamano` veces el suyo.
   */
  latasCalle: { aLaVez: 4, cerca: 15, lejos: 60, entre: 14, cada: 4, seVa: 80, alcance: 0.7, aparta: 2, maximo: 10, tamano: 1.3 },
+ /** La pizza que suelta la bici de reparto en un atropello: se quita a más de `seVa` metros. */
+ pizza: { seVa: 40 },
  /**
   * Chocar con la gente, que ocupa `radio` metros contigo. A pie, desde `corre` m/s contra alguien lo dejas confuso `confunde` segundos, y sigues a `frena` de tu velocidad; en bici, desde `tumba` m/s
   * cae inconsciente, y sigues a `frenaBici`; más despacio, solo se aparta. Inconsciente, `inconsciente` segundos en el suelo y `levanta` en ponerse en pie. Al recuperarse no se acuerda de nada.

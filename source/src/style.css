@@ -80,18 +80,29 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-ojo-descubierto .calle-ojo-blanco{fill:#ffd23f}
 @media (max-height:480px){.calle-ojo{top:auto;bottom:16px}}
 
-/* La stamina: solo se ve andando o corriendo libre. En táctil, encima del joystick y de su ancho; en escritorio, a la derecha, debajo de la barra de arriba. */
+/* La stamina: solo se ve andando o corriendo libre. En táctil, encima del joystick y de su ancho; en escritorio, a la derecha, bajo los botones de menú y sonido. */
 .calle-stamina{position:absolute;z-index:12;left:max(16px,env(safe-area-inset-left));bottom:calc(182px + env(safe-area-inset-bottom));width:120px;display:flex;align-items:center;pointer-events:none;opacity:0;transition:opacity .5s .3s}
 .calle-stamina-visible{opacity:1;transition:opacity .12s}
 .calle-stamina span{display:none}
 .calle-stamina svg{position:relative;z-index:1;flex:none;width:28px;height:28px;margin-right:3px;fill:#ffd23f;stroke:#16151c;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .calle-stamina i{display:block;box-sizing:border-box;flex:1;height:14px;overflow:hidden;border:2px solid #16151c;border-radius:8px;background:rgba(255,255,255,.9)}
 .calle-stamina i::after{content:"";display:block;height:100%;background:#ffd23f;transform:scaleX(var(--queda,1));transform-origin:left}
-.calle-escritorio .calle-stamina{top:66px;right:16px;bottom:auto;left:auto;width:170px;display:block;color:#16151c}
+.calle-escritorio .calle-stamina{top:64px;right:16px;bottom:auto;left:auto;width:170px;display:block;color:#16151c}
 .calle-escritorio .calle-stamina svg{display:none}
 .calle-escritorio .calle-stamina span{display:block;width:fit-content;margin:0 0 4px auto;padding:1px 4px;background:rgba(255,255,255,.92);font-size:11px}
 .calle-escritorio .calle-stamina i{height:12px;border-radius:6px}
 @media (max-width:839px){.calle-escritorio .calle-stamina{top:64px;right:12px;width:110px}.calle-escritorio .calle-stamina span{display:none}.calle-escritorio .calle-stamina i{height:9px}}
+
+/* El velocímetro de BiciMAD, como la pantallita de la bici: bajo la stamina en escritorio y encima en táctil; tumbado, junto al joystick, que encima están el minimapa y la obra. */
+.calle-velocimetro{position:absolute;z-index:12;left:max(16px,env(safe-area-inset-left));bottom:calc(218px + env(safe-area-inset-bottom));box-sizing:border-box;width:104px;padding:6px;background:#16151c;border:2px solid #16151c;border-radius:12px;box-shadow:inset 0 0 0 1px #4a4954;pointer-events:none}
+.calle-velocimetro svg{display:block;width:100%;height:auto;border-radius:5px;background:#0b1a10}
+.calle-velocimetro path{fill:#5dff7a;opacity:.09}
+.calle-velocimetro .calle-velocimetro-si{opacity:1}
+.calle-velocimetro text{fill:#5dff7a;font:700 9px ui-monospace,SFMono-Regular,Consolas,monospace}
+.calle-escritorio .calle-velocimetro{top:108px;right:16px;bottom:auto;left:auto;width:132px}
+@media (max-width:839px){.calle-escritorio .calle-velocimetro{top:82px;right:12px;width:104px}}
+@media (max-height:480px){.calle:not(.calle-escritorio) .calle-velocimetro{left:calc(max(16px,env(safe-area-inset-left)) + 132px);bottom:calc(98px + env(safe-area-inset-bottom));width:88px}}
+@media (orientation:portrait) and (max-width:599px){.calle-con-mandos .calle-velocimetro{bottom:calc(178px + env(safe-area-inset-bottom))}}
 
 /* Pintar en la pared y la patrulla */
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
@@ -169,7 +180,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-plano-barra{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px;pointer-events:none}
 .calle-plano-barra strong{padding:6px 10px;background:#ffd23f;border:2px solid #16151c;color:#16151c;text-transform:uppercase;letter-spacing:.06em}
 .calle-plano-barra button{margin-left:auto;pointer-events:auto}
-.calle-plano-leyenda{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:14px;margin:0;padding:6px 12px;background:#fff;border:2px solid #16151c;color:#16151c;white-space:nowrap;pointer-events:none}
+.calle-plano-leyenda{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);margin:0;padding:6px 12px;background:#fff;border:2px solid #16151c;color:#16151c;white-space:nowrap;pointer-events:none}
 .calle-plano-leyenda span{display:flex;align-items:center;gap:6px}.calle-plano-leyenda svg{width:24px;height:24px;stroke:#16151c}
 /* Tumbado, el nombre va al lado, que debajo está el joystick. */
 @media (max-height:480px){.calle .calle-mapa{--lado:104px;width:auto;flex-direction:row}}
