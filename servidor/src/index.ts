@@ -77,7 +77,7 @@ export class Zona extends DurableObject<Env> {
  async fetch(peticion: Request): Promise<Response> {
   this.barrio.contar(); // conectar también es una petición
   const ip = peticion.headers.get(CABECERA_IP) ?? '';
-  const ficha: Ficha = { autor: null, cuadros: [], ip: await huella(this.sal, ip) };
+  const ficha: Ficha = { autor: null, cuadros: [], ip: await huella(this.sal, ip), presente: null };
   const { 0: cliente, 1: ws } = new WebSocketPair();
   // sin ningún await desde aquí: dos que llegan a la vez se cuentan bien
   if (llenaPara(ip, ficha.ip, this.abiertas())) {

@@ -4,11 +4,14 @@ import { aplicar, copia, type Cuadro, cuadroDe, type Novedad, vacio } from '../.
 import { idFirma, idMarca, ladoImagen, LIMITES, type Marca, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
 import { type DelNavegador, type DelServidor, idDePeticion, leerDelNavegador, VERSION } from '../../source/src/comun/protocolo.ts';
 import { type Indice, posicionDe } from '../../source/src/comun/sitio.ts';
+import { type Envio, mover, type Presente, repartir } from './vecinos.ts';
 
 /** Una sentencia por llamada. `transaccion` lo deshace todo si `f` lanza. */
 export interface Sql { exec(sql: string, ...valores: (string | number | Uint8Array | null)[]): Record<string, unknown>[]; transaccion<T>(f: () => T): T }
 /** Lo que sobrevive a que el objeto se duerma. */
-export type Ficha = { autor: string | null; cuadros: string[]; ip: string };
+export type Ficha = { autor: string | null; cuadros: string[]; ip: string;
+ /** Si se le ve por la calle: null hasta que dice dónde está, o si ya hay demasiada gente. */
+ presente: Presente | null };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
 type Opciones = { clave: string | null; ahora: () => number; conexiones: () => Conexion[];
@@ -32,6 +35,7 @@ const PESO_VACIO = 500;                // lo que se cuenta por un cuadro sin nad
 const BLOQUE = 100;                    // cuántas n se reservan de una vez
 const APUNTE = 50;                     // de cuántos en cuántos se apuntan los mensajes del día
 const PRISA = { mensajes: 60, ms: 10_000 };
+const MAX_PRESENTES = 50;               // los que se ven unos a otros; los demás solo comparten marcas
 const REINTENTO = 60;                  // segundos, si no se ha podido guardar
 const HORA = 3_600_000, DIA = 24 * HORA;
 
@@ -140,7 +144,9 @@ export class Barrio {
   const e = this.estado(c);
   if (e.cerrada) return;
   e.cerrada = true;
-  if (c.ficha.autor) this.contarGente();
+  if (!c.ficha.autor) return;
+  this.contarGente();
+  if (c.ficha.presente) this.animar(repartir);
  }
 
  private estado(c: Conexion): Estado {
@@ -191,11 +197,39 @@ export class Barrio {
   }
  }
 
+ /** Aplica un cambio a los que se ven, guarda lo que ha cambiado de cada uno (el objeto se puede dormir ya) y dice a cada cual lo suyo. */
+ private animar(cambio: (todos: Presente[], gastado: number) => Envio[]) {
+  let gastado;
+  // sin base no hay cuenta: lo que falte por decir sale con el siguiente cambio
+  try { gastado = this.gastado; } catch { return; }
+  const estan = this.dentro().filter(c => c.ficha.presente), antes = estan.map(c => JSON.stringify(c.ficha.presente));
+  const envios = cambio(estan.map(c => c.ficha.presente!), gastado);
+  estan.forEach((c, i) => { if (JSON.stringify(c.ficha.presente) !== antes[i]) c.guardarFicha(); });
+  const deQuien = new Map(estan.map(c => [c.ficha.presente!.quien, c]));
+  for (const { a, m } of envios) this.enviar(deQuien.get(a)!, m);
+ }
+
+ /** Dice por qué cuadros anda; si aún no se le veía y hay sitio, empieza a verse. */
+ private situar(c: Conexion) {
+  const { ficha } = c;
+  if (ficha.presente) ficha.presente.cuadros = ficha.cuadros;
+  else if (this.dentro().filter(x => x.ficha.presente).length < MAX_PRESENTES) {
+   ficha.presente = { quien: crypto.getRandomValues(new Uint32Array(1))[0], cuadros: ficha.cuadros, donde: null, cada: 0, ve: [] };
+  }
+  c.guardarFicha();
+  if (ficha.presente) this.animar(repartir);
+ }
+
  private async atender(c: Conexion, m: DelNavegador | null, texto: string): Promise<void> {
   const { autor } = c.ficha;
   if (!autor) return m?.t === 'hola' ? this.entrar(c, m) : this.echar(c, 'clave');
   switch (m?.t) {
    case 'ver': return this.ver(c, m.cuadros);
+   case 'ruta': {
+    const { presente } = c.ficha;
+    if (presente) this.animar((todos, gastado) => mover(todos, presente, m.tramo, gastado));
+    return;
+   }
    case 'firmas': return this.mandarFirmas(c, m.ids);
    case 'firma': return this.enviar(c, await this.guardarFirma(autor, m.id, m.imagen));
    case 'marca': return this.contestar(c, this.marcar(autor, m.marca));
@@ -239,7 +273,7 @@ export class Barrio {
    this.enviar(c, { t: 'cuadro', cuadro: k, n: a.n, completo: alDia ? null : copia(a.vivo), novedades: alDia ? a.sueltas.filter(x => x.n > n) : [] });
   }
   c.ficha.cuadros = Object.keys(cuadros);
-  c.guardarFicha();
+  this.situar(c);
  }
 
  /** La n de lo último que cambió en un cuadro, o 0, leyendo una sola fila. Esa no se borra nunca: un tope siempre se lleva otra más antigua. */

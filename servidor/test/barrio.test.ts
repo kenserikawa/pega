@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { type Cuadro, avanzar, type Seguido, vacio } from '../../source/src/comun/cuadros.ts';
 import { idFirma, idMarca, LIMITES, type Marca, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
 import { type DelNavegador, type DelServidor, leerDelNavegador, leerDelServidor } from '../../source/src/comun/protocolo.ts';
+import { escribirRuta } from '../../source/src/comun/recorrido.ts';
 import { indiceDe } from '../../source/src/comun/sitio.ts';
 import { caja4, edificio, farola } from '../../source/src/test/zonaPrueba.ts';
 import { Barrio, type Conexion, type Ficha, type Sql } from '../src/barrio.ts';
@@ -42,7 +43,7 @@ class Base implements Sql {
 
 /** Un navegador de mentira: apunta lo que recibe y sigue los cuadros como lo hará el de verdad. */
 class Cliente implements Conexion {
- ficha: Ficha = { autor: null, cuadros: [], ip: '' };
+ ficha: Ficha = { autor: null, cuadros: [], ip: '', presente: null };
  fichas = 0;
  textos: string[] = [];
  cerrada = false;
@@ -407,8 +408,9 @@ test('una n que el servidor no ha dado se corrige con el cuadro entero', async (
  const p = poster(await ana.conFirma());
  await ana.marca(p);
  const c = await m.cliente().entra();
- const r = await c.manda({ t: 'ver', cuadros: { [A]: 99_999 } });
- assert.ok(r?.t === 'cuadro' && r.completo);
+ await c.manda({ t: 'ver', cuadros: { [A]: 99_999 } });
+ const [r] = c.de('cuadro');
+ assert.ok(r.completo);
  assert.deepEqual(ids(r.completo.posters), [p.id]);
  assert.equal(r.n, ana.vistos.get(A)!.n);
 });
@@ -779,7 +781,7 @@ test('más de 60 mensajes en 10 s es ir con prisa', async () => {
  await seguidos(berta, 3, { t: 'firmas', ids: [] });
  assert.ok(berta.cerrada);
  assert.deepEqual(berta.de('fuera'), [{ t: 'fuera', motivo: 'prisa' }]);
- assert.deepEqual(ana.mensajes.at(-1), { t: 'gente', cuantos: 1 });
+ assert.deepEqual(ana.de('gente').at(-1), { t: 'gente', cuantos: 1 });
 });
 
 test('dice cuánta gente hay al entrar y al salir', async () => {
@@ -923,4 +925,90 @@ test('si la cuenta del día no se puede apuntar, lo demás sigue', async () => {
  m.azar = () => 0;
  m.base.fallar = /gasto/;
  assert.equal((await c.marca(trazo(idMarca('g'))))?.t, 'hecho');
+});
+
+// ---------- los demás jugadores ----------
+const por = (x: number, t = 0) => escribirRuta([{ t, x, y: 0, z: 10, rumbo: 0, gesto: 'pie' }]);
+const ritmos = (c: Cliente) => c.de('ritmo').map(m => m.cada);
+
+test('solo no se manda nada; con alguien cerca, los recorridos llegan a los demás y no a uno mismo', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ assert.deepEqual(ritmos(ana), []);
+ const berta = await m.cliente().entra(A), lejos = await m.cliente().entra(B);
+ assert.deepEqual([ritmos(ana), ritmos(berta), ritmos(lejos)], [[2], [2], []]);
+ const filas = [m.base.leidas, m.base.escritas()];
+ await ana.manda({ t: 'ruta', tramo: por(10) });
+ assert.deepEqual([m.base.leidas - filas[0], m.base.escritas() - filas[1] ], [1, 0], 'ni lee ni escribe: la leída es la de contar lo escrito');
+ const [r] = berta.de('ruta');
+ assert.deepEqual(r.tramo, por(10));
+ assert.deepEqual([ana.de('ruta'), lejos.de('ruta')], [[], []]);
+ assert.ok(!berta.textos.join().includes(ana.ficha.autor!), 'no se dice de quién es');
+ berta.cerrada = true;
+ m.conexiones = m.conexiones.filter(c => c !== berta);
+ m.barrio.alCerrar(berta);
+ assert.deepEqual([ritmos(ana), ana.de('sefue').length], [[2, 0], 1]);
+});
+
+test('al despertar los recorridos siguen llegando, y quien entra ve dónde está cada cual', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ await ana.manda({ t: 'ruta', tramo: por(10) });
+ for (const c of m.conexiones) c.ficha = structuredClone(c.ficha); // lo que queda de cada socket
+ m.despertar();
+ await ana.manda({ t: 'ruta', tramo: por(12, 2000) });
+ assert.deepEqual(berta.de('ruta').map(r => r.tramo), [por(10), por(12, 2000)]);
+ const carla = await m.cliente().entra(A);
+ assert.deepEqual(carla.de('ruta').map(r => r.tramo), [por(12, 2000)]);
+});
+
+test('la persona 51 pega y pinta, pero ni se ve ni ve a nadie; cuando se va otra, sí', async () => {
+ const m = new Mundo(), cincuenta: Cliente[] = [];
+ for (let i = 0; i < 50; i++) cincuenta.push(await m.cliente().entra(A));
+ const otra = await m.cliente().entra(A);
+ await otra.manda({ t: 'ruta', tramo: por(10) });
+ await cincuenta[0].manda({ t: 'ruta', tramo: por(11) });
+ assert.deepEqual([otra.de('ritmo'), otra.de('ruta')], [[], []]);
+ assert.equal(cincuenta[1].de('ruta').length, 1);
+ assert.equal((await otra.marca(trazo(idMarca('g'))))?.t, 'hecho');
+ const fuera = cincuenta.pop()!;
+ m.conexiones = m.conexiones.filter(c => c !== fuera);
+ m.barrio.alCerrar(fuera);
+ await otra.mira(A);
+ assert.deepEqual([ritmos(otra), otra.de('ruta').length], [[2], 1]);
+});
+
+test('con el cupo casi gastado se apagan los muñecos, y se sigue pudiendo pintar', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ m.azar = () => 0;
+ while (m.barrio.gastado < 50_000) m.barrio.contar();
+ await ana.manda({ t: 'ruta', tramo: por(10) });
+ while (m.barrio.gastado < 80_000) m.barrio.contar();
+ m.azar = () => 1;
+ await ana.manda({ t: 'ruta', tramo: por(11, 100) });
+ assert.deepEqual([ritmos(ana), ritmos(berta)], [[2, 4, 0], [2, 4, 0]]);
+ assert.equal(berta.de('ruta').length, 1);
+ assert.equal(berta.de('sefue').length, 1);
+ assert.equal((await ana.marca(trazo(idMarca('g'))))?.t, 'hecho');
+ m.ahora += DIA;
+ await ana.mira(A);
+ assert.deepEqual(ritmos(berta), [2, 4, 0, 2]);
+});
+
+test('una conexión rota no deja a los demás sin recorridos', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), rota = await m.cliente().entra(A), carla = await m.cliente().entra(A);
+ rota.enviar = () => { throw new Error('rota'); };
+ await ana.manda({ t: 'ruta', tramo: por(10) });
+ assert.ok(rota.cerrada);
+ assert.equal(carla.de('ruta').length, 1);
+});
+
+test('si no se puede leer la cuenta del día, irse no falla y luego todo se pone al día', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ m.despertar();
+ m.base.fallar = /gasto/;
+ m.conexiones = [ana];
+ m.barrio.alCerrar(berta);
+ assert.deepEqual(ana.de('sefue'), []);
+ m.base.fallar = null;
+ await ana.mira(A);
+ assert.equal(ana.de('sefue').length, 1);
 });
