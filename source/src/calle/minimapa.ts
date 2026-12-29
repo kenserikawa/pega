@@ -14,7 +14,9 @@ const ROJO = '#d3122c', AZUL = '#1a3fd6';
 
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
 export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[] };
-export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: Punto[] };
+export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[] };
+/** `fuente`: lleva el dibujo de una fuente y no el de un busto. */
+export type SitioMonumento = { p: Punto; fuente: boolean };
 
 /** La calle en la que se está: la del eje más cercano, sin cambiar de `antes` por poco. */
 export function calleEn(calles: Calle[], p: Punto, antes: string | null = null): string | null {
@@ -99,13 +101,17 @@ function chapaBici(g: CanvasRenderingContext2D, q: Punto, clase: Clase, radio: n
 
 /** Un busto en su pedestal, centrado en el origen. Cabe en RADIO_BICI. */
 export const DIBUJO_MONUMENTO = 'M-2.6 -4.8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM-5 2.2C-5 -1.2 -2.6 -1.9 0 -1.9S5 -1.2 5 2.2ZM-3.2 3.4H3.2V5.6H5V7.8H-5V5.6H-3.2Z';
-/** La chapa de un monumento: blanca, que el amarillo es de lo que se usa. */
-function chapaMonumento(g: CanvasRenderingContext2D, q: Punto, radio: number, u: number) {
+/** Una fuente: el agua, a trazos (dos chorros que caen a los lados), y el pilón, relleno. Cabe en RADIO_BICI. */
+export const DIBUJO_AGUA = 'M0 3V-3.5C0 -8 -6 -8 -6 -1.5M0 -3.5C0 -8 6 -8 6 -1.5', DIBUJO_PILON = 'M-8 2.5H8L5.5 7.5H-5.5Z';
+/** La chapa de un monumento o de una fuente: blanca, que el amarillo es de lo que se usa. */
+function chapaMonumento(g: CanvasRenderingContext2D, q: Punto, fuente: boolean, radio: number, u: number) {
  punto(g, q, radio, BLANCO, NEGRO, u);
  const e = (radio * u) / RADIO_BICI;
  g.save();
  g.translate(q[0], q[1]); g.scale(e, e);
- g.fillStyle = TINTA; g.fill(new Path2D(DIBUJO_MONUMENTO));
+ g.fillStyle = g.strokeStyle = TINTA; g.lineWidth = 2; g.lineCap = g.lineJoin = 'round';
+ g.fill(new Path2D(fuente ? DIBUJO_PILON : DIBUJO_MONUMENTO));
+ if (fuente) g.stroke(new Path2D(DIBUJO_AGUA));
  g.restore();
 }
 
@@ -162,7 +168,7 @@ export class Minimapa {
   g.restore();
 
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
-  for (const m of this.plano.monumentos) { const q = en(m); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, 9.5, u); }
+  for (const m of this.plano.monumentos) { const q = en(m.p); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, m.fuente, 9.5, u); }
   for (const b of x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
 
   const n = alBorde(en([x.p[0], x.p[1] - 1e4]), R - 9 * u);
@@ -262,7 +268,7 @@ export class MapaGrande {
   g.fillStyle = CANTO; g.fillRect(0, 0, pw, ph);
   const escala = (k * u) / this.pintado;
   g.drawImage(this.fondo, ...en([x0, z0]), this.fondo.width * escala, this.fondo.height * escala);
-  for (const m of this.plano.monumentos) chapaMonumento(g, en(m), 14, u);
+  for (const m of this.plano.monumentos) chapaMonumento(g, en(m.p), m.fuente, 14, u);
   for (const b of x.bicis) chapaBici(g, en(b.p), b.clase, 16, u);
   x.policias.forEach((q, i) => punto(g, en(q), 7, i % 2 ? AZUL : ROJO, BLANCO, u));
   flecha(g, en(x.p), Math.PI - x.cuerpo, 1.7 * u);

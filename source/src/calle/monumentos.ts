@@ -183,6 +183,8 @@ export type Monumento = {
  esculpir(t: Taller, cota: Cota): void;
  /** Parte de otro monumento: en el mapa no lleva su propia marca. */
  deOtro?: true;
+ /** Es una fuente: en el mapa lleva su propio dibujo. */
+ fuente?: true;
 };
 
 /** La puerta del cuartel de Monteleón: de lado a lado, el hueco por el que se pasa, el arranque del arco, el alero y el fondo. */
@@ -378,7 +380,7 @@ export const MONUMENTOS: readonly Monumento[] = [
  { id: 'clara-campoamor', nombre: 'Clara Campoamor', p: [-184.5, -197.2], rumbo: 1.6, choques: [[0, 0, 0.6]], esculpir: claraCampoamor },
  { id: 'clara-del-rey', nombre: 'Clara del Rey', p: [-79.7, -216], rumbo: 1.6, choques: [[0, 0, 0.48]], esculpir: claraDelRey },
  { id: 'dos-columnas', nombre: 'Dos columnas', p: [-113, -385.1], rumbo: 1.6, choques: [[-0.45, 0, 0.3], [0.45, 0.1, 0.34]], esculpir: dosColumnas },
- { id: 'afligidos', nombre: 'Fuente de los Afligidos', p: [-332.6, -21.4], rumbo: 0.4, choques: [[0, 0, 2.25]], esculpir: fuenteDeLosAfligidos },
+ { id: 'afligidos', nombre: 'Fuente de los Afligidos', p: [-332.6, -21.4], rumbo: 0.4, choques: [[0, 0, 2.25]], esculpir: fuenteDeLosAfligidos, fuente: true },
 ];
 
 /** Con lo que choca el cuerpo, en el mundo. */

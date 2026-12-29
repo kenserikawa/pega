@@ -2,7 +2,7 @@
 import React, { useEffect, useRef } from 'react';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
-import { calleEn, DIBUJO_BICI, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
+import { calleEn, DIBUJO_AGUA, DIBUJO_BICI, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, DIBUJO_PILON, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
 
 export function MinimapaCalle({ escena, visible, alAbrir }: { escena: Escena; visible: boolean; alAbrir: () => void }) {
  const lienzo = useRef<HTMLCanvasElement>(null), rotulo = useRef<HTMLSpanElement>(null);
@@ -54,6 +54,6 @@ export function MapaAmpliado({ escena, enPausa, alCerrar }: { escena: Escena; en
    {enPausa && <strong>En pausa</strong>}
    <button ref={cerrar} className="calle-boton" type="button" onClick={alCerrar}>Cerrar</button>
   </div>
-  <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span></p>
+  <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_PILON} fill="#1f3fae" stroke="none" /><path d={DIBUJO_AGUA} fill="none" style={{ stroke: '#1f3fae' }} strokeWidth="2" strokeLinecap="round" /></svg>Fuentes</span></p>
  </div>;
 }

@@ -53,7 +53,7 @@ import { Ajenos } from './ajenos.ts';
 import type { Visto } from './red/reproductor.ts';
 import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
-import type { EnMapa } from './minimapa.ts';
+import type { SitioMonumento, EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
@@ -220,7 +220,7 @@ export class Escena {
  /** Las estatuas, el arco y la fuente: se esculpen al acercarse, con el cuerpo del muñeco. */
  private monumentos: Monumentos;
  /** Dónde se señalan en el mapa. */
- readonly sitiosMonumentos: Punto[];
+ readonly sitiosMonumentos: SitioMonumento[];
  private haciendoCarteles: Generator<void, Carteles> | null = null;
  private animador = new Animador();
  /** Pintando: la cámara y el muñeco van a su puesto (`t` de 0 a 1) y, al salir, la cámara vuelve detrás (`entra` a false). */
@@ -404,7 +404,7 @@ export class Escena {
   this.maqueta = new Maqueta(this.contorno, this.grafico.terreno, this.materiales);
   this.escena.add(this.grafico.raiz, this.maqueta.raiz);
   const monumentos = zona.id === 'malasana' ? [...MONUMENTOS, ...FUENTES] : [], ocupado = obstaculosMonumentos(monumentos);
-  this.sitiosMonumentos = monumentos.filter(m => !m.deOtro).map(m => m.p);
+  this.sitiosMonumentos = monumentos.filter(m => !m.deOtro).map(m => ({ p: m.p, fuente: !!m.fuente }));
   this.monumentos = new Monumentos(monumentos, this.grafico.terreno);
   this.escena.add(this.monumentos.raiz);
   this.vida = new Vida(this.grafico, { avisar: () => this.programarFondo(), vale: p => !pisaMonumento(ocupado, p) });
