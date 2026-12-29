@@ -38,7 +38,7 @@ test('las tres bocas movidas caben: en la acera, dentro del barrio y sin nada a 
  for (const p of BOCAS_NUEVAS) assert.ok(dentro(p, Z.limite) && libre(m, p) && !sobreCalzada(m, p) && recintoEn(m, p) === null && !estorbo(m, p, 1.2), p.join());
 });
 
-test('a cada estación se llega de pie en la acera, junto a su boca, de espaldas a ella y con calle delante', () => {
+test('a cada estación se llega de pie en la acera, con la boca detrás y a un lado, que no la tape a la cámara, y con calle delante', () => {
  const m = mundo(conBocasNuevas(VIDA));
  for (const e of ESTACIONES) {
   const x = llegadaA(m, e);
@@ -46,7 +46,8 @@ test('a cada estación se llega de pie en la acera, junto a su boca, de espaldas
   const { p, rumbo } = x, boca = e.bocas[0], d = lejos(p, boca), delante: Punto = [p[0] + Math.sin(rumbo), p[1] + Math.cos(rumbo)];
   assert.ok(dentro(p, Z.limite) && libre(m, p) && !estorbo(m, p, 0.4) && !sobreCalzada(m, p) && recintoEn(m, p) === null, e.nombre);
   assert.ok(d >= 1.19 && d <= 2.51, `${e.nombre}: a ${d} m`);
-  assert.ok(lejos(delante, boca) > d + 0.99, `${e.nombre}: no mira hacia fuera`);
+  const atras = -((boca[0] - p[0]) * Math.sin(rumbo) + (boca[1] - p[1]) * Math.cos(rumbo)) / d; // 1: justo detrás; 0: al lado
+  assert.ok(atras > 0.3 && atras < 0.6, `${e.nombre}: la boca queda a ${atras}`);
   assert.ok(vistaLibre(m, p, delante, 4) >= 4, `${e.nombre}: pared delante`);
   assert.equal(estacionCerca(p)?.id, e.id);
  }

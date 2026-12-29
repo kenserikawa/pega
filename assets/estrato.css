@@ -217,6 +217,14 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 /* El mapa ampliado: por encima de todo, con el juego parado detrás. */
 .calle-plano{position:absolute;inset:0;z-index:13;background:#9fb2ee}
 .calle-plano canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}.calle-plano canvas:active{cursor:grabbing}
+.calle-viaje{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.calle-viaje button{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:56px;padding:0;background:none;border:0;color:#16151c;font:inherit;font-size:13px;font-weight:800;cursor:pointer;pointer-events:auto}
+.calle-viaje svg{width:34px;height:34px;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+.calle-viaje span{padding:3px 7px;background:#ffd23f;border:2px solid #16151c;white-space:nowrap;line-height:1.2}
+.calle-viaje em{display:block;font-size:11px;font-style:normal}
+.calle-viaje button:disabled{color:#16151c;cursor:default}.calle-viaje button:disabled span{background:#fff}
+.calle-viaje button:focus-visible{outline:none}.calle-viaje button:focus-visible span,.calle-viaje button:active:not(:disabled) span{background:#16151c;color:#ffd23f}
+@media (hover:hover){.calle-viaje button:hover:not(:disabled){z-index:1}.calle-viaje button:hover:not(:disabled) span{background:#16151c;color:#ffd23f}}
 .calle-plano-barra{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px;pointer-events:none}
 .calle-plano-barra strong{padding:6px 10px;background:#ffd23f;border:2px solid #16151c;color:#16151c;text-transform:uppercase;letter-spacing:.06em}
 .calle-plano-barra button{margin-left:auto;pointer-events:auto}

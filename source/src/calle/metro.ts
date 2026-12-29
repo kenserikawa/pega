@@ -45,15 +45,19 @@ export function estacionCerca(p: Punto): Estacion | null {
 
 const FUERA = [1.5, 2, 1.2, 2.5], RUMBOS = 24, VISTA = 12; // m de la boca al sitio; hacia cuántos lados se prueba, y m a la vista que bastan
 
-/** Dónde se aparece: en la acera junto a su primera boca, de espaldas a ella y hacia donde más calle hay. null si no cabe nadie. */
+const LADO = Math.PI / 3; // lo que se gira de darle la espalda a la boca: justo detrás, su poste taparía al muñeco
+
+/** Dónde se aparece: en la acera junto a su primera boca, con ella detrás y a un lado, y hacia donde más calle hay. null si no cabe nadie. */
 export function llegadaA(m: Mundo, e: Estacion): { p: Punto; rumbo: number } | null {
  const [x, z] = e.bocas[0];
  let r: { p: Punto; rumbo: number } | null = null, mejor = -1;
  for (const d of FUERA) for (let k = 0; k < RUMBOS; k++) {
-  const rumbo = (k / RUMBOS) * 2 * Math.PI, u: Punto = [Math.sin(rumbo), Math.cos(rumbo)], p: Punto = [x + u[0] * d, z + u[1] * d];
+  const a = (k / RUMBOS) * 2 * Math.PI, p: Punto = [x + Math.sin(a) * d, z + Math.cos(a) * d];
   if (!libre(m, p) || estorbo(m, p, 0.4) || sobreCalzada(m, p) || recintoEn(m, p) !== null) continue;
-  const v = vistaLibre(m, p, [p[0] + u[0], p[1] + u[1]], VISTA);
-  if (v > mejor) { mejor = v; r = { p, rumbo }; }
+  for (const rumbo of [a + LADO, a - LADO]) {
+   const v = vistaLibre(m, p, [p[0] + Math.sin(rumbo), p[1] + Math.cos(rumbo)], VISTA);
+   if (v > mejor) { mejor = v; r = { p, rumbo }; }
+  }
  }
  return r;
 }
