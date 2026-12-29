@@ -127,6 +127,8 @@ export type EstadoPatrulla = {
  motos: { p: Punto; rumbo: number; velocidad: number; sola: boolean }[] | null;
  /** Quien te persigue es un transeúnte que era policía. */
  secreta: boolean;
+ /** Los números de los policías de esta salida, vayan a pie o en su vehículo. */
+ polis: readonly number[];
  /** Segundos pintando que faltan para la próxima. */
  quedan: number;
 };
@@ -179,6 +181,9 @@ export class Patrulla {
  private enMotos = false;
  private enBici = false;
  conMotos = 0;
+ private polis: number[] = [];
+ /** De dónde sale el número de cada policía. */
+ numero: () => number = () => crypto.getRandomValues(new Uint32Array(1))[0];
  /** Metros libres delante del coche; lo pone quien lleva el tráfico. */
  hueco: ((p: Punto, rumbo: number) => number) | null = null;
  /** El coche: su ruta (ida o vuelta), por qué metro va, dónde para (null: se va), lo que aún espera en el extremo y si se va marcha atrás. */
@@ -204,6 +209,7 @@ export class Patrulla {
    puestos: this.caza?.puestos ?? [],
    vigilada: this.vigilada && { ...this.vigilada },
    secreta: this.deCalle && !!this.caza,
+   polis: this.polis,
    quedan: this.espera,
   };
  }
@@ -213,6 +219,12 @@ export class Patrulla {
   if (this.fase !== 'persecucion' || !this.caza?.agentes[k] || this.caza.agentes[k].aturdido) return false;
   this.caza.aturdir(k, s);
   return true;
+ }
+
+ /** Lo mismo, por su número: la lata de otro jugador. */
+ aturdirA(poli: number, s: number): boolean {
+  const k = this.caza?.agentes.findIndex(a => a.poli === poli) ?? -1;
+  return k >= 0 && this.aturdir(k, s);
  }
 
  /** La bici tumba al agente `k` mientras te persiguen. Devuelve si le ha hecho efecto. */
@@ -252,7 +264,8 @@ export class Patrulla {
  secreta(j: Jugador, p: Punto): void {
   if (this.fase !== 'calma' || this.caza || this.coche) return;
   this.caza = new Persecucion(this.m, p);
-  this.caza.desde(j);
+  this.polis = [this.numero()];
+  this.caza.desde(j, this.polis[0]);
   this.jugador = p;
   this.deCalle = true;
   this.fase = 'persecucion';
@@ -304,7 +317,7 @@ export class Patrulla {
    if (this.bloqueado > BLOQUEO.bajan && libre(this.m, aqui) && lejos(aqui, j.p) < BLOQUEO.aLaVista) c!.parada = c!.d;
    if (c!.d >= c!.parada!) {
     c!.velocidad = this.cuenta = 0;
-    this.caza!.bajar(pose(c!.r, c!.d), this.buscarCamino(Infinity), this.enMotos ? this.enFila(c!) : null);
+    this.caza!.bajar(pose(c!.r, c!.d), this.buscarCamino(Infinity), this.enMotos ? this.enFila(c!) : null, this.polis);
     this.fase = 'persecucion';
     sucesos.push('bajan');
    }
@@ -315,10 +328,10 @@ export class Patrulla {
    // El secreta sale de donde se haya colado, y se le pasa el golpe, antes de volver a ser uno más.
    const a = this.caza?.agentes[0] ?? null;
    if (a && (a.aturdido || a.trepa !== undefined || recintoEn(this.m, a.p) !== null) && !this.caza!.volver(dt)) return;
-   this.libre = this.caza?.agentes[0] ?? a; this.caza = null; this.deCalle = false;
+   this.libre = this.caza?.agentes[0] ?? a; this.caza = null; this.deCalle = false; this.polis = [];
   }
   if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) { c.parada = null; this.darLaVuelta(c); } } }
-  else if (c) { this.mover(c, dt); if (c.atras ? c.d <= 0 : c.d >= c.r.largo) { this.coche = null; this.enMotos = false; } }
+  else if (c) { this.mover(c, dt); if (c.atras ? c.d <= 0 : c.d >= c.r.largo) { this.coche = null; this.enMotos = false; this.polis = []; } }
   if (c) return;
   if (this.llamada) { const p = this.llamada; this.llamada = null; if (this.salir(p)) sucesos.push('aviso'); return; }
   if (!j.creando) return;
@@ -378,6 +391,7 @@ export class Patrulla {
   for (let d = r.cruce - 0.5; lejos(enRuta(r, r.cruce).p, p) < AJUSTES.coche.para && d >= 0 && libre(this.m, enRuta(r, d).p) && ve(this.m, enRuta(r, d).p, p); d -= 0.5) r.cruce = d;
   const parada = r.cruce;
   this.enMotos = this.enBici || (this.conMotos > 0 && this.azar() < this.conMotos);
+  this.polis = [this.numero(), this.numero()];
   this.fase = 'aviso';
   this.cuenta = AJUSTES.aviso;
   this.bloqueado = 0;

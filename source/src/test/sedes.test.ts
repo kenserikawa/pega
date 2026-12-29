@@ -95,3 +95,10 @@ test('si te cogen sin latas, no te las rellena justo antes de quitártelas', () 
 test('ni mientras el cuerpo está en el suelo, si te mata un coche en plena persecución', () => {
  assert.deepEqual(rellenarLatas(0, false, 'calma', [], true), { latas: 0, castigado: false });
 });
+
+test('ayudando a otro no se rellenan, y ayudar no devuelve las que te han quitado', () => {
+ assert.deepEqual(rellenarLatas(1, false, 'calma', [], false, true), { latas: 1, castigado: false });
+ assert.deepEqual(rellenarLatas(1, true, 'calma', ['escapas'], false, true), { latas: 1, castigado: false });
+ assert.deepEqual(rellenarLatas(1, true, 'calma', [], false, false), { latas: 1, castigado: true });
+ assert.deepEqual(rellenarLatas(1, false, 'calma', [], false, false), { latas: 3, castigado: false });
+});

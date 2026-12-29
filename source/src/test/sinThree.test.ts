@@ -13,6 +13,6 @@ async function importanThree(ruta: string): Promise<string[]> {
  return Object.entries(metafile.inputs).filter(([, f]) => f.imports.some(i => /^three(\/|$)/.test(i.path))).map(([nombre]) => nombre);
 }
 
-for (const f of ['calle/superficies', 'calle/pared', 'calle/guardado', 'calle/graffiti', 'comun/marcas', 'comun/cuadros', 'comun/sitio', 'comun/protocolo',
+for (const f of ['calle/superficies', 'calle/pared', 'calle/guardado', 'calle/graffiti', 'comun/marcas', 'comun/cuadros', 'comun/sitio', 'comun/protocolo', 'comun/policia',
  'calle/red/almacen', 'calle/red/conexion', 'calle/red/compartido'])
  test(`${f}.ts no arrastra Three.js`, async () => assert.deepEqual(await importanThree(`src/${f}.ts`), []));

@@ -4,7 +4,7 @@ import { aplicar, copia, type Cuadro, cuadroDe, type Novedad, vacio } from '../.
 import { idFirma, idMarca, ladoImagen, LIMITES, type Marca, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
 import { type DelNavegador, type DelServidor, idDePeticion, leerDelNavegador, VERSION } from '../../source/src/comun/protocolo.ts';
 import { type Indice, posicionDe } from '../../source/src/comun/sitio.ts';
-import { type Envio, mover, type Presente, repartir } from './vecinos.ts';
+import { type Envio, lata, mover, type Presente, repartir } from './vecinos.ts';
 
 /** Una sentencia por llamada. `transaccion` lo deshace todo si `f` lanza. */
 export interface Sql { exec(sql: string, ...valores: (string | number | Uint8Array | null)[]): Record<string, unknown>[]; transaccion<T>(f: () => T): T }
@@ -226,8 +226,13 @@ export class Barrio {
   switch (m?.t) {
    case 'ver': return this.ver(c, m.cuadros);
    case 'ruta': {
+    const { presente } = c.ficha, { t: _, tramo, ...mas } = m;
+    if (presente) this.animar((todos, gastado) => mover(todos, presente, tramo, gastado, mas));
+    return;
+   }
+   case 'lata': {
     const { presente } = c.ficha;
-    if (presente) this.animar((todos, gastado) => mover(todos, presente, m.tramo, gastado));
+    if (presente) this.animar(todos => lata(todos, presente, m.a, m.poli));
     return;
    }
    case 'firmas': return this.mandarFirmas(c, m.ids);

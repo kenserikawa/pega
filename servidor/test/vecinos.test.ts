@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { alrededor } from '../../source/src/comun/cuadros.ts';
+import { escribirPolicia, type Fase } from '../../source/src/comun/policia.ts';
 import { escribirRuta } from '../../source/src/comun/recorrido.ts';
-import { mover, type Presente, repartir, ritmoDe } from '../src/vecinos.ts';
+import { lata, mover, type Presente, repartir, ritmoDe } from '../src/vecinos.ts';
 
 const tramo = (x: number, t = 0) => escribirRuta([{ t, x, y: 0, z: 10, rumbo: 0, gesto: 'pie' }]);
 const nuevo = (quien: number, x: number, sabido = false): Presente => ({ quien, cuadros: alrededor([x, 10]), donde: sabido ? tramo(x) : null, cada: 0, ve: [] });
@@ -68,4 +69,45 @@ test('al despertar, con solo lo guardado, sigue igual', () => {
  const otra: Presente[] = JSON.parse(JSON.stringify(todos));
  assert.deepEqual(repartir(otra, 0), []);
  assert.deepEqual(mover(otra, otra[1], tramo(40), 0), mover(todos, todos[1], tramo(40), 0));
+});
+
+// ---------- las persecuciones ----------
+const conPolicia = (fase: Fase, n = 1) => ({ cada: 2, policia: escribirPolicia({ fase, secreta: false, polis: [], vehiculos: Array.from({ length: n }, (_, id) => ({ id, clase: 'coche', muestras: [{ t: 0, x: 1, y: 0, z: 2, rumbo: 0, gesto: 'con' }] })) }) });
+const huyendo = (cada = 2): Presente => ({ ...nuevo(1, 10, true), huye: true, cada });
+
+test('quien huye con alguien cerca cuenta por dónde va cada medio segundo; los demás, como siempre', () => {
+ for (const [cada, x, gastado, sale] of [[2, 59, 0, 0.5], [2, 61, 0, 2], [0.5, 79, 0, 0.5], [0.5, 81, 0, 2], [2, 59, 49_999, 0.5], [2, 59, 50_000, 2], [0.5, 59, 79_999, 2], [2, 59, 80_000, 0]])
+  assert.equal(ritmoDe(huyendo(cada), [nuevo(2, x, true)], gastado), sale, `a ${x - 10} m, con ${gastado}`);
+ assert.equal(ritmoDe(huyendo(), [], 0), 0);
+ assert.equal(ritmoDe(huyendo(), [nuevo(2, 11)], 0), 2);   // no se sabe dónde está
+ assert.equal(ritmoDe(huyendo(), [nuevo(2, 311, true)], 0), 10);
+ assert.equal(ritmoDe(nuevo(1, 10, true), [nuevo(2, 59, true)], 0), 2);
+ assert.equal(ritmoDe(nuevo(2, 59, true), [huyendo()], 0), 2);
+ assert.equal(ritmoDe(huyendo(), [nuevo(3, 300, true), nuevo(2, 59, true)], 0), 0.5);
+});
+
+test('huye mientras viene, lo persigue o lo tiene; al irse la policía, ya no', () => {
+ for (const [mas, cada] of [[conPolicia('aviso'), 0.5], [conPolicia('persecucion'), 0.5], [conPolicia('detenido'), 0.5], [conPolicia('vuelta'), 2], [conPolicia('persecucion', 0), 2], [{}, 2]] as const) {
+  const a = nuevo(1, 10, true), b = nuevo(2, 30, true);
+  mover([a, b], a, tramo(10), 0, conPolicia('persecucion'));
+  assert.equal(a.cada, 0.5);
+  mover([a, b], a, tramo(10), 0, mas);
+  assert.deepEqual([a.cada, b.cada], [cada, 2]);
+ }
+});
+
+test('la policía y el ritmo llegan tal cual a quien lo ve', () => {
+ const a = nuevo(1, 10), b = nuevo(2, 50), mas = conPolicia('persecucion');
+ repartir([a, b], 0);
+ assert.deepEqual(para(mover([a, b], a, tramo(12), 0, mas), 2), [{ t: 'ruta', quien: 1, tramo: tramo(12), ...mas }]);
+ assert.deepEqual(para(mover([a, b], a, tramo(12), 0), 2), [{ t: 'ruta', quien: 1, tramo: tramo(12) }]);
+});
+
+test('una lata llega solo a quien se ve', () => {
+ const a = nuevo(1, 10, true), b = nuevo(2, 50, true), c = nuevo(3, 900, true), todos = [a, b, c];
+ repartir(todos, 0);
+ assert.deepEqual(lata(todos, b, 1, 77), [{ a: 1, m: { t: 'lata', de: 2, poli: 77 } }]);
+ for (const quien of [2, 3, 99]) assert.deepEqual(lata(todos, b, quien, 77), []);
+ repartir(todos, 80_000);
+ assert.deepEqual(lata(todos, b, 1, 77), []);
 });

@@ -7,6 +7,7 @@ import type { Modo } from '../escena.ts';
 import { abrirAlmacen, type Almacen } from './almacen.ts';
 import { Compartido, type Vista } from './compartido.ts';
 import { Directo } from './directo.ts';
+import type { Foto } from './fotoPolicia.ts';
 import { type DeQuien, Turno } from './turno.ts';
 import type { Muestra } from '../../comun/recorrido.ts';
 import { Conexion, RELOJ, type Reloj } from './conexion.ts';
@@ -83,7 +84,7 @@ const almacenLocal = (): Storage | null => { try { return localStorage; } catch 
 export type Compartida = { vista: Vista; red: Compartido; directo: Directo; otra: boolean; jugarAqui: () => void };
 
 /** null sin servidor, sin ?online=1 o sin clave: todo se queda en este navegador. */
-export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null): Compartida | null {
+export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null, miPolicia: () => Foto | null): Compartida | null {
  const [clave] = useState(() => {
   const clave = SERVIDOR ? claveDeAcceso() : ''; // se quita de la dirección aunque no se vaya a usar
   return enLinea() ? clave : '';
@@ -91,9 +92,10 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
  const [partes, setPartes] = useState<{ red: Compartido; conexion: Conexion; directo: Directo } | null>(null);
  const [turno] = useState(() => new Turno()), [deQuien, setDeQuien] = useState<DeQuien>('libre');
  const [vista, setVista] = useState(NADA);
- const estoy = useRef(donde), soy = useRef(deMi);
+ const estoy = useRef(donde), soy = useRef(deMi), llevo = useRef(miPolicia);
  estoy.current = donde;
  soy.current = deMi;
+ llevo.current = miPolicia;
 
  useEffect(() => {
   if (!zona || !clave) return;
@@ -124,7 +126,7 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
  }, [partes, modo, turno]);
  useEffect(() => {
   if (!partes || deQuien !== 'mio') return;
-  const t = setInterval(() => partes.directo.apuntar(soy.current()), APUNTAR_MS);
+  const t = setInterval(() => partes.directo.apuntar(soy.current(), llevo.current()), APUNTAR_MS);
   return () => clearInterval(t);
  }, [partes, deQuien]);
 
