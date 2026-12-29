@@ -8,7 +8,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { subirTrozos, type Tarjeta, type Trozo } from './atlas.ts';
 import { dosTonos } from './estilo.ts';
 import { medidas, type Pieza, type Trazo } from './graffiti.ts';
-import { enMundo, type Medidas, SEPARACION, type Sitio, tramoDe } from './pared.ts';
+import { enMundo, type Medidas, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
 import { rociar, type Spray } from './spray.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
@@ -378,6 +378,9 @@ export class Piezas {
 
  /** Dónde está esa pieza; null si no hay ninguna con ese id o su pared ya no existe. */
  sitioDe(id: string): Sitio | null { return this.sitios.get(id) ?? null; }
+
+ /** La pared de una pieza, también si no está puesta; null si ya no existe. */
+ paredDe(p: Pick<Pieza, 'edificio' | 'tramo'>): Tramo | null { return tramoDe(this.porId, p.edificio, p.tramo, this.terreno); }
 
  private quitar(h: Hoja) {
   this.raiz.remove(h.malla);

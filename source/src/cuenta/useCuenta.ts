@@ -1,6 +1,8 @@
 // La cuenta, para React: quién hay dentro, su perfil y lo que puede hacer. Sin cuentas configuradas (config.ts) no hace nada.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { claveLocal } from '../calle/guardado.ts';
+import { type Base, deCuenta } from './base.ts';
+import { BocetosDeCuenta } from './bocetos.ts';
 import { HAY_CUENTAS, SUPABASE_CLAVE, SUPABASE_URL } from './config.ts';
 import { type NoApodo, type Perfil, Perfiles, type Puesto } from './perfil.ts';
 import { Cuenta } from './sesion.ts';
@@ -8,7 +10,7 @@ import { Cuenta } from './sesion.ts';
 const almacen = (cual: 'localStorage' | 'sessionStorage'): Storage | null => { try { return window[cual]; } catch { return null; } };
 
 /** Una por página: la sesión es de todas las pestañas. */
-let partes: { cuenta: Cuenta; perfiles: Perfiles; vuelta: Promise<boolean> } | null = null;
+let partes: { cuenta: Cuenta; perfiles: Perfiles; base: Base; vuelta: Promise<boolean> } | null = null;
 function montar() {
  if (partes || !HAY_CUENTAS) return partes;
  const traer = (url: string, init: RequestInit) => fetch(url, init);
@@ -16,13 +18,13 @@ function montar() {
   url: SUPABASE_URL, clave: SUPABASE_CLAVE, almacen: almacen('localStorage'), temporal: almacen('sessionStorage'), nombre: claveLocal(location.pathname, 'sesion'),
   traer, ahora: () => Date.now(), azar: b => crypto.getRandomValues(b), resumir: t => crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)),
  });
- const perfiles = new Perfiles({ url: SUPABASE_URL, clave: SUPABASE_CLAVE, traer, token: () => cuenta.token() });
+ const base = { url: SUPABASE_URL, clave: SUPABASE_CLAVE, traer, token: () => cuenta.token() }, perfiles = new Perfiles(base);
  // si se vuelve de Google, se termina de entrar y se quita el código de la barra; lo que se resuelve es si ha fallado
  const vuelta = cuenta.volver(location.href).then(r => {
   if (r) history.replaceState(history.state, '', r.limpia);
   return r?.fallo ?? false;
  }, () => true);
- return partes = { cuenta, perfiles, vuelta };
+ return partes = { cuenta, perfiles, base, vuelta };
 }
 
 export type MiCuenta = {
@@ -45,6 +47,8 @@ export type MiCuenta = {
  pieza(): void;
  perdida(): void;
  token(): Promise<string | null>;
+ /** Su cuaderno y sus piezas a medias; null sin sesión. */
+ bocetos: BocetosDeCuenta | null;
 };
 
 export function useCuenta(): MiCuenta {
@@ -91,5 +95,7 @@ export function useCuenta(): MiCuenta {
  const perdida = useCallback(() => { void p?.perfiles.perdida().then(() => setPerfil(x => x && { ...x, racha: 0 })); }, [p]);
  const token = useCallback(async () => { try { return await p?.cuenta.token() ?? null; } catch (e) { throw e instanceof Error ? e : new Error('sin red'); } }, [p]);
 
- return { hay: !!p, lista, dentro, id: dentro ? p?.cuenta.id ?? null : null, perfil, fallo, entrar, salir, ponerApodo, ponerAspecto, marcador, pieza, perdida, token };
+ const id = dentro ? p?.cuenta.id ?? null : null, bocetos = useMemo(() => (p && id ? new BocetosDeCuenta(deCuenta(p.base, id, () => p.cuenta.id)) : null), [p, id]);
+
+ return { hay: !!p, lista, dentro, id, perfil, fallo, entrar, salir, ponerApodo, ponerAspecto, marcador, pieza, perdida, token, bocetos };
 }

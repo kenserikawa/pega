@@ -161,8 +161,8 @@ export class Compartido {
   await guardada;
  }
 
- /** Un póster, una pegatina o, de una pieza, los trazos propios. `id`: el de la Vista. */
- async quitar(id: string): Promise<void> {
+ /** Un póster, una pegatina o, de una pieza, los trazos propios. `id`: el de la Vista. `aunqueNoSeVea`: se pide también si aquí no se sabe de nada propio (está lejos, o se puso desde otro aparato). */
+ async quitar(id: string, aunqueNoSeVea = false): Promise<void> {
   const cuadro = cuadroDeId(id), de = idDeMarca(id);
   // entra ya en la cola, en su sitio: lo que se ponga ahí a partir de ahora va detrás, y se queda
   const q: EnCola = { p: { orden: this.siguiente(), id: 'q' + idMarca('p').slice(1), quitar: de, cuadro }, cuadro, de, duda: true };
@@ -180,7 +180,7 @@ export class Compartido {
   });
   const hay = this.mostrado.propias(this.mostrado.montar(cuadro, q.p.orden), cuadro, de).length > 0;
   // si no lo hay, puede haber salido de otra pestaña, o estar saliendo de esta
-  if (hay || !await seguro) {
+  if (hay || aunqueNoSeVea || !await seguro) {
    q.duda = false;
    void this.conAlmacen(a => a.ponerPendiente(q.p));
   } else this.dejar(q);
@@ -201,6 +201,17 @@ export class Compartido {
 
  /** Mis trazos de una pieza, en orden. `id`: el de la Vista. */
  misTrazos(id: string): Trazo[] { return (this.trazosDe(id) ?? []).filter(t => this.esMio(id, t)); }
+
+ /** Si se sabe lo que hay ahora mismo donde está esa pieza: mientras no, que no se vea no quiere decir que no esté. */
+ sabeDe(id: string): boolean { const k = cuadroDeId(id); return this.nueve.includes(k) && this.alDia.has(k); }
+
+ /** Da por propios los trazos de esa pieza que cumplan `es`: los pintados con la misma cuenta en otro aparato. */
+ reconocer(id: string, es: (trazo: string) => boolean): void {
+  const nuevos = (this.trazosDe(id) ?? []).filter(t => es(t.id) && !this.esMio(id, t)).map(t => idEnCalle(cuadroDeId(id), t.id));
+  if (!nuevos.length) return;
+  for (const m of nuevos) this.mias.add(m);
+  void this.conAlmacen(async a => { for (const m of nuevos) await a.ponerMia(m); });
+ }
 
  private esMio(pieza: string, t: { id: string }): boolean { return this.mias.has(idEnCalle(cuadroDeId(pieza), t.id)); }
 

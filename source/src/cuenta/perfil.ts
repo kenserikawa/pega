@@ -1,15 +1,10 @@
 // Lo de cada cuenta que guarda Supabase: el apodo, si ha pagado, lo que lleva puesto y su racha. Cada llamada va con el token
 // de la sesión, y la base solo deja leer y cambiar lo propio (supabase/migrations).
 import { aspectoLimpio } from '../comun/aspecto.ts';
+import { type Base, llamar } from './base.ts';
 
 export type Perfil = { apodo: string | null; pago: boolean; aspecto: string; racha: number; record: number };
 export type Puesto = { puesto: number; apodo: string; record: number; yo: boolean };
-export type Base = {
- url: string; clave: string;
- /** El de la sesión; null si no la hay. */
- token: () => Promise<string | null>;
- traer: (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
-};
 /** Por qué no vale un apodo: `forma`, no cumple; `cogido`, ya lo tiene otro; `fallo`, no se ha podido guardar. */
 export type NoApodo = 'forma' | 'cogido' | 'fallo';
 
@@ -24,7 +19,7 @@ function leerPerfil(x: unknown): Perfil | null {
 
 export class Perfiles {
  private b: Base;
- constructor(b: Base) { this.b = { ...b, url: b.url.replace(/\/+$/, '') }; }
+ constructor(b: Base) { this.b = b; }
 
  /** null si no hay sesión o no se ha podido leer. */
  async leer(): Promise<Perfil | null> {
@@ -62,13 +57,5 @@ export class Perfiles {
    esCuenta(x.puesto) && typeof x.apodo === 'string' && APODO.test(x.apodo) && esCuenta(x.record) ? [{ puesto: x.puesto, apodo: x.apodo, record: x.record, yo: x.yo === true }] : []);
  }
 
- /** null si no hay sesión o no hay red: nada de esto puede parar el juego. */
- private async llamar(method: string, ruta: string, cuerpo?: unknown) {
-  try {
-   const token = await this.b.token();
-   if (!token) return null;
-   return await this.b.traer(`${this.b.url}/rest/v1/${ruta}`, { method, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
-    headers: { apikey: this.b.clave, authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
-  } catch { return null; }
- }
+ private llamar(method: string, ruta: string, cuerpo?: unknown) { return llamar(this.b, method, ruta, cuerpo); }
 }
