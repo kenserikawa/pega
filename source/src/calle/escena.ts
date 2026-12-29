@@ -1134,7 +1134,8 @@ export class Escena {
   // En el visor los transeúntes van por su número: los demás jugadores, por debajo de cero.
   this.ajenos.poner(this.losDemas(), this.jugador.p, dt, {
    ve: (quien, a) => this.visor.ve(this.mundo(), -1 - quien, a, dt),
-   opaco: a => this.opacidadEn(a),
+   // Todos empiezan en el mismo cruce y nadie choca: quien está dentro de ti no se dibuja.
+   opaco: a => Math.min(this.opacidadEn(a), Math.max(0, Math.min(1, (Math.hypot(a.p[0] - this.jugador.p[0], a.p[1] - this.jugador.p[1]) - 0.4) / 0.4))),
    olvidar: quien => this.visor.olvidar(-1 - quien),
   });
  }
