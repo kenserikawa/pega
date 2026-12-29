@@ -66,7 +66,7 @@ test('castigo: sin almacén, o con él roto, vale lo de esta pestaña', () => {
  const roto = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } } as unknown as Storage;
  for (const a of [null, roto]) {
   const x = new Castigo(a, 'k', () => T0);
-  assert.deepEqual(x.alCargar(), { vigilada: null, espera: null });
+  assert.deepEqual(x.alCargar(), { vigilada: null, espera: null, cogido: false });
   x.vigilar([1, 2], 45);
   assert.deepEqual(x.ahora().vigilada, { p: [1, 2], cuenta: 45 });
  }
@@ -75,8 +75,20 @@ test('castigo: un dato manipulado no rompe nada ni castiga más de la cuenta', (
  const { a, abrir } = pestanas();
  for (const v of ['', '{', '[]', 'null', '{"version":1,"vigilada":{"p":[1],"hasta":9e15}}', '{"version":1,"vigilada":{"p":["a",2],"hasta":1}}', '{"version":1,"espera":{"quedan":-3,"hasta":9e15}}']) {
   a.setItem('k', v);
-  assert.deepEqual(abrir().alCargar(), { vigilada: null, espera: null }, v);
+  assert.deepEqual(abrir().alCargar(), { vigilada: null, espera: null, cogido: false }, v);
  }
  a.setItem('k', JSON.stringify({ version: 1, vigilada: { p: [1, 2], hasta: T0 + 9e9 } }));
  assert.equal(abrir().alCargar().vigilada!.cuenta, AJUSTES.vigilada);
+});
+test('castigo: dice si se cerró con la patrulla encima, y una sola vez', () => {
+ const { abrir, pasan } = pestanas();
+ abrir().alerta([1, 2]);
+ pasan(5);
+ assert.equal(abrir().alCargar().cogido, true);
+ assert.equal(abrir().alCargar().cogido, false, 'la segunda vez, ya estaba contado');
+ abrir().alerta([1, 2]);
+ pasan(600);
+ assert.equal(abrir().alCargar().cogido, false, 'caducada');
+ abrir().vigilar([1, 2], 45);
+ assert.equal(abrir().alCargar().cogido, false, 'solo hay zona vigilada');
 });
