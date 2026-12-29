@@ -65,6 +65,7 @@ import { blancoDe, type SucesoGente, type Transeunte, Transeuntes } from './tran
 import { atlasDeLienzo } from './atlas.ts';
 import { Pegatinas } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
+import { FUENTES } from './fuentes.ts';
 import { MONUMENTOS, Monumentos, obstaculosMonumentos, pisaMonumento } from './monumentos.ts';
 import { Vida } from './vida.ts';
 import { BLANCO, MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
@@ -402,7 +403,7 @@ export class Escena {
   this.grafico = crearGrafico(zona);
   this.maqueta = new Maqueta(this.contorno, this.grafico.terreno, this.materiales);
   this.escena.add(this.grafico.raiz, this.maqueta.raiz);
-  const monumentos = zona.id === 'malasana' ? MONUMENTOS : [], ocupado = obstaculosMonumentos(monumentos);
+  const monumentos = zona.id === 'malasana' ? [...MONUMENTOS, ...FUENTES] : [], ocupado = obstaculosMonumentos(monumentos);
   this.sitiosMonumentos = monumentos.filter(m => !m.deOtro).map(m => m.p);
   this.monumentos = new Monumentos(monumentos, this.grafico.terreno);
   this.escena.add(this.monumentos.raiz);
@@ -456,7 +457,7 @@ export class Escena {
  mundo(): Mundo {
   return this.mundoHecho ??= medido('mundo', () => {
    const m = crearMundo(this.zona, this.vallas, this.vallas.length ? RECINTOS : []);
-   if (this.zona.id === 'malasana') ponerObstaculos(m, obstaculosMonumentos(MONUMENTOS));
+   if (this.zona.id === 'malasana') ponerObstaculos(m, obstaculosMonumentos([...MONUMENTOS, ...FUENTES]));
    return m;
   });
  }

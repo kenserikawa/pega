@@ -13,7 +13,7 @@ import { type Pose, poseRecta } from './poses.ts';
 import type { Terreno } from './terreno.ts';
 
 type V3 = [number, number, number];
-const MARMOL = BLANCO, PIEDRA = SOMBRA, GRANITO = CALZADA, BRONCE = CIELO, LADRILLO = CANTO, AGUA = CANTO, HIERRO = TINTA, SPRAY = '#e0245e';
+export const MARMOL = BLANCO, PIEDRA = SOMBRA, GRANITO = CALZADA, BRONCE = CIELO, LADRILLO = CANTO, AGUA = CANTO, HIERRO = TINTA, SPRAY = '#e0245e';
 /** El bronce en sombra: el pelo, las faldas y lo que se lleva encima, para que se distingan del cuerpo. */
 const PATINA = '#4257aa';
 /** Lo mismo en el mármol. */
@@ -21,15 +21,15 @@ const VETA = CALZADA;
 /** Hasta dónde llega el hombro de un busto, que no tiene brazos (m, con el cuerpo de pie). */
 const HOMBRO = 1.3;
 /** Lo que la obra sigue por debajo del suelo de su centro, para que en cuesta no se vea un hueco (m). */
-const CIMIENTO = 0.6;
+export const CIMIENTO = 0.6;
 
 // ---------- las formas ----------
 
-const mover = (g: THREE.BufferGeometry, p: V3, giro: V3 = [0, 0, 0]) => g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...giro, 'YXZ')), new THREE.Vector3(1, 1, 1)));
+export const mover = (g: THREE.BufferGeometry, p: V3, giro: V3 = [0, 0, 0]) => g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...giro, 'YXZ')), new THREE.Vector3(1, 1, 1)));
 /** Una caja de `y0` a `y1`, centrada en (x, z). */
-const bloque = (ancho: number, y0: number, y1: number, fondo: number, x = 0, z = 0) => new THREE.BoxGeometry(ancho, y1 - y0, fondo).translate(x, (y0 + y1) / 2, z);
-const cilindro = (abajo: number, arriba: number, y0: number, y1: number, caras = 16) => new THREE.CylinderGeometry(arriba, abajo, y1 - y0, caras).translate(0, (y0 + y1) / 2, 0);
-const bola = (r: number, p: V3, escala: V3 = [1, 1, 1]) => new THREE.SphereGeometry(r, 14, 10).scale(...escala).translate(...p);
+export const bloque = (ancho: number, y0: number, y1: number, fondo: number, x = 0, z = 0) => new THREE.BoxGeometry(ancho, y1 - y0, fondo).translate(x, (y0 + y1) / 2, z);
+export const cilindro = (abajo: number, arriba: number, y0: number, y1: number, caras = 16) => new THREE.CylinderGeometry(arriba, abajo, y1 - y0, caras).translate(0, (y0 + y1) / 2, 0);
+export const bola = (r: number, p: V3, escala: V3 = [1, 1, 1]) => new THREE.SphereGeometry(r, 14, 10).scale(...escala).translate(...p);
 /** Con las caras planas, como tallada a golpes. */
 const tallada = (g: THREE.BufferGeometry) => { const s = g.index ? g.toNonIndexed() : g; s.computeVertexNormals(); return s; };
 
@@ -86,7 +86,7 @@ type Estatua = {
 };
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Matrix4();
 
-class Taller {
+export class Taller {
  private pos: number[] = [];
  private nor: number[] = [];
  private col: number[] = [];
@@ -172,13 +172,15 @@ const botas = (color: string, alto = 0.36) => (['I', 'D'] as const).flatMap((l):
 
 // ---------- los monumentos ----------
 
+export type Cota = (x: number, z: number) => number;
 export type Monumento = {
  id: string; nombre: string;
  /** El centro y hacia dónde mira. */
  p: Punto; rumbo: number;
  /** Con lo que choca el cuerpo: círculos [x, z, radio] en las medidas del monumento (mira a +z). */
  choques: [x: number, z: number, r: number][];
- esculpir(t: Taller): void;
+ /** `cota`: lo que sube el suelo en (x, z) respecto al del centro, para lo que ocupa mucho y está en cuesta. */
+ esculpir(t: Taller, cota: Cota): void;
  /** Parte de otro monumento: en el mapa no lleva su propia marca. */
  deOtro?: true;
 };
@@ -388,9 +390,9 @@ export const obstaculosMonumentos = (lista: readonly Monumento[]): Obstaculo[] =
 export const pisaMonumento = (obstaculos: Obstaculo[], p: Punto, bulto = 0.3): boolean => obstaculos.some(o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < o.r + bulto);
 
 /** La forma de un monumento, mirando a +z y con el suelo en y = 0. `modelo`: un gemelo del muñeco, que se queda en la última postura. */
-export function geometriaMonumento(m: Monumento, modelo: Muneco): THREE.BufferGeometry {
+export function geometriaMonumento(m: Monumento, modelo: Muneco, cota: Cota = () => 0): THREE.BufferGeometry {
  const t = new Taller(modelo);
- m.esculpir(t);
+ m.esculpir(t, cota);
  return t.geometria();
 }
 
@@ -418,7 +420,8 @@ export class Monumentos {
   const m = this.lista.find(x => !this.mallas.has(x) && (!p || this.cerca(p, x, AJUSTES.vida.paso)));
   if (!m) return false;
   this.modelo ??= muneco.gemelo(new THREE.MeshToonMaterial());
-  const malla = new THREE.Mesh(geometriaMonumento(m, this.modelo), this.material);
+  const [x0, z0] = m.p, s = Math.sin(m.rumbo), c = Math.cos(m.rumbo), suelo = this.terreno.cota(x0, z0);
+  const malla = new THREE.Mesh(geometriaMonumento(m, this.modelo, (x, z) => this.terreno.cota(x0 + x * c + z * s, z0 - x * s + z * c) - suelo), this.material);
   malla.name = m.id;
   malla.castShadow = malla.receiveShadow = true;
   malla.position.set(m.p[0], this.terreno.cota(...m.p), m.p[1]);
