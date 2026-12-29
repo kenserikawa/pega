@@ -486,7 +486,7 @@ export class Compartido {
    case 'gente': this.gente = m.cuantos; this.cambio(); return;
    case 'firma': void this.recibirFirma(m.id, m.imagen); return;
    case 'cuadro': this.recibirCuadro(m); break;
-   case 'ritmo': case 'ruta': case 'sefue': this.alMoverse(m); return;
+   case 'ritmo': case 'ruta': case 'sefue': case 'lata': this.alMoverse(m); return;
    case 'novedad': this.esperar(m.cuadro, m.novedad); if (this.avanza(m.cuadro, m.novedad)) this.sabido(m.cuadro); break;
    case 'hecho': case 'cupo': case 'no': {
     for (const [clase, id] of this.enVuelo) if (id === m.id) this.enVuelo.delete(clase);

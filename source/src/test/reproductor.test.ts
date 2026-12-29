@@ -2,7 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Reproductor } from '../calle/red/reproductor.ts';
-import type { Muestra } from '../comun/recorrido.ts';
+import { Grabador } from '../calle/red/grabador.ts';
+import { Directo } from '../calle/red/directo.ts';
+import { type Hace, leerPolicia, type Policia } from '../comun/policia.ts';
+import { leerRuta, type Muestra } from '../comun/recorrido.ts';
 
 const en = (t: number, x: number, mas: Partial<Muestra> = {}): Muestra => ({ t, x, y: 0, z: 0, rumbo: 0, gesto: 'pie', ...mas });
 /** El reloj del otro va 5 s por delante. */
@@ -87,4 +90,133 @@ test('no guarda lo ya pasado', () => {
  const r = new Reproductor();
  andar(r, 600_000);
  assert.ok(r.guardadas <= 6, `${r.guardadas}`);
+});
+
+// ---------- cada uno con su retraso, y con su policía ----------
+
+/** Anda a 2 m/s y manda cada `cada` s, diciéndolo. */
+const mandar = (r: Reproductor, quien: number, t: number, cada: number, policia?: Policia) => r.recibir(quien, [en(t - cada * 1000, (t - cada * 1000) * 0.002), en(t, t * 0.002)], t, { cada, policia });
+
+test('a cada uno se le ve con el retraso de su ritmo', () => {
+ const r = new Reproductor();
+ for (let t = 500; t <= 10_000; t += 500) { mandar(r, 1, t, 0.5); if (t % 2000 === 0) mandar(r, 2, t, 2); r.en(t); }
+ const v = r.en(10_000), por = (q: number) => 10_000 - v.find(x => x.quien === q)!.x / 0.002;
+ assert.ok(Math.abs(por(1) - 800) < 50, `${por(1)}`);
+ assert.ok(Math.abs(por(2) - 2300) < 50, `${por(2)}`);
+ assert.deepEqual([r.retrasoDe(1), r.retrasoDe(2), r.retrasoDe(3)], [800, 2300, r.retraso]);
+});
+
+test('a quien está quieto se le acorta de golpe', () => {
+ const r = new Reproductor();
+ r.recibir(1, [en(0, 5)], 0, { cada: 2 });
+ for (let t = 0; t < 9000; t += 50) r.en(t);
+ assert.equal(r.retrasoDe(1), 2300);
+ r.recibir(1, [en(9000, 5)], 9000, { cada: 0.5 });
+ r.en(9016);
+ assert.equal(r.retrasoDe(1), 800);
+});
+
+test('en marcha se le acorta poco a poco, sin dar marcha atrás', () => {
+ const r = new Reproductor();
+ let x = -1, listo = 0;
+ for (let t = 0; t <= 20_000; t += 50) {
+  if (t <= 8000 ? t && t % 2000 === 0 : t % 500 === 0) mandar(r, 1, t, t <= 8000 ? 2 : 0.5);
+  const [v] = r.en(t);
+  if (!v) continue;
+  assert.ok(v.x >= x - 1e-9 && v.x - x < (x < 0 ? 99 : 0.3), `${t}: ${x} -> ${v.x}`);
+  x = v.x;
+  if (!listo && r.retrasoDe(1) === 800) listo = t;
+ }
+ assert.ok(listo > 8500 + 5000 && listo < 8500 + 7000, `${listo}`);
+});
+
+test('al frenar el ritmo no se queda parado ni un momento', () => {
+ const g = new Grabador(), r = new Reproductor();
+ g.ritmo(0.5);
+ for (let t = 0; t <= 40_000; t += 100) {
+  if (t === 10_000) g.ritmo(2);
+  const m = g.apuntar(en(t, t * 0.002));
+  if (m) r.recibir(1, leerRuta(m.tramo)!, t, { cada: m.cada });
+  for (const k of [0, 50]) { const [v] = r.en(t + k); if (t > 2000) assert.ok(v.velocidad > 1.9, `parado a los ${t + k}`); }
+ }
+ assert.equal(r.retrasoDe(1), 2300);
+});
+
+const con = (fase: Policia['fase'], t0: number, t1: number, ...polis: [number, Hace][]): Policia => ({
+ fase, secreta: false, polis: polis.map(([id, gesto]) => ({ id, muestras: [t0, t1].map(t => ({ t, x: t * 0.006, y: 1, z: 3, rumbo: 0.5, gesto })) })),
+ vehiculos: [{ id: 0, clase: 'coche', muestras: [{ t: t0, x: 40, y: 0, z: 0, rumbo: 1, gesto: 'sin' }] }],
+});
+
+test('su policía va con su mismo retraso, a su velocidad y con lo que hace', () => {
+ const r = new Reproductor();
+ for (let t = 500; t <= 10_000; t += 500) { mandar(r, 1, t, 0.5, con('persecucion', t - 500, t, [7, 'porra'])); r.en(t); }
+ const p = r.en(10_000)[0].policia!, [a] = p.polis;
+ assert.deepEqual([p.fase, p.secreta, a.id, a.gesto, a.y, a.z], ['persecucion', false, 7, 'porra', 1, 3]);
+ assert.ok(Math.abs(a.x - 9200 * 0.006) < 0.3 && Math.abs(a.velocidad - 6) < 0.01, `${a.x}, ${a.velocidad}`);
+ assert.deepEqual(p.vehiculos.map(v => [v.clase, v.x, v.gesto, v.velocidad]), [['coche', 40, 'sin', 0]]);
+});
+
+test('nadie se ve antes de aparecer, y la fase cambia cuando toca', () => {
+ const r = new Reproductor(), fases: [number, string | undefined, number | undefined][] = [];
+ for (let t = 500; t <= 6000; t += 100) {
+  if (t % 500 === 0) mandar(r, 1, t, 0.5, t <= 3000 ? con('aviso', t - 500, t) : con('persecucion', t - 500, t, [7, 'corre']));
+  const p = r.en(t)[0].policia;
+  fases.push([t, p?.fase, p?.polis.length]);
+ }
+ const t = fases.find(f => f[1] === 'persecucion')![0];
+ assert.ok(t >= 3500 && t <= 3900, `${t}`);
+ for (const [, fase, n] of fases) if (fase) assert.equal(n, fase === 'persecucion' ? 1 : 0);
+});
+
+test('cuando ya no queda nadie desaparecen al acabar su camino, aunque el jugador siga quieto', () => {
+ const r = new Reproductor(), nadie: Policia = { fase: 'vuelta', secreta: false, polis: [], vehiculos: [] };
+ r.recibir(1, [en(0, 1), en(500, 1)], 500, { cada: 0.5, policia: con('vuelta', 0, 500, [7, 'corre']) });
+ r.recibir(1, [en(500, 1), en(600, 1)], 600, { cada: 0.5, policia: nadie });
+ assert.equal(r.en(1200)[0].policia!.polis.length, 1);
+ assert.equal(r.en(1450)[0].policia, undefined);
+ assert.equal(r.en(60_000)[0].policia, undefined);
+});
+
+test('uno se va y el otro sigue; y si quien huye se desconecta, se van con él', () => {
+ const r = new Reproductor();
+ mandar(r, 1, 500, 0.5, con('persecucion', 0, 500, [7, 'corre'], [8, 'corre']));
+ mandar(r, 1, 1000, 0.5, con('vuelta', 500, 1000, [8, 'corre']));
+ assert.deepEqual(r.en(1200)[0].policia!.polis.map(p => p.id), [7, 8]);
+ assert.deepEqual(r.en(1500)[0].policia!.polis.map(p => p.id), [8]);
+ r.sefue(1);
+ assert.deepEqual(r.en(1900), []);
+});
+
+test('si un policía aparece lejos de donde estaba, no corre hasta allí', () => {
+ const r = new Reproductor();
+ mandar(r, 1, 500, 0.5, con('persecucion', 0, 500, [7, 'corre']));
+ const lejos = con('persecucion', 500, 1000, [7, 'corre']);
+ lejos.polis[0].muestras.forEach(m => { m.z += 40; });
+ mandar(r, 1, 1000, 0.5, lejos);
+ for (let t = 500; t < 1800; t += 20) for (const p of r.en(t)[0].policia?.polis ?? []) assert.ok(p.z === 3 || p.z === 43, `${p.z}`);
+});
+
+test('no guarda de la policía lo ya pasado', () => {
+ const r = new Reproductor();
+ for (let t = 500; t <= 100_000; t += 500) { mandar(r, 1, t, 0.5, con('persecucion', t - 500, t, [7, 'corre'], [8, 'corre'])); r.en(t); }
+ assert.ok(r.guardadas <= 30, `${r.guardadas}`);
+});
+
+test('de un navegador a otro: la policía llega con el recorrido, y la lata se manda y se recibe', () => {
+ let ms = 0;
+ const van: string[] = [], a = new Directo(m => van.push(JSON.stringify(m)), () => ms), b = new Directo(m => van.push(JSON.stringify(m)), () => ms), latas: number[][] = [];
+ a.recibir({ t: 'ritmo', cada: 0.5 });
+ a.alLata = (de, poli) => latas.push([de, poli]);
+ for (; ms <= 3000; ms += 100) {
+  a.apuntar({ x: ms * 0.002, y: 0, z: 0, rumbo: 0, gesto: 'pie' }, { fase: 'persecucion', secreta: true, polis: [{ id: 9, x: 1, y: 0, z: 0, rumbo: 0, gesto: 'corre' }], vehiculos: [] });
+  for (const m of van.splice(0)) { const { t, ...x } = JSON.parse(m); assert.equal(t, 'ruta'); assert.ok(leerPolicia(x.policia)); b.recibir({ t: 'ruta', quien: 5, ...x }); }
+  b.en();
+ }
+ const p = b.en()[0].policia!;
+ assert.deepEqual([p.secreta, p.polis[0].id], [true, 9]);
+ assert.equal(b.retrasoDe(5), 800);
+ b.tirar(5, 9);
+ assert.deepEqual(van.map(m => JSON.parse(m)), [{ t: 'lata', a: 5, poli: 9 }]);
+ a.recibir({ t: 'lata', de: 6, poli: 9 });
+ assert.deepEqual(latas, [[6, 9]]);
 });
