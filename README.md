@@ -59,6 +59,34 @@ La clave no está en el repositorio. Para probar la web contra ese servidor sin 
 
 **La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén. Primero el servidor y después la web: uno nuevo entiende a las webs de antes, y uno viejo le quita al recorrido lo que no conoce (la policía, por ejemplo).
 
+## Cuentas, marcador y estéticas
+
+Sin registrarse se juega solo en local. Con cuenta (se entra con Google, por Supabase) hay online, marcador de rachas y, para quien ha pagado, estéticas del muñeco. Las cuentas van en Supabase y lo demás sigue en Cloudflare: el navegador manda el token de su sesión en el «hola», y el servidor comprueba la firma con las claves públicas del proyecto y lee el perfil (`servidor/src/cuenta.ts`). El diseño, en `docs/superpowers/specs/2026-12-29-cuentas-design.md`.
+
+- **La base:** `supabase/migrations/`. Una tabla, `perfiles` (apodo, pago, aspecto, racha y récord), en la que cada cual lee y cambia solo lo suyo, y de lo suyo, solo el apodo y el aspecto. La racha y el marcador van por funciones (`racha_pieza`, `racha_perdida`, `marcador`): la cuenta la lleva la base, de una en una y con 10 s entre dos piezas.
+- **La web:** `source/src/cuenta/` (sesión, perfil y su enganche con React), sin la librería de Supabase. El menú (`Menu.tsx`) tiene «Jugar en local», «Jugar online» (con candado hasta tener sesión y apodo), el marcador y el aspecto.
+- **Las estéticas:** el catálogo, en `source/src/comun/aspecto.ts`; las formas, en `source/src/calle/atuendo.ts`. El aspecto de los demás lo reparte el servidor, que lo lee de la base: nadie puede ponerse lo que no ha pagado. No cambian cómo se juega.
+- **Pagar:** todavía no hay cobro. `pago` se pone a mano en la base (`update perfiles set pago = true where apodo = '…'`); desde la web no se puede.
+
+**Se enciende con dos variables**, las mismas en la web y en el servidor: `SUPABASE_URL` (`https://<proyecto>.supabase.co`) y `SUPABASE_CLAVE` (la clave *publicable*, que es pública). Sin ellas todo sigue como antes: no hay cuentas y el online va con `?online=1` y la clave.
+
+```bash
+cd source && SUPABASE_URL=… SUPABASE_CLAVE=… npm run build      # la web; con SERVIDOR= y SALIDA= como siempre
+# el servidor: en local, en servidor/.dev.vars; en Cloudflare, en "vars" de wrangler.jsonc
+./node_modules/.bin/wrangler secret put INVITADOS                # opcional: correos que pueden entrar, separados por comas; sin ella, cualquiera con cuenta
+```
+
+Con cuentas, el servidor ya no pide la clave: entra quien tenga sesión, apodo y, si hay `INVITADOS`, esté en la lista. El autor de lo que se pinta es la cuenta, así que se puede borrar desde otro aparato.
+
+**En Supabase hay que dejar hecho, a mano, en su panel:** activar Google en *Authentication → Providers* (con las credenciales de Google Cloud), **desactivar Email** en el mismo sitio (si no, se podría crear una cuenta sin Google) y poner en *URL Configuration* la dirección de la web (`https://kenserikawa.github.io/pega/`) y, para probar, `http://localhost:8765/`.
+
+Para comprobar el proyecto de verdad (permisos, racha, marcador y que el servidor acepta sus tokens), con dos cuentas de prueba de correo y contraseña recién creadas:
+
+```bash
+SUPABASE_URL=… SUPABASE_CLAVE=… CUENTA_A=correo:contraseña CUENTA_B=correo:contraseña \
+  node --experimental-strip-types supabase/herramientas/comprobar.ts
+```
+
 ## Instalarla como app
 
 En Android, con Chrome: menú ⋮ → «Instalar aplicación» (o «Añadir a pantalla de inicio»). En iPhone, con Safari: Compartir → «Añadir a pantalla de inicio». Se abre a pantalla propia, sin la barra del navegador, y necesita conexión: no hay service worker. Lo define `assets/agua.webmanifest`. Si cambias `assets/icon.svg`, ejecuta `source/herramientas/iconos.sh` (Chrome e ImageMagick) para regenerar los PNG.

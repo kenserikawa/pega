@@ -50,7 +50,7 @@ Cada cual lee y cambia solo lo suyo. El marcador es una vista con apodo y récor
 ### Entrada al servidor (Cloudflare)
 
 - El «hola» lleva `token`. Con `SUPABASE_URL` puesta en el Worker, sin token válido no se entra (`fuera: cuenta`); la clave deja de pedirse. Sin ella, como hoy.
-- El autor de lo que se pinta pasa a ser la cuenta (`u:` más su id). Lo pintado con el secreto antiguo se queda sin dueño (son pruebas).
+- El autor de lo que se pinta pasa a ser la cuenta: se guarda el hash de `u:` más su id, así que en la base del servidor no queda de qué cuenta es. Lo pintado con el secreto antiguo se queda sin dueño (son pruebas).
 - `INVITADOS` (secreto del Worker, mío): correos que pueden entrar mientras no se abra a todos. Vacío, entra cualquiera con cuenta.
 - Al entrar, el servidor lee el perfil con el token del propio jugador: sin apodo no pasa, y de ahí saca el aspecto, así que nadie puede ponerse lo que no ha pagado.
 - `VERSION` del protocolo, 3.
@@ -63,7 +63,7 @@ Cada cual lee y cambia solo lo suyo. El marcador es una vista con apodo y récor
 
 ### Estéticas
 
-- Catálogo en `source/src/comun/aspecto.ts`, compartido con el servidor: gorros, mochilas y un «extra» absurdo. Solo cambian el dibujo.
+- Catálogo en `source/src/comun/aspecto.ts`, compartido con el servidor: gorros, cosas que van encima de la mochila y un «extra» absurdo. Solo cambian el dibujo. La mochila en sí no cambia (mío): lleva dentro las latas de verdad, con su física.
 - Se eligen en el menú, con vista previa. Sin pago se ven con candado.
 - Los demás te ven con lo tuyo: el servidor añade el aspecto a tu recorrido.
 - En local, el anónimo no lleva nada (mío).
@@ -82,3 +82,25 @@ Cada cual lee y cambia solo lo suyo. El marcador es una vista con apodo y récor
 - Una cuenta sin pago no puede guardar un aspecto, ni con una llamada a mano.
 - Dos navegadores ven el gorro del otro.
 - La racha no sube más de una pieza por llamada ni más deprisa que la espera.
+
+## Cómo ha quedado (29-12-2026)
+
+Programado en la rama `cuentas`, con `main` (1c3fd08) traído. Proyecto de Supabase `paint-and-run` creado en la UE, con la base aplicada.
+
+**Comprobado**
+
+- Contra Supabase de verdad, con dos cuentas de prueba (`supabase/herramientas/comprobar.ts`): cada cual solo lee y cambia lo suyo; no se puede tocar el pago, la racha ni el récord; sin pago no se guarda un aspecto; el apodo es único sin mirar mayúsculas; la racha sube de una en una y con espera; el marcador solo da apodo y récord; renovar y cerrar la sesión.
+- El servidor en local (wrangler) con tokens de verdad: sin token, con uno falso o con uno retocado, fuera; con uno bueno, dentro, y los demás reciben su aspecto.
+- En el navegador (Chrome sin ventana): el menú sin sesión y con ella; jugar online desde el menú; pasar de local a online y vuelta en plena partida; cerrar sesión jugando; el gorro propio y el de los demás en la calle.
+
+**Sin comprobar**
+
+- La ida y vuelta a Google: faltan las credenciales. Está probado con una Supabase de mentira, y de la de verdad solo que la dirección de canje existe.
+- Que la racha del marcador se apunta al pintar en el navegador: la llamada está probada; el momento en que se hace, no.
+- En el móvil, y en Safari y Firefox.
+
+**Pendiente de decidir o de hacer**
+
+- Apodos ofensivos: no hay filtro ni forma de cambiarlos desde fuera, salvo a mano en la base.
+- Quien cambia de cuenta en el mismo navegador con cosas pendientes de enviar las envía con la cuenta nueva.
+- Los demás no llevan el apodo encima: solo sale en el marcador.

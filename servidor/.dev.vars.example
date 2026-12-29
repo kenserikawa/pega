@@ -6,3 +6,8 @@ DEPURAR=si
 # ABIERTO=si
 # En local no hay jurisdicciones; sin esto se pide «eu».
 JURISDICCION=ninguna
+# Con las dos, solo se entra con cuenta y la clave deja de pedirse (README, «Cuentas»). La segunda es la clave publicable.
+# SUPABASE_URL=https://<proyecto>.supabase.co
+# SUPABASE_CLAVE=sb_publishable_…
+# Correos que pueden entrar, separados por comas; sin ella, cualquiera con cuenta.
+# INVITADOS=

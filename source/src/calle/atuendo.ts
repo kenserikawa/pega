@@ -26,7 +26,7 @@ const FORMAS: Record<Parte, ({ hueso: string; piezas: () => Piezas } | null)[]> 
  ],
  mochila: [
   null,
-  { hueso: 'pecho', piezas: () => [[tubo(0.008, 0.008, 0.72, [-0.2, 0.5, 0.1], 6), TINTA], [caja(0.24, 0.14, 0.008, [-0.325, 0.78, 0.1]), AMARILLO]] },
+  { hueso: 'pecho', piezas: () => [[tubo(0.008, 0.008, 0.72, [-0.2, 0.5, 0.1], 6), TINTA], [caja(0.008, 0.14, 0.24, [-0.2, 0.78, 0.225]), AMARILLO]] },
   { hueso: 'pecho', piezas: () => [-1, 1].map((s): Piezas[number] => [new THREE.BoxGeometry(0.015, 0.44, 0.34).rotateX(s * 0.4).rotateY(s * -0.25).translate(-0.262, 0.14, s * 0.3), CARTON]) },
   { hueso: 'pecho', piezas: () => [[caja(0.012, 0.78, 0.46, [-0.262, -0.22, 0]), ROJO], [caja(0.03, 0.05, 0.34, [-0.05, 0.215, 0]), ROJO]] },
  ],
