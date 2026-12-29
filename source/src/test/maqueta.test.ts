@@ -15,6 +15,18 @@ test('todos los edificios y el límite caben en la maqueta: nada queda colgando'
  const fuera = zona.edificios.flatMap(e => e.planta).concat(zona.limite).filter(p => !dentro(p, c));
  assert.equal(fuera.length, 0, `${fuera.length} puntos fuera, p. ej. ${fuera[0]}`);
 });
+test('tampoco cuelga lo que se dibuja encima: señales, farolas y semáforos caen dentro, y cada edificio entero, también entre esquina y esquina', () => {
+ const fuera = zona.pegables.filter(o => !dentro(o.p, c));
+ assert.equal(fuera.length, 0, `${fuera.length} objetos fuera, p. ej. ${fuera[0]?.id}`);
+ // Un lado largo podría salirse aunque sus dos esquinas estén dentro si el corte tuviera entrantes: se mira cada metro.
+ let lados = 0;
+ for (const e of zona.edificios) for (let i = 0; i + 1 < e.planta.length; i++) {
+  const [a, b] = [e.planta[i], e.planta[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  for (let d = 1; d < l; d += 1) assert.ok(dentro([a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l], c), `un lado de ${e.id} se sale`);
+  lados++;
+ }
+ assert.ok(lados > 10000);
+});
 test('el corte es sencillo y ceñido: menos de 20 esquinas y sin mucho suelo de más', () => {
  assert.ok(c.length < 20, String(c.length));
  const k = Math.abs(areaConSigno(c)) / Math.abs(areaConSigno(zona.limite));

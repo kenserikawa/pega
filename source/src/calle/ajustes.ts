@@ -1,7 +1,25 @@
 // Los valores de la POC de la patrulla, juntos para afinar la dificultad jugando. Metros y segundos, salvo que se diga.
 export const AJUSTES = {
+ /** Si el mapa ampliado para el tiempo. Solo vale jugando en local: en el online el tiempo es de todos y no se para. */
+ mapa: { paraElTiempo: true },
+ /**
+  * El menú. `cruce`: adonde baja «Jugar» la primera vez (#/3d/<cruce>). `paraElTiempo`: abierto en la calle es la pausa (patrulla, tráfico,
+  * semáforos, gente y sonido parados); como con el mapa, en una partida con más gente no debe pararlo.
+  */
+ menu: { cruce: 1071, paraElTiempo: true },
+ /**
+  * La obra: el objetivo en local. Una pieza en cada calle de una lista, en orden; la primera obra tiene `primera` calles y las siguientes, `calles`.
+  * Una pieza cuenta si lleva `metros` de trazo como poco y su pared está a `cerca` m o menos del borde de la calle que toca.
+  */
+ obra: { primera: 4, calles: 6, metros: 4, cerca: 10 },
  /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
  zona: { ancho: 2, alto: 1.5, anchoMax: 3, altoMax: 1.9, abajo: 0.5 },
+ /**
+  * El encuadre al pintar: la zona llega hasta `ancho` y `alto` de la pantalla (de 0, el centro, a 1, el borde), para que se vea pared alrededor;
+  * la cámara se pone `deLado` grados a la derecha de la perpendicular (la mano que pinta no queda detrás del cuerpo) y `deArriba` por encima, mirando al centro de la zona.
+  * El muñeco espera con el eje del cuerpo a `aparte` metros del borde de la zona, fuera de ella, hasta que se empieza a pintar.
+  */
+ pintar: { ancho: 0.76, alto: 0.52, deLado: 12, deArriba: 4, aparte: 0.4 },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */
  esquina: { cruce: 1071 },
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */
@@ -97,6 +115,12 @@ export const AJUSTES = {
   */
  vida: {
   vista: 130, sombra: 75, paso: 15, espera: 2.5,
+  /**
+   * Lo que cambia de un árbol a otro, además de la escala y el porte: el `tronco` mide entre esas veces el de su talla y se `inclina` hasta esos radianes;
+   * `otroBulto`, cuántos (tanto por uno, por talla) llevan un bulto más en la copa; `ramas`, a cuántos se les ven dos ramas de cerca;
+   * `tonos`, cuántos tienen la copa clara y cuántos gris (el resto, azul): los tres son de la paleta.
+   */
+  arboles: { tronco: [0.82, 1.22] as [number, number], inclina: 0.1, otroBulto: [0.15, 0.25, 0.25], ramas: 0.5, tonos: [0.6, 0.28] },
   /**
    * Las palomas: hasta `bandadas` a la vez, de `min` a `max` cada una y nunca más de `maximo`; se posan junto a un banco, una fuente o un
    * árbol a entre `cerca` y `lejos` metros de quien anda, donde no se vea. Echan a volar si alguien se acerca a `susto` metros (a

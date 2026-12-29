@@ -50,7 +50,7 @@ function mismoSitio(a: Elegible, b: Elegible): boolean {
 }
 
 export class Controles {
- /** Se llama la primera vez que alguien mira, anda o toca (para ocultar la pista). */
+ /** Se llama la primera vez que alguien mira, anda o toca (para ocultar la pista del aire). */
  alInteractuar: (() => void) | null = null;
  /** Avisos breves para el visitante (por ejemplo, al tocar un sitio sin calle). */
  alAvisar: ((texto: string) => void) | null = null;
@@ -60,7 +60,7 @@ export class Controles {
  set modoPegar(si: boolean) { this._modoPegar = si; this.cursor = this.seguido = null; }
  /** El giro con el que se pega la pegatina (rad). */
  giro = 0;
- /** Con el Paint abierto: ni las teclas ni los punteros hacen nada. */
+ /** Con el Paint o el mapa abiertos: ni las teclas ni los punteros hacen nada. */
  pausado = false;
  alElegirPared: ((s: Sitio) => void) | null = null;
  /** En modo pegar, un toque en una señal, una farola o un semáforo; si nadie lo recoge, solo se pega en las paredes. */
@@ -356,6 +356,11 @@ export class Controles {
   this.pidiendoCaptura = { x, y };
   // Según el navegador, el fallo llega por la promesa, por pointerlockerror o por los dos.
   try { (this.lienzo.requestPointerLock() as Promise<void> | undefined)?.catch?.(this.fallaCaptura); } catch { this.fallaCaptura(); }
+ }
+
+ /** Vuelve a capturar el ratón tras soltarlo la página (al cerrar el mapa). Si no se puede, un clic lo captura, como siempre. */
+ recapturar() {
+  try { (this.lienzo.requestPointerLock() as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* como arriba */ }
  }
 
  /** El navegador no deja capturar el ratón: ese clic vale como toque, y los siguientes también (salvo si se acaba de soltar). */

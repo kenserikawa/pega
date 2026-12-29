@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { expandirVida } from '../../datos/lib/vida.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { alLado, biciCerca } from '../calle/bici.ts';
+import { alLado, biciCerca, CLASES } from '../calle/bici.ts';
 import { BICIS } from '../calle/bicisMalasana.ts';
 import { obstaculosVida } from '../calle/mobiliario.ts';
 import { crearMundo, estorbo, libre, ponerObstaculos, recintoEn, sobreCalzada } from '../calle/mundo.ts';
@@ -15,7 +15,7 @@ import { zonaReal } from './zonaReal.ts';
 const Z = zonaReal(), M = crearMundo(Z, VALLAS, RECINTOS);
 ponerObstaculos(M, obstaculosVida(expandirVida(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana-vida.json', import.meta.url), 'utf8')))));
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const SITIOS = BICIS.map(([x, z, rumbo]) => ({ p: [x, z] as Punto, rumbo }));
+const SITIOS = BICIS.map(([x, z, rumbo], k) => ({ p: [x, z] as Punto, rumbo, clase: CLASES[k % 2] }));
 
 test('bicis: 30, en la acera, enteras y fuera de recintos, árboles y terrazas', () => {
  assert.equal(SITIOS.length, 30);

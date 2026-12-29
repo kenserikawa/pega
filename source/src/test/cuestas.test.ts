@@ -82,13 +82,15 @@ test('póster propuesto: el mismo sitio que en llano, a su altura sobre la acera
  cerca(enMundo(r.sitio.tramo, r.sitio.s, r.sitio.y, 0).centro[1], cuesta(55, 50) + 1.5, 0.03);
 });
 
-test('zona de pintar: el marco sube con la acera, y la cámara queda a su altura con el mismo puesto que en llano', () => {
+test('zona de pintar: el marco sube con la acera, y la cámara sube con él, con el mismo puesto que en llano', () => {
  const [z, l] = [M, PLANO].map(m => zonaParaPintar(m, [55, 48], []));
  assert.ok(typeof z === 'object' && typeof l === 'object');
  const { centro } = enMundo(z.sitio.tramo, z.sitio.s, z.sitio.y, 0);
  cerca(centro[1], cuesta(centro[0], centro[2]) + 1.45, 0.01);
  const e = distanciaPintar(16 / 10, 65, { ancho: 3, alto: 1.9 }), a = puestoParaPintar(M, z.sitio, [55, 48], e), b = puestoParaPintar(PLANO, l.sitio, [55, 48], e);
- cerca(a.camara[1], centro[1]);
+ cerca(a.camara[1] - centro[1], b.camara[1] - l.sitio.y);
+ assert.ok(a.camara[1] - centro[1] >= 0 && a.camara[1] - centro[1] < 1);
+ cerca(a.mira[1], centro[1]);
  assert.deepEqual([a.pies, a.rumbo, a.camara[0], a.camara[2]], [b.pies, b.rumbo, b.camara[0], b.camara[2]]);
 });
 

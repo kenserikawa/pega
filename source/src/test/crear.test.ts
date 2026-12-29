@@ -8,22 +8,27 @@ import { marcasDeTrazo } from '../comun/marcas.ts';
 import { enMundo, type Sitio, tramos } from '../calle/pared.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { cabeCamara, crearMundo, libre } from '../calle/mundo.ts';
-import { distanciaPintar, pasoLateral, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { camaraPintar, distanciaPintar, ocupaPintar, pasoLateral, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
-test('distanciaPintar: la zona cabe entera y centrada, sin alejarse más de la cuenta; en horizontal cabe también el muñeco', () => {
+test('distanciaPintar: la zona cabe entera, con pared alrededor, sin alejarse más de la cuenta; en horizontal cabe también el muñeco', () => {
  for (const zona of [{ ancho: 2, alto: 1.5 }, { ancho: 3, alto: 1.9 }]) for (const aspecto of [390 / 844, 768 / 1024, 1, 1280 / 800, 16 / 9, 844 / 390]) {
   const d = distanciaPintar(aspecto, 65, zona), x = zona.ancho / 2, y = zona.alto / 2, k = Math.tan((65 * Math.PI) / 360), n = `${aspecto.toFixed(2)} ${d}`;
-  assert.ok(x / (d * k * aspecto) <= 0.91 && y / (d * k) <= 0.67, n);
-  assert.ok(d >= 1.5 && d < 4.5 * x, n);
-  if (aspecto > 1.2) assert.ok((x + 0.4) / ((d - 0.65) * k * aspecto) <= 1.01 && d < 2.3 * x, n);
+  // Vista de lado y de frente, no pasa de lo que dicen los ajustes: queda pared a la vista por los cuatro lados.
+  for (const lado of [1, -1, 0]) { const [a, b] = ocupaPintar(aspecto, 65, zona, d, lado); assert.ok(a <= AJUSTES.pintar.ancho + 1e-9 && b <= AJUSTES.pintar.alto + 1e-9, `${n} ${lado} ${a} ${b}`); }
+  assert.ok(AJUSTES.pintar.ancho <= 0.8 && AJUSTES.pintar.alto <= 0.62);
+  // Y no se aleja de más: al centímetro, llena lo que se le deja (en horizontal manda el muñeco).
+  const [a, b] = ocupaPintar(aspecto, 65, zona, d - 0.02);
+  if (aspecto <= 1.2) assert.ok(a > AJUSTES.pintar.ancho || b > AJUSTES.pintar.alto, `${n} de más`);
+  assert.ok(d >= 1.5 && d < 5.5 * x, n);
+  if (aspecto > 1.2) assert.ok((x + 0.4) / ((d - 0.65) * k * aspecto) <= 1.01 && d < 2.6 * x, n);
  }
 });
 
 
 test('puestoParaPintar: en San Bernardo y lejos de allí la cámara cabe y el muñeco pisa libre', () => {
  const z = zonaReal(), m = crearMundo(z);
- let n = 0;
+ let n = 0, deLado = 0, derecha = 0;
  const vistas = new Set<string>();
  for (const c of [z.cruces.find(k => k.id === AJUSTES.esquina.cruce)!.p, ...z.cruces.map(k => k.p).slice(0, 3)]) for (let x = -28; x <= 28; x += 4) for (let y = -28; y <= 28; y += 4) {
   const p: [number, number] = [c[0] + x, c[1] + y];
@@ -35,17 +40,27 @@ test('puestoParaPintar: en San Bernardo y lejos de allí la cámara cabe y el mu
    const s = puestoParaPintar(m, q.sitio, p, distanciaPintar(aspecto, 65, medidas(q.sitio))), t = `${p} ${aspecto.toFixed(2)}`;
    assert.ok(cabeCamara(m, [s.camara[0], s.camara[2]], s.camara[1], 0.2), `cámara ${t}`);
    assert.ok(libre(m, s.pies), `pies ${t}`);
-   // De frente: la cámara está en la perpendicular del centro de la zona y mira hacia él.
-   const { centro, normal: w } = enMundo(q.sitio.tramo, q.sitio.s, q.sitio.y, 0), cx = centro[0] - s.camara[0], cz = centro[2] - s.camara[2];
-   assert.ok(Math.abs(cx * w[1] - cz * w[0]) < 1e-6 && Math.abs(s.camara[1] - centro[1]) < 1e-9, `centrada ${t}`);
+   // La cámara mira al centro de la zona: de lado (a la derecha si cabe) y algo por encima o, si no cabe, de frente y a su altura.
+   const { centro, normal: w } = enMundo(q.sitio.tramo, q.sitio.s, q.sitio.y, 0), cx = s.camara[0] - centro[0], cz = s.camara[2] - centro[2];
+   const lateral = cx * w[1] - cz * w[0], fuera = cx * w[0] + cz * w[1], d = distanciaPintar(aspecto, 65, medidas(q.sitio));
+   assert.deepEqual(s.mira, centro, `mira ${t}`);
+   assert.ok(fuera > 1, `delante ${t}`);
+   if (Math.abs(lateral) > 1e-6) {
+    const [x, y, z] = camaraPintar(d, Math.sign(lateral));
+    assert.ok(Math.abs(lateral - x) < 1e-6 && Math.abs(fuera - z) < 1e-6 && Math.abs(s.camara[1] - centro[1] - y) < 1e-9, `de lado ${t}`);
+    deLado++; if (lateral > 0) derecha++;
+   } else assert.ok(Math.abs(s.camara[1] - centro[1]) < 1e-9, `de frente ${t}`);
+   // El muñeco sigue mirando a la pared.
    assert.ok(Math.abs(Math.sin(s.rumbo) + w[0]) < 1e-6 && Math.abs(Math.cos(s.rumbo) + w[1]) < 1e-6, `de frente ${t}`);
    // Con sitio, a la izquierda: la mano derecha queda del lado de la pintura.
-   const l = medidas(q.sitio).ancho / 2 + 0.15, izquierda: [number, number] = [centro[0] - w[1] * l + w[0] * 0.65, centro[2] + w[0] * l + w[1] * 0.65];
+   const l = medidas(q.sitio).ancho / 2 + AJUSTES.pintar.aparte, izquierda: [number, number] = [centro[0] - w[1] * l + w[0] * 0.65, centro[2] + w[0] * l + w[1] * 0.65];
    if (libre(m, izquierda)) assert.ok((s.pies[0] - centro[0]) * w[1] - (s.pies[1] - centro[2]) * w[0] < -1, `izquierda ${t}`);
    n++;
   }
  }
  assert.ok(n >= 10, String(n));
+ // Casi siempre hay sitio para verla de lado, y casi siempre a la derecha.
+ assert.ok(deLado >= n * 0.8 && derecha >= deLado * 0.7, `${deLado} ${derecha} de ${n}`);
 });
 
 // ---------- el trazo, con los controles de verdad y una escena de mentira ----------

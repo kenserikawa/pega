@@ -29,8 +29,8 @@ function DibujoLata({ color, cual }: { color: string; cual: number }) {
  </svg>;
 }
 
-/** `numeros`: cada color dice la tecla que lo elige. */
-export function Crear({ numeros, color, grosor, alColor, alBoquilla }: { numeros: boolean; color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void }) {
+/** `numeros`: cada color dice la tecla que lo elige. `alSalir`: en pantalla táctil, el botón de salir va aquí, para que arriba solo quede la línea de aviso. */
+export function Crear({ numeros, color, grosor, alColor, alBoquilla, alSalir }: { numeros: boolean; color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void; alSalir?: () => void }) {
  return <section className="calle-crear" aria-label="Pintar">
   <div className="calle-paint-colores" role="group" aria-label="Colores">
    {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => alColor(c)}>{numeros && <kbd className="calle-numero" aria-hidden="true">{i + 1}</kbd>}</button>)}
@@ -38,6 +38,7 @@ export function Crear({ numeros, color, grosor, alColor, alBoquilla }: { numeros
   <div className="calle-crear-boquillas" role="group" aria-label="Boquilla">
    <DibujoLata color={color} cual={Math.max(0, AJUSTES.boquillas.findIndex(b => b.grosor === grosor))} />
    {AJUSTES.boquillas.map((b, i) => <button key={b.nombre} type="button" title={`Boquilla ${b.nombre.toLowerCase()}`} aria-label={`Boquilla ${b.nombre.toLowerCase()}`} aria-pressed={grosor === b.grosor} onClick={() => alBoquilla(b.grosor)}><DibujoBoquilla cual={i} /></button>)}
+   {alSalir && <button type="button" className="calle-crear-salir" onClick={alSalir}>Salir</button>}
   </div>
  </section>;
 }

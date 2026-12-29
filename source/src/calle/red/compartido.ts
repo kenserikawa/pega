@@ -5,7 +5,7 @@ import { alrededor, aplicar, avanzar, copia, type Cuadro, cuadroDe, piezasDe, ty
 import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, type Marca } from '../../comun/marcas.ts';
 import type { DelNavegador, DelServidor } from '../../comun/protocolo.ts';
 import { type Indice, posicionDe } from '../../comun/sitio.ts';
-import type { Pieza } from '../graffiti.ts';
+import type { Pieza, Trazo } from '../graffiti.ts';
 import type { Pegatina, Poster } from '../guardado.ts';
 import type { Almacen, Pendiente } from './almacen.ts';
 import { type Conexion, type EstadoRed, RELOJ, type Reloj } from './conexion.ts';
@@ -225,6 +225,12 @@ export class Compartido {
  todaMia(id: string): boolean {
   const cuadro = id.slice(0, Math.max(0, id.indexOf(':'))), de = idDeMarca(id);
   return this.nueve.includes(cuadro) && this.enCuadro(cuadro).cuadro.trazos.every(t => t.pieza !== de || this.mias.has(idEnCalle(cuadro, t.id)));
+ }
+
+ /** Mis trazos de una pieza, en orden. `id`: el de la Vista. */
+ misTrazos(id: string): Trazo[] {
+  const cuadro = id.slice(0, Math.max(0, id.indexOf(':'))), de = idDeMarca(id);
+  return this.nueve.includes(cuadro) ? this.enCuadro(cuadro).cuadro.trazos.filter(t => t.pieza === de && this.mias.has(idEnCalle(cuadro, t.id))) : [];
  }
 
  /** El id que tiene en la Vista lo que lleva esta marca (de un trazo, su pieza); null si ahí no se puede poner. */

@@ -4,7 +4,8 @@ import { AMARILLO, NEGRO } from './paleta.ts';
 import type { Medidas } from './pared.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
-const GRUESO = 0.035, RAYA = 0.16, HUECO = 0.11, BORDE = 0.012;
+// Fino, para que lo que se vea sea la pared: 1,8 cm de amarillo y 6 mm de borde.
+const GRUESO = 0.018, RAYA = 0.16, HUECO = 0.11, BORDE = 0.006;
 const DELANTE = 0.004;      // lo amarillo, por delante de su borde
 
 /** Las rayas de un lado de `largo` metros: principio y fin. Empieza y acaba en raya, para que las esquinas queden cerradas. */

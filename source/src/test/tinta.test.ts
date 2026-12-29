@@ -69,6 +69,29 @@ for (const caso of ['llano', 'relieve'] as const)
   }
  });
 
+test('planta baja: a la altura del spray (0,5 a 2,4 m) los machones llevan zócalo y, según la casa, junta, ladrillo o azulejo', () => {
+ const cerca = (x: number, y: number) => Math.abs(x - y) < 1e-6;
+ let conZocalo = 0, comerciales = 0, largas = 0;
+ const estilos = { junta: 0, ladrillo: 0, azulejo: 0, liso: 0 };
+ for (const f of CASOS.llano) {
+  const t = trazosFachada(f), n = vanosDe(f).length;
+  let zocalo = false, junta = false, ladrillo = false, azulejo = false;
+  for (let i = 0; i < t.length; i += 6) {
+   const y0 = t[i + 1], y1 = t[i + 4], horizontal = cerca(y0, y1), l = Math.hypot(t[i + 3] - t[i], t[i + 5] - t[i + 2]);
+   if (horizontal && cerca(y0, 0.5)) zocalo = true;
+   if (!horizontal && l < 1e-6 && cerca(Math.max(y0, y1), 2.6) && (cerca(Math.min(y0, y1), 0.5) || cerca(Math.min(y0, y1), 0.9))) junta = true;
+   if (horizontal && cerca(y0, 1.4) && cerca(l, 0.3)) ladrillo = true;
+   if (horizontal && cerca(y0, 1.3)) azulejo = true;
+  }
+  if (f.casa.comercial) { comerciales++; if (zocalo) conZocalo++; } else assert.ok(!zocalo, 'las viviendas ya llevan su zócalo en cada ventana');
+  if (n < 3) continue;
+  largas++;
+  estilos[junta ? 'junta' : ladrillo ? 'ladrillo' : azulejo ? 'azulejo' : 'liso']++;
+ }
+ assert.ok(conZocalo > comerciales * 0.9, `${conZocalo} de ${comerciales} fachadas comerciales con zócalo`);
+ for (const [k, v] of Object.entries(estilos)) assert.ok(v > largas * 0.08, `${k}: ${v} de ${largas}`);
+});
+
 test('misma zona, mismos trazos', () => {
  const otra = fachadasACalle(zona.edificios, zona.calles);
  assert.equal(otra.length, CASOS.llano.length);
