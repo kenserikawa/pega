@@ -11,7 +11,7 @@ import { DETRAS, lienzoDe, PX } from './piezas.ts';
 import { suavizar } from './spray.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
-const FLOJO = 0.35;    // lo opaco del boceto
+const FLOJO = 0.6;     // lo opaco del boceto: se mezcla en lineal, así que en pantalla queda más claro de lo que parece
 const BORDE = 3;       // px de contorno por fuera: sin él, el crema no se ve en una pared clara ni el negro en una oscura
 const PASO = 0.25;     // de lo que va de una pieza a la siguiente: el boceto, por debajo de la suya; los fallos, por encima
 

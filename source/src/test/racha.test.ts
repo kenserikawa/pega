@@ -47,3 +47,8 @@ test('se guarda y se lee igual; lo que no se entiende es como si no hubiera', ()
  assert.equal(guardarRacha(null, 'k', r), false);
  assert.equal(guardarRacha({ setItem: () => { throw new Error('sin sitio'); } }, 'k', r), false);
 });
+test('racha nueva: una pieza que está a medias todavía puede contar', () => {
+ const r = rachaNueva(['vieja', 'media'], new Set(['media']));
+ assert.equal(sumarPieza(r, { id: 'vieja', vale: true }), r);
+ assert.equal(sumarPieza(r, { id: 'media', vale: true }).cuenta, 1);
+});

@@ -1,0 +1,38 @@
+# Cuaderno de bocetos, etapa 1: resultado
+
+29-12-2026, rama `cuaderno`, desde `main` (`19ddf59`). Sin unir, sin push y sin publicar.
+
+## Comprobado
+
+- Suite entera: 1.509 tests, todos bien.
+- Jugado en Chrome sin ventana, a 1280 × 720 con ratón y a 390 × 844 táctil, sin errores ni avisos en la consola: dibujar la hoja desde el menú, empezarla, salir, verla en los dos mapas, recargar, retomarla y terminarla; empezar otra encima y dejarla caducar; borrar una a medias; cambiar de hoja y a mano alzada; abrir el cuaderno en la acera y que no se abra en la calzada. También a 844 × 390, solo el aspecto.
+- Los testigos, la patrulla y el tráfico estaban parados en las pruebas, para que no cortaran el ciclo.
+
+## El acierto
+
+| Qué se hizo (hoja «RUN» de tres colores) | Acierto |
+|---|---|
+| La R, con 3 cm de temblor | 45 % |
+| La R y la U, con el mismo temblor | terminada, sin pintar la N |
+| Rellenar la pared de coral con la boquilla ancha | 0 % |
+
+Que se termine sin la N es lo que da el 70 % acordado. Si jugando sabe a poco, se sube `boceto.termina` en `ajustes.ts`.
+
+Capturas en `capturas-cuaderno/`.
+
+## Rendimiento al pintar
+
+Mismo sitio, nueve trazos, dos vueltas alternadas en el portátil. En `main`, a mano alzada; en la rama, con boceto.
+
+| | `main` | `cuaderno` |
+|---|---|---|
+| Tiempo por fotograma, mediana | 6,60 y 7,30 ms | 7,50 y 6,60 ms |
+| GPU, mediana | 10,97 y 12,35 ms | 11,62 y 12,14 ms |
+| Tareas largas | ninguna | ninguna |
+
+La diferencia queda dentro de lo que varía una vuelta a otra. Falta medirlo en un móvil de verdad.
+
+## Falta
+
+- Que Ken lo juegue en el móvil y afine margen, porcentaje y caducidad.
+- Las etapas 2 (sentarse) y 3 (online y Supabase).

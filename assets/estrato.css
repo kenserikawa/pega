@@ -109,6 +109,11 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
 .calle-crear .calle-paint-colores button,.calle-crear-boquillas button{width:42px;height:42px}
 .calle-crear-boquillas{display:flex;gap:6px}
+.calle-crear-hoja{flex:1 0 100%;display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+/* Donde cabe, en la misma línea: otra más taparía la pared que se pinta. */
+@media (min-width:840px),(max-height:480px){.calle-crear-hoja{flex:none}}
+.calle-crear-hoja button{min-height:36px;padding:0 10px;display:inline-flex;align-items:center;gap:8px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer}
+.calle-crear-hoja b{padding:2px 8px;border:2px solid #16151c;background:#ffd23f;color:#16151c;font-variant-numeric:tabular-nums}
 .calle-crear-boquillas button{box-sizing:border-box;padding:0;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
 .calle-crear-boquillas button[aria-pressed=true]{background:var(--tinta);color:#fff}
 .calle .calle-pista-crear{bottom:calc(140px + env(safe-area-inset-bottom))}
@@ -145,7 +150,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 /* Paint de la firma: en el móvil, toda la pantalla; desde 600 px, un panel centrado */
 .calle-paint{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(252,252,250,.7)}
 .calle-paint-panel{box-sizing:border-box;width:100%;height:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));background:#fff;outline:none}
-@media (min-width:600px){.calle-paint-panel{width:min(420px,92vw);height:auto;max-height:94vh;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta)}}
+@media (min-width:600px){.calle-paint-panel{width:min(420px,92vw);height:auto;max-height:94vh;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta)}.calle-cuaderno .calle-paint-panel{width:min(680px,92vw)}}
 .calle-paint h2{margin:0;font-size:18px;text-transform:uppercase;letter-spacing:.04em}
 .calle-paint p{margin:0}
 .calle-paint-lienzo{display:block;box-sizing:border-box;width:min(100%,56vh);aspect-ratio:1;margin:0 auto;background:#f4eedf;border:2px solid var(--tinta);touch-action:none;cursor:crosshair}
@@ -159,6 +164,20 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-paint-herramientas .calle-boton[aria-pressed=true],.calle-paint-usar{background:var(--tinta);color:#fff}
 .calle-paint-grosor{display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.06em}
 .calle-paint-grosor input{flex:1;accent-color:var(--tinta)}
+.calle-cuaderno{z-index:15}
+.calle-cuaderno-cabeza{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.calle-cuaderno-hojas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.calle-cuaderno-hojas button{min-height:44px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;gap:4px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;cursor:pointer}
+.calle-cuaderno-hojas button[aria-selected=true]{background:var(--tinta);color:#fff}
+.calle-cuaderno-hojas button:disabled{border-style:dashed;opacity:.6;cursor:default}
+.calle-cuaderno-hoja{position:relative;width:min(100%,64vh);aspect-ratio:4/3;margin:0 auto;box-sizing:border-box;border:2px solid var(--tinta);background:#fff;flex:none}
+.calle-cuaderno-hoja canvas{position:absolute;inset:0;width:100%;height:100%}
+.calle-cuaderno-hoja canvas+canvas{touch-action:none;cursor:crosshair}
+.calle-paint .calle-cuaderno-falta{font-weight:700}
+.calle-cuaderno-mandos{display:flex;flex-wrap:wrap;gap:10px}
+.calle-paint .calle-cuaderno-crew{font-size:12px}
+/* Con el móvil tumbado, los mandos al lado de la hoja: debajo quedarían fuera. */
+@media (max-height:480px){.calle-cuaderno .calle-paint-panel{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto auto auto 1fr;gap:8px 14px;width:min(800px,96vw);padding-top:8px;padding-bottom:8px}.calle-cuaderno-cabeza,.calle-cuaderno-hojas{grid-column:1/-1}.calle-cuaderno-hoja{grid-column:1;grid-row:3/7;width:min(46vw,74vh)}.calle-cuaderno .calle-paint-panel>:nth-child(n+4){grid-column:2}}
 .calle-paint-acciones{display:flex;justify-content:space-between;gap:8px;margin-top:auto}
 .calle-sonido{pointer-events:auto;gap:6px;padding:0 10px;margin-left:auto}
 .calle-sonido[aria-pressed=false]{background:var(--tinta);color:#fff}

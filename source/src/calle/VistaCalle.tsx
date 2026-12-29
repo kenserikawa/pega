@@ -306,7 +306,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  castigo.current ??= crearCastigo();
  // La racha va en su clave. Se parte siempre de lo último guardado, también por otra pestaña.
  const claveRacha = claveLocal(location.pathname, 'racha');
- const [racha, setRacha] = useState(() => leerRacha(almacenLocal(), claveRacha) ?? rachaNueva(graffitiActual.current.piezas.map(p => p.id))), rachaActual = useRef(racha), rachaSinGuardar = useRef(false);
+ const [racha, setRacha] = useState(() => leerRacha(almacenLocal(), claveRacha) ?? rachaNueva(graffitiActual.current.piezas.map(p => p.id), new Set(pendientesActual.current.lista.map(p => p.id)))), rachaActual = useRef(racha), rachaSinGuardar = useRef(false);
  /** La que se ha perdido con el golpe, hasta que sale el cartel del hospital. */
  const rachaPerdida = useRef<Racha | null>(null);
  const cambiarRacha = (f: (r: Racha) => Racha) => {

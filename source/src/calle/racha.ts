@@ -5,8 +5,8 @@
 export type Racha = { version: 1; cuenta: number; record: number; contadas: string[] };
 const RECUERDA = 200;
 
-/** Sin racha todavía. `piezas`, lo que ya estaba pintado: tampoco suma al retocarlo. */
-export const rachaNueva = (piezas: string[]): Racha => ({ version: 1, cuenta: 0, record: 0, contadas: piezas.slice(-RECUERDA) });
+/** Sin racha todavía. `piezas`, lo que ya estaba pintado: tampoco suma al retocarlo. `aMedias`: las que sí sumarán al terminarlas. */
+export const rachaNueva = (piezas: string[], aMedias: Set<string> = new Set()): Racha => ({ version: 1, cuenta: 0, record: 0, contadas: piezas.filter(p => !aMedias.has(p)).slice(-RECUERDA) });
 
 /** Una pieza más; `vale`, si es de las que cuentan. Si no cuenta, devuelve la misma racha. */
 export function sumarPieza(r: Racha, pieza: { id: string; vale: boolean }): Racha {

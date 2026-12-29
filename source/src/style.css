@@ -110,6 +110,8 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-crear .calle-paint-colores button,.calle-crear-boquillas button{width:42px;height:42px}
 .calle-crear-boquillas{display:flex;gap:6px}
 .calle-crear-hoja{flex:1 0 100%;display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+/* Donde cabe, en la misma línea: otra más taparía la pared que se pinta. */
+@media (min-width:840px),(max-height:480px){.calle-crear-hoja{flex:none}}
 .calle-crear-hoja button{min-height:36px;padding:0 10px;display:inline-flex;align-items:center;gap:8px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer}
 .calle-crear-hoja b{padding:2px 8px;border:2px solid #16151c;background:#ffd23f;color:#16151c;font-variant-numeric:tabular-nums}
 .calle-crear-boquillas button{box-sizing:border-box;padding:0;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
@@ -174,6 +176,8 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-paint .calle-cuaderno-falta{font-weight:700}
 .calle-cuaderno-mandos{display:flex;flex-wrap:wrap;gap:10px}
 .calle-paint .calle-cuaderno-crew{font-size:12px}
+/* Con el móvil tumbado, los mandos al lado de la hoja: debajo quedarían fuera. */
+@media (max-height:480px){.calle-cuaderno .calle-paint-panel{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto auto auto 1fr;gap:8px 14px;width:min(800px,96vw);padding-top:8px;padding-bottom:8px}.calle-cuaderno-cabeza,.calle-cuaderno-hojas{grid-column:1/-1}.calle-cuaderno-hoja{grid-column:1;grid-row:3/7;width:min(46vw,74vh)}.calle-cuaderno .calle-paint-panel>:nth-child(n+4){grid-column:2}}
 .calle-paint-acciones{display:flex;justify-content:space-between;gap:8px;margin-top:auto}
 .calle-sonido{pointer-events:auto;gap:6px;padding:0 10px;margin-left:auto}
 .calle-sonido[aria-pressed=false]{background:var(--tinta);color:#fff}
