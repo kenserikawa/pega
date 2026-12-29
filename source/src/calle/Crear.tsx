@@ -29,9 +29,18 @@ function DibujoLata({ color, cual }: { color: string; cual: number }) {
  </svg>;
 }
 
-/** `numeros`: cada color dice la tecla que lo elige. `alSalir`: en pantalla táctil, el botón de salir va aquí, para que arriba solo quede la línea de aviso. */
-export function Crear({ numeros, color, grosor, alColor, alBoquilla, alSalir }: { numeros: boolean; color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void; alSalir?: () => void }) {
+/** `cambiar`: pasa a otra hoja o a mano alzada, hasta el primer trazo. `valor`: lo que lleva, de 0 a 1. `dejar`: la quita de las que están a medias. */
+export type HojaEnPared = { nombre: string; cambiar: (() => void) | null; valor: number | null; dejar: (() => void) | null };
+
+/** `numeros`: cada color dice la tecla que lo elige. `alSalir`: en pantalla táctil, el botón de salir va aquí, para que arriba solo quede la línea de aviso. `hoja`: el boceto que se repasa. */
+export function Crear({ numeros, color, grosor, alColor, alBoquilla, alSalir, hoja = null }: { numeros: boolean; color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void; alSalir?: () => void; hoja?: HojaEnPared | null }) {
  return <section className="calle-crear" aria-label="Pintar">
+  {hoja && <div className="calle-crear-hoja">
+   {hoja.cambiar ? <button type="button" onClick={hoja.cambiar}>{hoja.nombre}<span aria-hidden="true">⟳</span></button> : <span>{hoja.nombre}</span>}
+   {/* Hacia abajo: con 69,9 % todavía no está. */}
+   {hoja.valor !== null && <b role="status">{Math.floor(hoja.valor * 100 + 1e-9)} %</b>}
+   {hoja.dejar && <button type="button" onClick={hoja.dejar}>Dejarla</button>}
+  </div>}
   <div className="calle-paint-colores" role="group" aria-label="Colores">
    {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => alColor(c)}>{numeros && <kbd className="calle-numero" aria-hidden="true">{i + 1}</kbd>}</button>)}
   </div>

@@ -1,0 +1,33 @@
+// Pintar con un boceto delante: qué toca al ponerse ante una pared y qué pasa tras cada trazo. Cuentas puras.
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from './ajustes.ts';
+import { acierto, type Rejilla, rejillaDe, terminada } from './boceto.ts';
+import type { Pieza, Trazo } from './graffiti.ts';
+import type { Mundo } from './mundo.ts';
+import type { Medidas, Sitio } from './pared.ts';
+import { type NoPintar, zonaParaBoceto, zonaParaPintar } from './zonas.ts';
+
+/** `retomar`: una de las que están a medias. `boceto`: una pieza nueva, encima de lo que haya. `mano`: a mano alzada, en `pieza` si ya hay una. */
+export type QuePintar = { que: 'retomar' | 'boceto' | 'mano'; sitio: Sitio; pieza: Pieza | null };
+
+/** `boceto`: si hay una hoja elegida. Donde no cabe (una pared estrecha), a mano alzada. */
+export function quePintar(m: Mundo, desde: { p: Punto; rumbo?: number }, piezas: Pieza[], aMedias: Set<string>, boceto: boolean, pide?: (zona: Medidas) => number): QuePintar | NoPintar {
+ const abiertas = aMedias.size ? piezas.filter(p => aMedias.has(p.id)) : [];
+ if (boceto || abiertas.length) {
+  const q = zonaParaBoceto(m, desde.p, abiertas, pide, desde.rumbo);
+  if (typeof q !== 'string' && (q.pieza || boceto)) return { que: q.pieza ? 'retomar' : 'boceto', ...q };
+ }
+ const q = zonaParaPintar(m, desde.p, piezas, pide, desde.rumbo);
+ return typeof q === 'string' ? q : { que: q.pieza && aMedias.has(q.pieza.id) ? 'retomar' : 'mano', ...q };
+}
+
+/** El boceto no cambia mientras se pinta: su rejilla se hace una vez. */
+const rejillas = new WeakMap<Trazo[], Rejilla>();
+
+/** `gastada`: no le quedan trazos y no ha llegado. */
+export function trasTrazo(boceto: Trazo[], pintados: Trazo[]): { valor: number; fuera: number[]; pasa: 'sigue' | 'terminada' | 'gastada' } {
+ let suya = rejillas.get(boceto);
+ if (!suya) rejillas.set(boceto, suya = rejillaDe(boceto));
+ const a = acierto(suya, rejillaDe(pintados));
+ return { valor: a.valor, fuera: a.fuera, pasa: terminada(a) ? 'terminada' : pintados.length >= AJUSTES.maxTrazos ? 'gastada' : 'sigue' };
+}

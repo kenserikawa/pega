@@ -9,6 +9,7 @@ import { enMundo, type Sitio, tramos } from '../calle/pared.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { cabeCamara, crearMundo, libre } from '../calle/mundo.ts';
 import { camaraPintar, distanciaPintar, ocupaPintar, pasoLateral, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { componente } from './componente.ts';
 import { zonaReal } from './zonaReal.ts';
 
 test('distanciaPintar: la zona cabe entera, con pared alrededor, sin alejarse más de la cuenta; en horizontal cabe también el muñeco', () => {
@@ -214,4 +215,17 @@ test('pasoLateral: el muñeco va detrás de la mano, sin moverse por cada trazo 
   assert.equal(pasoLateral(x, mano + 0.02 * (alcance > 0.2 ? -1 : 1), 1 / 60), x, 'quieto si la mano ya le queda cómoda');
  }
  assert.ok(pasoLateral(-1, 1, 1 / 60) + 1 < 0.08, 'sin saltos');
+});
+
+const { pintar } = await componente('calle/Crear.tsx');
+const PANEL = { numeros: true, color: '#16151c', grosor: 50, alColor() {}, alBoquilla() {} };
+test('al pintar con boceto se ve cuánto se lleva, qué hoja es y, si ya está empezada, «Dejarla»', () => {
+ const a = pintar('Crear', { ...PANEL, hoja: { nombre: 'Hoja 2', cambiar: null, valor: 0.62, dejar() {} } });
+ assert.match(a, /62 %/); assert.match(a, /Hoja 2/); assert.match(a, /Dejarla/);
+ const b = pintar('Crear', { ...PANEL, hoja: { nombre: 'Mano alzada', cambiar() {}, valor: null, dejar: null } });
+ assert.match(b, /<button[^>]*>[^<]*Mano alzada/); assert.doesNotMatch(b, /Dejarla| %/);
+ assert.doesNotMatch(pintar('Crear', { ...PANEL, hoja: null }), /calle-crear-hoja/);
+});
+test('el porcentaje no dice 70 % antes de estar terminada', () => {
+ assert.match(pintar('Crear', { ...PANEL, hoja: { nombre: 'Hoja 2', cambiar: null, valor: 0.699, dejar: null } }), /69 %/);
 });

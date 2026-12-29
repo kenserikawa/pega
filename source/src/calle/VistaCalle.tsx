@@ -7,7 +7,7 @@ import { Brujula } from './Brujula.tsx';
 import { Controles } from './controles.ts';
 import { Escena, type Modo, type SucesoAtropello, type Salida } from './escena.ts';
 import { claveLocal, conFirma, conPegatina, conPoster, deOtraPestana, escribir, GIRO_MAX, GIRO_PEGATINA, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Pegatina, type Poster, sinPegatina, sinPoster } from './guardado.ts';
-import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type Testigo } from './Crear.tsx';
+import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type HojaEnPared, type Testigo } from './Crear.tsx';
 import type { SucesoGente, Transeunte } from './transeuntes.ts';
 import { cambiarGraffiti, conTrazo, type Graffiti, leerGraffiti, llena, medidas, sinPieza, type Trazo } from './graffiti.ts';
 import { Mandos } from './Mandos.tsx';
@@ -24,7 +24,12 @@ import { lineasSalida } from './salida.ts';
 import { CartelSalida } from './Salida.tsx';
 import type { TipoSede } from './sedes.ts';
 import { LeccionRejas, ObraEnCalle, ObraEnMenu } from './Obra.tsx';
-import { conParedAMano, distanciaPintar, type NoPintar, posterAMano, zonaParaPintar } from './zonas.ts';
+import { conParedAMano, distanciaPintar, type NoPintar, posterAMano } from './zonas.ts';
+import { usables } from './cuaderno.ts';
+import { quePintar, trasTrazo } from './intento.ts';
+import { calleEn } from './minimapa.ts';
+import { alPintar, cerrar, conPendiente } from './pendientes.ts';
+import { useBocetos } from './useBocetos.ts';
 import { conTam, nombreTamano, siguienteTamano, type Tam } from './tamano.ts';
 import { type Blanco, cambiarTamano, metrosA, proponer, type Propuesta } from './apuntar.ts';
 import { objetoAMano, type SitioObjeto } from './superficies.ts';
@@ -122,6 +127,8 @@ const NO_PINTAR: Record<NoPintar, string> = {
  lejos: 'Acércate a una pared.',
  'no-cabe': 'Esta pared es demasiado estrecha.', 'sin-hueco': 'Aquí no hay sitio para pintar.',
 };
+/** Lo que se está pintando. `boceto`: el que se repasa, hasta terminarlo. `hoja`: la elegida (null, a mano alzada o una retomada). `empezada`: ya no se cambia de hoja. `desde`: dónde se estaba al empezar. */
+type Pintando = { sitio: Sitio; id: string; boceto: Trazo[] | null; hoja: number | null; valor: number; empezada: boolean; terminada: boolean; desde: { p: [number, number]; rumbo: number } };
 /** El sitio de una pieza, como se guarda y se comparte. */
 const sitioDePieza = (x: Sitio) => ({ edificio: x.tramo.edificio, tramo: x.tramo.indice, s: x.s, y: x.y, ...medidas(x) });
 const UN_PUNTO: Trazo = { color: COLORES[0], grosor: 1, puntos: [0, 0] };
@@ -174,6 +181,8 @@ const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
 
 const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
 const TACTIL = matchMedia('(pointer: coarse)').matches;
+const SIN_BOCETOS = `Dibuja un boceto en tu cuaderno${TACTIL ? '' : ' (L)'} para que la pieza cuente.`, SIN_SITIO_BOCETO = 'Aquí no cabe un boceto: a mano alzada.';
+const MUCHAS = `Tienes ${AJUSTES.pendientes.tope} piezas a medias: termina o deja alguna.`;
 const PISTA_MS = 5000;               // lo que dura la leyenda de la calle desde que se aterriza
 const PISTA = {
  calle: TACTIL ? 'Arrastra para mirar · joystick para andar, al borde para correr' : 'Haz clic para mirar con el ratón',
@@ -280,7 +289,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [capturado, setCapturado] = useState(false);
  const [color, setColor] = useState(COLORES[3]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
  /** La pieza que se está pintando: su pared y su id, también si aún no tiene ningún trazo. */
- const pintando = useRef<{ sitio: Sitio; id: string } | null>(null);
+ const pintando = useRef<Pintando | null>(null), [vueltaPintar, setVueltaPintar] = useState(0);
+ const { cuaderno, cuadernoActual, elegir, pendientes, pendientesActual, cambiarPendientes } = useBocetos(almacenLocal, () => graffitiActual.current.piezas.map(p => p.id));
+ const idsPendientes = pendientes.lista.map(p => p.id).join();
  /** Por qué no se puede pintar aquí, o si hay una pieza que seguir. */
  const [paraPintar, setParaPintar] = useState<NoPintar | 'nueva' | 'seguir'>('lejos');
  /** Si hay una pared o un objeto donde pegar sin moverse. */
@@ -423,6 +434,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Las que hay ya, aunque React aún no se haya enterado. */
  const ponerPiezas = () => escena.current?.piezas.poner([...multitud?.piezas ?? [], ...graffitiActual.current.piezas, ...red?.piezas() ?? []]);
  useEffect(() => { if (estado.tipo === 'lista') ponerPiezas(); }, [graffiti, estado.tipo, multitud, comunes?.piezas]);
+ // Los bocetos de lo que está a medias, en su pared, y el que se está repasando.
+ useEffect(() => {
+  if (estado.tipo !== 'lista') return;
+  const x = pintando.current, l: { id: string; boceto: Trazo[]; sitio?: Sitio }[] = red ? [] : pendientesActual.current.lista.map(({ id, boceto }) => ({ id, boceto }));
+  if (x?.boceto && !l.some(p => p.id === x.id)) l.push({ id: x.id, boceto: x.boceto, sitio: x.sitio });
+  escena.current?.proyectar(l, x?.id ?? null);
+ }, [estado.tipo, red, graffiti, idsPendientes, vueltaPintar, fase]);
  // Lo que lleva puesto el muñeco de quien ha pagado, también en local.
  const aspecto = miCuenta.perfil?.pago ? miCuenta.perfil.aspecto : '';
  useEffect(() => { if (estado.tipo === 'lista') escena.current?.ponerAspecto(aspecto); }, [aspecto, estado.tipo]);
@@ -449,12 +467,12 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  // Pintar: los controles pintan en vez de mirar, y al salir (como sea) la cámara vuelve detrás del muñeco.
  useEffect(() => {
   const c = controles.current;
-  if (c) c.modoCrear = fase === 'crear' && pintando.current ? { ...pintando.current, color, grosor } : null;
+  if (c) c.modoCrear = fase === 'crear' && pintando.current ? { sitio: pintando.current.sitio, id: pintando.current.id, color, grosor } : null;
   escena.current?.ponerLata(color, grosor);
- }, [fase, color, grosor, estado.tipo]);
+ }, [fase, color, grosor, estado.tipo, vueltaPintar]);
  useEffect(() => {
   if (fase !== 'crear') return;
-  return () => { controles.current?.soltarTrazo(); escena.current?.crear(null); if (pintando.current) alDejarPieza.current(pintando.current); pintando.current = null; };
+  return () => { controles.current?.soltarTrazo(); escena.current?.crear(null); if (red && pintando.current) alDejarPieza.current(pintando.current); pintando.current = null; escena.current?.marcarFallos(null, []); setVueltaPintar(n => n + 1); };
  }, [fase]);
  // Andando se mira cada poco si aquí se puede pintar o pegar, para decirlo en los botones.
  useEffect(() => {
@@ -465,13 +483,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (!e || !c || (antes && Math.hypot(c.p[0] - antes[0], c.p[1] - antes[1]) < 0.3 && Math.abs(c.rumbo - antes[2]) < 0.1)) return;
    antes = [c.p[0], c.p[1], c.rumbo];
    const q = dondePintar();
-   setParaPintar(typeof q === 'string' ? q : q.pieza ? 'seguir' : 'nueva');
+   setParaPintar(typeof q === 'string' ? q : (red ? q.pieza : q.que === 'retomar') ? 'seguir' : 'nueva');
    setAMano(!!posterAMano(e.mundo(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.mundo(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current));
   };
   mirar();
   const t = setInterval(mirar, 250);
   return () => clearInterval(t);
- }, [fase, modo, graffiti, comunes?.piezas]);
+ }, [fase, modo, graffiti, comunes?.piezas, idsPendientes]);
  // La vigilancia va con la hora real: al bajar a la calle, o si cambia en otra pestaña, se pone al día.
  useEffect(() => {
   if (estado.tipo !== 'lista' || modo !== 'calle') return;
@@ -576,7 +594,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
  const despegar = () => {
   if (elegido?.comun) void red?.quitar(elegido.id);
-  else if (elegido?.tipo === 'pieza') cambiar(g => sinPieza(g, elegido.id));
+  else if (elegido?.tipo === 'pieza') { cambiar(g => sinPieza(g, elegido.id)); dejarla(elegido.id); }
   else if (elegido?.tipo === 'pegatina') { if (guardar(sinPegatina(actual.current.datos, elegido.id)) === 'lleno') setNota('No queda espacio para guardar el cambio: la pegatina sigue ahí.'); }
   else if (elegido && guardar(sinPoster(actual.current.datos, elegido.id)) === 'lleno') setNota('No queda espacio para guardar el cambio: el póster sigue ahí.');
   setElegido(null);
@@ -652,10 +670,15 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
 
  // ---------- pintar ----------
- const dondePintar = () => {
+ /** Con qué hoja se pintaría: la última usada, si se puede y caben más piezas a medias. En la calle compartida, todavía sin bocetos. */
+ const hojaDe = () => { const { ultima } = cuadernoActual.current; return red || ultima === null || pendientesActual.current.lista.length >= AJUSTES.pendientes.tope ? null : ultima; };
+ const dondePintar = (hoja = hojaDe(), desde: Pintando['desde'] = aqui()) => {
   const e = escena.current!;
-  return zonaParaPintar(e.mundo(), e.calleActual.p, red ? red.piezas() : graffitiActual.current.piezas, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide), e.calleActual.rumbo);
+  return quePintar(e.mundo(), desde, red ? red.piezas() : graffitiActual.current.piezas, new Set(red ? [] : pendientesActual.current.lista.map(p => p.id)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide));
  };
+ const aqui = (): Pintando['desde'] => { const c = escena.current!.calleActual; return { p: [c.p[0], c.p[1]], rumbo: c.rumbo }; };
+ /** La quita de las que están a medias; lo pintado se queda. */
+ const dejarla = (id: string) => { if (pendientesActual.current.lista.some(p => p.id === id)) cambiarPendientes(x => cerrar(x, id)); };
  /** Trepando o con el vigilante detrás no se pinta ni se pega: lo dice y devuelve true. */
  const noSePuede = () => {
   const e = escena.current, por = e?.trepando ? TREPANDO : e?.perseguido ? TE_SIGUEN : null;
@@ -668,19 +691,59 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (alerta) { setNota(EN_ALERTA); return; }
   if (!escena.current?.latas) { setNota(SIN_LATAS); return; }
   if (vigilada) { setNota(`Zona vigilada: ${vigilada} s. Aléjate o espera.`); return; }
-  const q = dondePintar();
+  const desde = aqui(), hoja = hojaDe(), q = dondePintar(hoja, desde);
   if (typeof q === 'string') { setNota(NO_PINTAR[q]); return; }
   // En una de todos siempre cabe: se va lo más antiguo.
-  if (!red && q.pieza && llena(q.pieza)) { setNota('Esta pieza ya está llena.'); return; }
+  if (!red && q.que === 'mano' && q.pieza && llena(q.pieza)) { setNota('Esta pieza ya está llena.'); return; }
   const id = q.pieza?.id ?? (red ? red.idDe(marcasDeTrazo(idMarca('g'), sitioDePieza(q.sitio), UN_PUNTO)[0]) : nuevoId('g'));
   if (!id) { setNota(NO_PINTAR['sin-hueco']); return; }
   if (!conAviso(empezarACrear)) return;
   controles.current?.soltarRaton();
   setElegido(null);
-  pintando.current = { sitio: q.sitio, id };
+  const suya = q.que === 'retomar' ? pendientesActual.current.lista.find(p => p.id === id) : undefined;
+  const x: Pintando = pintando.current = { sitio: q.sitio, id, boceto: suya?.boceto ?? (q.que === 'boceto' ? cuadernoActual.current.hojas[hoja!].trazos : null), hoja: q.que === 'boceto' ? hoja : null, valor: suya?.valor ?? 0, empezada: !!suya, terminada: false, desde };
+  if (suya) { const r = trasTrazo(suya.boceto, q.pieza!.trazos); x.valor = r.valor; escena.current!.marcarFallos(id, r.fuera); }
+  else if (!red && q.que === 'mano') {
+   if (pendientesActual.current.lista.length >= AJUSTES.pendientes.tope) setNota(MUCHAS);
+   else if (!usables(cuadernoActual.current).length) setNota(SIN_BOCETOS);
+   else if (hoja !== null) setNota(SIN_SITIO_BOCETO);
+  }
   escena.current!.crear(q.sitio);
   setPista(x => ({ ...x, calle: false }));
   setFase('crear');
+ };
+ /** Las que se pueden elegir al pintar; null, a mano alzada. */
+ const opciones = (): (number | null)[] => (red || pendientesActual.current.lista.length >= AJUSTES.pendientes.tope ? [null] : [...usables(cuadernoActual.current), null]);
+ /** Pasa a la hoja siguiente o a mano alzada. Solo antes del primer trazo. */
+ const otraHoja = () => {
+  const x = pintando.current, l = opciones(), e = escena.current;
+  if (!x || !e || x.empezada || l.length < 2) return;
+  const hoja = l[(l.indexOf(x.hoja) + 1) % l.length], q = dondePintar(hoja, x.desde);
+  if (typeof q === 'string') return;
+  if (hoja !== null && q.que !== 'boceto') { setNota(SIN_SITIO_BOCETO); return; }
+  if (q.pieza && llena(q.pieza)) { setNota('La pieza que hay aquí ya está llena.'); return; }
+  const igual = q.sitio.s === x.sitio.s && medidas(q.sitio).ancho === medidas(x.sitio).ancho && medidas(q.sitio).alto === medidas(x.sitio).alto;
+  pintando.current = { ...x, sitio: q.sitio, id: q.pieza?.id ?? nuevoId('g'), hoja, boceto: hoja === null ? null : cuadernoActual.current.hojas[hoja].trazos };
+  elegir(hoja);
+  controles.current?.soltarTrazo();
+  if (!igual) e.crear(q.sitio);
+  setVueltaPintar(n => n + 1);
+ };
+ /** Lo que cambia en el boceto tras un trazo: lo que lleva y, si toca, terminada o sin trazos que gastar. */
+ const alAvanzar = (x: Pintando, boceto: Trazo[], trazos: Trazo[]) => {
+  const { valor, fuera, pasa } = trasTrazo(boceto, trazos);
+  x.valor = valor;
+  if (pasa === 'sigue') {
+   const { centro } = enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, SEPARACION), p: [number, number] = [centro[0], centro[2]];
+   cambiarPendientes(l => alPintar(l.lista.some(y => y.id === x.id) ? l : conPendiente(l, { id: x.id, boceto, valor, queda: AJUSTES.pendientes.caduca, p, calle: calleEn(zona?.calles ?? [], p) ?? '' }), x.id, valor), x.id);
+  } else {
+   cambiarPendientes(l => cerrar(l, x.id));
+   x.boceto = null;
+   x.terminada = pasa === 'terminada';
+   setNota(x.terminada ? 'Pieza terminada.' : 'Te has quedado sin trazos: esta pieza se queda como está.');
+   if (x.terminada) alDejarPieza.current(x);
+  }
+  escena.current?.marcarFallos(pasa === 'sigue' ? x.id : null, fuera);
  };
  // Cada trazo se guarda al levantar el dedo.
  const alTrazo = (t: Trazo) => {
@@ -695,9 +758,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (suya && llena(suya)) { setNota('Esta pieza ya está llena: este trazo no se guarda.'); return; }
   const r = cambiar(g => conTrazo(g, { id: x.id, ...sitioDePieza(x.sitio) }, t));
   ponerPiezas(); // ya, sin esperar a React: si no, el trazo parpadearía
+  x.empezada = true;
+  const trazos = graffitiActual.current.piezas.find(p => p.id === x.id)?.trazos;
+  if (trazos && x.boceto) alAvanzar(x, x.boceto, trazos);
+  setVueltaPintar(n => n + 1);
   if (r === 'lleno') setNota('No queda espacio: este trazo se perderá al recargar.');
   else if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: lo pintado se perderá al recargar.');
-  else if (!antes.piezas.length) setNota('Guardado en este navegador. Los demás todavía no lo ven.');
+  else if (!antes.piezas.length && !x.terminada) setNota('Guardado en este navegador. Los demás todavía no lo ven.');
  };
  const flechaA = (q: readonly [number, number]) => {
   const e = escena.current!, p = e.calleActual.p;
@@ -806,14 +873,14 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const callesObra = useMemo(() => (plan ? callesDeObra(plan, obra.numero) : []), [plan, obra.numero]);
  const tocaCalle = callesObra[obra.hechas.length] ?? null;
  const [finObra, setFinObra] = useState(false);
- /** Al salir de «Pintar»: si la pieza está en la calle que toca y tiene trazo de sobra, cuenta. */
+ /** Una pieza que puede contar para la racha y la obra. En local, al terminar su boceto; en la calle compartida, al salir de «Pintar», si tiene trazo de sobra. */
  const alDejarPieza = useRef<(x: { sitio: Sitio; id: string }) => void>(() => {});
  alDejarPieza.current = x => {
   // En la calle compartida, solo cuenta lo que ha pintado uno.
   const trazos = red ? red.misTrazos(x.id) : graffitiActual.current.piezas.find(p => p.id === x.id)?.trazos;
   if (!trazos?.length) return;
   // La racha, en cualquier calle; la obra, solo en la que toca.
-  const vale = metrosDePieza({ trazos }) >= AJUSTES.obra.metros;
+  const vale = !red || metrosDePieza({ trazos }) >= AJUSTES.obra.metros;
   const llevaba = rachaActual.current.cuenta;
   cambiarRacha(r => sumarPieza(r, { id: x.id, vale }));
   // La del marcador solo cuenta lo pintado online y con sesión, y la lleva la base.
@@ -825,7 +892,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (r.paso !== 'hecha' && r.paso !== 'terminada') return;
   ponerObra(r.obra);
   if (r.paso === 'terminada') setFinObra(true);
-  else setNota(`${tocaCalle}, hecha: ${r.obra.hechas.length} de ${callesObra.length}. Ahora, ${callesObra[r.obra.hechas.length]}.`);
+  else setNota(`${red ? '' : 'Pieza terminada. '}${tocaCalle}, hecha: ${r.obra.hechas.length} de ${callesObra.length}. Ahora, ${callesObra[r.obra.hechas.length]}.`);
  };
  // El final: en cuanto se ha salido de pintar y no hay nadie detrás, el menú con la obra terminada.
  useEffect(() => { if (finObra && fase === 'nada' && !alerta) { setFinObra(false); mirabaConRaton.current = false; setMenu(true); } }, [finObra, fase, alerta]);
@@ -862,7 +929,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   e.preventDefault();
   if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
   ({
-   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa,
+   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa, hoja: otraHoja, dejar: dejarElegida,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
@@ -882,16 +949,26 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Null con el aviso, el Paint o el mapa abiertos, que llevan sus propios botones. */
  const momento: Momento | null = estado.tipo !== 'lista' || conDialogo(fase) || fase === 'mapa' ? null : modo === 'aire' ? 'aire' : fase === 'nada' ? 'calle' : fase;
  const dejar = () => setFase('nada'), salto = valla ? 'Trepar' : bici === 'montado' ? 'Bajar' : 'Saltar';
+ /** La pieza elegida, si está a medias: se deja como está. */
+ const aMediasElegida = !red && elegido?.tipo === 'pieza' && !elegido.comun && pendientes.lista.some(p => p.id === elegido.id) ? elegido.id : null;
+ const dejarElegida = () => { if (aMediasElegida) { dejarla(aMediasElegida); setElegido(null); setConfirmar(false); } };
  const deQuitar = (): (Mando & { soloTeclado?: boolean })[] => {
   if (!elegido || (elegido.comun && !esComun(elegido))) return [];
   const pieza = elegido.tipo === 'pieza', nombre = paraQuitar(elegido.tipo, deQuien(elegido, !!elegido.comun, red));
   if (!nombre) return [];
   return confirmar
    ? [{ tecla: 'Delete', rotulo: 'Supr', nombre: pieza ? '¿Borrar? Sí' : '¿Despegar? Sí', al: despegar, principal: true }, { tecla: 'Escape', rotulo: 'Esc', nombre: 'No', al: () => setConfirmar(false) }]
-   : [{ tecla: 'Delete', rotulo: 'Supr', nombre, al: () => setConfirmar(true) }];
+   : [{ tecla: 'Delete', rotulo: 'Supr', nombre, al: () => setConfirmar(true) }, ...(aMediasElegida ? [{ tecla: 'x', rotulo: 'X', nombre: 'Dejarla', al: dejarElegida }] : [])];
  };
  // Quitado mientras se juega (AEREA_DESDE_LA_CALLE): la vista aérea sigue ahí, solo falta el botón para subir.
  const aerea: Mando[] = AEREA_DESDE_LA_CALLE ? [{ tecla: 'm', rotulo: 'M', nombre: 'Vista aérea', al: subir, apagado: !!alerta }] : [];
+ /** El boceto que se repasa, para el panel de pintar. */
+ const x = fase === 'crear' && !red ? pintando.current : null, cuadernoVacio = !usables(cuaderno).length;
+ const enPared: HojaEnPared | null = !x || (cuadernoVacio && !x.boceto && !x.terminada) ? null : {
+  nombre: x.terminada ? 'Terminada' : x.hoja !== null ? `Hoja ${x.hoja + 1}` : x.boceto ? 'A medias' : 'Mano alzada',
+  cambiar: !x.empezada && opciones().length > 1 ? otraHoja : null, valor: x.boceto ? x.valor : null,
+  dejar: x.boceto && x.empezada ? () => { dejarla(x.id); setNota('Se queda como está.'); setFase('nada'); } : null,
+ };
  /** Lo que se puede hacer ahora. `soloTeclado`: en pantalla táctil ya está en la paleta. */
  const acciones: (Mando & { soloTeclado?: boolean })[] = momento === null ? [] : {
   aire: () => [{ tecla: 'm', rotulo: 'M', nombre: 'Bajar a la calle', al: bajar }],
@@ -902,6 +979,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    { tecla: 'r', rotulo: 'R', nombre: 'Cambiar firma', al: () => setFase('cambiar') },
   ],
   crear: () => [
+   ...(enPared?.cambiar ? [{ tecla: 'h', rotulo: 'H', nombre: 'Otra hoja', al: otraHoja, soloTeclado: true }] : []),
    { tecla: 'q', rotulo: 'Q', nombre: '← Color', al: () => alColor(-1), soloTeclado: true },
    { tecla: 'e', rotulo: 'E', nombre: 'Color →', al: () => alColor(1), soloTeclado: true },
    { tecla: 'z', rotulo: 'Z', nombre: 'Más fino', al: () => alBoquilla(-1), soloTeclado: true },
@@ -958,7 +1036,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    : fase === 'crear'
     ? !(comunes ?? graffiti).piezas.some(p => p.id === pintando.current?.id) && !alerta && !testigo && !nota && !aviso && <p className="calle-pista calle-pista-crear">{TACTIL ? 'Arrastra por la pared para pintar' : 'Arrastra por la pared para pintar · la rueda cambia la boquilla'}</p>
    : pista[modo] && <p className="calle-pista">{PISTA[modo]}</p>)}
-  {enCalle && fase === 'crear' && <Crear numeros={!TACTIL} color={color} grosor={grosor} alColor={setColor} alBoquilla={setGrosor} alSalir={TACTIL ? dejar : undefined} />}
+  {enCalle && fase === 'crear' && <Crear numeros={!TACTIL} color={color} grosor={grosor} alColor={setColor} alBoquilla={setGrosor} alSalir={TACTIL ? dejar : undefined} hoja={enPared} />}
   {enCalle && <div ref={barra} className="calle-stamina" style={{ visibility: fase === 'nada' ? undefined : 'hidden' }} aria-hidden="true"><span>Stamina</span><svg viewBox="0 0 24 24"><circle cx="15.5" cy="4" r="2.5" />{[5, 2.2].map(g => <path key={g} d="M13.5 8 9.5 13l4 3-1 5M9.5 13l-2 4H3M13.5 8 9 7.5 6.5 10.5M13.5 8l2.5 3.5h4" fill="none" stroke={g === 5 ? undefined : '#ffd23f'} strokeWidth={g} />)}</svg><i /></div>}
   {enCalle && escena.current && <Velocimetro escena={escena.current} visible={fase === 'nada'} />}
   {enCalle && escena.current && <MinimapaCalle escena={escena.current} visible={fase === 'nada'} alAbrir={abrirMapa} />}

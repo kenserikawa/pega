@@ -109,6 +109,9 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
 .calle-crear .calle-paint-colores button,.calle-crear-boquillas button{width:42px;height:42px}
 .calle-crear-boquillas{display:flex;gap:6px}
+.calle-crear-hoja{flex:1 0 100%;display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+.calle-crear-hoja button{min-height:36px;padding:0 10px;display:inline-flex;align-items:center;gap:8px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer}
+.calle-crear-hoja b{padding:2px 8px;border:2px solid #16151c;background:#ffd23f;color:#16151c;font-variant-numeric:tabular-nums}
 .calle-crear-boquillas button{box-sizing:border-box;padding:0;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--tinta);background:#fff;color:var(--tinta);cursor:pointer}
 .calle-crear-boquillas button[aria-pressed=true]{background:var(--tinta);color:#fff}
 .calle .calle-pista-crear{bottom:calc(140px + env(safe-area-inset-bottom))}
