@@ -1,7 +1,7 @@
 // Las hojas del cuaderno y su guardado.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cambiarHoja, CREW, CUADERNO_NUEVO, elegirHoja, leerCuaderno, usables } from '../calle/cuaderno.ts';
+import { cambiarHoja, CREW, CUADERNO_NUEVO, elegirHoja, hojaParaPintar, leerCuaderno, usables } from '../calle/cuaderno.ts';
 import type { Trazo } from '../calle/graffiti.ts';
 
 const CLAVE = 'estrato.v2:/pega/:cuaderno';
@@ -51,4 +51,13 @@ test('cuaderno: sin sitio para guardar, el cambio sigue en memoria, también el 
 test('cuaderno: solo se elige una hoja que se pueda pintar', () => {
  const c = cambiarHoja(falso(), CLAVE, CUADERNO_NUEVO, 1, [T], 1).datos;
  assert.equal(elegirHoja(c, 1).ultima, 1); assert.equal(elegirHoja(c, 2).ultima, null); assert.equal(elegirHoja(elegirHoja(c, 1), null).ultima, null);
+});
+test('cuaderno: se pinta con la última hoja usada; si no hay, con la primera que se pueda, aunque no se haya cerrado el cuaderno', () => {
+ const a = falso();
+ assert.equal(hojaParaPintar(CUADERNO_NUEVO), null);
+ const una = cambiarHoja(a, CLAVE, CUADERNO_NUEVO, 1, [T], 1).datos;
+ assert.equal(hojaParaPintar(leerCuaderno(a, CLAVE)), 1);
+ const dos = elegirHoja(cambiarHoja(a, CLAVE, una, 3, [T], 2).datos, 1);
+ assert.equal(hojaParaPintar(elegirHoja(dos, 3)), 3);
+ assert.equal(hojaParaPintar(cambiarHoja(a, CLAVE, dos, 1, [], 3).datos), 3);
 });

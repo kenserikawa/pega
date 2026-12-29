@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
 import type { Pieza, Trazo } from '../calle/graffiti.ts';
-import { quePintar, trasTrazo } from '../calle/intento.ts';
+import { quePintar, siguienteQue, trasTrazo } from '../calle/intento.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import { ZONA_PRUEBA } from './zonaPrueba.ts';
 
@@ -37,4 +37,10 @@ test('delante de otra pieza, el boceto va encima, en una nueva; a mano alzada, s
 });
 test('lejos de las paredes no se pinta de ninguna manera', () => {
  assert.equal(quePintar(M, { p: [55, 30], rumbo: 0 }, [], new Set(), true), 'lejos');
+});
+test('cambiar de hoja: se salta lo que aquí no vale y vuelve a empezar', () => {
+ const vale = (x: number | null) => (x === null ? null : `hoja ${x}`), l = [1, 2, 3, null];
+ assert.deepEqual(siguienteQue(l, 1, vale), { cual: 2, q: 'hoja 2' });
+ assert.deepEqual(siguienteQue(l, 3, vale), { cual: 1, q: 'hoja 1' }); // a mano alzada no se puede: la pieza está llena
+ assert.equal(siguienteQue([1, null], 1, vale), null);
 });

@@ -13,13 +13,14 @@ export function useBocetos(almacen: () => Storage | null, piezas: () => Iterable
  const poner = (c: Cuaderno, guardado: boolean) => { cuadernoActual.current = c; sinGuardar.current = !guardado; setCuaderno(c); return guardado; };
  /** Cambia una hoja; devuelve si se ha podido guardar. */
  const dibujar = useCallback((n: number, trazos: Trazo[]) => { const r = cambiarHoja(almacen(), claves.cuaderno, cuadernoActual.current, n, trazos, Date.now()); return poner(r.datos, r.guardado); }, []);
- /** La hoja con la que se pinta; null, a mano alzada. */
- const elegir = useCallback((n: number | null) => { const c = elegirHoja(cuadernoActual.current, n); if (c.ultima !== cuadernoActual.current.ultima) poner(c, guardarCuaderno(almacen(), claves.cuaderno, c)); }, []);
- /** `pintada`: a la que se le acaba de pintar algo. */
+ /** La hoja con la que se pinta desde ahora. */
+ const elegir = useCallback((n: number) => { const c = elegirHoja(cuadernoActual.current, n); if (c.ultima !== cuadernoActual.current.ultima) poner(c, guardarCuaderno(almacen(), claves.cuaderno, c)); }, []);
+ /** `pintada`: a la que se le acaba de pintar algo. Devuelve si se ha podido guardar. */
  const cambiarPendientes = useCallback((f: (x: Pendientes) => Pendientes, pintada: string | null = null) => {
-  const x = guardarPendientes(almacen(), claves.pendientes, f(pendientesActual.current), pintada);
+  const { datos: x, guardado } = guardarPendientes(almacen(), claves.pendientes, f(pendientesActual.current), pintada);
   pendientesActual.current = x;
   setPendientes(x);
+  return guardado;
  }, []);
  /** Lo que cambia a cada segundo (el tiempo): sin guardar ni volver a pintar la interfaz. */
  const alPasar = useCallback((x: Pendientes) => { pendientesActual.current = x; }, []);

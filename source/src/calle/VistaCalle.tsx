@@ -26,8 +26,8 @@ import type { TipoSede } from './sedes.ts';
 import { LeccionRejas, ObraEnCalle, ObraEnMenu } from './Obra.tsx';
 import { conParedAMano, distanciaPintar, type NoPintar, posterAMano } from './zonas.ts';
 import { Cuaderno } from './Cuaderno.tsx';
-import { usables } from './cuaderno.ts';
-import { quePintar, trasTrazo } from './intento.ts';
+import { hojaParaPintar, usables } from './cuaderno.ts';
+import { quePintar, siguienteQue, trasTrazo } from './intento.ts';
 import { calleEn } from './minimapa.ts';
 import { alPintar, cerrar, conPendiente, pasar } from './pendientes.ts';
 import { useBocetos } from './useBocetos.ts';
@@ -603,7 +603,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   setFase('aviso');
   return false;
  };
- useEffect(() => { if (fase === 'aviso') return () => devolverFoco.current(); }, [fase]);
+ useEffect(() => { if (fase === 'aviso' || fase === 'cuaderno') return () => devolverFoco.current(); }, [fase]);
  const entendido = () => {
   avisado.current = true;
   try { localStorage.setItem(CLAVE_AVISO, '1'); } catch { /* vale hasta recargar */ }
@@ -699,7 +699,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
 
  // ---------- pintar ----------
  /** Con qué hoja se pintaría: la última usada, si se puede y caben más piezas a medias. En la calle compartida, todavía sin bocetos. */
- const hojaDe = () => { const { ultima } = cuadernoActual.current; return red || ultima === null || pendientesActual.current.lista.length >= AJUSTES.pendientes.tope ? null : ultima; };
+ const hojaDe = () => (red || pendientesActual.current.lista.length >= AJUSTES.pendientes.tope ? null : hojaParaPintar(cuadernoActual.current));
  const dondePintar = (hoja = hojaDe(), desde: Pintando['desde'] = aqui()) => {
   const e = escena.current!;
   return quePintar(e.mundo(), desde, red ? red.piezas() : graffitiActual.current.piezas, new Set(red ? [] : pendientesActual.current.lista.map(p => p.id)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide));
@@ -746,13 +746,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const otraHoja = () => {
   const x = pintando.current, l = opciones(), e = escena.current;
   if (!x || !e || x.empezada || l.length < 2) return;
-  const hoja = l[(l.indexOf(x.hoja) + 1) % l.length], q = dondePintar(hoja, x.desde);
-  if (typeof q === 'string') return;
-  if (hoja !== null && q.que !== 'boceto') { setNota(SIN_SITIO_BOCETO); return; }
-  if (q.pieza && llena(q.pieza)) { setNota('La pieza que hay aquí ya está llena.'); return; }
+  // Aquí puede no caber un boceto, o estar llena la pieza sobre la que se pintaría a mano alzada: esas se saltan.
+  const otra = siguienteQue(l, x.hoja, h => { const q = dondePintar(h, x.desde); return typeof q === 'string' || (h !== null && q.que !== 'boceto') || (q.pieza && llena(q.pieza)) ? null : q; });
+  if (!otra) { setNota('Aquí no se puede cambiar.'); return; }
+  const { cual: hoja, q } = otra;
   const igual = q.sitio.s === x.sitio.s && medidas(q.sitio).ancho === medidas(x.sitio).ancho && medidas(q.sitio).alto === medidas(x.sitio).alto;
   pintando.current = { ...x, sitio: q.sitio, id: q.pieza?.id ?? nuevoId('g'), hoja, boceto: hoja === null ? null : cuadernoActual.current.hojas[hoja].trazos };
-  elegir(hoja);
+  if (hoja !== null) elegir(hoja); // a mano alzada, solo esta vez
   controles.current?.soltarTrazo();
   if (!igual) e.crear(q.sitio);
   setVueltaPintar(n => n + 1);
@@ -761,9 +761,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const alAvanzar = (x: Pintando, boceto: Trazo[], trazos: Trazo[]) => {
   const { valor, fuera, pasa } = trasTrazo(boceto, trazos);
   x.valor = valor;
+  let guardado = true;
   if (pasa === 'sigue') {
    const { centro } = enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, SEPARACION), p: [number, number] = [centro[0], centro[2]];
-   cambiarPendientes(l => alPintar(l.lista.some(y => y.id === x.id) ? l : conPendiente(l, { id: x.id, boceto, valor, queda: AJUSTES.pendientes.caduca, p, calle: calleEn(zona?.calles ?? [], p) ?? '' }), x.id, valor), x.id);
+   guardado = cambiarPendientes(l => alPintar(l.lista.some(y => y.id === x.id) ? l : conPendiente(l, { id: x.id, boceto, valor, queda: AJUSTES.pendientes.caduca, p, calle: calleEn(zona?.calles ?? [], p) ?? '' }), x.id, valor), x.id);
+   if (!guardado) setNota('No queda espacio: esta pieza a medias perderá su boceto al recargar.');
   } else {
    cambiarPendientes(l => cerrar(l, x.id));
    x.boceto = null;
@@ -772,6 +774,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (x.terminada) alDejarPieza.current(x);
   }
   escena.current?.marcarFallos(pasa === 'sigue' ? x.id : null, fuera);
+  return guardado;
  };
  // Cada trazo se guarda al levantar el dedo.
  const alTrazo = (t: Trazo) => {
@@ -788,11 +791,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   ponerPiezas(); // ya, sin esperar a React: si no, el trazo parpadearía
   x.empezada = true;
   const trazos = graffitiActual.current.piezas.find(p => p.id === x.id)?.trazos;
-  if (trazos && x.boceto) alAvanzar(x, x.boceto, trazos);
+  const guardada = !trazos || !x.boceto || alAvanzar(x, x.boceto, trazos);
   setVueltaPintar(n => n + 1);
   if (r === 'lleno') setNota('No queda espacio: este trazo se perderá al recargar.');
   else if (r === 'sin-guardar') setNota('No se puede guardar en este navegador: lo pintado se perderá al recargar.');
-  else if (!antes.piezas.length && !x.terminada) setNota('Guardado en este navegador. Los demás todavía no lo ven.');
+  else if (!antes.piezas.length && !x.terminada && guardada) setNota('Guardado en este navegador. Los demás todavía no lo ven.');
  };
  const flechaA = (q: readonly [number, number]) => {
   const e = escena.current!, p = e.calleActual.p;
@@ -954,6 +957,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   }
   if (!menu) mirabaConRaton.current = capturado;
   setElegido(null); setConfirmar(false);
+  devolverFoco.current = recordarFoco();
   setFase('cuaderno');
  };
  const cerrarCuaderno = (n: number) => {

@@ -31,3 +31,9 @@ export function trasTrazo(boceto: Trazo[], pintados: Trazo[]): { valor: number; 
  const a = acierto(suya, rejillaDe(pintados));
  return { valor: a.valor, fuera: a.fuera, pasa: terminada(a) ? 'terminada' : pintados.length >= AJUSTES.maxTrazos ? 'gastada' : 'sigue' };
 }
+
+/** La opción que va después de `actual`, dando la vuelta y saltándose las que no valen (`probar` da null); null si no hay otra. */
+export function siguienteQue<T, Q>(l: T[], actual: T, probar: (x: T) => Q | null): { cual: T; q: Q } | null {
+ for (let k = 1, i = l.indexOf(actual); k < l.length; k++) { const cual = l[(i + k) % l.length], q = probar(cual); if (q !== null) return { cual, q }; }
+ return null;
+}

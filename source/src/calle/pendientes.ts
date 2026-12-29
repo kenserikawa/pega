@@ -32,15 +32,14 @@ export function leerPendientes(a: Pick<Storage, 'getItem'> | null, clave: string
 
 /**
  * Guarda, junto con lo que haya dejado otra pestaña: lo cerrado en cualquiera de las dos lo está, y de cada una vale el tiempo más corto,
- * salvo de `pintada`, que se acaba de pintar aquí. Si no se puede guardar, sigue en memoria.
+ * salvo de `pintada`, que se acaba de pintar aquí. `guardado`: si no se ha podido, sigue solo en memoria.
  */
-export function guardarPendientes(a: Storage | null, clave: string, x: Pendientes, pintada: string | null = null): Pendientes {
+export function guardarPendientes(a: Storage | null, clave: string, x: Pendientes, pintada: string | null = null): { datos: Pendientes; guardado: boolean } {
  const otra = leerPendientes(a, clave), cerradas = [...new Set([...otra.cerradas, ...x.cerradas])].slice(-RECUERDA), no = new Set(cerradas);
  const suyas = new Map(otra.lista.map(p => [p.id, p])), mias = new Set(x.lista.map(p => p.id));
  const lista = [...x.lista.map(p => { const q = suyas.get(p.id); return q && p.id !== pintada && q.queda < p.queda ? q : p; }), ...otra.lista.filter(p => !mias.has(p.id))].filter(p => !no.has(p.id));
- const r: Pendientes = { version: 1, lista, cerradas };
- try { a?.setItem(clave, JSON.stringify(r)); } catch { /* sigue en memoria */ }
- return r;
+ const datos: Pendientes = { version: 1, lista, cerradas };
+ try { a?.setItem(clave, JSON.stringify(datos)); return { datos, guardado: !!a }; } catch { return { datos, guardado: false }; }
 }
 
 /** Con una más; la misma si ya están todas las que caben. */

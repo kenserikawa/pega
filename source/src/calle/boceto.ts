@@ -53,16 +53,17 @@ export function acierto(boceto: Rejilla, pintado: Rejilla): Acierto {
  // el número que tiene en la otra rejilla cada color; -1, ninguno
  const pasa = (de: Rejilla, a: Rejilla) => [0, ...de.colores.map(c => a.colores.indexOf(c) + 1 || -1)];
  const enPintado = pasa(boceto, pintado), enBoceto = pasa(pintado, boceto);
- let total = 0, cubierto = 0, libres = 0;
+ let total = 0, cubierto = 0, libres = 0, manchados = 0;
  for (let i = 0; i < W * H; i++) {
   const b = boceto.celdas[i], p = pintado.celdas[i];
   if (b) { total++; if (cerca(pintado, i, v => v === enPintado[b])) cubierto++; }
-  else if (!cerca(boceto, i, v => v > 0)) libres++;
+  else if (!cerca(boceto, i, v => v > 0)) { libres++; if (cerca(pintado, i, v => v > 0)) manchados++; }
   if (p && !cerca(boceto, i, v => v === enBoceto[p])) fuera.push(i);
  }
  if (!total) return { valor: 0, cubierto, fuera, total };
- // La segunda resta es para los bocetos grandes: sin ella, con uno de un color bastaría rellenar la pared.
- const quita = resta * Math.max(0, fuera.length / total - perdon, libres ? Math.min(1, fuera.length / libres) : 0);
+ // La segunda resta, la parte del hueco manchada, es para los bocetos grandes: sin ella bastaría rellenar la pared. Se mide con el mismo margen
+ // que lo cubierto: si no, un zigzag de líneas sueltas cubriría mucho y mancharía poco.
+ const quita = resta * Math.max(0, fuera.length / total - perdon, libres ? manchados / libres : 0);
  return { valor: Math.max(0, Math.min(1, cubierto / total - quita)), cubierto, fuera, total };
 }
 

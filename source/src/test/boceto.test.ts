@@ -74,3 +74,9 @@ test('acierto: con tres letras parecidas, sin una no se termina; con las tres y 
  const tiembla = RUN.map(x => { const p: number[] = []; for (let i = 0; i + 3 < x.puntos.length; i += 2) for (let k = 0; k <= 8; k++) for (const e of [0, 1]) p.push(Math.round(x.puntos[i + e] + (x.puntos[i + 2 + e] - x.puntos[i + e]) * k / 8 + 30 * (e ? Math.cos(p.length * 0.85) : Math.sin(p.length * 1.05)))); return { ...x, puntos: p }; });
  const a = mide(RUN, tiembla); assert.ok(terminada(a), `con temblor: ${a.valor}`);
 });
+test('acierto: un zigzag por toda la pared no termina un boceto relleno, con ninguna boquilla ni separación', () => {
+ const zigzag = (paso: number, grosor: number) => { const p: number[] = []; let d = 990; for (let y = 740; y >= -740; y -= paso, d = -d) p.push(-d, y, d, y); return [t(R, grosor, ...p)]; };
+ for (const b of [relleno(R, -800, -500, 800, 500), relleno(R, -600, -350, 600, 350)]) for (const g of [20, 50, 110]) for (const paso of [60, 100, 150, 180, 220]) {
+  const a = mide(b, zigzag(paso, g)); assert.ok(!terminada(a), `boquilla ${g}, cada ${paso} mm: ${a.valor}`);
+ }
+});

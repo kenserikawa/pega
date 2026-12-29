@@ -26,24 +26,24 @@ test('pendientes: pintarla le devuelve su tiempo, y mientras se pinta no corre',
  assert.equal(pasar(x, 900, 'g1').x.lista[0].queda, 600);
 });
 test('pendientes: al recargar siguen, con su boceto y lo que les quedaba', () => {
- const a = falso(), x = guardarPendientes(a, CLAVE, pasar(UNA, 250, null).x);
+ const a = falso(), x = guardarPendientes(a, CLAVE, pasar(UNA, 250, null).x).datos;
  assert.deepEqual(leerPendientes(a, CLAVE), x);
  assert.deepEqual(x.lista[0], P('g1', { queda: 350 }));
 });
 test('pendientes: dos pestañas no se pisan, y lo cerrado no vuelve', () => {
  const a = falso();
  guardarPendientes(a, CLAVE, UNA);
- let otra = guardarPendientes(a, CLAVE, conPendiente(SIN_PENDIENTES, P('g2')));
+ let otra = guardarPendientes(a, CLAVE, conPendiente(SIN_PENDIENTES, P('g2'))).datos;
  assert.deepEqual(otra.lista.map(p => p.id).sort(), ['g1', 'g2']);
  guardarPendientes(a, CLAVE, cerrar(otra, 'g1'));
- otra = guardarPendientes(a, CLAVE, otra); // esta todavía la cree abierta
+ otra = guardarPendientes(a, CLAVE, otra).datos; // esta todavía la cree abierta
  assert.deepEqual(otra.lista.map(p => p.id), ['g2']);
 });
 test('pendientes: entre dos pestañas manda la que menos tiempo le ve, salvo que se haya pintado aquí', () => {
  const a = falso();
  guardarPendientes(a, CLAVE, pasar(UNA, 100, null).x);
- assert.equal(guardarPendientes(a, CLAVE, UNA).lista[0].queda, 500);
- const pintada = guardarPendientes(a, CLAVE, alPintar(leerPendientes(a, CLAVE), 'g1', 0.6), 'g1');
+ assert.equal(guardarPendientes(a, CLAVE, UNA).datos.lista[0].queda, 500);
+ const pintada = guardarPendientes(a, CLAVE, alPintar(leerPendientes(a, CLAVE), 'g1', 0.6), 'g1').datos;
  assert.deepEqual([pintada.lista[0].queda, pintada.lista[0].valor], [600, 0.6]);
 });
 test('pendientes: 20 a la vez como mucho', () => {
@@ -64,5 +64,10 @@ test('pendientes: lo roto se descarta de una en una; sin almacén, sigue en memo
  const c = leerPendientes(falso({ [CLAVE]: JSON.stringify({ version: 1, lista: [P('g1'), ...malas], cerradas: ['g8', 3] }) }), CLAVE);
  assert.deepEqual([c.lista, c.cerradas], [[P('g1')], ['g8']]);
  for (const t of ['{', 'null', '{"version":3}']) assert.deepEqual(leerPendientes(falso({ [CLAVE]: t }), CLAVE), SIN_PENDIENTES);
- assert.deepEqual(guardarPendientes(null, CLAVE, UNA), UNA);
+ assert.deepEqual(guardarPendientes(null, CLAVE, UNA), { datos: UNA, guardado: false });
+});
+test('pendientes: si no cabe en el almacén, lo dice y sigue en memoria', () => {
+ const lleno = { getItem: () => null, setItem() { throw new DOMException('', 'QuotaExceededError'); } } as unknown as Storage;
+ assert.deepEqual(guardarPendientes(lleno, CLAVE, UNA), { datos: UNA, guardado: false });
+ assert.equal(guardarPendientes(falso(), CLAVE, UNA).guardado, true);
 });

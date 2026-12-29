@@ -5,7 +5,7 @@ import { faltaEnHoja } from './boceto.ts';
 import { esTrazo, type Trazo } from './graffiti.ts';
 
 export type Hoja = { trazos: Trazo[]; cambiada: number };
-/** `ultima`: la hoja con la que se pinta; null, a mano alzada. */
+/** `ultima`: la última hoja con la que se ha pintado; null, ninguna todavía. */
 export type Cuaderno = { version: 1; hojas: Hoja[]; ultima: number | null };
 export const CREW = 0;
 
@@ -18,6 +18,9 @@ const lista = (h: Hoja) => faltaEnHoja(h.trazos) === null;
 export const usables = (c: Cuaderno): number[] => c.hojas.flatMap((h, n) => (lista(h) ? [n] : []));
 
 export const elegirHoja = (c: Cuaderno, n: number | null): Cuaderno => ({ ...c, ultima: n !== null && c.hojas[n] && lista(c.hojas[n]) ? n : null });
+
+/** Con la que se pinta: la última usada o, si no hay, la primera que se pueda; null, ninguna. */
+export const hojaParaPintar = (c: Cuaderno): number | null => c.ultima ?? usables(c)[0] ?? null;
 
 function leerHoja(x: unknown): Hoja {
  const h = x as Partial<Hoja> | null | undefined;
