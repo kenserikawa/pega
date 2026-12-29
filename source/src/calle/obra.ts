@@ -107,12 +107,12 @@ export function metrosDePieza(p: Pick<Pieza, 'trazos'>): number {
 
 export type Paso = 'nada' | 'poco' | 'hecha' | 'terminada';
 /**
- * Se acaba de dejar una pieza: `metros` de trazo y a `lejos` m de la calle que toca (null si esa calle no existe).
- * 'poco': está en su calle pero le falta trazo. 'hecha': cuenta. 'terminada': cuenta y era la última.
+ * Una pieza (`vale`, si es de las que cuentan) a `lejos` m de la calle que toca (null si esa calle no existe).
+ * 'poco': está en su calle pero no vale. 'hecha': cuenta. 'terminada': cuenta y era la última.
  */
-export function avanzarObra(o: Obra, total: number, pieza: { id: string; metros: number; lejos: number | null }): { obra: Obra; paso: Paso } {
+export function avanzarObra(o: Obra, total: number, pieza: { id: string; vale: boolean; lejos: number | null }): { obra: Obra; paso: Paso } {
  if (o.hechas.length >= total || pieza.lejos === null || pieza.lejos > AJUSTES.obra.cerca || o.hechas.includes(pieza.id)) return { obra: o, paso: 'nada' };
- if (pieza.metros < AJUSTES.obra.metros) return { obra: o, paso: 'poco' };
+ if (!pieza.vale) return { obra: o, paso: 'poco' };
  const obra = { ...o, hechas: [...o.hechas, pieza.id] };
  return { obra, paso: obra.hechas.length >= total ? 'terminada' : 'hecha' };
 }

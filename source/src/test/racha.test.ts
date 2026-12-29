@@ -3,15 +3,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { guardarRacha, leerRacha, perderRacha, type Racha, rachaNueva, sumarPieza } from '../calle/racha.ts';
 
-const con = (r: Racha, ...ids: string[]) => ids.reduce((x, id) => sumarPieza(x, { id, metros: 5 }), r);
+const con = (r: Racha, ...ids: string[]) => ids.reduce((x, id) => sumarPieza(x, { id, vale: true }), r);
 const almacen = (x: Record<string, string> = {}) => ({ x, getItem: (k: string) => x[k] ?? null, setItem: (k: string, v: string) => { x[k] = v; } });
 
 test('cuenta con 4 m de trazo o más, y cada pieza una vez', () => {
  const r = rachaNueva([]);
- assert.equal(sumarPieza(r, { id: 'a', metros: 3.9 }), r);
- const uno = sumarPieza(r, { id: 'a', metros: 4 });
+ assert.equal(sumarPieza(r, { id: 'a', vale: false }), r);
+ const uno = sumarPieza(r, { id: 'a', vale: true });
  assert.equal(uno.cuenta, 1);
- assert.equal(sumarPieza(uno, { id: 'a', metros: 9 }), uno);
+ assert.equal(sumarPieza(uno, { id: 'a', vale: true }), uno);
  assert.equal(con(uno, 'b', 'c').cuenta, 3);
 });
 

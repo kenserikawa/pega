@@ -63,20 +63,19 @@ test('todas las calles del plan se pueden hacer: tienen una pared ante la que po
 });
 
 test('una pieza cuenta si está en la calle que toca y tiene trazo de sobra; la última termina la obra', () => {
- const m = AJUSTES.obra.metros;
  assert.equal(metrosDePieza({ trazos: [{ color: '#000', grosor: 1, puntos: [0, 0, 3000, 0, 3000, 4000] }, { color: '#000', grosor: 1, puntos: [0, 0, 0, 500] }] }), 7.5);
  let o = OBRA_NUEVA;
- assert.equal(avanzarObra(o, 2, { id: 'a', metros: m, lejos: AJUSTES.obra.cerca + 1 }).paso, 'nada', 'en otra calle');
- assert.equal(avanzarObra(o, 2, { id: 'a', metros: m, lejos: null }).paso, 'nada');
- assert.equal(avanzarObra(o, 2, { id: 'a', metros: m - 0.1, lejos: 3 }).paso, 'poco');
- assert.equal(avanzarObra(o, 2, { id: 'a', metros: m - 0.1, lejos: 3 }).obra, o);
- let r = avanzarObra(o, 2, { id: 'a', metros: m, lejos: 3 });
+ assert.equal(avanzarObra(o, 2, { id: 'a', vale: true, lejos: AJUSTES.obra.cerca + 1 }).paso, 'nada', 'en otra calle');
+ assert.equal(avanzarObra(o, 2, { id: 'a', vale: true, lejos: null }).paso, 'nada');
+ assert.equal(avanzarObra(o, 2, { id: 'a', vale: false, lejos: 3 }).paso, 'poco');
+ assert.equal(avanzarObra(o, 2, { id: 'a', vale: false, lejos: 3 }).obra, o);
+ let r = avanzarObra(o, 2, { id: 'a', vale: true, lejos: 3 });
  assert.equal(r.paso, 'hecha'); o = r.obra;
  assert.deepEqual(o.hechas, ['a']);
- assert.equal(avanzarObra(o, 2, { id: 'a', metros: m * 3, lejos: 3 }).paso, 'nada', 'la misma pieza no vale para dos calles');
- r = avanzarObra(o, 2, { id: 'b', metros: m, lejos: 0 });
+ assert.equal(avanzarObra(o, 2, { id: 'a', vale: true, lejos: 3 }).paso, 'nada', 'la misma pieza no vale para dos calles');
+ r = avanzarObra(o, 2, { id: 'b', vale: true, lejos: 0 });
  assert.equal(r.paso, 'terminada'); o = r.obra;
- assert.equal(avanzarObra(o, 2, { id: 'c', metros: m, lejos: 0 }).paso, 'nada', 'terminada, no sigue contando');
+ assert.equal(avanzarObra(o, 2, { id: 'c', vale: true, lejos: 0 }).paso, 'nada', 'terminada, no sigue contando');
  assert.deepEqual(otraObra(o), { version: 1, numero: 1, hechas: [], visto: [] });
  assert.deepEqual(OBRA_NUEVA.hechas, [], 'la obra nueva no se ha tocado');
 });

@@ -7,7 +7,7 @@ import { idMarca, leerMarca } from '../comun/marcas.ts';
 import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
 import { crearMundo, libre, pegadoAPoste, poseCruce, puntoDeAcera, RADIO_POSTE, sobreCalzada } from '../calle/mundo.ts';
 import { ALCANCE, enMundo, sitioTocado, type Sitio, tramos } from '../calle/pared.ts';
-import { conParedAMano, paredParaPoster, puestoParaObjeto, puestoParaPegar, distanciaPintar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { conParedAMano, paredParaPoster, puestoParaObjeto, puestoParaPegar, distanciaPintar, puestoParaPintar, zonaParaBoceto, zonaParaPintar } from '../calle/zonas.ts';
 import { FAROLA } from '../calle/objetos.ts';
 import { objetoAMano, puntoDe, type SitioObjeto, superficies } from '../calle/superficies.ts';
 import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
@@ -271,4 +271,23 @@ test('pintar: lo que se puede pintar en el barrio, con cualquier boquilla y hast
   }
  });
  assert.ok(tamanos.has('3x1.9') && tamanos.size >= 3, [...tamanos].join());
+});
+
+test('zonaParaBoceto: siempre 2 × 1,5 m, aunque quepa más', () => {
+ const r = zonaParaBoceto(M, [55, 48], []), mano = zonaParaPintar(M, [55, 48], []);
+ assert.ok(typeof r === 'object' && typeof mano === 'object');
+ assert.ok(mano.sitio.ancho! > 2);
+ assert.deepEqual([r.sitio.ancho, r.sitio.alto, r.sitio.y, r.pieza], [2, 1.5, 1.25, null]);
+});
+test('zonaParaBoceto: solo se retoma lo que está a medias', () => {
+ const media = { ...pieza(5.5), id: 'media' };
+ const r = zonaParaBoceto(M, [55, 48], [media]);
+ assert.ok(typeof r === 'object'); assert.equal(r.pieza, media); assert.equal(r.sitio.s, 5.5);
+});
+test('zonaParaBoceto: donde no caben 2 m, no se proyecta', () => {
+ assert.equal(zonaParaBoceto(M, [100.75, 98.5], []), 'no-cabe');
+});
+test('zonaParaPintar: con dos piezas en el mismo sitio, la de encima', () => {
+ const r = zonaParaPintar(M, [55, 48], [{ ...pieza(5), id: 'abajo' }, { ...pieza(5), id: 'encima' }]);
+ assert.ok(typeof r === 'object'); assert.equal(r.pieza?.id, 'encima');
 });

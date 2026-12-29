@@ -813,14 +813,14 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const trazos = red ? red.misTrazos(x.id) : graffitiActual.current.piezas.find(p => p.id === x.id)?.trazos;
   if (!trazos?.length) return;
   // La racha, en cualquier calle; la obra, solo en la que toca.
-  const metros = metrosDePieza({ trazos });
+  const vale = metrosDePieza({ trazos }) >= AJUSTES.obra.metros;
   const llevaba = rachaActual.current.cuenta;
-  cambiarRacha(r => sumarPieza(r, { id: x.id, metros }));
+  cambiarRacha(r => sumarPieza(r, { id: x.id, vale }));
   // La del marcador solo cuenta lo pintado online y con sesión, y la lleva la base.
   if (red && miCuenta.dentro && rachaActual.current.cuenta > llevaba) miCuenta.pieza();
   if (!zona || !tocaCalle) return;
   const { centro } = enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, SEPARACION);
-  const r = avanzarObra(obraActual.current, callesObra.length, { id: x.id, metros, lejos: haciaCalle(zona.calles, tocaCalle, [centro[0], centro[2]])?.d ?? null });
+  const r = avanzarObra(obraActual.current, callesObra.length, { id: x.id, vale, lejos: haciaCalle(zona.calles, tocaCalle, [centro[0], centro[2]])?.d ?? null });
   if (r.paso === 'poco') setNota(`Para la obra, la pieza de ${tocaCalle} tiene que ser más grande.`);
   if (r.paso !== 'hecha' && r.paso !== 'terminada') return;
   ponerObra(r.obra);

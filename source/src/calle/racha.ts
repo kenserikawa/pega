@@ -1,6 +1,5 @@
 // La racha: cuántas piezas llevas seguidas sin que te pillen ni te maten, y la mejor. Va en su propia clave (estrato.v2:<ruta>:racha):
 // perderla no toca lo pintado, lo pegado ni la obra. Cuentas puras: las usa la vista y se prueban solas.
-import { AJUSTES } from './ajustes.ts';
 
 /** `contadas`: las últimas piezas que ya han contado. No se vacía al perder la racha: retocarlas no la devuelve. */
 export type Racha = { version: 1; cuenta: number; record: number; contadas: string[] };
@@ -9,9 +8,9 @@ const RECUERDA = 200;
 /** Sin racha todavía. `piezas`, lo que ya estaba pintado: tampoco suma al retocarlo. */
 export const rachaNueva = (piezas: string[]): Racha => ({ version: 1, cuenta: 0, record: 0, contadas: piezas.slice(-RECUERDA) });
 
-/** Se acaba de dejar una pieza, con `metros` de trazo. Si no cuenta, devuelve la misma racha. */
-export function sumarPieza(r: Racha, pieza: { id: string; metros: number }): Racha {
- if (pieza.metros < AJUSTES.obra.metros || r.contadas.includes(pieza.id)) return r;
+/** Una pieza más; `vale`, si es de las que cuentan. Si no cuenta, devuelve la misma racha. */
+export function sumarPieza(r: Racha, pieza: { id: string; vale: boolean }): Racha {
+ if (!pieza.vale || r.contadas.includes(pieza.id)) return r;
  const cuenta = r.cuenta + 1;
  return { ...r, cuenta, record: Math.max(r.record, cuenta), contadas: [...r.contadas, pieza.id].slice(-RECUERDA) };
 }
