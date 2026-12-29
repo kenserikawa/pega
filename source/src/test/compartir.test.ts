@@ -11,7 +11,7 @@ import type { Trazo } from '../calle/graffiti.ts';
 import { almacenEnMemoria } from '../calle/red/almacen.ts';
 import { Compartido, type Vista } from '../calle/red/compartido.ts';
 import { Conexion, type EstadoRed, type Reloj } from '../calle/red/conexion.ts';
-import { claveDeAcceso, secretoPropio, SERVIDOR } from '../calle/red/servidor.ts';
+import { claveDeAcceso, enLinea, secretoPropio, SERVIDOR } from '../calle/red/servidor.ts';
 import { igualQue, letrero, Presencia } from '../calle/red/useCompartido.ts';
 import { ladoImagen, leerMarca, LIMITES, marcasDeTrazo } from '../comun/marcas.ts';
 import { indiceDe } from '../comun/sitio.ts';
@@ -78,19 +78,27 @@ test('la clave: sin sessionStorage vale hasta recargar', () => {
  assert.equal(claveDeAcceso(), 'c1');
 });
 
+test('solo se comparte con ?online=1, y sigue en la dirección al quitar la clave', () => {
+ for (const mal of ['', '?online', '?online=0', '?online=si', '?clave=c1']) { pagina('https://x.example/pega/' + mal, null); assert.equal(enLinea(), false, mal); }
+ const u = pagina('https://x.example/pega/?online=1&clave=c1', null);
+ assert.equal(claveDeAcceso(), 'c1');
+ assert.equal(u.search, '?online=1');
+ assert.equal(enLinea(), true);
+});
+
 // ——— el build ———
 
 /** Todo lo que genera el build. */
-async function compilar(servidor?: string): Promise<string> {
+async function compilar(servidor: string): Promise<string> {
  const SALIDA = fileURLToPath(new URL(`../../node_modules/.cache/compartir-${servidor ? 'con' : 'sin'}`, import.meta.url)), { SERVIDOR: _, ...env } = process.env;
- await promisify(execFile)(process.execPath, ['build.mjs'], { cwd: fileURLToPath(new URL('../..', import.meta.url)), env: { ...env, SALIDA, ...(servidor && { SERVIDOR: servidor }) } });
+ await promisify(execFile)(process.execPath, ['build.mjs'], { cwd: fileURLToPath(new URL('../..', import.meta.url)), env: { ...env, SALIDA, SERVIDOR: servidor } });
  const textos = await Promise.all((await readdir(SALIDA)).map(f => readFile(join(SALIDA, f), 'utf8')));
  assert.ok(textos.length >= 3);
  return textos.join('\n');
 }
-test('el build sin SERVIDOR no lleva ninguna dirección; con él, la suya', async () => {
+test('el build con SERVIDOR vacío no lleva ninguna dirección; con él, la suya', async () => {
  assert.equal(SERVIDOR, '');
- assert.doesNotMatch(await compilar(), /wss?:\/\//);
+ assert.doesNotMatch(await compilar(''), /wss?:\/\//);
  assert.ok((await compilar('wss://x.example/malasana')).includes('wss://x.example/malasana'));
 });
 

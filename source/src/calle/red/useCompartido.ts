@@ -10,7 +10,7 @@ import { Directo } from './directo.ts';
 import { type DeQuien, Turno } from './turno.ts';
 import type { Muestra } from '../../comun/recorrido.ts';
 import { Conexion, RELOJ, type Reloj } from './conexion.ts';
-import { claveDeAcceso, secretoPropio, SERVIDOR } from './servidor.ts';
+import { claveDeAcceso, enLinea, secretoPropio, SERVIDOR } from './servidor.ts';
 
 const AIRE_MS = 30_000, OCULTA_MS = 60_000, MOVER_MS = 1000, APUNTAR_MS = 100;
 const NADA: Vista = { posters: [], pegatinas: [], piezas: [], firmas: {}, estado: 'apagada', gente: 0, pendientes: 0, esperandoCupo: false };
@@ -82,9 +82,12 @@ const almacenLocal = (): Storage | null => { try { return localStorage; } catch 
 /** `otra`: juega otra pestaña; `jugarAqui` se lo quita. */
 export type Compartida = { vista: Vista; red: Compartido; directo: Directo; otra: boolean; jugarAqui: () => void };
 
-/** null sin servidor o sin clave: todo se queda en este navegador. */
+/** null sin servidor, sin ?online=1 o sin clave: todo se queda en este navegador. */
 export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null): Compartida | null {
- const [clave] = useState(() => (SERVIDOR ? claveDeAcceso() : ''));
+ const [clave] = useState(() => {
+  const clave = SERVIDOR ? claveDeAcceso() : ''; // se quita de la dirección aunque no se vaya a usar
+  return enLinea() ? clave : '';
+ });
  const [partes, setPartes] = useState<{ red: Compartido; conexion: Conexion; directo: Directo } | null>(null);
  const [turno] = useState(() => new Turno()), [deQuien, setDeQuien] = useState<DeQuien>('libre');
  const [vista, setVista] = useState(NADA);

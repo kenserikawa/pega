@@ -10,6 +10,9 @@ export const SERVIDOR: string = process.env.SERVIDOR ?? '';
 /** Lo que no se ha podido guardar vale mientras no se recargue. */
 let claveSuelta = '', secretoSuelto = '';
 
+/** Solo se comparte con ?online=1: sin él no se abre ninguna conexión y no se gasta cupo de Cloudflare. */
+export const enLinea = (): boolean => new URLSearchParams(location.search).get('online') === '1';
+
 /** La de ?clave=…, que se quita de la dirección para no compartirla sin querer, o la que ya se había traído en esta pestaña. */
 export function claveDeAcceso(): string {
  const nombre = claveLocal(location.pathname, 'clave'), url = new URL(location.href), clave = url.searchParams.get('clave');
