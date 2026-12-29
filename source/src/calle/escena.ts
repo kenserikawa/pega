@@ -17,7 +17,7 @@ import { type SucesoVigilante, Vigilante } from './vigilante.ts';
 import { choque, type EnMarcha, gravedad, PATRULLA, FURGONETA, TURISMO } from './atropello.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
-import { alLado, type Bici, biciCerca, Bicis } from './bici.ts';
+import { alLado, type Bici, biciCerca, Bicis, CLASES } from './bici.ts';
 import { BICIS } from './bicisMalasana.ts';
 import { Moto } from './moto.ts';
 import { Balanceo, pasoRodar, RODADAS } from './rodar.ts';
@@ -46,6 +46,7 @@ import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
 import { soltarSignos } from './signos.ts';
+import type { EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
@@ -88,6 +89,8 @@ const VIGILANTE_LEJOS = 160;  // m a los que su ronda se queda parada
 const OIR = 9;               // m a los que se lee lo que dice alguien que no sale en pantalla
 const CALLE = { near: CERCA, far: 600, nieblaCerca: 150, nieblaLejos: 450 };
 const AIRE = { near: 5, far: 6000, niebla: 1e5 };
+/** Para girar la cámara de pintar hacia el centro de la zona sin crear objetos en cada fotograma. */
+const ARRIBA = new THREE.Vector3(0, 1, 0), GIRO_PINTAR = new THREE.Quaternion(), MATRIZ_PINTAR = new THREE.Matrix4(), DESDE_PINTAR = new THREE.Vector3(), HACIA_PINTAR = new THREE.Vector3();
 /** Al bajar, entre estas alturas (m) la mesa azul de la maqueta se vuelve el cielo de papel de la calle. */
 const MAQUETA = { desde: 40, hasta: 100 };
 /** De la altura de la cámara a su distancia a lo mirado (la inclinación de la vista aérea, en aire.ts). */
@@ -169,6 +172,8 @@ export class Escena {
  ultimaCalle: Pose | null = null;
  alCambiarModo: ((m: Modo) => void) | null = null;
  alDibujar: ((ms: number, dibujos: number) => void) | null = null;
+ /** En cada fotograma a pie de calle, lo que sale en el minimapa. */
+ alMapa: ((x: EnMapa) => void) | null = null;
  /** El jugador: solo cuenta a pie de calle. Lo mueve avanzarCalle. */
  jugador: Jugador = { p: [0, 0], y: 0, v: [0, 0], vy: 0, rumbo: 0, estado: 'suelo', t: 0, bufer: 0 };
  /** Lo que hay que hacer cada fotograma mientras algo se mueve en la calle (lo ponen los controles). Devuelve si hace falta otro. */
@@ -280,6 +285,9 @@ export class Escena {
  conTrafico = true;
  /** Con la firma a medio dibujar no hay atropellos: los coches esperan. */
  enPausa = false;
+ /** Con el tiempo parado (el mapa ampliado), desde cuándo; y los ms que lleva parado en total. */
+ private congeladaEn: number | null = null;
+ private parado = 0;
  alAtropello: ((s: SucesoAtropello, kmh: number) => void) | null = null;
  private trafico: Trafico | null = null;
  /** Los coches del tráfico, todos en unas pocas mallas: se hace la primera vez que pasa alguno. */
@@ -320,7 +328,7 @@ export class Escena {
 
  constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona) {
   this.vallas = zona.id === 'malasana' ? VALLAS : [];
-  if (zona.id === 'malasana') this.bicis = BICIS.map(([x, z, rumbo]) => ({ p: [x, z], rumbo }));
+  if (zona.id === 'malasana') this.bicis = BICIS.map(([x, z, rumbo], k) => ({ p: [x, z], rumbo, clase: CLASES[k % CLASES.length] }));
   this.contorno = contornoMaqueta(zona);
   this.barrio = { centro: [0, 0], limite: zona.limite };
   this.encuadrarBarrio(1); // aproximado: ajustarTamano lo hace con la forma de la pantalla
@@ -825,7 +833,7 @@ export class Escena {
   if (!t) return;
   // En el suelo, detenido o con el juego en pausa: los coches se paran antes de pisarlo.
   const caido: Punto | null = this.atropello || this.caida > 0 || this.enPausa ? p : null;
-  t.avanzar(dt, { p, segundos: performance.now() / 1000, patrulla: suya, caido });
+  t.avanzar(dt, { p, segundos: this.reloj / 1000, patrulla: suya, caido });
   if (this.patrulla) this.patrulla.hueco = (q, rumbo) => t.hueco(q, rumbo, caido);
   const coches: (EnMarcha & { id: number })[] = [...t.coches, ...(suya && !this.patrulla?.estado.motos ? [{ ...suya, id: -1 }] : [])];
   let empuja = false;
@@ -1324,7 +1332,7 @@ export class Escena {
   const x = this.patrulla;
   if (!x) return false;
   const p = this.calleActual.p;
-  const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello, bici: !!this.bici }), e = x.estado, ahora = performance.now();
+  const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello, bici: !!this.bici }), e = x.estado, ahora = this.reloj;
   // Pasado el susto, la mochila vuelve a estar llena.
   if (e.fase === 'calma' && this.latas !== AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
   // Lo que no se ve se quita de su camino.
@@ -1759,7 +1767,7 @@ export class Escena {
   if (cr) {
    const k = suave(cr.t);
    this.camara.position.lerp(new THREE.Vector3(...cr.puesto.camara), k);
-   this.camara.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, cr.puesto.rumbo + Math.PI, 0, 'YXZ')), k);
+   this.camara.quaternion.slerp(GIRO_PINTAR.setFromRotationMatrix(MATRIZ_PINTAR.lookAt(DESDE_PINTAR.set(...cr.puesto.camara), HACIA_PINTAR.set(...cr.puesto.mira), ARRIBA)), k);
    // Va por delante de lo que pinta: casi transparente, solo con su silueta.
    this.muneco?.opacidad(1 - (1 - TRANSLUCIDO) * k, true);
   }
@@ -1828,7 +1836,7 @@ export class Escena {
  }
 
  private programarLuces() {
-  const s = performance.now() / 1000;
+  const s = this.reloj / 1000;
   encenderLuces(this.materiales, estadoLuces(s));
   if (this.modo === 'calle' || this.conDetalle.size) this.pedirDibujo();
   this.temporizador = setTimeout(() => this.programarLuces(), proximoCambio(s) * 1000 + 20);
@@ -1841,21 +1849,39 @@ export class Escena {
   else this.pedirDibujo();
  };
 
+ /** El reloj del juego, en ms: el del navegador sin lo que ha estado parado. De él van los semáforos y las luces de la patrulla. */
+ private get reloj(): number { return (this.congeladaEn ?? performance.now()) - this.parado; }
+
+ /** Para el tiempo del juego, o lo reanuda donde estaba: nadie se mueve y los semáforos no cambian. */
+ congelar(si: boolean) {
+  if (si === (this.congeladaEn !== null) || this.destruida) return;
+  const t = performance.now();
+  if (si) { clearTimeout(this.temporizador); this.congeladaEn = t; return; }
+  this.parado += t - this.congeladaEn!;
+  this.congeladaEn = null;
+  this.ultimoPaso = t;
+  this.programarLuces();
+  this.despertar();
+ }
+
  pedirDibujo() {
   if (this.montada && !this.raf) this.raf = requestAnimationFrame(this.fotograma);
  }
 
  private fotograma = (ahora: number) => {
   this.raf = 0;
-  if (this.animacion && this.animacion(ahora)) this.pedirDibujo();
-  if (this.despierta) {
-   const dt = Math.min(0.1, Math.max(0, (ahora - this.ultimoPaso) / 1000));
-   this.ultimoPaso = ahora;
-   this.despierta = this.alPaso?.(dt) ?? false;
-   if (this.despierta) this.pedirDibujo();
+  // Con el tiempo parado solo se vuelve a dibujar lo mismo (al cambiar de tamaño, por ejemplo).
+  if (this.congeladaEn === null) {
+   if (this.animacion && this.animacion(ahora)) this.pedirDibujo();
+   if (this.despierta) {
+    const dt = Math.min(0.1, Math.max(0, (ahora - this.ultimoPaso) / 1000));
+    this.ultimoPaso = ahora;
+    this.despierta = this.alPaso?.(dt) ?? false;
+    if (this.despierta) this.pedirDibujo();
+   }
+   if (this.posteres.animar(ahora)) this.pedirDibujo();
+   if (this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
   }
-  if (this.posteres.animar(ahora)) this.pedirDibujo();
-  if (this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
   if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();
   for (const x of [this.piezas, this.posteres, this.pegatinas]) x.subir(this.renderer);
@@ -1865,9 +1891,20 @@ export class Escena {
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
   this.frases.dibujar(this.renderer);
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
+  if (this.modo === 'calle') this.alMapa?.(this.enMapa);
   // El segundo plano empieza un poco después del primer fotograma, para que la página pinte antes sus botones.
   if (!this.dibujada) { this.dibujada = true; this.fondo = setTimeout(() => { this.fondo = undefined; this.programarFondo(); }, ESPERA_FONDO_MS); }
  };
+
+ /** La policía sale solo mientras te persigue: si no, se vería venir a través de las paredes y el sigilo sobraría. */
+ get enMapa(): EnMapa {
+  const j = this.jugador, e = this.patrulla?.estado, suya = this.bici?.cual;
+  return {
+   p: j.p, mira: this.calleActual.rumbo, cuerpo: j.rumbo,
+   bicis: this.bicis.filter((_, k) => k !== suya),
+   policias: [...(e?.fase === 'persecucion' ? e.agentes : []), ...this.vigilantes.filter(x => x.v.teSigue).map(x => x.v.agente)].map(a => a.p),
+  };
+ }
 
  /** Cada persona cerca de ti, reflejada en el escaparate que tenga al lado (si lo tiene). */
  private ponerReflejos() {

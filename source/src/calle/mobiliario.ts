@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { type DatosVida, type Local, type Orientado, type Talla, type TipoLocal, TOLDO, vidaVacia } from '../../datos/lib/vida.ts';
+import { AJUSTES } from './ajustes.ts';
 import { azar, hash } from './casas.ts';
 import { claveTrozo } from './geometria.ts';
 import type { Obstaculo } from './mundo.ts';
@@ -18,6 +19,7 @@ export const UV_BLANCO: [number, number] = (([u0, v0, u1, v1]) => [(u0 + u1) / 2
  * Los árboles, por talla. `tronco`: radio abajo y alto. `bultos` de la copa: a cuánto del tronco, cuánto por encima de él, y sus
  * radios a lo ancho y a lo alto. Cada árbol se gira y se escala entre ESCALA[0] y ESCALA[1] según su sitio, y aun el más ancho
  * cabe en el hueco hasta la fachada que pide su talla (REGLAS.pared y REGLAS.tallas de montarVida: 1, 2 y 3,5 m).
+ * Sobre eso varía cada uno: su porte (PORTES), el alto y la inclinación del tronco, un bulto de más, las ramas y el tono (`vida.arboles` de ajustes.ts).
  */
 const ARBOL: { tronco: [r: number, alto: number]; bultos: [fuera: number, sube: number, ancho: number, alto: number][] }[] = [
  { tronco: [0.1, 2.6], bultos: [[0, 0, 0.86, 1.2]] },
@@ -25,6 +27,10 @@ const ARBOL: { tronco: [r: number, alto: number]; bultos: [fuera: number, sube: 
  { tronco: [0.17, 3.4], bultos: [[-0.7, 0, 2.4, 2.5], [0.8, 1.1, 2, 2.2]] },
 ];
 const ESCALA = [0.9, 1.1];
+/** Los portes: [lo estrecha que es la copa, lo alta, lo que se separan sus bultos del tronco] respecto a la de su talla. Redondo, alto y estrecho (chopo), ancho y bajo (parasol), y recogido. */
+const PORTES: [number, number, number][] = [[1, 1, 1], [0.7, 1.28, 0.45], [1, 0.72, 1], [0.84, 1.1, 0.7]];
+/** Hasta dónde puede llegar la copa desde el tronco, por talla (lo que le dejan REGLAS.pared y REGLAS.tallas de montarVida), y lo que se ladea un bulto (rad). */
+const SITIO = [1, 2, 3.5], LADEO = 0.2;
 /** Cuánto del bulto queda por debajo del final del tronco, lo que el tronco y los postes se hunden (por las cuestas) y el alcorque. */
 const SOLAPE = 0.2, HUNDIDO = 0.15, ALCORQUE = { radio: 0.6, sobre: 0.012 };
 /** Los radios con los que choca el cuerpo. El banco y el aparcabicis, que son largos, van en varios círculos en fila. */
@@ -171,17 +177,43 @@ class Obra {
 
 const suerte = (p: Punto) => azar(hash(`${p[0]},${p[1]}`));
 
+/**
+ * Un árbol. Todo sale de su sitio (la misma suerte siempre): la escala, el porte, lo que mide el tronco y lo que se inclina, cuántos
+ * bultos tiene la copa y de qué tono es, y si se le ven ramas. De lejos (`detalle` false) lleva la misma copa, sin alcorque ni ramas.
+ */
 function arbol(o: Obra, [x, z]: Punto, talla: Talla, t: Terreno, detalle: boolean) {
- const rnd = suerte([x, z]), k = ESCALA[0] + (ESCALA[1] - ESCALA[0]) * rnd(), { tronco: [r, alto], bultos } = ARBOL[talla], h = t.cota(x, z);
+ const rnd = suerte([x, z]), k = ESCALA[0] + (ESCALA[1] - ESCALA[0]) * rnd(), { tronco: [r, alto0], bultos } = ARBOL[talla], h = t.cota(x, z), V = AJUSTES.vida.arboles;
  // El alcorque: un hexágono de tierra a ras de la acera, que sigue la cuesta.
  const borde = !detalle ? [] : [0, 1, 2, 3, 4, 5].map(i => { const a = (i * Math.PI) / 3, bx = x + Math.cos(a) * ALCORQUE.radio, bz = z + Math.sin(a) * ALCORQUE.radio; return [bx, t.cota(bx, bz) + ALCORQUE.sobre, bz]; });
  if (detalle) for (const [a, b, c] of [[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 5, 4]]) o.suelo(C.calzada, borde[a], borde[b], borde[c]);
  o.en(x, h, z, rnd() * 2 * Math.PI);
- o.pieza(tubo(detalle ? 5 : 3, 0.7), C.blanco, [0, -HUNDIDO, 0], [r * k, alto * k + HUNDIDO, r * k]);
- for (const [fuera, sube, ancho, altoBulto] of bultos) {
-  // Cada bulto, algo más estrecho o más bajo que el de su talla (nunca más ancho: no cabría) y girado a su aire.
-  const a = ancho * k * (0.92 + 0.08 * rnd()), b = altoBulto * k * (0.88 + 0.12 * rnd());
-  o.pieza(bulto(Math.floor(rnd() * BULTOS)), C.sombra, [fuera * k, (alto + sube + altoBulto * (1 - SOLAPE)) * k, 0], [a, b, a], rnd() * 2 * Math.PI, (rnd() - 0.5) * 0.4);
+ // El porte: cómo de estrecha y de alta es la copa, y cuánto se separan sus bultos del tronco.
+ const [estrecha, alta, separa] = PORTES[Math.floor(rnd() * PORTES.length)];
+ const alto = alto0 * (V.tronco[0] + (V.tronco[1] - V.tronco[0]) * rnd()), inclina = (rnd() * 2 - 1) * V.inclina, largo = alto * k + HUNDIDO;
+ // La punta del tronco, que se va hacia −x al inclinarse: de ahí cuelga la copa.
+ const px = -Math.sin(inclina) * largo, py = Math.cos(inclina) * largo - HUNDIDO;
+ const tono = rnd(), c = tono < V.tonos[0] ? C.sombra : tono < V.tonos[0] + V.tonos[1] ? C.calzada : C.canto;
+ // Los bultos de su talla y, a veces, uno más pequeño que asoma por otro lado.
+ const copa: [number, number, number, number, number][] = bultos.map(([fuera, sube, ancho, altoBulto]) => [fuera * separa, 0, sube, ancho * estrecha, altoBulto * alta]);
+ if (rnd() < V.otroBulto[talla]) { const [, , ancho, altoBulto] = bultos[0], g = rnd() * 2 * Math.PI, d = ancho * 0.75; copa.push([Math.cos(g) * d, Math.sin(g) * d, altoBulto * (0.2 + 0.5 * rnd()), ancho * 0.6, altoBulto * 0.6]); }
+ // Nada pasa del hueco hasta la fachada que pide su talla: si se saldría, se encoge a lo ancho.
+ let llega = 0;
+ for (const [fx, fz, , ancho, altoBulto] of copa) llega = Math.max(llega, Math.hypot(px + fx * k, fz * k) + Math.hypot(ancho * k, altoBulto * k * LADEO));
+ const cabe = Math.min(1, (SITIO[talla] - 0.02) / llega);
+ o.pieza(tubo(detalle ? 5 : 3, 0.7), C.blanco, [0, -HUNDIDO, 0], [r * k, largo, r * k], 0, inclina * cabe);
+ const tx = px * cabe;
+ // Las ramas: dos varas que salen de lo alto del tronco hacia la copa, a la vista por debajo de ella.
+ // La suerte de las ramas se gasta también de lejos: así la copa, que va después, sale igual.
+ const conRamas = rnd() < V.ramas, s = [rnd(), rnd(), rnd(), rnd(), rnd(), rnd(), rnd(), rnd()];
+ if (detalle && conRamas) for (const i of [0, 4]) {
+  // Acaban dentro del primer bulto: a lo ancho no pasan de dos tercios de su radio.
+  const sale = 0.62 + 0.14 * s[i], sx = (i ? 1 : -1) * (0.35 + 0.3 * s[i + 1]) * copa[0][3] * k * cabe, sy = (alto * (1 - sale) + copa[0][4] * 0.45) * k, g = (s[i + 2] - 0.5) * 1.2, abre = Math.atan2(sx, sy);
+  o.pieza(tubo(3, 0.5), C.blanco, [tx * sale, py * sale, 0], [r * k * 0.45, Math.hypot(sx, sy), r * k * 0.45], s[i + 3] * Math.PI, inclina * cabe - abre * Math.cos(g), abre * Math.sin(g));
+ }
+ for (const [fx, fz, sube, ancho, altoBulto] of copa) {
+  // Cada bulto, algo más estrecho o más bajo que el de su porte (nunca más ancho: no cabría) y girado a su aire.
+  const a = ancho * k * cabe * (0.92 + 0.08 * rnd()), b = altoBulto * k * (0.88 + 0.12 * rnd());
+  o.pieza(bulto(Math.floor(rnd() * BULTOS)), c, [tx + fx * k * cabe, py + (sube + altoBulto * (1 - SOLAPE)) * k, fz * k * cabe], [a, b, a], rnd() * 2 * Math.PI, (rnd() - 0.5) * 2 * LADEO);
  }
 }
 

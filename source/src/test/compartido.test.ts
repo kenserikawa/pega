@@ -470,6 +470,19 @@ test('quitar lo propio lo quita para todos; de un graffiti compartido, solo lo m
  assert.deepEqual([n.v.pendientes, (await n.almacen.pendientes()).length], [0, 0]);
 });
 
+test('mis trazos de una pieza son solo los míos, y valen nada más pintarlos', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), otro = await new Navegador(s).entra(), suyo = trazo(idMarca('g'));
+ await otro.red.marcar(suyo);
+ await n.pasa();
+ const id = n.v.piezas[0].id, mio = trazo(suyo.pieza, { puntos: [100, 100, 400, 100] });
+ assert.deepEqual(n.red.misTrazos(id), []);
+ void n.red.marcar(mio);
+ assert.deepEqual(n.red.misTrazos(id).map(t => t.puntos), [mio.puntos], 'sin esperar a que se guarde');
+ await n.pasa();
+ assert.equal(n.v.piezas[0].trazos.length, 2);
+ assert.deepEqual([n.red.misTrazos(id).length, otro.red.misTrazos(id).length], [1, 1]);
+});
+
 test('lo que se pinta justo después de borrar una pieza se queda', async () => {
  // lo de antes, según hasta dónde había llegado
  const casos: Record<string, (s: Servidor, n: Navegador) => Promise<Navegador>> = {

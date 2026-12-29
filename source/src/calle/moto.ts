@@ -1,7 +1,7 @@
 // Las motos de la patrulla ficticia: carenado blanco, una franja, dos cofres y dos luces detrás. Sin escudos ni nombres.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { tubo } from './bici.ts';
+import { lonja, tubo } from './bici.ts';
 import { ENCENDIDAS, APAGADA, PARPADEO } from './coche.ts';
 import { dosTonos } from './estilo.ts';
 import { unirColor } from './figuras.ts';
@@ -11,11 +11,6 @@ import { Balanceo } from './rodar.ts';
 
 const { radio: R, delante: D, detras: T, sillin: S, manillar: [MZ, MY] } = MOTO;
 const caja = (x: number, y: number, z: number, p: [number, number, number]) => new THREE.BoxGeometry(x, y, z).translate(...p);
-/** De lado: (hacia delante, hacia arriba), con `ancho` m a cada lado. */
-function lonja(perfil: [number, number][], ancho: number): THREE.BufferGeometry {
- const g = new THREE.ExtrudeGeometry(new THREE.Shape(perfil.map(([z, y]) => new THREE.Vector2(z, y))), { depth: 2 * ancho - 0.04, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
- return g.translate(0, 0, 0.02 - ancho).rotateY(-Math.PI / 2);
-}
 const BLANCO = '#ffffff';
 const crearCuerpo = () => unirColor([
  // Depósito y carenado, el frontal con su cúpula, el colín y los cofres.
