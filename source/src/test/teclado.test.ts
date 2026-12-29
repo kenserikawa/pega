@@ -7,7 +7,7 @@ import { accionDe, AEREA_DESDE_LA_CALLE, encendidas, Pincel } from '../calle/tec
 
 test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y saltar', () => {
  assert.deepEqual(['e', 'f', 'Delete', 'r', '1'].map(k => accionDe(k, 'calle')), ['pegar', 'pintar', 'quitar', null, null]);
- assert.deepEqual(['e', 'Enter', 'r', 'Escape', 'f', 'm'].map(k => accionDe(k, 'apuntar')), ['pegar-aqui', 'pegar-aqui', 'firma', 'cancelar', null, null]);
+ assert.deepEqual(['e', 'Enter', 'r', 't', 'Escape', 'f', 'm'].map(k => accionDe(k, 'apuntar')), ['pegar-aqui', 'pegar-aqui', 'firma', 'tamano', 'cancelar', null, null]);
  assert.deepEqual(['q', 'e', 'z', 'x', 'f', 'Escape', 'm'].map(k => accionDe(k, 'crear')), ['color-antes', 'color-despues', 'fino', 'grueso', 'cancelar', 'cancelar', null]);
  assert.deepEqual(['1', '7', '0', '8'].map(k => accionDe(k, 'crear')), [{ color: 0 }, { color: 6 }, null, null]);
  assert.deepEqual(['m', 'e'].map(k => accionDe(k, 'aire')), ['mapa', null]);

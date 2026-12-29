@@ -217,6 +217,8 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-con-mandos:not(.calle-aire,.calle-pintando) .calle-barra{bottom:calc(182px + env(safe-area-inset-bottom));flex-direction:column;flex-wrap:nowrap;align-items:flex-end;justify-content:flex-end;padding-bottom:0;padding-right:max(16px,env(safe-area-inset-right))}
 .calle-con-mandos:not(.calle-aire,.calle-pintando) .calle-barra .calle-sonido{order:-1;margin:0 -4px auto 0}
 .calle-con-mandos:not(.calle-aire,.calle-pintando):has(.calle-barra .calle-boton:not(.calle-sonido)) .calle-pista{bottom:calc(240px + env(safe-area-inset-bottom))}
+/* Al apuntar los botones llegan más arriba: el texto, junto al del sonido, para no tapar «Cancelar». */
+@media (orientation:portrait){.calle-con-mandos:not(.calle-aire,.calle-pintando):has(.calle-barra .calle-boton:not(.calle-sonido)) .calle-pista-apuntar{top:max(10px,env(safe-area-inset-top));bottom:auto;right:76px;margin:0}}
 .calle-con-mandos .calle-mandos{bottom:max(14px,env(safe-area-inset-bottom))}
 .calle-con-mandos .calle-stamina{bottom:calc(142px + env(safe-area-inset-bottom))}
 .calle-con-mandos .calle-pista{bottom:calc(180px + env(safe-area-inset-bottom))}

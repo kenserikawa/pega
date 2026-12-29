@@ -5,7 +5,8 @@ import { leerMarca, type Marca } from './marcas.ts';
 import { esNumero, leerPolicia, type PoliciaViaja } from './policia.ts';
 import { leerRuta, type Tramo } from './recorrido.ts';
 
-export const VERSION = 1;
+/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. */
+export const VERSION = 2;
 
 /** Lo que puede acompañar a un recorrido. `cada`: cada cuántos segundos se manda. `policia`: la que tiene encima. */
 export type Mas = { cada?: number; policia?: PoliciaViaja };

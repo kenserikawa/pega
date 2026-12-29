@@ -1,4 +1,5 @@
 // Lo que se ve de cada cuadro de la calle compartida: lo que ha contado el servidor y, encima, lo de uno que aún no ha confirmado.
+import { conTam } from '../tamano.ts';
 import { aplicar, copia, type Cuadro, piezasDe, vacio } from '../../comun/cuadros.ts';
 import type { Marca } from '../../comun/marcas.ts';
 import type { Pieza } from '../graffiti.ts';
@@ -71,8 +72,8 @@ export class Mostrado {
   const c = this.esperan.size ? { posters: todo.posters.filter(toca), pegatinas: todo.pegatinas.filter(toca), trazos: todo.trazos.filter(toca) } : todo;
   const hecho: EnCuadro = {
    cuadro: c,
-   posters: c.posters.map(({ id, firma, edificio, tramo, s, y, giro }) => ({ id: idEnCalle(k, id), firma, edificio, tramo, s, y, giro, fecha: '' })),
-   pegatinas: c.pegatinas.map(({ id, firma, objeto, parte, cara, u, v, giro }) => ({ id: idEnCalle(k, id), firma, objeto, parte, cara, u, v, giro, fecha: '' })),
+   posters: c.posters.map(({ id, firma, edificio, tramo, s, y, giro, tam }) => ({ id: idEnCalle(k, id), firma, edificio, tramo, s, y, giro, fecha: '', ...conTam(tam) })),
+   pegatinas: c.pegatinas.map(({ id, firma, objeto, parte, cara, u, v, giro, tam }) => ({ id: idEnCalle(k, id), firma, objeto, parte, cara, u, v, giro, fecha: '', ...conTam(tam) })),
    piezas: piezasDe(c.trazos).map(p => ({ ...p, id: idEnCalle(k, p.id) })),
   };
   this.hechos.set(k, hecho);

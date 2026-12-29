@@ -2,7 +2,7 @@
 // El servidor y todos los navegadores tienen que llegar a lo mismo. Sin DOM ni Three.js.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Pieza } from '../calle/graffiti.ts';
-import { ALCANCE_SOLAPE } from '../calle/guardado.ts';
+import { alcanceSolape, ladoPoster } from '../calle/tamano.ts';
 import { LIMITES, type Marca, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from './marcas.ts';
 
 /** Lo que mide un cuadro: como un trozo de la escena (`LADO_TROZO`, que no se importa porque arrastra Three.js). */
@@ -52,8 +52,11 @@ function recortar<T extends { id: string }>(lista: T[], grupo: T[], tope: number
 }
 
 /** Si dos pósters se tocan: la cuenta de `capas()` de posteres.ts, con `y` en vez de la altura del terreno. */
-const solapan = (p: MarcaPoster, q: MarcaPoster) =>
- p.edificio === q.edificio && p.tramo === q.tramo && Math.abs(p.s - q.s) < ALCANCE_SOLAPE && Math.abs(p.y - q.y) < ALCANCE_SOLAPE;
+const solapan = (p: MarcaPoster, q: MarcaPoster) => {
+ if (p.edificio !== q.edificio || p.tramo !== q.tramo) return false;
+ const alcance = alcanceSolape(ladoPoster(p), ladoPoster(q));
+ return Math.abs(p.s - q.s) < alcance && Math.abs(p.y - q.y) < alcance;
+};
 
 /**
  * Cambia el cuadro y devuelve los ids que han dejado de estar por un tope. Una marca cuyo id sigue en el cuadro no cambia

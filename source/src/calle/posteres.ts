@@ -6,8 +6,9 @@
 import * as THREE from 'three';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { Casillas, type FabricaAtlas, type Papel, type Tarjeta } from './atlas.ts';
-import { ALCANCE_SOLAPE, type Poster } from './guardado.ts';
+import type { Poster } from './guardado.ts';
 import { dosTonos } from './estilo.ts';
+import { alcanceSolape, type ConTam, ladoPoster } from './tamano.ts';
 import { CAPA, colocar, enMundo, LADO, pieDe, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
 import { type Fase, fase } from './pegado.ts';
 import { LLANO, type Terreno } from './terreno.ts';
@@ -101,6 +102,9 @@ function escribir(a: THREE.InstancedBufferAttribute, valores: ArrayLike<number>)
  a.needsUpdate = true;
 }
 
+/** Cuántas veces el mediano, que es lo que miden las mallas. */
+const escalaDe = (p: ConTam) => ladoPoster(p) / LADO;
+
 /**
  * Para cada póster, su capa: 0 si no tapa a ninguno anterior del mismo tramo; si no, una más que el más alto de los que tapa.
  * `alto`: la altura real de su centro (en cuesta, dos pósters con la misma `y` no están a la misma altura).
@@ -112,8 +116,10 @@ export function capas(lista: Poster[], alto: (p: Poster) => number = p => p.y): 
   const clave = `${p.edificio}|${p.tramo}`, suyo = { p, alto: alto(p) };
   let anteriores = porPared.get(clave), capa = 0;
   if (!anteriores) porPared.set(clave, anteriores = []);
-  for (const q of anteriores)
-   if (Math.abs(q.p.s - p.s) < ALCANCE_SOLAPE && Math.abs(q.alto - suyo.alto) < ALCANCE_SOLAPE) capa = Math.max(capa, (r.get(q.p.id) ?? 0) + 1);
+  for (const q of anteriores) {
+   const alcance = alcanceSolape(ladoPoster(p), ladoPoster(q.p));
+   if (Math.abs(q.p.s - p.s) < alcance && Math.abs(q.alto - suyo.alto) < alcance) capa = Math.max(capa, (r.get(q.p.id) ?? 0) + 1);
+  }
   r.set(p.id, Math.min(CAPAS_MAX, capa));
   anteriores.push(suyo);
  }
@@ -208,7 +214,7 @@ export class Posteres {
    const antes = this.ultima;
    this.ultima = v.firma;
    if (antes !== null && antes !== v.firma && antes !== this.animado?.p.firma) this.soltarHoja(antes);
-   const grupo = new THREE.Group(), marco = new THREE.PlaneGeometry(LADO + 2 * PREVIA.marco, LADO + 2 * PREVIA.marco);
+   const grupo = new THREE.Group(), k = escalaDe(v.sitio), lado = ladoPoster(v.sitio) + 2 * PREVIA.marco, marco = new THREE.PlaneGeometry(lado, lado);
    const { centro, normal } = enMundo(v.sitio.tramo, v.sitio.s, v.sitio.y, SEPARACION + CAPA * (CAPAS_MAX + 1));
    grupo.name = 'previa';
    grupo.position.set(...centro);
@@ -217,6 +223,7 @@ export class Posteres {
    const papel = new THREE.MeshToonMaterial({ map: this.hoja(v.firma, v.imagen).textura, gradientMap: dosTonos(), color: TONO_PAPEL, transparent: true, opacity: PREVIA.opacidad });
    const hoja = new THREE.Mesh(this.geometria, papel);
    hoja.position.z = 0.004;
+   hoja.scale.set(k, k, 1);
    grupo.add(new THREE.Mesh(marco, tinta), hoja);
    this.vista = { grupo, firma: v.firma, imagen: v.imagen, materiales: [tinta, papel], marco };
    this.raiz.add(grupo);
@@ -247,8 +254,9 @@ export class Posteres {
   const a = this.animado;
   if (!a || a.espera || !a.fase.bloquea) return null;
   // Al cambiar la brocha por el papel (o al revés) no se adelanta: soltaría antes de tiempo.
-  const luego = fase(a.ms + ADELANTO_MS), f = !luego.brocha === !a.fase.brocha ? luego : a.fase, { agarre, inclinacion, fuera } = BROCHA;
-  const p = f.brocha ? new THREE.Vector3(f.brocha[0] * LADO, f.brocha[1] * LADO - agarre * Math.cos(inclinacion), fuera - agarre * Math.sin(inclinacion))
+  const luego = fase(a.ms + ADELANTO_MS), f = !luego.brocha === !a.fase.brocha ? luego : a.fase, { inclinacion, fuera } = BROCHA;
+  const agarre = BROCHA.agarre, k = a.grupo.scale.y; // el grupo va a escala, pero la brocha mide siempre lo mismo
+  const p = f.brocha ? new THREE.Vector3(f.brocha[0] * LADO, f.brocha[1] * LADO - (agarre * Math.cos(inclinacion)) / k, fuera - agarre * Math.sin(inclinacion))
    : new THREE.Vector3(LADO / 5, LADO / 2 - LADO * f.papel, SEPARACION + 2 * RADIO_ROLLO);
   return a.grupo.localToWorld(p).toArray();
  }
@@ -351,6 +359,8 @@ export class Posteres {
   grupo.name = 'pegando';
   grupo.position.set(...centro);
   grupo.rotation.y = Math.atan2(normal[0], normal[1]);
+  const k = escalaDe(p);
+  grupo.scale.set(k, k, 1); // todo crece con el póster, menos la brocha
   // La cola, en la capa de los trazos: se ve en color pero no entra en la pasada de normales (no le salen contornos).
   const cola = [0, 1, 2].map(k => {
    const m = new THREE.Mesh(pz.plano, pz.cola);
@@ -378,6 +388,7 @@ export class Posteres {
   pivote.add(papel, rollo, brillo);
   // La brocha: cabeza de tinta y mango blanco que sale hacia fuera.
   const brocha = new THREE.Group();
+  brocha.scale.set(1 / k, 1 / k, 1);
   const cabeza = new THREE.Mesh(pz.cabeza, pz.tinta);
   const inclinado = new THREE.Group();
   inclinado.rotation.x = BROCHA.inclinacion;
@@ -438,16 +449,16 @@ export class Posteres {
  /** Pone la malla al día con la lista (cambia poco: al pegar, despegar o cargar). Los que siguen en su sitio no se tocan. */
  private reconstruir() {
   const capa = capas(this.lista, this.alto);
-  const giro = new THREE.Quaternion(), girarZ = new THREE.Quaternion(), eje = new THREE.Vector3(0, 0, 1), arriba = new THREE.Vector3(0, 1, 0), uno = new THREE.Vector3(1, 1, 1);
+  const giro = new THREE.Quaternion(), girarZ = new THREE.Quaternion(), eje = new THREE.Vector3(0, 0, 1), arriba = new THREE.Vector3(0, 1, 0);
   this.puestos = [];
   for (const p of this.lista) {
    if (p.id === this.animado?.p.id) continue; // va aparte hasta que se seque
    const t = this.tramo(p);
-   const c = t && colocar(t, p.s, p.y);
+   const c = t && colocar(t, p.s, p.y, ladoPoster(p));
    if (!this.firmas[p.firma] || !t || !c || Math.abs(c.s - p.s) > TOLERANCIA || Math.abs(c.y - p.y) > TOLERANCIA) continue;
-   const { centro, normal } = enMundo(t, p.s, p.y, SEPARACION + CAPA * (capa.get(p.id) ?? 0));
+   const k = escalaDe(p), { centro, normal } = enMundo(t, p.s, p.y, SEPARACION + CAPA * (capa.get(p.id) ?? 0));
    giro.setFromAxisAngle(arriba, Math.atan2(normal[0], normal[1])).multiply(girarZ.setFromAxisAngle(eje, p.giro));
-   this.puestos.push({ id: p.id, firma: p.firma, centro: [centro[0], centro[2]], matriz: new THREE.Matrix4().compose(new THREE.Vector3(...centro), giro, uno) });
+   this.puestos.push({ id: p.id, firma: p.firma, centro: [centro[0], centro[2]], matriz: new THREE.Matrix4().compose(new THREE.Vector3(...centro), giro, new THREE.Vector3(k, k, 1)) });
   }
   const cuantos = this.puestos.length, caben = this.malla?.instanceMatrix.count ?? 0;
   if (!cuantos || cuantos > caben) this.quitarMalla();

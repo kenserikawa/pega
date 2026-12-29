@@ -4,6 +4,7 @@ import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { colocar, enMundo, tramoDe } from '../calle/pared.ts';
 import { ESCULTURAS, MUROS } from '../calle/soportes.ts';
 import { encajar, type Objeto, superficies } from '../calle/superficies.ts';
+import { ladoPoster } from '../calle/tamano.ts';
 import type { Marca } from './marcas.ts';
 
 /** Cuánto habría que correr, como mucho, un póster o una pegatina para que quepa. */
@@ -21,7 +22,7 @@ export function indiceDe(zona: Pick<Zona, 'edificios' | 'pegables'>): Indice {
 export function posicionDe(i: Indice, m: Marca): Punto | null {
  if (m.tipo === 'pegatina') {
   const o = i.pegables.get(m.objeto), cara = o && superficies(o).find(s => s.parte === m.parte && s.cara === m.cara);
-  const sitio = cara && encajar(cara, m.u, m.v, m.giro);
+  const sitio = cara && encajar(cara, m.u, m.v, m.giro, m.tam);
   if (!o || !cara || !sitio) return null;
   // en un cilindro, u es un ángulo
   const du = (sitio.u - m.u) * (cara.tipo === 'cilindro' ? cara.r : 1);
@@ -31,7 +32,7 @@ export function posicionDe(i: Indice, m: Marca): Punto | null {
  const t = tramoDe(i.edificios, m.edificio, m.tramo);
  if (!t) return null;
  if (m.tipo === 'poster') {
-  const c = colocar(t, m.s, m.y);
+  const c = colocar(t, m.s, m.y, ladoPoster(m));
   if (!c || Math.abs(c.s - m.s) > HOLGURA_POSTER || Math.abs(c.y - m.y) > HOLGURA_POSTER) return null;
  } else {
   // la pieza, entera dentro de la pared (a lo largo, como la dibuja piezas.ts)

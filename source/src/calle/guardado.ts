@@ -2,17 +2,18 @@
 // cada uno relativo a su pared para que siga en su sitio aunque se regenere la escena, y las pegatinas,
 // cada una relativa a su señal, farola, semáforo o escultura.
 // Se valida al leer: un dato roto o manipulado no rompe la web, y no se borra hasta el siguiente guardado.
-import { ABAJO, ARRIBA, LADO } from './pared.ts';
+import { alturasPoster, LADO } from './pared.ts';
+import { alcanceSolape, type ConTam, esTam, ladoPoster } from './tamano.ts';
 
-export type Poster = { id: string; firma: string; edificio: string; tramo: number; s: number; y: number; giro: number; fecha: string };
-export type Pegatina = { id: string; firma: string; objeto: string; parte: string; cara: number; u: number; v: number; giro: number; fecha: string };
+export type Poster = { id: string; firma: string; edificio: string; tramo: number; s: number; y: number; giro: number; fecha: string } & ConTam;
+export type Pegatina = { id: string; firma: string; objeto: string; parte: string; cara: number; u: number; v: number; giro: number; fecha: string } & ConTam;
 export type Pegado = { version: 1; actual: string; firmas: Record<string, string>; posters: Poster[]; pegatinas: Pegatina[] };
 export type ModoGuardado = 'disponible' | 'sin-guardar' | 'recuperado';
 
 export const VACIO: Pegado = Object.freeze({ version: 1, actual: '', firmas: Object.freeze({}), posters: Object.freeze([]) as unknown as Poster[], pegatinas: Object.freeze([]) as unknown as Pegatina[] }) as Pegado;
 export const GIRO_MAX = 3 * Math.PI / 180;
-/** Hasta dónde llega un póster girado ±3° (la caja del cuadrado girado): dos más cerca que esto pueden solaparse. */
-export const ALCANCE_SOLAPE = LADO * (Math.cos(GIRO_MAX) + Math.sin(GIRO_MAX));
+/** Dos pósters medianos más cerca que esto pueden solaparse. */
+export const ALCANCE_SOLAPE = alcanceSolape(LADO, LADO);
 
 const ID_FIRMA = /^f[\w-]{1,40}$/;
 const ID_POSTER = /^p[\w-]{1,40}$/;
@@ -22,7 +23,8 @@ export const MAX_POR_OBJETO = 40;
 const ID_PEGATINA = /^s[\w-]{1,40}$/;
 const PARTE = /^(poste|base|columna|escultura|peatones|pulsador|placa:\d{1,2})$/;
 export const GIRO_PEGATINA = 15 * Math.PI / 180;
-const Y_MIN = ABAJO + LADO / 2, Y_MAX = ARRIBA - LADO / 2;
+/** Sin campo, el mediano. */
+const valeTam = (p: Record<string, unknown>): p is Record<string, unknown> & ConTam => !('tam' in p) || esTam(p.tam);
 
 /** estrato.v2:<ruta>:<nombre>, con la ruta acabada en barra y sin index.html (como la clave de la tinta). */
 export const claveLocal = (pathname: string, nombre: string) =>
@@ -35,10 +37,12 @@ const esFecha = (x: unknown) => typeof x === 'string' && x.length <= 40 && !Numb
 
 /** El sitio de un póster, sin mirar su id, su firma ni su fecha: también lo usan las marcas compartidas. */
 export function esSitioPoster(p: Record<string, unknown>): boolean {
+ if (!valeTam(p)) return false;
+ const [min, max] = alturasPoster(ladoPoster(p));
  return typeof p.edificio === 'string' && p.edificio.length >= 1 && p.edificio.length <= 80
   && Number.isInteger(p.tramo) && numeroEntre(p.tramo, 0, 10_000)
   && numeroEntre(p.s, 0, 1000)
-  && numeroEntre(p.y, Y_MIN - 1e-6, Y_MAX + 1e-6)
+  && numeroEntre(p.y, min - 1e-6, max + 1e-6)
   && numeroEntre(p.giro, -GIRO_MAX - 1e-9, GIRO_MAX + 1e-9);
 }
 
@@ -49,6 +53,7 @@ export function esSitioPegatina(p: Record<string, unknown>): boolean {
   && Number.isInteger(p.cara) && numeroEntre(p.cara, 0, 2)
   && numeroEntre(p.u, -2 * Math.PI, 2 * Math.PI)
   && numeroEntre(p.v, -2.5, 2.5)
+  && valeTam(p)
   && numeroEntre(p.giro, -GIRO_PEGATINA - 1e-9, GIRO_PEGATINA + 1e-9);
 }
 

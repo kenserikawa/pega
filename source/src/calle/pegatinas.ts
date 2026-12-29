@@ -1,4 +1,4 @@
-// Las pegatinas de señales, farolas y semáforos: 10 × 10 cm de papel blanco con la firma, dobladas sobre su superficie.
+// Las pegatinas de señales, farolas y semáforos: 10 × 10 cm (o los otros tamaños de tamano.ts) de papel blanco con la firma, dobladas sobre su superficie.
 // Todas las cercanas van en una sola malla, con las firmas en las casillas de un atlas. Solo se ven a pie de calle:
 // se funden las que están a CERCA m y se rehace al moverse más de MOVERSE, así que hasta 40 m están
 // siempre y alguna se ve hasta 60.
@@ -9,7 +9,8 @@ import { dosTonos } from './estilo.ts';
 import type { Pegatina } from './guardado.ts';
 import { FAROLA, POSTE_SENAL, SEGMENTOS, SEMAFORO } from './objetos.ts';
 import { TONO_PAPEL } from './posteres.ts';
-import { LADO_PEGATINA, type Cilindro, type Objeto, type Plana, type SitioObjeto, type Superficie, esquinas, puntoDe, superficies } from './superficies.ts';
+import { type Cilindro, type Objeto, type Plana, type SitioObjeto, type Superficie, esquinas, puntoDe, superficies } from './superficies.ts';
+import { conTam, ladoPegatina } from './tamano.ts';
 import { alMundo, amoldar, asentar, type Cuerpo } from './tallado.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 
@@ -19,7 +20,7 @@ const papelDe = (tinta: string): Papel => ({ fondo: '#ffffff', tinta, margen: 12
 /** Los postes se dibujan como prismas de SEGMENTOS lados, con una arista en el ángulo 0. */
 const ANGULO_LADO = 2 * Math.PI / SEGMENTOS;
 const SEPARACION = 0.001, CAPA = 0.0005;
-const SOLAPE = 0.13; // girada 15°, la caja de la pegatina mide 12,2 cm: más lejos que esto no se tocan
+const SOLAPE = 1.3; // veces lo que miden: girada 15°, la caja de la pegatina mide 1,22 veces su lado, y más lejos que esto no se tocan
 /** La vista previa: algo transparente, sobre una hoja de tinta que asoma 1 cm. */
 /** En una escultura el papel va a trozos planos: algo más separado, para que la curva no asome entre ellos. */
 const EN_TALLA = { fuera: 0.003, veces: 3, radio: 0.15 };
@@ -73,9 +74,9 @@ function enPlana(c: Plana, cuadrado: Vertice[], fuera: number): ReturnType<typeo
  * Vértices de una pegatina pegada a lo que se dibuja: a los lados del prisma del poste, o a la cara plana.
  * `pie`: la altura del terreno al pie del objeto. `fuera`: metros por fuera de la superficie. `uv`: u0, v0, u1, v1.
  */
-export function hoja(s: SitioObjeto, pie: number, fuera: number, uv: [number, number, number, number], lado = LADO_PEGATINA): Hoja {
+export function hoja(s: SitioObjeto, pie: number, fuera: number, uv: [number, number, number, number], lado = ladoPegatina(s)): Hoja {
  const h: Hoja = { pos: [], nor: [], uv: [], indices: [] };
- const p = s.superficie, k = lado / LADO_PEGATINA, x0 = p.tipo === 'cilindro' ? s.u * p.r : s.u, y0 = p.tipo === 'cilindro' ? 0 : p.centro[1];
+ const p = s.superficie, k = lado / ladoPegatina(s), x0 = p.tipo === 'cilindro' ? s.u * p.r : s.u, y0 = p.tipo === 'cilindro' ? 0 : p.centro[1];
  const cuadrado = esquinas(s).map(([x, y], i): Vertice => ({ x: x0 + (x - x0) * k, y: s.v + (y - s.v) * k, a: i === 1 || i === 2 ? 1 : 0, b: i >= 2 ? 1 : 0 }));
  for (const { trozo, punto, normal } of p.tipo === 'cilindro' ? enCilindro(p, cuadrado, fuera) : enPlana(p, cuadrado, fuera)) {
   const base = h.pos.length / 3;
@@ -125,7 +126,8 @@ export function capasPegatinas(lista: Pegatina[]): Map<string, number> {
   let capa = 0;
   for (const q of anteriores) {
    const du = p.u - q.u, ancho = radio ? Math.abs(Math.atan2(Math.sin(du), Math.cos(du))) * radio : Math.abs(du);
-   if (ancho < SOLAPE && Math.abs(p.v - q.v) < SOLAPE) capa = Math.max(capa, r.get(q.id)! + 1);
+   const solape = SOLAPE * (ladoPegatina(p) + ladoPegatina(q)) / 2;
+   if (ancho < solape && Math.abs(p.v - q.v) < solape) capa = Math.max(capa, r.get(q.id)! + 1);
   }
   r.set(p.id, capa);
   anteriores.push(p);
@@ -185,7 +187,7 @@ export class Pegatinas {
  /** El centro de la pegatina en una escultura, en el mundo; null si no está en una. */
  enTalla(s: SitioObjeto): [number, number, number] | null { const x = this.asiento(s); return x?.a ? alMundo(x.cuerpo, x.a.punto) : null; }
 
- private hoja(s: SitioObjeto, pie: number, fuera: number, uv: [number, number, number, number], lado = LADO_PEGATINA): Hoja {
+ private hoja(s: SitioObjeto, pie: number, fuera: number, uv: [number, number, number, number], lado = ladoPegatina(s)): Hoja {
   if (s.superficie.parte !== 'escultura') return hoja(s, pie, fuera, uv, lado);
   const x = this.asiento(s);
   return x?.a ? amoldar(x.cuerpo, x.a, s.giro, lado, EN_TALLA.fuera + EN_TALLA.veces * fuera, uv) : { pos: [], nor: [], uv: [], indices: [] };
@@ -209,9 +211,9 @@ export class Pegatinas {
   if (!v || !objeto) this.quitarPrevia();
   else {
    const { sitio } = v, { objeto: id, parte, cara } = sitio.superficie;
-   const capa = capasPegatinas([...this.lista, { id: '', firma: v.firma, objeto: id, parte, cara, u: sitio.u, v: sitio.v, giro: sitio.giro, fecha: '' }]).get('')!;
+   const capa = capasPegatinas([...this.lista, { id: '', firma: v.firma, objeto: id, parte, cara, u: sitio.u, v: sitio.v, giro: sitio.giro, fecha: '', ...conTam(sitio.tam) }]).get('')!;
    const pie = this.terreno.cota(...objeto.p), fuera = SEPARACION + CAPA * capa;
-   const marco = this.hoja(sitio, pie, fuera, [0, 0, 1, 1], LADO_PEGATINA + 2 * PREVIA.marco);
+   const marco = this.hoja(sitio, pie, fuera, [0, 0, 1, 1], ladoPegatina(sitio) + 2 * PREVIA.marco);
    const papel = this.hoja(sitio, pie, fuera + PREVIA.sobreMarco, [0, 0, 1, 1]);
    const geometria = geometriaDe([marco, papel]);
    geometria.addGroup(0, marco.indices.length, 0);
@@ -303,7 +305,7 @@ export class Pegatinas {
    if (!caras) this.caras.set(o.id, caras = superficies(o));
    const superficie = caras.find(s => s.parte === p.parte && s.cara === p.cara);
    if (!superficie) continue;
-   const sitio = { superficie, u: p.u, v: p.v, giro: p.giro }, { centro } = puntoDe(sitio, 0);
+   const sitio = { superficie, u: p.u, v: p.v, giro: p.giro, ...conTam(p.tam) }, { centro } = puntoDe(sitio, 0);
    puestas.push({ p, sitio, pie: this.terreno.cota(...o.p), centro: [centro[0], centro[2]], capa: capas.get(p.id)! });
   }
   return puestas;

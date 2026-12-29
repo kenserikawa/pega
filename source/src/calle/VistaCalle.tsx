@@ -25,7 +25,8 @@ import { CartelSalida } from './Salida.tsx';
 import type { TipoSede } from './sedes.ts';
 import { LeccionRejas, ObraEnCalle, ObraEnMenu } from './Obra.tsx';
 import { conParedAMano, distanciaPintar, type NoPintar, posterAMano, zonaParaPintar } from './zonas.ts';
-import { type Blanco, metrosA, proponer, type Propuesta } from './apuntar.ts';
+import { conTam, nombreTamano, siguienteTamano, type Tam } from './tamano.ts';
+import { type Blanco, cambiarTamano, metrosA, proponer, type Propuesta } from './apuntar.ts';
 import { objetoAMano, type SitioObjeto } from './superficies.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Menu } from './Menu.tsx';
@@ -262,6 +263,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [apuntado, setApuntado] = useState<Apuntado | null>(null);
  /** La pared o el objeto que se ha tocado al apuntar. */
  const elegida = useRef<Blanco | null>(null);
+ /** El tamaño elegido: se queda para lo siguiente que se pegue. */
+ const [tam, setTam] = useState<Tam>(undefined), tamActual = useRef<Tam>(undefined);
  const proponerYa = useRef(() => {}); // sin esperar al siguiente repaso: la vista previa va pegada a la mirada
  const [capturado, setCapturado] = useState(false);
  const [color, setColor] = useState(COLORES[3]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
@@ -446,7 +449,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    antes = [c.p[0], c.p[1], c.rumbo];
    const q = dondePintar();
    setParaPintar(typeof q === 'string' ? q : q.pieza ? 'seguir' : 'nueva');
-   setAMano(!!posterAMano(e.mundo(), [c.p[0], c.p[1]]) || !!objetoAMano(e.mundo(), e.pegables, [c.p[0], c.p[1]], null, 0));
+   setAMano(!!posterAMano(e.mundo(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.mundo(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current));
   };
   mirar();
   const t = setInterval(mirar, 250);
@@ -479,14 +482,21 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  useEffect(() => {
   const e = escena.current;
   if (fase !== 'apuntar' || modo !== 'calle' || !e) { setApuntado(null); return; }
-  let propuesta: Propuesta | null = null;
+  let propuesta: Propuesta | null = null, suTam = tamActual.current;
   elegida.current = null;
   // Cada pegatina sale torcida a su manera: se sortea ya, para que lo que se ve sea lo que queda.
   const giro = (Math.random() * 2 - 1) * GIRO_PEGATINA;
-  if (controles.current) controles.current.giro = giro;
+  if (controles.current) { controles.current.giro = giro; controles.current.tam = suTam; }
   const mirar = () => {
    const c = e.calleActual, antes = propuesta?.blanco ?? null;
-   propuesta = proponer(e.mundo(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta);
+   if (suTam !== tamActual.current) {
+    // Al cambiar de tamaño se queda donde está; si ahí ya no cabe, se propone otro sitio.
+    suTam = tamActual.current;
+    const blanco = propuesta && !propuesta.camino ? cambiarTamano(e.mundo(), propuesta.blanco, c.p, suTam) : null;
+    if (elegida.current) elegida.current = blanco;
+    propuesta = blanco && { ...propuesta!, blanco };
+   }
+   propuesta = proponer(e.mundo(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta, suTam);
    const blanco = propuesta?.blanco ?? null, camino = propuesta?.camino ?? null;
    if (blanco !== elegida.current) elegida.current = null; // lo tocado ha quedado lejos o detrás de un edificio
    if (blanco !== antes) {
@@ -581,10 +591,17 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    });
   } finally { pegandoComun.current = false; }
  };
+ const otroTamano = () => {
+  const t = siguienteTamano(tamActual.current);
+  tamActual.current = t;
+  setTam(t);
+  if (controles.current) controles.current.tam = t;
+  proponerYa.current();
+ };
  const alPegar = (sitio: Sitio) => {
   const d = actual.current.datos, e = escena.current;
   if (!d.actual || !e) return;
-  const donde = { edificio: sitio.tramo.edificio, tramo: sitio.tramo.indice, s: sitio.s, y: sitio.y, giro: (Math.random() * 2 - 1) * GIRO_MAX };
+  const donde = { edificio: sitio.tramo.edificio, tramo: sitio.tramo.indice, s: sitio.s, y: sitio.y, giro: (Math.random() * 2 - 1) * GIRO_MAX, ...conTam(sitio.tam) };
   if (red) { void pegarComun(firma => ({ tipo: 'poster', id: idMarca('p'), firma, ...donde }), (id, firma, imagen) => e.pegarPoster({ id, firma, ...donde, fecha: '' }, imagen)); return; }
   const p: Poster = { id: nuevoId('p'), firma: d.actual, ...donde, fecha: new Date().toISOString() };
   const r = guardar(conPoster(d, p));
@@ -597,7 +614,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const alPegarPegatina = (sitio: SitioObjeto) => {
   const d = actual.current.datos, e = escena.current;
   if (!d.actual || !e) return;
-  const { objeto, parte, cara } = sitio.superficie, donde = { objeto, parte, cara, u: sitio.u, v: sitio.v, giro: sitio.giro };
+  const { objeto, parte, cara } = sitio.superficie, donde = { objeto, parte, cara, u: sitio.u, v: sitio.v, giro: sitio.giro, ...conTam(sitio.tam) };
   if (red) { void pegarComun(firma => ({ tipo: 'pegatina', id: idMarca('s'), firma, ...donde }), (id, firma) => e.pegarPegatina({ id, firma, ...donde, fecha: '' }, sitio)); return; }
   const p: Pegatina = { id: nuevoId('s'), firma: d.actual, ...donde, fecha: new Date().toISOString() };
   const r = guardar(conPegatina(d, p));
@@ -817,7 +834,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   e.preventDefault();
   if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
   ({
-   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa,
+   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
@@ -852,6 +869,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   aire: () => [{ tecla: 'm', rotulo: 'M', nombre: 'Bajar a la calle', al: bajar }],
   apuntar: () => [
    { tecla: 'e', rotulo: 'E', nombre: 'Pegar aquí', al: pegarAqui, principal: true, inactivo: !apuntado || apuntado.flecha !== null },
+   { tecla: 't', rotulo: 'T', nombre: `Tamaño: ${nombreTamano(tam)}`, al: otroTamano },
    { tecla: 'Escape', rotulo: 'Esc', nombre: 'Cancelar', al: dejar },
    { tecla: 'r', rotulo: 'R', nombre: 'Cambiar firma', al: () => setFase('cambiar') },
   ],
@@ -904,7 +922,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {/* La nota (pasajera, y a veces de que algo no se pudo guardar) pasa por delante del aviso fijo, que vuelve al irse. */}
   {(nota || aviso) && !(pintandoAhora && (alerta || testigo)) && <p className="calle-aviso" role="status">{nota ?? aviso}</p>}
   {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
-   ? <p className="calle-pista" role="status">{!apuntado ? 'Por aquí no hay dónde pegar: acércate a una pared, una farola, una señal o una estatua.'
+   ? <p className="calle-pista calle-pista-apuntar" role="status">{!apuntado ? `Por aquí no ${tam === 'p' ? 'hay dónde pegar: ' : 'cabe en este tamaño: prueba otro o '}acércate a una pared, una farola, una señal o una estatua.`
     : apuntado.blanco.tipo === 'objeto' ? `Tu pegatina quedará así · ${TACTIL ? 'toca otro sitio' : 'mueve el ratón'} para cambiarla`
     : apuntado.flecha === null ? `Tu póster quedará así · ${TACTIL ? 'toca otra pared' : 'mueve el ratón'} para cambiarlo de sitio`
      : <><span className="calle-flecha" aria-hidden="true" style={{ transform: `rotate(${apuntado.flecha}rad)` }}>↑</span> Acércate a la pared marcada: {apuntado.metros} m</>}</p>

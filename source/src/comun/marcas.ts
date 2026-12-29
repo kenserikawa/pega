@@ -4,6 +4,7 @@ import { AJUSTES } from '../calle/ajustes.ts';
 import { esObjeto, esSitioPegatina, esSitioPoster, MAX_POR_OBJETO, propia } from '../calle/guardado.ts';
 import { esMedida, esSitioPieza, esTrazo, simplificarTrazo, type Trazo } from '../calle/graffiti.ts';
 import type { Medidas } from '../calle/pared.ts';
+import type { ConTam } from '../calle/tamano.ts';
 
 /** `trazoLargo`, en mm: rellenar de lado a lado la zona más grande con la boquilla ancha son unos 50 m. */
 export const LIMITES = { pegar: 10, trazos: 300, firmas: 5, trazoBytes: 8192, trazoLargo: 60_000, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
@@ -12,8 +13,8 @@ const { anchoMax, altoMax } = AJUSTES.zona, GROSOR_MAX = Math.max(...AJUSTES.boq
 const REDONDEO = 0.001; // m: las medidas se guardan al centímetro, pero la cuenta puede dejar un pico
 
 type Pared = { edificio: string; tramo: number; s: number; y: number };
-export type MarcaPoster = { tipo: 'poster'; id: string; firma: string; giro: number } & Pared;
-export type MarcaPegatina = { tipo: 'pegatina'; id: string; firma: string; objeto: string; parte: string; cara: number; u: number; v: number; giro: number };
+export type MarcaPoster = { tipo: 'poster'; id: string; firma: string; giro: number } & Pared & ConTam;
+export type MarcaPegatina = { tipo: 'pegatina'; id: string; firma: string; objeto: string; parte: string; cara: number; u: number; v: number; giro: number } & ConTam;
 /** `pieza`: a qué graffiti pertenece. Lleva el sitio entero de su pieza. */
 export type MarcaTrazo = { tipo: 'trazo'; id: string; pieza: string; ancho: number; alto: number; color: string; grosor: number; puntos: number[] } & Pared;
 export type Marca = MarcaPoster | MarcaPegatina | MarcaTrazo;
@@ -55,6 +56,8 @@ export function leerMarca(x: unknown): Marca | null {
   if (!propia(x, k)) return null;
   m[k] = x[k];
  }
+ // el único que puede faltar: sin él, es del tamaño de siempre
+ if (tipo !== 'trazo' && propia(x, 'tam')) m.tam = x.tam;
  if (!casa(m.id, ID[tipo])) return null;
  if (tipo === 'trazo') {
   // cada número ocupa al menos dos bytes: una lista más larga no cabe, y así ni se recorre

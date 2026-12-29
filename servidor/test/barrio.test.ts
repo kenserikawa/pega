@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { type Cuadro, avanzar, type Seguido, vacio } from '../../source/src/comun/cuadros.ts';
 import { idFirma, idMarca, LIMITES, type Marca, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
-import { type DelNavegador, type DelServidor, leerDelNavegador, leerDelServidor } from '../../source/src/comun/protocolo.ts';
+import { type DelNavegador, type DelServidor, leerDelNavegador, leerDelServidor, VERSION } from '../../source/src/comun/protocolo.ts';
 import { escribirPolicia } from '../../source/src/comun/policia.ts';
 import { escribirRuta } from '../../source/src/comun/recorrido.ts';
 import { indiceDe } from '../../source/src/comun/sitio.ts';
@@ -97,7 +97,7 @@ class Cliente implements Conexion {
  }
  async entra(...cuadros: string[]): Promise<this> {
   if (!this.mundo.conexiones.includes(this)) this.mundo.conexiones.push(this);
-  await this.manda({ t: 'hola', version: 1, secreto: this.secreto, clave: this.mundo.clave ?? '' });
+  await this.manda({ t: 'hola', version: VERSION, secreto: this.secreto, clave: this.mundo.clave ?? '' });
   if (cuadros.length) await this.mira(...cuadros);
   return this;
  }
@@ -240,7 +240,7 @@ test('nadie recibe nunca un autor', async () => {
 });
 
 test('sin clave no se entra', async () => {
- const m = new Mundo(), hola = { t: 'hola', version: 1, secreto: idMarca('p').slice(1), clave: 'otra' } as const;
+ const m = new Mundo(), hola = { t: 'hola', version: VERSION, secreto: idMarca('p').slice(1), clave: 'otra' } as const;
  const mala = m.cliente();
  assert.deepEqual(await mala.manda(hola), { t: 'fuera', motivo: 'clave' });
  assert.ok(mala.cerrada);
@@ -249,7 +249,7 @@ test('sin clave no se entra', async () => {
  assert.equal(mala.mensajes.length, 1);
 
  const vieja = m.cliente();
- assert.deepEqual(await vieja.manda(JSON.stringify({ ...hola, clave: 'abc', version: 2 })), { t: 'fuera', motivo: 'version' });
+ assert.deepEqual(await vieja.manda(JSON.stringify({ ...hola, clave: 'abc', version: VERSION + 1 })), { t: 'fuera', motivo: 'version' });
  assert.ok(vieja.cerrada);
 
  for (const antes of [{ t: 'ver', cuadros: { [A]: 0 } }, { t: 'nada' }, { t: 'marca', marca: poster('f' + 'A'.repeat(43)) }, { t: 'hola' }]) {
@@ -662,7 +662,7 @@ test('una marca enviada justo detrás de su firma la encuentra', async () => {
  m.conexiones.push(ana);
  // sin esperar a nada, desde el saludo
  await Promise.all([
-  { t: 'hola', version: 1, secreto: ana.secreto, clave: 'abc' }, { t: 'ver', cuadros: { [A]: 0 } },
+  { t: 'hola', version: VERSION, secreto: ana.secreto, clave: 'abc' }, { t: 'ver', cuadros: { [A]: 0 } },
   { t: 'firma', id, imagen: Buffer.from(bytes).toString('base64') }, { t: 'marca', marca: p }, { t: 'quitar', id: 'q', de: p.id, cuadro: A },
  ].map(x => m.barrio.recibir(ana, JSON.stringify(x))));
  m.comprobar();
@@ -1035,4 +1035,17 @@ test('huir a medio segundo un minuto seguido no es ir con prisa', async () => {
  const m = new Mundo(), ana = await m.cliente().entra(A);
  for (let i = 0; i < 120; i++) { m.ahora += 500; await ana.manda({ t: 'ruta', tramo: por(10, i * 500) }); }
  assert.deepEqual(ana.de('fuera'), []);
+});
+
+test('el tamaño de pósters y pegatinas llega a los demás, y sigue ahí con el cuadro rehecho y tras despertar', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), firma = await ana.conFirma();
+ const marcas = [poster(firma, { tam: 'g' }), poster(firma, { s: 8, tam: 'p' }), poster(firma, { s: 11 })], chica = pegatina(firma, { tam: 'p' });
+ for (const x of [...marcas, chica]) assert.equal((await ana.marca(x))?.t, 'hecho');
+ const tams = (c: Cuadro) => [...c.posters, ...c.pegatinas].map(x => x.tam);
+ assert.deepEqual(tams(berta.cuadro(A)), ['g', 'p', undefined, 'p']);
+ const sobra = poster(firma, { s: 14 });
+ await ana.marca(sobra);
+ await ana.quita(sobra.id); // quitar rehace el cuadro
+ m.despertar();
+ assert.deepEqual(tams(await deCero(m)), ['g', 'p', undefined, 'p']);
 });
