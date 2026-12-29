@@ -10,7 +10,7 @@ export type TipoSede = 'comisaria' | 'hospital';
 export type Sede = { id: string; tipo: TipoSede; p: Punto };
 export const SEDES: readonly Sede[] = [
  { id: 'luna', tipo: 'comisaria', p: [124, 280] },
- { id: 'tudescos', tipo: 'comisaria', p: [237, 444] },
+ { id: 'tudescos', tipo: 'comisaria', p: [241, 452] },
  { id: 'palma', tipo: 'hospital', p: [90, -140] },
  { id: 'universidad', tipo: 'hospital', p: [192, -135] },
 ];
@@ -33,14 +33,15 @@ export function sortearSede(desde: Punto, azar: () => number, tipo: TipoSede = a
 /** `centro`, el del rótulo, sobre la puerta. `sale`: el punto de la acera en el que apareces. `rumbo`: hacia fuera, de espaldas a la puerta. */
 export type Puerta = { sede: Sede; centro: [number, number, number]; normal: Punto; sale: Punto; rumbo: number };
 
-const BUSCA = 15, PASO = 0.25;            // m alrededor de la sede, y cada cuánto se prueba a lo largo de la pared
+const BUSCA = 18, PASO = 0.25;            // m alrededor de la sede, y cada cuánto se prueba a lo largo de la pared
+const LARGA = 5, DELANTE = 4;             // m de pared, y a la vista delante: ni un entrante ni un rincón
 const FUERA = [1.5, 2, 1.2, 2.5, 3];      // m de la pared al sitio en el que apareces
 
 /** La puerta de una sede: en la fachada más cercana con sitio para el rótulo y con acera delante. null si no hay ninguna. */
 export function puertaDe(m: Mundo, sede: Sede): Puerta | null {
  const { rotulo: { ancho, alto, y } } = AJUSTES.sedes, p = sede.p, hueco = ancho / 2 + MARGEN;
  const cerca = [...edificiosAlrededor(m, p, BUSCA)].filter(e => e.altura > y + alto + 1).flatMap(e => tramos(e, m.terreno))
-  .filter(t => t.largo >= 2 * hueco).map(t => ({ t, d: distanciaASegmento(p, t.a, t.b) })).filter(x => x.d < BUSCA).sort((a, b) => a.d - b.d);
+  .filter(t => t.largo >= Math.max(LARGA, 2 * hueco)).map(t => ({ t, d: distanciaASegmento(p, t.a, t.b) })).filter(x => x.d < BUSCA).sort((a, b) => a.d - b.d);
  for (const { t } of cerca) {
   const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo, s0 = (p[0] - t.a[0]) * ux + (p[1] - t.a[1]) * uz;
   const sitios: number[] = [];
@@ -50,7 +51,8 @@ export function puertaDe(m: Mundo, sede: Sede): Puerta | null {
    if (!vista || vista[1] - vista[0] < 2 * hueco - 0.05) continue;
    const pared: Punto = [t.a[0] + ux * s, t.a[1] + uz * s], a = (d: number): Punto => [pared[0] + t.normal[0] * d, pared[1] + t.normal[1] * d];
    // La vista se mide cada medio metro.
-   const sale = FUERA.map(a).find(q => libre(m, q) && !estorbo(m, q, 0.4) && !sobreCalzada(m, q) && recintoEn(m, q) === null && vistaLibre(m, q, pared) > lejos(q, pared) - 0.55);
+   const sale = FUERA.map(a).find(q => libre(m, q) && !estorbo(m, q, 0.4) && !sobreCalzada(m, q) && recintoEn(m, q) === null && vistaLibre(m, q, pared) > lejos(q, pared) - 0.55
+    && vistaLibre(m, q, [q[0] + t.normal[0], q[1] + t.normal[1]], DELANTE) >= DELANTE);
    if (sale) return { sede, ...enMundo(t, s, y, SEPARACION + 0.02), sale, rumbo: Math.atan2(t.normal[0], t.normal[1]) };
   }
  }

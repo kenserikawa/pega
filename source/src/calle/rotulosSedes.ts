@@ -1,6 +1,5 @@
 // Los rótulos de las comisarías y los hospitales: el letrero sobre la puerta y la banderola, en una sola malla con una textura dibujada aquí.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { dosTonos } from './estilo.ts';
@@ -45,6 +44,14 @@ function placa(ancho: number, alto: number, [x, y, w, h]: Caja, con: number[]): 
  return g;
 }
 
+/** Todas las placas en una geometría. (`BufferGeometryUtils` no está en el import map.) */
+function unir(piezas: THREE.BufferGeometry[]): THREE.BufferGeometry {
+ const r = new THREE.BufferGeometry(), sueltas = piezas.map(g => g.toNonIndexed());
+ for (const n of ['position', 'normal', 'uv']) r.setAttribute(n, new THREE.BufferAttribute(new Float32Array(sueltas.flatMap(g => [...g.getAttribute(n).array])), n === 'uv' ? 2 : 3));
+ for (const g of [...piezas, ...sueltas]) g.dispose();
+ return r;
+}
+
 export class RotulosSedes {
  readonly malla: THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>;
  private sitios: Punto[];
@@ -52,7 +59,7 @@ export class RotulosSedes {
  constructor(puertas: Puerta[], textura: THREE.Texture) {
   const { ancho, alto } = AJUSTES.sedes.rotulo;
   this.sitios = puertas.map(x => x.sale);
-  this.malla = new THREE.Mesh(mergeGeometries(puertas.flatMap(({ sede: { tipo }, centro, rumbo }) => [
+  this.malla = new THREE.Mesh(unir(puertas.flatMap(({ sede: { tipo }, centro, rumbo }) => [
    placa(ancho, alto, letrero(tipo), [4]),
    // De canto a la pared, para que se vea desde los dos lados de la calle.
    placa(BANDEROLA.lado, BANDEROLA.lado, picto(tipo), [4, 5]).rotateY(Math.PI / 2).translate(0, BANDEROLA.sube, BANDEROLA.lado / 2 + BANDEROLA.pared - 0.02),

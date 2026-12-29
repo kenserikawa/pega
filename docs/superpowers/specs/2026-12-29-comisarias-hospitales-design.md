@@ -40,7 +40,7 @@ Reales, de OpenStreetMap, y comprobados contra el mapa: los cuatro están en una
 | Tipo | Sitio | Punto |
 |---|---|---|
 | Comisaría | Policía Nacional, calle de la Luna 17 | 124, 280 |
-| Comisaría | Policía Municipal, junto a la calle de los Tudescos | 237, 444 |
+| Comisaría | Policía Municipal, calle de los Tudescos | 241, 452 (la fachada, a 9 m del punto de OSM) |
 | Hospital | Centro de salud, calle de la Palma con la del Norte | 90, -140 |
 | Hospital | Centro de salud, calle de la Palma, cerca de San Bernardo | 192, -135 |
 

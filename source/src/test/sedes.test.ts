@@ -13,6 +13,7 @@ import { MONUMENTOS, obstaculosMonumentos } from '../calle/monumentos.ts';
 import { tramos } from '../calle/pared.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { sitiosCarteles } from '../calle/rotulos.ts';
+import { fachadasACalle } from '../calle/trazos.ts';
 import { puertaDe, rellenarLatas, SEDES, sortearSede } from '../calle/sedes.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -40,6 +41,7 @@ test('el sorteo: nunca el sitio de al lado, y el tipo se puede pedir', () => {
  }
 });
 
+const FACHADAS = fachadasACalle(Z.edificios, Z.calles);
 const CARTELES = (() => { const g = sitiosCarteles(Z, M); for (;;) { const r = g.next(); if (r.done) return r.value; } })();
 for (const sede of SEDES) test(`la puerta de ${sede.id}: en una fachada a la vista, y se sale a la acera`, () => {
  const x = puertaDe(M, sede)!, { rotulo } = AJUSTES.sedes;
@@ -54,6 +56,9 @@ for (const sede of SEDES) test(`la puerta de ${sede.id}: en una fachada a la vis
  // Entero en su pared.
  const t = [...edificiosAlrededor(M, pared, 1)].flatMap(e => tramos(e)).find(t => distanciaASegmento(pared, t.a, t.b) < 0.12 && t.normal[0] * x.normal[0] + t.normal[1] * x.normal[1] > 0.999)!;
  assert.ok(t && Math.min(lejos(pared, t.a), lejos(pared, t.b)) >= rotulo.ancho / 2);
+ assert.ok(t.largo >= 5, `una pared de ${t.largo} m`);
+ assert.ok(vistaLibre(M, x.sale, [x.sale[0] + x.normal[0], x.sale[1] + x.normal[1]]) >= 4, 'no da a un rincón');
+ assert.ok(FACHADAS.some(f => distanciaASegmento(pared, f.a, f.b) < 0.12), 'en una fachada a la calle, con sus ventanas');
  for (const c of CARTELES) assert.ok(lejos(pared, [c.centro[0], c.centro[2]]) > 2, `encima del cartel de ${c.nombre}`);
  for (const l of VIDA.locales) assert.ok(lejos(pared, l.p) > 2.5, `encima de un local (${l.tipo})`);
 });
