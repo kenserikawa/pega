@@ -22,7 +22,7 @@ import { BICIS } from './bicisMalasana.ts';
 import { Moto } from './moto.ts';
 import { Balanceo, pasoRodar, RODADAS } from './rodar.ts';
 import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
-import { medidas } from './graffiti.ts';
+import { medidas, type Trazo } from './graffiti.ts';
 import { crearMarco } from './marco.ts';
 import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { aZona, deZona, obraDe, Piezas } from './piezas.ts';
@@ -63,6 +63,7 @@ import type { SitioMonumento, EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
+import { Proyecciones } from './proyeccion.ts';
 import { dibujarRotulos, RotulosSedes } from './rotulosSedes.ts';
 import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede } from './sedes.ts';
 import { Escupitajos } from './escupitajo.ts';
@@ -228,6 +229,8 @@ export class Escena {
  /** Los nombres de las calles en las fachadas; se buscan sus sitios a ratos, en segundo plano. */
  private carteles: Carteles | null = null;
  private rotulosSedes: RotulosSedes | null = null;
+ private bocetos: Proyecciones;
+ private proyectada: string | null = null;
  private sedes: { p: Punto; tipo: TipoSede }[] = [];
  /** Árboles y mobiliario: llegan en un fichero aparte, después de enseñar el barrio. */
  private vida: Vida;
@@ -474,6 +477,7 @@ export class Escena {
   raizPiezas.name = 'graffitis';
   this.escena.add(raizPiezas, this.escupitajos.raiz);
   this.piezas = new Piezas(raizPiezas, this.paredes, () => this.pedirDibujo(), undefined, this.grafico.terreno);
+  this.bocetos = new Proyecciones(raizPiezas, id => this.piezas.ordenDe(id));
   this.contornos = new Contornos(TINTA);
 
   // Tras perder el contexto (móvil en segundo plano, GPU reiniciada) Three lo recupera solo, pero hay que volver a dibujar.
@@ -635,6 +639,7 @@ export class Escena {
   this.pegadoEn = p;
   this.posteres.ver(p);
   this.piezas.ver(p);
+  this.bocetos.ver(this.modo === 'calle' ? p : null, this.proyectada);
  }
 
  /** El trozo más cercano a la cámara que se va a enseñar con detalle desde el aire y aún no está hecho. */
@@ -1226,6 +1231,16 @@ export class Escena {
   this.prepararPatrulla();
   this.despertar();
  }
+
+ /** Los bocetos que hay que enseñar en las paredes. `sitio`: solo hace falta si su pieza aún no tiene ningún trazo. `pintando`: el que se ve siempre. */
+ proyectar(l: { id: string; boceto: Trazo[]; sitio?: Sitio }[], pintando: string | null) {
+  this.proyectada = pintando;
+  this.bocetos.poner(l.flatMap(({ id, boceto, sitio }) => { const s = this.piezas.sitioDe(id) ?? sitio; return s ? [{ id, boceto, sitio: s }] : []; }));
+  this.bocetos.ver(this.modo === 'calle' ? this.calleActual.p : null, pintando);
+  this.pedirDibujo();
+ }
+ /** Señala los cuadraditos que se salen del boceto de esa pieza; null, ninguno. */
+ marcarFallos(id: string | null, celdas: number[]) { this.bocetos.fallos(id, celdas); this.pedirDibujo(); }
 
  /** Pone la zona vigilada de antes de recargar o de otra pestaña; null la quita. */
  vigilar(vigilada: { p: Punto; cuenta: number } | null) {
@@ -2395,6 +2410,7 @@ export class Escena {
   this.posteres.destruir();
   this.pegatinas.destruir();
   this.piezas.destruir();
+  this.bocetos.destruir();
   this.frases.vaciar();
   this.escupitajos.vaciar();
   this.carteles?.destruir();

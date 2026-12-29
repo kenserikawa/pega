@@ -15,8 +15,8 @@ import { CAPA_TRAZOS } from './trazos.ts';
 
 const VISTA = 150;
 const SOLTAR = 190;         // más lejos se suelta el lienzo (con margen, para no soltar y preparar en el borde)
-const DETRAS = 0.005;       // por detrás de los pósters
-const PX = 0.512;           // píxeles por milímetro: 2 m son 1024
+export const DETRAS = 0.005;      // por detrás de los pósters
+export const PX = 0.512;          // píxeles por milímetro: 2 m son 1024
 const PREPARAR_MS = 4;      // de cada fotograma, lo que se dedica a pintar piezas guardadas
 const PREPARAR_COSTE = 1500; // y lo que se le manda a la tarjeta gráfica, que lo pinta después y no sale en el reloj (ver `coste`)
 const ENTERAS = 12, PEQUENAS = 24, PEQUENA = 1 / 4; // cuántas van enteras, cuántas en pequeño y a qué escala de lado
@@ -29,7 +29,7 @@ const MOTA = 0.8;           // lo opaco de las salpicaduras
 const coste = (s: Spray) => (s.linea.length / 2) * s.pasadas.length + s.motas.length / 4;
 
 /** El lienzo de una zona, en píxeles. */
-const lienzoDe = ({ ancho, alto }: Medidas, escala: number) => ({ width: Math.round(ancho * 1000 * PX * escala), height: Math.round(alto * 1000 * PX * escala) });
+export const lienzoDe = ({ ancho, alto }: Medidas, escala: number) => ({ width: Math.round(ancho * 1000 * PX * escala), height: Math.round(alto * 1000 * PX * escala) });
 
 /** Dónde cae en la zona un punto de su pared: mm desde el centro (x a la derecha mirando de frente); null si queda fuera. */
 export function aZona(sitio: Sitio, p: THREE.Vector3): [number, number] | null {
@@ -368,10 +368,16 @@ export class Piezas {
   * y 0: después de los reflejos y de los trazos vistos desde el aire, y antes que lo demás transparente (la cola y la vista
   * previa de los pósters, alguien que se desvanece).
   */
- private ordenar(h: Hoja) {
+ private ordenar(h: Hoja) { h.malla.renderOrder = this.ordenDe(h.id); }
+
+ /** Su `renderOrder`. Entre dos seguidas caben un boceto (debajo de la suya) y sus fallos (encima): cada paso es de 1 / (piezas + 2). */
+ ordenDe(id: string): number {
   const cuantas = this.lista.size;
-  h.malla.renderOrder = ((this.lista.get(h.id)?.orden ?? cuantas) + 1) / (cuantas + 2) - 1;
+  return ((this.lista.get(id)?.orden ?? cuantas) + 1) / (cuantas + 2) - 1;
  }
+
+ /** Dónde está esa pieza; null si no hay ninguna con ese id o su pared ya no existe. */
+ sitioDe(id: string): Sitio | null { return this.sitios.get(id) ?? null; }
 
  private quitar(h: Hoja) {
   this.raiz.remove(h.malla);
