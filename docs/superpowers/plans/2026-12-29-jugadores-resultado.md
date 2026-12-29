@@ -1,6 +1,6 @@
 # Jugadores en directo: resultado
 
-Rama `jugadores`, 29-12-2026. Solo en local: sin push, sin unir a `main` y sin desplegar. En Cloudflare sigue la versión anterior, sin muñecos.
+Rama `jugadores`, 29-12-2026. Servidor desplegado en Cloudflare, con clave, el 29-12-2026 con el OK de Ken: los recorridos llegan en unos 50 ms, también tras 15 s sin actividad, y sin la clave no se entra. La web pública no se conecta a él. Sin push y sin unir a `main`.
 
 | Criterio del diseño (§7) | Resultado |
 |---|---|
