@@ -16,6 +16,7 @@ import { ALCANCE, enMundo, type Golpe, paredEnRayo, SEPARACION, type Sitio, siti
 import { aZona, deZona } from './piezas.ts';
 import { ESCULTURAS, esMuro } from './soportes.ts';
 import { aLaVista, encajar, objetoTocado, type Rayo, type SitioObjeto, superficies, superficieTocada, trasReja } from './superficies.ts';
+import type { Tam } from './tamano.ts';
 import { Pincel } from './teclado.ts';
 
 const GRADO = Math.PI / 180;
@@ -46,9 +47,9 @@ function mismoSitio(a: Elegible, b: Elegible): boolean {
  const cerca = (x: number, y: number) => Math.abs(x - y) < 5e-4;
  if (a.objeto && b.objeto) {
   const p = a.objeto.superficie, q = b.objeto.superficie;
-  return p.objeto === q.objeto && p.parte === q.parte && p.cara === q.cara && cerca(a.objeto.u, b.objeto.u) && cerca(a.objeto.v, b.objeto.v);
+  return a.objeto.tam === b.objeto.tam && p.objeto === q.objeto && p.parte === q.parte && p.cara === q.cara && cerca(a.objeto.u, b.objeto.u) && cerca(a.objeto.v, b.objeto.v);
  }
- return !!a.pared && !!b.pared && a.pared.tramo.edificio === b.pared.tramo.edificio && a.pared.tramo.indice === b.pared.tramo.indice && cerca(a.pared.s, b.pared.s) && cerca(a.pared.y, b.pared.y);
+ return !!a.pared && !!b.pared && a.pared.tam === b.pared.tam && a.pared.tramo.edificio === b.pared.tramo.edificio && a.pared.tramo.indice === b.pared.tramo.indice && cerca(a.pared.s, b.pared.s) && cerca(a.pared.y, b.pared.y);
 }
 
 export class Controles {
@@ -62,6 +63,8 @@ export class Controles {
  set modoPegar(si: boolean) { this._modoPegar = si; this.cursor = this.seguido = null; }
  /** El giro con el que se pega la pegatina (rad). */
  giro = 0;
+ /** El tamaño con el que se pega. */
+ tam: Tam = undefined;
  /** Con el Paint o el mapa abiertos: ni las teclas ni los punteros hacen nada. */
  pausado = false;
  alElegirPared: ((s: Sitio) => void) | null = null;
@@ -461,24 +464,26 @@ export class Controles {
   if (this.alElegirObjeto) {
    const rayo = this.elRayo();
    const radianes = (MARGEN_DEDO_PX / this.lienzo.getBoundingClientRect().height) * camara.fov * GRADO;
-   const r = objetoTocado(m, pegables, rayo, radianes, tope, p, this.giro);
+   const r = objetoTocado(m, pegables, rayo, radianes, tope, p, this.giro, this.tam);
    const talla = this.enEscultura(Math.min(tope, r && typeof r !== 'string' ? r.distancia : Infinity));
    if (talla) return talla;
    if (r === 'lejos') return lejos(superficieTocada(pegables, terreno, rayo, radianes, tope, p)!.metros);
-   if (r === 'no-cabe') return 'Aquí no cabe la pegatina.';
+   if (r === 'no-cabe') return this.noCabe('la pegatina');
    if (r === 'tapada') return 'Eso lo tapa un edificio.';
    if (r === 'reja') return 'Hay una reja en medio.';
    if (r) return { objeto: r.sitio };
   }
   // Por encima de la acera: la cara del bordillo también es vertical, pero queda por debajo.
   if (!pared || pared.punto[1] < terreno.cota(pared.punto[0], pared.punto[2]) - 1e-4) return null;
-  const r = sitioTocado(m, p, pared.punto, pared.normal);
+  const r = sitioTocado(m, p, pared.punto, pared.normal, this.tam);
   if (r === 'lejos') return lejos(Math.hypot(pared.punto[0] - p[0], pared.punto[2] - p[1]));
   if (r === 'tapada') return 'Esa pared la tapa otro edificio.';
   if (r === 'reja') return 'Hay una reja en medio.';
-  if (r === 'no-cabe') return 'Aquí no cabe el póster.';
+  if (r === 'no-cabe') return this.noCabe('el póster');
   return r && { pared: r };
  }
+
+ private noCabe(que: string) { return `Aquí no cabe ${que}${this.tam === 'p' ? '' : ' en este tamaño'}.`; }
 
  /** La escultura en la que da el rayo ya lanzado, si no hay nada antes de `tope`. */
  private enEscultura(tope: number): Elegible | string | null {
@@ -487,8 +492,8 @@ export class Controles {
   const lejos = (o: { p: Punto }) => Math.hypot(o.p[0] - t.punto.x, o.p[1] - t.punto.z), o = ESCULTURAS.filter(e => e.de === t.de).reduce((a, b) => (lejos(b) < lejos(a) ? b : a));
   const metros = Math.hypot(t.punto.x - p[0], t.punto.z - p[1]);
   if (metros > ALCANCE) return `Estás a ${Math.ceil(metros)} m: acércate a ${ALCANCE} m o menos.`;
-  const sitio = encajar(superficies(o)[0], Math.atan2(t.punto.x - o.p[0], t.punto.z - o.p[1]), t.punto.y - m.terreno.cota(...o.p), this.giro);
-  if (!sitio) return 'Aquí no cabe la pegatina.';
+  const sitio = encajar(superficies(o)[0], Math.atan2(t.punto.x - o.p[0], t.punto.z - o.p[1]), t.punto.y - m.terreno.cota(...o.p), this.giro, this.tam);
+  if (!sitio) return this.noCabe('la pegatina');
   if (!aLaVista(m, p, sitio)) return 'Eso lo tapa un edificio.';
   return trasReja(m, p, sitio) ? 'Hay una reja en medio.' : { objeto: sitio };
  }

@@ -20,7 +20,7 @@ import { Conexion, type EstadoRed, type Reloj } from '../calle/red/conexion.ts';
 import { Directo } from '../calle/red/directo.ts';
 import { vacio } from '../comun/cuadros.ts';
 import { idFirma, idMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
-import type { DelNavegador, DelServidor } from '../comun/protocolo.ts';
+import { type DelNavegador, type DelServidor, VERSION } from '../comun/protocolo.ts';
 import { indiceDe } from '../comun/sitio.ts';
 import { caja4, edificio, farola } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
@@ -185,7 +185,7 @@ class Navegador {
   this.s = s;
   this.almacen = almacen;
   this.secreto = secreto;
-  this.conexion = new Conexion('wss://prueba', () => ({ t: 'hola', version: 1, secreto, clave }), {
+  this.conexion = new Conexion('wss://prueba', () => ({ t: 'hola', version: VERSION, secreto, clave }), {
    crear: () => { const e = s.crear(); this.enchufes.push(e as unknown as Enchufe); return e; }, reloj: s.reloj, azar: azar(7),
   });
   this.red = new Compartido(almacen, this.conexion, ZONA, { reloj: s.reloj, fotograma: f => { s.reloj.poner(f, 16); } });

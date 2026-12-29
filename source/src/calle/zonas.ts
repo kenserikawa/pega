@@ -7,6 +7,7 @@ import { cabeCamara, clave, cruzaValla, libre, type Mundo, pegadoAPoste, puntosD
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { esMuro } from './soportes.ts';
+import type { Tam } from './tamano.ts';
 import type { Terreno } from './terreno.ts';
 import { buscarAndando } from './patrulla.ts';
 
@@ -71,9 +72,9 @@ function tras(m: Mundo, desde: Punto, sitio: Sitio): boolean {
  return cruzaValla(m, desde, [centro[0], centro[2]]);
 }
 
-export function posterAMano(m: Mundo, desde: Punto): { sitio: Sitio; metros: number } | null {
+export function posterAMano(m: Mundo, desde: Punto, tam?: Tam): { sitio: Sitio; metros: number } | null {
  for (const x of aMano(m, desde)) {
-  const sitio = sitioTocado(m, desde, [x.p[0], m.terreno.cota(...x.p) + ALTURA_POSTER, x.p[1]], x.t.normal);
+  const sitio = sitioTocado(m, desde, [x.p[0], m.terreno.cota(...x.p) + ALTURA_POSTER, x.p[1]], x.t.normal, tam);
   if (!sitio || typeof sitio === 'string') continue;
   // Al no caber donde se tocó, se corre a lo largo de la pared: que siga estando a mano.
   const { a, b, largo } = sitio.tramo, k = sitio.s / largo;
@@ -87,11 +88,11 @@ export function posterAMano(m: Mundo, desde: Punto): { sitio: Sitio; metros: num
  * Dónde pegar el póster: la pared más cercana a 4 m o menos (`camino` null) o la primera a la que se llega andando, con el
  * camino hasta tenerla a mano; `metros`, lo que falta. null si no hay ninguna a 40 m.
  */
-export function paredParaPoster(m: Mundo, desde: Punto): { sitio: Sitio; metros: number; camino: Punto[] | null } | null {
- const aqui = posterAMano(m, desde);
+export function paredParaPoster(m: Mundo, desde: Punto, tam?: Tam): { sitio: Sitio; metros: number; camino: Punto[] | null } | null {
+ const aqui = posterAMano(m, desde, tam);
  if (aqui) return { ...aqui, camino: null };
  let hallada: { sitio: Sitio } | null = null;
- const g = buscarAndando(m, desde, ANDANDO_MAX, p => !!(hallada = posterAMano(m, p)));
+ const g = buscarAndando(m, desde, ANDANDO_MAX, p => !!(hallada = posterAMano(m, p, tam)));
  let paso = g.next();
  while (!paso.done) paso = g.next();
  return paso.value && hallada ? { sitio: (hallada as { sitio: Sitio }).sitio, metros: paso.value.metros, camino: paso.value.camino } : null;

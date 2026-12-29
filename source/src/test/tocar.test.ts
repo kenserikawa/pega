@@ -95,7 +95,7 @@ test('pegar: donde no cabe la pegatina se dice, y no se pega en la pared de detr
  const alta: Pegable = { id: 's', tipo: 'senal', p: [55, 49.95], rumbo: Math.PI, placas: Array.from({ length: 5 }, () => placa), soporte: 'pared', posicion: 'real' };
  const a = montar({ y: 3.7, pegables: [alta] });
  a.c.modoPegar = true; a.tocar();
- assert.deepEqual(a.avisos, ['Aquí no cabe la pegatina.']); assert.equal(a.paredes.length, 0);
+ assert.deepEqual(a.avisos, ['Aquí no cabe la pegatina en este tamaño.']); assert.equal(a.paredes.length, 0);
 });
 test('elegir: la pegatina antes que el póster, también con el cielo detrás', () => {
  const a = montar({ pegatina: 2, poster: 2.9 }); a.tocar(); assert.deepEqual(a.tocados, ['s1']);

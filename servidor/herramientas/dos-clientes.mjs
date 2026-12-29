@@ -27,7 +27,7 @@ class Cliente {
    this.ws.onerror = () => mal(new Error(`${this.nombre} no ha podido conectar`));
   });
   this.ws.onclose = () => { this.cerrado = true; this.avisar(); };
-  this.manda({ t: 'hola', version: 1, secreto: this.secreto, clave });
+  this.manda({ t: 'hola', version: 2, secreto: this.secreto, clave });
   await this.llega('hola');
   this.manda({ t: 'ver', cuadros: { [cuadro]: n } });
   return this.llega('cuadro');
@@ -77,7 +77,7 @@ async function prueba() {
  await b.entra(cuadro);
  await a.llega('gente', m => m.cuantos >= 2);
 
- const firma = firmaNueva(), poster = { tipo: 'poster', id: 'p' + azar(), firma: firma.id, edificio, tramo: 0, s, y: 1.5, giro: 0 };
+ const firma = firmaNueva(), poster = { tipo: 'poster', id: 'p' + azar(), firma: firma.id, edificio, tramo: 0, s, y: 1.5, giro: 0, tam: 'p' };
  if (dormir) await espera(DORMIDO);
  await a.pide({ t: 'firma', ...firma }, firma.id);
 

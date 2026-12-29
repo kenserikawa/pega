@@ -6,6 +6,7 @@ import { GIRO_PEGATINA } from './guardado.ts';
 import { cruzaValla, type Mundo, vistaLibre } from './mundo.ts';
 import { ALCANCE } from './pared.ts';
 import type { Escultura } from './soportes.ts';
+import { conTam, type ConTam, ladoPegatina, type Tam } from './tamano.ts';
 import type { Terreno } from './terreno.ts';
 
 export { GIRO_PEGATINA };
@@ -23,7 +24,7 @@ export type Cilindro = Comun & { tipo: 'cilindro'; eje: Punto; r: number; y0: nu
 export type Plana = Comun & { tipo: 'plana'; centro: [number, number, number]; normal: Punto; borde: [number, number][]; poste: number };
 export type Superficie = Cilindro | Plana;
 /** `u`: en un cilindro, ángulo atan2(x, z) en ejes del mundo; en una plana, metros a la derecha del centro mirándola de frente. `v`: sobre el pie en un cilindro; desde el centro en una plana. */
-export type SitioObjeto = { superficie: Superficie; u: number; v: number; giro: number };
+export type SitioObjeto = { superficie: Superficie; u: number; v: number; giro: number } & ConTam;
 
 const dir = (r: number): Punto => [Math.sin(r), Math.cos(r)];
 const aFuera = ([x, z]: Punto, r: number, d: number): Punto => [x + dir(r)[0] * d, z + dir(r)[1] * d];
@@ -82,13 +83,13 @@ export function superficies(o: Objeto): Superficie[] {
 }
 
 /** Medio ancho (y medio alto) de la pegatina girada. */
-const medio = (giro: number) => (LADO_PEGATINA / 2) * (Math.cos(giro) + Math.abs(Math.sin(giro)));
+const medio = (giro: number, tam: Tam) => (ladoPegatina({ tam }) / 2) * (Math.cos(giro) + Math.abs(Math.sin(giro)));
 const acotar = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 
 /** Las cuatro esquinas de la pegatina girada, en metros de la cara (en un cilindro, x es el arco u · r). */
 export function esquinas(s: SitioObjeto): [number, number][] {
  const x = s.superficie.tipo === 'cilindro' ? s.u * s.superficie.r : s.u;
- const c = Math.cos(s.giro) * LADO_PEGATINA / 2, n = Math.sin(s.giro) * LADO_PEGATINA / 2;
+ const l = ladoPegatina(s) / 2, c = Math.cos(s.giro) * l, n = Math.sin(s.giro) * l;
  return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => [x + a * c - b * n, s.v + a * n + b * c]);
 }
 
@@ -104,21 +105,21 @@ export function dentroDe(borde: [number, number][], x: number, y: number): boole
  return !(izquierda && derecha);
 }
 
-function encajarCilindro(s: Cilindro, u: number, v: number, giro: number): SitioObjeto | null {
- const m = medio(giro), min = Math.max(V_MIN, s.y0 + m), max = Math.min(V_MAX, s.y1 - m);
+function encajarCilindro(s: Cilindro, u: number, v: number, giro: number, tam: Tam): SitioObjeto | null {
+ const m = medio(giro, tam), min = Math.max(V_MIN, s.y0 + m), max = Math.min(V_MAX, s.y1 - m);
  if (min > max) return null;
- const estorban = s.tapas.filter(t => Math.abs(Math.atan2(Math.sin(u - t.rumbo), Math.cos(u - t.rumbo))) < 1.2 + LADO_PEGATINA / 2 / s.r);
+ const estorban = s.tapas.filter(t => Math.abs(Math.atan2(Math.sin(u - t.rumbo), Math.cos(u - t.rumbo))) < 1.2 + ladoPegatina({ tam }) / 2 / s.r);
  const libre = (y: number) => y >= min && y <= max && estorban.every(t => y + m <= t.y0 + 1e-9 || y - m >= t.y1 - 1e-9);
  const tocado = acotar(v, min, max);
  const sitios = [tocado, ...estorban.flatMap(t => [t.y0 - m, t.y1 + m])].filter(libre);
  if (!sitios.length) return null;
- return { superficie: s, u, v: sitios.reduce((a, b) => Math.abs(b - tocado) < Math.abs(a - tocado) ? b : a), giro };
+ return { superficie: s, u, v: sitios.reduce((a, b) => Math.abs(b - tocado) < Math.abs(a - tocado) ? b : a), giro, ...conTam(tam) };
 }
 
 /** Entre qué alturas de su centro cabe la pegatina en (u, ·): el contorno es convexo y antihorario, así que es un solo tramo (vacío si min > max). */
-function alturas(s: Plana, u: number, giro: number): [min: number, max: number] {
+function alturas(s: Plana, u: number, giro: number, tam: Tam): [min: number, max: number] {
  let min = -Infinity, max = Infinity;
- const esq = esquinas({ superficie: s, u, v: 0, giro });
+ const esq = esquinas({ superficie: s, u, v: 0, giro, tam });
  for (const [i, [ax, ay]] of s.borde.entries()) {
   const [bx, by] = s.borde[(i + 1) % s.borde.length], dx = bx - ax;
   for (const [x, y] of esq) {
@@ -131,19 +132,19 @@ function alturas(s: Plana, u: number, giro: number): [min: number, max: number] 
  return [min, max];
 }
 
-function encajarPlana(s: Plana, u: number, v: number, giro: number): SitioObjeto | null {
- const m = medio(giro), min = V_MIN - s.centro[1], max = V_MAX - s.centro[1];
+function encajarPlana(s: Plana, u: number, v: number, giro: number, tam: Tam): SitioObjeto | null {
+ const m = medio(giro, tam), min = V_MIN - s.centro[1], max = V_MAX - s.centro[1];
  // por detrás, con poste, la pegatina va a un lado o al otro de él
  const franja = s.poste ? s.poste + m : 0, lado = u < 0 ? -1 : 1;
  const u1 = franja && Math.abs(u) < franja ? lado * franja : u, v1 = acotar(v, min, max);
  const u0 = lado * franja;
  let v0 = acotar(0, min, max);
- const sitio = (t: number): SitioObjeto => ({ superficie: s, u: u0 + t * (u1 - u0), v: v0 + t * (v1 - v0), giro });
+ const sitio = (t: number): SitioObjeto => ({ superficie: s, u: u0 + t * (u1 - u0), v: v0 + t * (v1 - v0), giro, ...conTam(tam) });
  const cabe = (t: number) => esquinas(sitio(t)).every(([x, y]) => dentroDe(s.borde, x, y));
  if (cabe(1)) return sitio(1);
  if (!cabe(0)) {
   // en un triángulo, junto al poste solo hay hueco hacia el lado ancho: se parte de la altura que cabe más cerca de la tocada
-  const [abajo, arriba] = alturas(s, u0, giro), desde = Math.max(min, abajo), hasta = Math.min(max, arriba);
+  const [abajo, arriba] = alturas(s, u0, giro, tam), desde = Math.max(min, abajo), hasta = Math.min(max, arriba);
   if (desde > hasta) return null;
   v0 = acotar(v1, desde, hasta);
   if (!cabe(0)) return null;
@@ -157,8 +158,8 @@ function encajarPlana(s: Plana, u: number, v: number, giro: number): SitioObjeto
 }
 
 /** El sitio más cercano al tocado en el que la pegatina cabe entera, o null si no hay. */
-export function encajar(s: Superficie, u: number, v: number, giro: number): SitioObjeto | null {
- return s.tipo === 'cilindro' ? encajarCilindro(s, u, v, giro) : encajarPlana(s, u, v, giro);
+export function encajar(s: Superficie, u: number, v: number, giro: number, tam?: Tam): SitioObjeto | null {
+ return s.tipo === 'cilindro' ? encajarCilindro(s, u, v, giro, tam) : encajarPlana(s, u, v, giro, tam);
 }
 
 /** El centro (con la y sobre el pie, no la del mundo) y la normal, a `fuera` metros de la superficie. */
@@ -256,8 +257,8 @@ function apuntarCilindro(s: Cilindro, { origen: o, dir: d }: Rayo): Punteria | n
  * Al rozar un poste se toca justo su canto, y media pegatina quedaría por detrás. Se corre hacia quien toca hasta que su esquina
  * de fuera, con el giro, queda a VISIBLE o menos de `frente`; en un poste tan fino que ni centrada cabe ahí, se centra.
  */
-function sinCanto(u: number, frente: number, r: number, giro: number): number {
- const hueco = Math.max(0, VISIBLE - medio(giro) / r);
+function sinCanto(u: number, frente: number, r: number, giro: number, tam: Tam): number {
+ const hueco = Math.max(0, VISIBLE - medio(giro, tam) / r);
  return frente + acotar(Math.atan2(Math.sin(u - frente), Math.cos(u - frente)), -hueco, hueco);
 }
 
@@ -324,12 +325,12 @@ export function trasReja(m: Mundo, desde: Punto, sitio: SitioObjeto): boolean {
 }
 
 /** Dónde queda la pegatina al tocar. `radianes`: lo que ocupan 24 px. `tope`: a qué distancia tapa un edificio (Infinity si no hay). 'tapada': la cámara lo ve, pero desde `desde` hay un edificio en medio. */
-export function objetoTocado(m: Mundo, pegables: Pegable[], rayo: Rayo, radianes: number, tope: number, desde: Punto, giro: number): Impacto | 'lejos' | 'no-cabe' | 'tapada' | 'reja' | null {
+export function objetoTocado(m: Mundo, pegables: Pegable[], rayo: Rayo, radianes: number, tope: number, desde: Punto, giro: number, tam?: Tam): Impacto | 'lejos' | 'no-cabe' | 'tapada' | 'reja' | null {
  const t = superficieTocada(pegables, m.terreno, rayo, radianes, tope, desde);
  if (!t) return null;
  if (t.metros > ALCANCE) return 'lejos';
- const s = t.superficie, u = s.tipo === 'cilindro' && t.frente !== undefined ? sinCanto(t.u, t.frente, s.r, giro) : t.u;
- const sitio = encajar(s, u, t.v, giro);
+ const s = t.superficie, u = s.tipo === 'cilindro' && t.frente !== undefined ? sinCanto(t.u, t.frente, s.r, giro, tam) : t.u;
+ const sitio = encajar(s, u, t.v, giro, tam);
  if (!sitio) return 'no-cabe';
  if (!aLaVista(m, desde, sitio)) return 'tapada';
  return trasReja(m, desde, sitio) ? 'reja' : { sitio, distancia: t.distancia };
@@ -340,16 +341,16 @@ export function objetoTocado(m: Mundo, pegables: Pegable[], rayo: Rayo, radianes
  * vea. En una señal cuyo poste solo admite la pegatina por debajo de POSTE_BAJO va antes la cara de una placa, si está a
  * ALCANCE y se mira a VISIBLE o menos.
  */
-function sitiosAMano(o: Objeto, desde: Punto, giro: number): SitioObjeto[] {
+function sitiosAMano(o: Objeto, desde: Punto, giro: number, tam: Tam): SitioObjeto[] {
  const caras = superficies(o), alto = (s: SitioObjeto) => puntoDe(s, 0).centro[1], altura = (s: SitioObjeto) => Math.abs(alto(s) - A_MANO.altura);
  const mejor = (sitios: (SitioObjeto | null)[]) => sitios.reduce((a, b) => (!a || (b && altura(b) < altura(a)) ? b : a), null);
  const u = Math.atan2(desde[0] - o.p[0], desde[1] - o.p[1]);
- const poste = mejor(caras.map(s => (s.tipo === 'cilindro' ? encajar(s, u, A_MANO.altura, giro) : null)));
+ const poste = mejor(caras.map(s => (s.tipo === 'cilindro' ? encajar(s, u, A_MANO.altura, giro, tam) : null)));
  const bajo = poste && o.tipo === 'senal' && alto(poste) < POSTE_BAJO;
  if (poste && !bajo) return [poste];
  const cara = mejor(caras.map(s => {
   if (s.tipo !== 'plana' || (desde[0] - s.centro[0]) * s.normal[0] + (desde[1] - s.centro[2]) * s.normal[1] <= 0) return null;
-  const sitio = encajar(s, 0, 0, giro);
+  const sitio = encajar(s, 0, 0, giro, tam);
   if (!sitio || !bajo) return sitio;
   const { centro: c } = puntoDe(sitio, 0), dx = desde[0] - c[0], dz = desde[1] - c[2], d = Math.hypot(dx, dz);
   return d <= ALCANCE && dx * s.normal[0] + dz * s.normal[1] >= d * Math.cos(VISIBLE) ? sitio : null;
@@ -358,7 +359,7 @@ function sitiosAMano(o: Objeto, desde: Punto, giro: number): SitioObjeto[] {
 }
 
 /** Lo que se propone sin tocar nada: un objeto a 2 m o menos y a 35° o menos de donde se mira; sin `rumbo`, el más cercano a ALCANCE o menos. */
-export function objetoAMano(m: Mundo, pegables: readonly Objeto[], desde: Punto, rumbo: number | null, giro: number): SitioObjeto | null {
+export function objetoAMano(m: Mundo, pegables: readonly Objeto[], desde: Punto, rumbo: number | null, giro: number, tam?: Tam): SitioObjeto | null {
  const cercanos: { o: Objeto; metros: number }[] = [];
  for (const o of pegables) {
   const dx = o.p[0] - desde[0], dz = o.p[1] - desde[1], metros = Math.max(0, Math.hypot(dx, dz) - bulto(o));
@@ -367,7 +368,7 @@ export function objetoAMano(m: Mundo, pegables: readonly Objeto[], desde: Punto,
   if (Math.abs(Math.atan2(Math.sin(giro), Math.cos(giro))) <= A_MANO.angulo) cercanos.push({ o, metros });
  }
  for (const { o } of cercanos.sort((a, b) => a.metros - b.metros)) {
-  const sitio = sitiosAMano(o, desde, giro).find(s => aLaVista(m, desde, s) && !trasReja(m, desde, s));
+  const sitio = sitiosAMano(o, desde, giro, tam).find(s => aLaVista(m, desde, s) && !trasReja(m, desde, s));
   if (sitio) return sitio;
  }
  return null;
