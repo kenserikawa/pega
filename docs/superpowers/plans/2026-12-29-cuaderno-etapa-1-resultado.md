@@ -42,9 +42,8 @@ Apuntado, sin arreglar:
 - Cada pieza a medias guarda su lienzo aunque esté lejos: con 20, unos 60 MB. Pesa en un móvil.
 - Se comprueba si las hojas valen en cada repintado de la interfaz: hasta 8 ms con las tres hojas casi llenas.
 - Si caducan varias piezas a la vez, el aviso solo nombra la primera.
-- Un comentario descolocado en `escena.ts`, encima de `enSuelo`.
 
 ## Falta
 
 - Que Ken lo juegue en el móvil y afine margen, porcentaje y caducidad.
-- Las etapas 2 (sentarse) y 3 (online y Supabase).
+- La etapa 3 (online y Supabase). La 2 (sentarse) está hecha en la rama `sentarse`.

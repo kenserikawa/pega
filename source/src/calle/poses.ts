@@ -2,6 +2,7 @@
 // recorrido calculado y las piernas se doblan para alcanzarlo, así que el paso va siempre al ritmo de la velocidad.
 import { BRAZO, CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
 import type { Opinion } from './opiniones.ts';
+import { HOJA_EN_MANO } from './sentarse.ts';
 import { ANDAR, CORRER, DESPEGUE, ESPRINTAR, type Jugador } from './fisica.ts';
 
 const LADOS = ['I', 'D'] as const;
@@ -312,6 +313,14 @@ export function poseBici(vuelta: number, aprieta: number): Pose {
  }, 0.12);
 }
 export const poseMoto = (): Pose => poseSentado(MOTO.sillin + 0.07, 0.3, MOTO.manillar, () => ({ x: MOTO.estribo[0] - 0.04, y: MOTO.estribo[1] + 0.09, punta: 0 }), 0.3);
+
+// ---------- sentado a dibujar ----------
+
+/** En el suelo con las rodillas arriba, el cuaderno sobre los muslos, las dos manos en él y la cabeza baja. */
+export function poseDibujo(): Pose {
+ const [x, y] = HOJA_EN_MANO.p, p = poseSentado(0.13, 14 * G, [x, y], l => ({ x: l === 'I' ? 0.5 : 0.45, y: TOBILLO, punta: 0 }), 6 * G);
+ return { ...p, nuca: -26 * G };
+}
 
 // ---------- la detención ----------
 

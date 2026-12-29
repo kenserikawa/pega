@@ -20,7 +20,7 @@ export function aHoja(x: number, y: number, caja: { left: number; top: number; w
 }
 
 /** `alCambiar`: guarda la hoja; devuelve si ha podido. `alCerrar`: con la hoja que se estaba viendo. */
-export function Cuaderno({ cuaderno, alCambiar, alCerrar }: { cuaderno: Hojas; alCambiar: (n: number, trazos: Trazo[]) => boolean; alCerrar: (n: number) => void }) {
+export function Cuaderno({ sentado = false, cuaderno, alCambiar, alCerrar }: { cuaderno: Hojas; alCambiar: (n: number, trazos: Trazo[]) => boolean; alCerrar: (n: number) => void }) {
  const [n, setN] = useState(cuaderno.ultima ?? CREW + 1), [color, setColor] = useState(COLORES[0]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
  const [borrar, setBorrar] = useState(false), [aviso, setAviso] = useState<string | null>(null);
  const panel = useRef<HTMLDivElement>(null), hoja = useRef<HTMLCanvasElement>(null), encima = useRef<HTMLCanvasElement>(null);
@@ -85,7 +85,7 @@ export function Cuaderno({ cuaderno, alCambiar, alCerrar }: { cuaderno: Hojas; a
   return () => document.removeEventListener('keydown', tecla, true);
  }, []);
 
- return <div className="calle-paint calle-cuaderno" role="dialog" aria-modal="true" aria-labelledby="calle-cuaderno-titulo">
+ return <div className={`calle-paint calle-cuaderno${sentado ? ' calle-cuaderno-sentado' : ''}`} role="dialog" aria-modal="true" aria-labelledby="calle-cuaderno-titulo">
   <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
    <div className="calle-cuaderno-cabeza"><h2 id="calle-cuaderno-titulo">Tu cuaderno</h2><button type="button" className="calle-boton" onClick={cerrar}>Cerrar</button></div>
    <div className="calle-cuaderno-hojas" role="tablist" aria-label="Hojas">

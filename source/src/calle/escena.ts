@@ -6,7 +6,7 @@ import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
 import { contornoMaqueta, Maqueta } from './maqueta.ts';
-import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
@@ -17,6 +17,8 @@ import { type SucesoVigilante, Vigilante } from './vigilante.ts';
 import { choque, type EnMarcha, gravedad, PATRULLA, FURGONETA, TURISMO } from './atropello.ts';
 import { Carteles, dibujarAtlas } from './carteles.ts';
 import { Coche } from './coche.ts';
+import { formaLibreta } from './libreta.ts';
+import { avanzarSentada, DE_PIE, quieta, rumboSentado, type Sentada } from './sentarse.ts';
 import { alLado, type Bici, biciCerca, Bicis, CLASES } from './bici.ts';
 import { BICIS } from './bicisMalasana.ts';
 import { Moto } from './moto.ts';
@@ -39,7 +41,7 @@ import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, ho
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
-import { Animador, BICI, mezclarPoses, poseBici, poseEncogido, poseLata, poseLevantarse, poseReposo, poseTrepar } from './poses.ts';
+import { Animador, BICI, mezclarPoses, poseBici, poseDibujo, poseEncogido, poseLata, poseLevantarse, type Pose as PoseMuneco, poseReposo, poseTrepar } from './poses.ts';
 import { Lata } from './lata.ts';
 import { enMochila, Mochila } from './mochila.ts';
 import { Puesto } from './atuendo.ts';
@@ -148,6 +150,7 @@ function aRatos<T>(g: Generator<void, T>): { valor: T } | null {
 }
 /** Figuras hechas de antemano, para que la primera gente que aparezca no haya que hacerla andando: en casi ninguna calle hay más a la vez. */
 const FIGURAS_PREVIAS = 6;
+const HOJA_AL_LADO = { ancho: 1100, alto: 481 }; // px desde los que la hoja del cuaderno sale a la derecha: lo mismo que en style.css
 const LADO_S = 0.15;           // lo que tarda la cámara en cambiar de lado
 
 export class Escena {
@@ -396,6 +399,11 @@ export class Escena {
  private readonly vallas: typeof VALLAS;
  private trepada: Trepada | null = null;
  private agachado = false;
+ /** Sentado a dibujar en el cuaderno: cuánto lo está, hacia dónde se vuelve al sentarse y lo que tiene en las rodillas. */
+ private dibuja: Sentada = DE_PIE;
+ private vuelta: { de: number; a: number } | null = null;
+ private pose: PoseMuneco = poseReposo(0); // la de la última vez que se movió: de ella sale al sentarse
+ private libreta: THREE.Mesh | null = null;
  private juntoAValla = false;
  private vigilantes: { v: Vigilante; figura: Policia }[] = [];
  /** Lo que se abre el ojo de sigilo, de 0 a 1; null si no hace falta. */
@@ -542,6 +550,9 @@ export class Escena {
   void this.muneco.reflejo; // hecho ya: así su programa se compila al calentar la calle, con lo demás
   // Lo de dentro, después del reflejo: en los escaparates sale la mochila cerrada.
   this.mochila = new Mochila(mochila, this.muneco, f.cosas);
+  this.libreta = new THREE.Mesh(formaLibreta(), Object.assign(f.cosas.clone(), { transparent: true }));
+  this.libreta.name = 'libreta'; this.libreta.castShadow = true; this.libreta.visible = false;
+  this.muneco.llevar('pelvis', this.libreta);
   this.puesto = new Puesto(this.muneco, f, Object.assign(f.cosas.clone(), { transparent: true }), true);
   this.puesto.poner(this.aspecto);
   this.dibujoLatas = new DibujoLatas(f.cosas);
@@ -831,6 +842,9 @@ export class Escena {
   this.trepada = null;
   this.dejarBici();
   this.sentado = 0;
+  this.dibuja = DE_PIE; this.vuelta = null;
+  this.apartarImagen();
+  if (this.libreta) this.libreta.visible = false;
   this.ponerAgachado(false);
   this.dejarloLosVigilantes();
   this.cojera = this.inmune = this.arrastre = 0;
@@ -857,7 +871,7 @@ export class Escena {
   * Devuelve si hace falta otro (con el jugador quieto, deja de hacer falta a los 3 s).
   */
  avanzarCalle(o: Orden, dt: number): boolean {
-  if (this.creacion?.entra || this.reaparicion || this.caida > 0) o = QUIETO;
+  if (this.creacion?.entra || this.reaparicion || this.caida > 0 || this.dibuja.meta || this.dibuja.k > 0.4) o = QUIETO;
   this.cojera = Math.max(0, this.cojera - dt);
   this.inmune = Math.max(0, this.inmune - dt);
   if (this.atropello) o = QUIETO; else if (this.cojera) o = cojear(o);
@@ -876,19 +890,14 @@ export class Escena {
   this.avanzarTrafico(dt);
   const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt) || this.avanzarPegatina(dt), j = this.jugador;
   c.p = [j.p[0], j.p[1]];
-  const g = this.giro;
-  if (g) {
-   g.t = g.s > 0 ? Math.min(1, g.t + dt / g.s) : 1;
-   c.rumbo = g.de.rumbo + g.a.rumbo * suave(g.t);
-   c.cabeceo = g.de.cabeceo + g.a.cabeceo * suave(g.t);
-   if (g.t >= 1) this.giro = null;
-  }
+  this.girarCamara(dt);
   const velocidad = this.bici ? 0 : andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t, cojera: Math.min(1, this.cojera / 0.6), agachado: this.agachado }, dt);
   const pintando = !!this.creacion?.entra && this.creacion.t >= 1; // anda de lado sin soltar la mano de la pared
   const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' || !!this.trepada || !!this.bici }, dt);
   if (!this.bici) j.rumbo = b.rumbo;
   this.sentado = hacia(this.sentado, this.bici ? 1 : 0, 0.08, dt);
-  b.pose = mezclarPoses(b.pose, this.poseEnBici, this.sentado);
+  this.pose = mezclarPoses(b.pose, this.poseEnBici, this.sentado);
+  b.pose = this.sentarle(this.pose, dt);
   // Cada paso suena según las latas que lleva, más cuanto más deprisa; en el aire, tirado o parado, nada.
   const dePie = j.estado === 'suelo' && !this.atropello && !this.caida, pisada = this.animador.pisadas !== this.pisadas;
   this.pisadas = this.animador.pisadas;
@@ -927,6 +936,27 @@ export class Escena {
     lata.colocar(new THREE.Vector3(0, -0.07, 0).applyMatrix4(mano.matrixWorld), cr && gesto.peso < 0.5 ? [-n[0], -n[1]] : [Math.sin(j.rumbo), Math.cos(j.rumbo)], gesto.agita * gesto.peso);
    }
   }
+  const sigue = this.seguirConCamara(dt);
+  const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente, vigila = this.avanzarVigilantes(dt);
+  this.avanzarReaparicion(dt);
+  this.ponerAjenos(dt);
+  this.ponerBicis();
+  const ruedan = this.avanzarLatasCalle(dt), pizza = this.avanzarPizza(dt);
+  return ronda || ruedan || pizza || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !quieta(this.dibuja) || sigue;
+ }
+
+ private girarCamara(dt: number) {
+  const g = this.giro, c = this.calleActual;
+  if (!g) return;
+  g.t = g.s > 0 ? Math.min(1, g.t + dt / g.s) : 1;
+  c.rumbo = g.de.rumbo + g.a.rumbo * suave(g.t);
+  c.cabeceo = g.de.cabeceo + g.a.cabeceo * suave(g.t);
+  if (g.t >= 1) this.giro = null;
+ }
+
+ /** La cámara, detrás del jugador con el encuadre de ahora. Devuelve si aún se está colocando. */
+ private seguirConCamara(dt: number): boolean {
+  const m = this.mundo(), c = this.calleActual;
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
   const cerca = alrededor(m, c.p, RADIO_CAMARA + (this.atropello ? 4 : 0));
@@ -942,19 +972,58 @@ export class Escena {
   this.distancia = acercar(Math.min(this.distancia, e.distancia), libre, dt);
   this.colocarCamaraCalle();
   this.visor.mirar(this.camara);
-  const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente, vigila = this.avanzarVigilantes(dt);
-  this.avanzarReaparicion(dt);
-  this.ponerAjenos(dt);
-  this.ponerBicis();
-  const ruedan = this.avanzarLatasCalle(dt), pizza = this.avanzarPizza(dt);
-  return ronda || ruedan || pizza || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  return this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
+
+ // ---------- sentarse a dibujar ----------
+
+ /** Se sienta en el suelo con el cuaderno, o se levanta. Se ve aunque el tiempo del juego esté parado: solo se mueven él y la cámara. */
+ sentarse(si: boolean): void {
+  if (this.modo !== 'calle' || !!this.dibuja.meta === si || (si && (this.bici || this.trepada || this.atropello || this.caida))) return;
+  this.dibuja = { ...this.dibuja, meta: si ? 1 : 0 };
+  if (si) {
+   const j = this.jugador, a = rumboSentado(this.mundo(), j.p, this.calleActual.rumbo);
+   j.v = [0, 0];
+   this.vuelta = { de: j.rumbo, a: j.rumbo + Math.atan2(Math.sin(a - j.rumbo), Math.cos(a - j.rumbo)) };
+   this.ponerAgachado(false);
+  }
+  const c = this.calleActual, en = encuadreDibujo(this.camara.aspect);
+  this.encuadrar(si ? en : null, si ? 650 : 450);
+  if (si) this.giro = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: 0, cabeceo: en.cabeceo - c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : 0.65 };
+ }
+
+ /** `p`, con lo sentado que esté. Al sentarse se va volviendo; al levantarse se queda mirando a donde estaba. */
+ private sentarle(p: PoseMuneco, dt: number): PoseMuneco {
+  if (this.atropello || this.caida) { this.dibuja = DE_PIE; this.vuelta = null; }
+  else this.dibuja = avanzarSentada(this.dibuja, dt, sinMovimiento());
+  const k = this.dibuja.k, v = this.vuelta;
+  if (v) { this.jugador.rumbo = v.de + (v.a - v.de) * suave(k); if (k === 1) this.vuelta = null; }
+  if (this.libreta) { const e = Math.min(1, Math.max(0, (k - 0.45) / 0.35)); this.libreta.visible = e > 0; this.libreta.scale.setScalar(e || 1); }
+  this.apartarImagen();
+  return mezclarPoses(p, poseDibujo(), suave(k));
+ }
+
+ /** Con la hoja a la derecha, corre la imagen a la izquierda: apartando la cámara, una pared cercana no dejaría. */
+ private apartarImagen() {
+  const c = this.camara, cuanto = this.lienzo.clientWidth >= HOJA_AL_LADO.ancho && this.lienzo.clientHeight >= HOJA_AL_LADO.alto ? 0.26 * suave(this.dibuja.k) : 0;
+  if (cuanto) c.setViewOffset(c.aspect, 1, cuanto * c.aspect, 0, c.aspect, 1); else if (c.view) { c.clearViewOffset(); c.view = null; }
+ }
+
+ /** Un fotograma con el tiempo parado: solo sentarse o levantarse, y la cámara. Devuelve si hace falta otro. */
+ private avanzarSentado(dt: number): boolean {
+  if (this.modo !== 'calle' || !this.muneco) return false;
+  this.girarCamara(dt);
+  this.muneco.poner(this.sentarle(this.pose, dt));
+  this.colocarMuneco();
+  return this.seguirConCamara(dt) || !quieta(this.dibuja) || !!this.giro;
+ }
+
 
  // ---------- el tráfico y los atropellos ----------
 
- /** Tirado o levantándose tras un atropello. */
  /** Con los pies en el suelo (no salta ni cae). */
  get enSuelo(): boolean { return this.jugador.estado === 'suelo'; }
+ /** Tirado o levantándose tras un atropello. */
  get atropellado(): boolean { return !!this.atropello; }
 
  /** Un paso de buscar por dónde circulan los coches (entero tarda décimas de segundo). */
@@ -2293,6 +2362,7 @@ export class Escena {
   const w = this.lienzo.clientWidth || 1, h = this.lienzo.clientHeight || 1;
   this.renderer.setSize(w, h, false);
   this.camara.aspect = w / h;
+  this.apartarImagen();
   this.camara.updateProjectionMatrix();
   // La vista inicial depende de la forma de la pantalla: girar el móvil acercado no debe acercar ni alejar.
   this.encuadrarBarrio(this.camara.aspect);
@@ -2348,8 +2418,15 @@ export class Escena {
 
  private fotograma = (ahora: number) => {
   this.raf = 0;
-  // Con el tiempo parado solo se vuelve a dibujar lo mismo (al cambiar de tamaño, por ejemplo).
-  if (this.congeladaEn === null) {
+  // Con el tiempo parado se vuelve a dibujar lo mismo (al cambiar de tamaño, por ejemplo), y lo único que se mueve es quien se sienta a dibujar.
+  if (this.congeladaEn !== null) {
+   if (this.despierta) {
+    const dt = Math.min(0.1, Math.max(0, (ahora - this.ultimoPaso) / 1000));
+    this.ultimoPaso = ahora;
+    if ((this.dibuja.meta || this.dibuja.k) && this.avanzarSentado(dt)) this.pedirDibujo();
+    else if (this.dibuja.meta || this.dibuja.k) this.despierta = false;
+   }
+  } else {
    if (this.animacion && this.animacion(ahora)) this.pedirDibujo();
    if (this.despierta) {
     const dt = Math.min(0.1, Math.max(0, (ahora - this.ultimoPaso) / 1000));

@@ -489,6 +489,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   // En la calle compartida el tiempo es de todos y no se para.
   const pausa = menu && modo === 'calle' && AJUSTES.menu.paraElTiempo && !red;
   escena.current?.congelar((fase === 'mapa' && AJUSTES.mapa.paraElTiempo && !red) || (fase === 'cuaderno' && AJUSTES.cuaderno.paraElTiempo && !red) || pausa || otra);
+  escena.current?.sentarse(fase === 'cuaderno');
   callar.current = pausa || otra;
   sonidos.current?.alVer();
  }, [fase, estado.tipo, menu, modo, red, otra]);
@@ -1104,7 +1105,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    crear={fase === 'nada' ? { alGraffiti: empezarACrear, hayGraffiti: sePuede, alSticker: quererPegar, haySticker: aMano && !alerta } : null} />}
   {otra && <OtraPestana alJugar={compartida!.jugarAqui} />}
   {fase === 'aviso' && <AvisoPrevio alEntender={entendido} alCancelar={() => setFase('nada')} />}
-  {fase === 'cuaderno' && <Cuaderno cuaderno={cuaderno} alCambiar={dibujar} alCerrar={cerrarCuaderno} />}
+  {fase === 'cuaderno' && <Cuaderno sentado={modo === 'calle'} cuaderno={cuaderno} alCambiar={dibujar} alCerrar={cerrarCuaderno} />}
   {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}
  </div>;

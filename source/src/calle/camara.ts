@@ -174,6 +174,9 @@ export const encuadreObjeto = (aspecto: number, metros: number): Encuadre =>
 /** El encuadre de la detención: bajo, para ver a quien está en el suelo y a los dos de pie. */
 export const encuadreSuelo = (aspecto: number): Encuadre & { cabeceo: number } => ({ distancia: aspecto < 1 ? 4.6 : 3.4, lado: 0, altura: 0.75, cabeceo: -24 * GRADO });
 
+/** El encuadre de quien se sienta a dibujar: bajo y cerca. */
+export const encuadreDibujo = (aspecto: number): Encuadre & { cabeceo: number } => ({ distancia: aspecto < 1 ? 2.6 : 2.4, lado: 0, altura: 0.6, cabeceo: -10 * GRADO });
+
 /** Desde qué rumbo mirar a `pies` para que ni una pared ni `estorban` se pongan por medio, girando lo menos posible. */
 export function rumboDespejado(m: Mundo, pies: Vec, rumbo: number, estorban: readonly (readonly [number, number])[], e: Encuadre, cabeceo: number): number {
  let mejor = rumbo, nota = -Infinity;
