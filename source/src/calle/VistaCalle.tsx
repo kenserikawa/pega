@@ -28,7 +28,7 @@ import { conParedAMano, distanciaPintar, type NoPintar, posterAMano } from './zo
 import { usables } from './cuaderno.ts';
 import { quePintar, trasTrazo } from './intento.ts';
 import { calleEn } from './minimapa.ts';
-import { alPintar, cerrar, conPendiente } from './pendientes.ts';
+import { alPintar, cerrar, conPendiente, pasar } from './pendientes.ts';
 import { useBocetos } from './useBocetos.ts';
 import { conTam, nombreTamano, siguienteTamano, type Tam } from './tamano.ts';
 import { type Blanco, cambiarTamano, metrosA, proponer, type Propuesta } from './apuntar.ts';
@@ -290,7 +290,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [color, setColor] = useState(COLORES[3]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
  /** La pieza que se está pintando: su pared y su id, también si aún no tiene ningún trazo. */
  const pintando = useRef<Pintando | null>(null), [vueltaPintar, setVueltaPintar] = useState(0);
- const { cuaderno, cuadernoActual, elegir, pendientes, pendientesActual, cambiarPendientes } = useBocetos(almacenLocal, () => graffitiActual.current.piezas.map(p => p.id));
+ const { cuaderno, cuadernoActual, elegir, pendientes, pendientesActual, cambiarPendientes, alPasar } = useBocetos(almacenLocal, () => graffitiActual.current.piezas.map(p => p.id));
  const idsPendientes = pendientes.lista.map(p => p.id).join();
  /** Por qué no se puede pintar aquí, o si hay una pieza que seguir. */
  const [paraPintar, setParaPintar] = useState<NoPintar | 'nueva' | 'seguir'>('lejos');
@@ -441,6 +441,33 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (x?.boceto && !l.some(p => p.id === x.id)) l.push({ id: x.id, boceto: x.boceto, sitio: x.sitio });
   escena.current?.proyectar(l, x?.id ?? null);
  }, [estado.tipo, red, graffiti, idsPendientes, vueltaPintar, fase]);
+ // El tiempo de las que están a medias: solo corre jugando en la calle. Las que caducan, las limpian.
+ const corre = useRef(false);
+ corre.current = estado.tipo === 'lista' && modo === 'calle' && !red && !menu && !otra && !conDialogo(fase) && !(fase === 'mapa' && AJUSTES.mapa.paraElTiempo);
+ useEffect(() => {
+  if (estado.tipo !== 'lista') return;
+  const alMapa = () => { if (escena.current) { escena.current.aMedias = red ? [] : pendientesActual.current.lista; escena.current.pedirDibujo(); } };
+  alMapa();
+  if (red) return;
+  let antes = performance.now(), sinGuardar = 0;
+  const t = setInterval(() => {
+   const ahora = performance.now(), dt = Math.min(2, (ahora - antes) / 1000);
+   antes = ahora;
+   if (!corre.current || document.hidden || !pendientesActual.current.lista.length) return;
+   const { x, caducan } = pasar(pendientesActual.current, dt, pintando.current?.id ?? null);
+   sinGuardar += dt;
+   if (caducan.length || sinGuardar >= 10) { cambiarPendientes(() => x); sinGuardar = 0; } else alPasar(x);
+   if (caducan.length) {
+    const ids = new Set(caducan.map(p => p.id));
+    cambiar(g => caducan.reduce((y, p) => sinPieza(y, p.id), g));
+    ponerPiezas();
+    setElegido(e => (e && ids.has(e.id) ? null : e));
+    setNota(caducan[0].calle ? `Han limpiado tu pieza de ${caducan[0].calle}.` : 'Han limpiado una de tus piezas a medias.');
+   }
+   alMapa();
+  }, 1000);
+  return () => clearInterval(t);
+ }, [estado.tipo, red, idsPendientes]);
  // Lo que lleva puesto el muñeco de quien ha pagado, también en local.
  const aspecto = miCuenta.perfil?.pago ? miCuenta.perfil.aspecto : '';
  useEffect(() => { if (estado.tipo === 'lista') escena.current?.ponerAspecto(aspecto); }, [aspecto, estado.tipo]);

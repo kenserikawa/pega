@@ -59,7 +59,7 @@ import { PoliciaAjena } from './policiaAjena.ts';
 import type { Visto } from './red/reproductor.ts';
 import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
-import type { SitioMonumento, EnMapa } from './minimapa.ts';
+import type { SitioMonumento, AMedias, EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
@@ -2373,6 +2373,9 @@ export class Escena {
   if (!this.dibujada) { this.dibujada = true; this.fondo = setTimeout(() => { this.fondo = undefined; this.programarFondo(); }, ESPERA_FONDO_MS); }
  };
 
+ /** Las piezas sin terminar, para los mapas. */
+ aMedias: AMedias[] = [];
+
  /** La policía sale solo mientras te persigue: si no, se vería venir a través de las paredes y el sigilo sobraría. */
  get enMapa(): EnMapa {
   const j = this.jugador, e = this.patrulla?.estado, suya = this.bici?.cual;
@@ -2380,6 +2383,7 @@ export class Escena {
    p: j.p, mira: this.calleActual.rumbo, cuerpo: j.rumbo,
    bicis: this.bicis.filter((_, k) => k !== suya),
    sedes: this.sedes,
+   aMedias: this.aMedias,
    policias: [...(e?.fase === 'persecucion' ? e.agentes : []), ...this.vigilantes.filter(x => x.v.teSigue).map(x => x.v.agente)].map(a => a.p),
   };
  }

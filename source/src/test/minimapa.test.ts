@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Calle, Punto } from '../../datos/lib/tipos.ts';
-import { ALCANCE, alBorde, calleEn, centrar, chapasCerca, enElMapa, letreros } from '../calle/minimapa.ts';
+import { ALCANCE, alBorde, aMediasEnMinimapa, calleEn, centrar, chapasCerca, enElMapa, letreros, textoAMedias } from '../calle/minimapa.ts';
 
 const calle = (nombre: string, eje: Punto[]): Calle => ({ id: nombre, nombre, eje, ancho: 6, sentido: 'doble', peatonal: false });
 const CALLES = [calle('Pez', [[-100, 0], [100, 0]]), calle('Luna', [[0, -100], [0, 100]]), calle('', [[50, -100], [50, 100]])];
@@ -43,4 +43,16 @@ test('mapa ampliado: no se arrastra fuera del barrio y, si cabe entero, se queda
 test('minimapa: las comisarías y los hospitales salen si caen dentro, no en el borde', () => {
  const l = [{ p: [ALCANCE - 1, 0] as Punto, tipo: 'comisaria' as const }, { p: [0, ALCANCE + 1] as Punto, tipo: 'hospital' as const }];
  assert.deepEqual(chapasCerca([0, 0], l).map(x => x.tipo), ['comisaria']);
+});
+
+test('minimapa: de las piezas a medias, las de alrededor; si no hay ninguna, la más cercana, en el borde', () => {
+ const a = (x: number, z = 0) => ({ p: [x, z] as Punto, valor: 0.5, queda: 300 }), se = (l: ReturnType<typeof a>[]) => aMediasEnMinimapa([0, 0], l).map(m => [m.p[0], m.borde]);
+ assert.deepEqual(se([a(20), a(-60), a(300)]), [[20, false], [-60, false]]);
+ assert.deepEqual(se([a(500), a(300)]), [[300, true]]);
+ assert.deepEqual(se([]), []);
+});
+test('mapa ampliado: cada pieza a medias dice cuánto lleva y cuánto le queda', () => {
+ assert.equal(textoAMedias({ valor: 0.62, queda: 460 }), '62 % · 7:40');
+ assert.equal(textoAMedias({ valor: 0.62, queda: 5 }), '62 % · 0:05');
+ assert.equal(textoAMedias({ valor: 0.699, queda: 59.6 }), '69 % · 1:00');
 });

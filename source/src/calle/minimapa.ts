@@ -4,6 +4,7 @@ import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
 import type { Clase } from './bici.ts';
 import { AMARILLO, BLANCO, CANTO, NEGRO, PRIVADO, TINTA } from './paleta.ts';
+import { apunto } from './pendientes.ts';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
 /** Metros del centro al borde. */
@@ -16,7 +17,9 @@ const ROJO = '#d3122c', AZUL = '#1a3fd6';
 /** Una comisaría o un hospital. */
 export type EnSuSitio = { p: Punto; tipo: TipoSede };
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
-export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[] };
+export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[]; aMedias: AMedias[] };
+/** Una pieza empezada: lo que lleva, de 0 a 1, y los segundos que le quedan. */
+export type AMedias = { p: Punto; valor: number; queda: number };
 export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[] };
 /** `fuente`: lleva el dibujo de una fuente y no el de un busto. */
 export type SitioMonumento = { p: Punto; fuente: boolean };
@@ -105,6 +108,33 @@ function chapaBici(g: CanvasRenderingContext2D, q: Punto, clase: Clase, radio: n
 /** Las que caen dentro del minimapa estando en `p`. */
 export const chapasCerca = (p: Punto, l: EnSuSitio[]): EnSuSitio[] => l.filter(x => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) < ALCANCE);
 
+/** Las que salen en el minimapa: las de alrededor y, si no hay ninguna, la más cercana, en el borde. */
+export function aMediasEnMinimapa(p: Punto, l: AMedias[]): (AMedias & { borde: boolean })[] {
+ const d = (x: AMedias) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]), cerca = l.filter(x => d(x) < ALCANCE);
+ if (cerca.length || !l.length) return cerca.map(x => ({ ...x, borde: false }));
+ return [{ ...l.reduce((a, b) => (d(b) < d(a) ? b : a)), borde: true }];
+}
+
+export function textoAMedias({ valor, queda }: Pick<AMedias, 'valor' | 'queda'>): string {
+ const s = Math.ceil(queda);
+ return `${Math.floor(valor * 100 + 1e-9)} % · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Un pincel, centrado en el origen. Cabe en RADIO_BICI. */
+export const DIBUJO_PINCEL = 'M7.5 -7.5L-0.5 0.5M-1.5 -1.2C-5 -1.2 -4.5 3 -7.5 6.5C-3 7.5 2 6 1.5 2Z';
+/** La chapa de una pieza a medias. `t`: segundos, para el parpadeo cuando le queda poco; null sin movimiento: entonces, el borde rojo. */
+function chapaAMedias(g: CanvasRenderingContext2D, q: Punto, x: AMedias, radio: number, u: number, t: number | null) {
+ const poco = apunto(x);
+ if (poco && t !== null && Math.floor(t * 4) % 2) return;
+ punto(g, q, radio, AMARILLO, poco ? ROJO : NEGRO, u);
+ const e = (radio * u) / RADIO_BICI;
+ g.save();
+ g.translate(q[0], q[1]); g.scale(e, e);
+ g.lineWidth = 2.4; g.lineJoin = g.lineCap = 'round'; g.strokeStyle = g.fillStyle = NEGRO;
+ const d = new Path2D(DIBUJO_PINCEL); g.fill(d); g.stroke(d);
+ g.restore();
+}
+
 /** La chapa de una comisaría o de un hospital, con el color y el dibujo de su rótulo. */
 function chapaSede(g: CanvasRenderingContext2D, q: Punto, tipo: TipoSede, radio: number, u: number) {
  punto(g, q, radio, COLOR_SEDE[tipo], BLANCO, u);
@@ -187,6 +217,8 @@ export class Minimapa {
   for (const m of this.plano.monumentos) { const q = en(m.p); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, m.fuente, 9.5, u); }
   for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
   for (const b of x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
+
+  for (const m of aMediasEnMinimapa(x.p, x.aMedias)) chapaAMedias(g, m.borde ? alBorde(en(m.p), R - 10 * u) : en(m.p), m, 9.5, u, t);
 
   const n = alBorde(en([x.p[0], x.p[1] - 1e4]), R - 9 * u);
   punto(g, n, 7, BLANCO, TINTA, u);
@@ -273,7 +305,8 @@ export class MapaGrande {
   }
  }
 
- dibujar(x: EnMapa) {
+ /** `t`: segundos, para lo que parpadea; null sin movimiento o en pausa. */
+ dibujar(x: EnMapa, t: number | null = null) {
   const w = this.lienzo.clientWidth, h = this.lienzo.clientHeight, u = Math.min(3, devicePixelRatio || 1), { x0, z0, x1, z1 } = this.caja;
   if (!w || !h) return;
   const k = Math.max(POR_METRO, Math.min(w / (x1 - x0), h / (z1 - z0)));
@@ -288,6 +321,13 @@ export class MapaGrande {
   for (const m of this.plano.monumentos) chapaMonumento(g, en(m.p), m.fuente, 14, u);
   for (const s of x.sedes) chapaSede(g, en(s.p), s.tipo, 16, u);
   for (const b of x.bicis) chapaBici(g, en(b.p), b.clase, 16, u);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `800 ${12 * u}px system-ui,sans-serif`;
+  for (const m of x.aMedias) {
+   const q = en(m.p), y = q[1] + 26 * u, texto = textoAMedias(m);
+   chapaAMedias(g, q, m, 16, u, t);
+   g.strokeStyle = NEGRO; g.lineWidth = 4 * u; g.strokeText(texto, q[0], y);
+   g.fillStyle = AMARILLO; g.fillText(texto, q[0], y);
+  }
   x.policias.forEach((q, i) => punto(g, en(q), 7, i % 2 ? AZUL : ROJO, BLANCO, u));
   flecha(g, en(x.p), Math.PI - x.cuerpo, 1.7 * u);
  }
