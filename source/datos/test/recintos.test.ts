@@ -37,9 +37,9 @@ test('recintos: junto al muro de dentro también se está dentro', () => {
  const r = calcular([[20, 40], [40, 40]]);
  for (let z = 20.41; z < 39.5; z += 0.07) assert.equal(recintoDe(r, [20.41, z]), 0, String(z));
 });
-test('recintos de Malasaña: 75 vallas y 21 recintos, con salidas fuera de todos', () => {
- assert.equal(VALLAS.length, 75);
- assert.equal(RECINTOS.length, 21);
+test('recintos de Malasaña: 83 vallas y 22 recintos, con salidas fuera de todos', () => {
+ assert.equal(VALLAS.length, 83);
+ assert.equal(RECINTOS.length, 22);
  assert.notEqual(recintoDe(RECINTOS, [-19, 40]), null);
  assert.equal(recintoDe(RECINTOS, [-63, 85]), null);
  for (const r of RECINTOS) {

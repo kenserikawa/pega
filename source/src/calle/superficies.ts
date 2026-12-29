@@ -5,10 +5,16 @@ import { COCHES, FAROLA, PEATONES, PLACA, POSTE_SENAL, PULSADOR, SEMAFORO, conto
 import { GIRO_PEGATINA } from './guardado.ts';
 import { cruzaValla, type Mundo, vistaLibre } from './mundo.ts';
 import { ALCANCE } from './pared.ts';
+import type { Escultura } from './soportes.ts';
 import type { Terreno } from './terreno.ts';
 
 export { GIRO_PEGATINA };
 export const LADO_PEGATINA = 0.1, V_MIN = 0.3, V_MAX = 2.5;
+
+/** En lo que se pega sin ser pared. */
+export type Objeto = Pegable | Escultura;
+/** Lo que hay que descontar de la distancia a su eje. */
+const bulto = (o: Objeto) => (o.tipo === 'escultura' ? o.r : 0);
 
 type Comun = { objeto: string; parte: string; cara: number };
 /** `y0`, `y1`: metros sobre el pie. `tapas`: cajas que ocultan un trozo del poste, hacia `rumbo`. */
@@ -70,7 +76,8 @@ function deSemaforo(s: Semaforo): Superficie[] {
  return lista;
 }
 
-export function superficies(o: Pegable): Superficie[] {
+export function superficies(o: Objeto): Superficie[] {
+ if (o.tipo === 'escultura') return [cilindro(o.id, 'escultura', o.p, o.r, o.y0, o.y1)];
  return o.tipo === 'senal' ? deSenal(o) : o.tipo === 'farola' ? deFarola(o) : deSemaforo(o);
 }
 
@@ -333,7 +340,7 @@ export function objetoTocado(m: Mundo, pegables: Pegable[], rayo: Rayo, radianes
  * vea. En una señal cuyo poste solo admite la pegatina por debajo de POSTE_BAJO va antes la cara de una placa, si está a
  * ALCANCE y se mira a VISIBLE o menos.
  */
-function sitiosAMano(o: Pegable, desde: Punto, giro: number): SitioObjeto[] {
+function sitiosAMano(o: Objeto, desde: Punto, giro: number): SitioObjeto[] {
  const caras = superficies(o), alto = (s: SitioObjeto) => puntoDe(s, 0).centro[1], altura = (s: SitioObjeto) => Math.abs(alto(s) - A_MANO.altura);
  const mejor = (sitios: (SitioObjeto | null)[]) => sitios.reduce((a, b) => (!a || (b && altura(b) < altura(a)) ? b : a), null);
  const u = Math.atan2(desde[0] - o.p[0], desde[1] - o.p[1]);
@@ -351,10 +358,10 @@ function sitiosAMano(o: Pegable, desde: Punto, giro: number): SitioObjeto[] {
 }
 
 /** Lo que se propone sin tocar nada: un objeto a 2 m o menos y a 35° o menos de donde se mira; sin `rumbo`, el más cercano a ALCANCE o menos. */
-export function objetoAMano(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: number | null, giro: number): SitioObjeto | null {
- const cercanos: { o: Pegable; metros: number }[] = [];
+export function objetoAMano(m: Mundo, pegables: readonly Objeto[], desde: Punto, rumbo: number | null, giro: number): SitioObjeto | null {
+ const cercanos: { o: Objeto; metros: number }[] = [];
  for (const o of pegables) {
-  const dx = o.p[0] - desde[0], dz = o.p[1] - desde[1], metros = Math.hypot(dx, dz);
+  const dx = o.p[0] - desde[0], dz = o.p[1] - desde[1], metros = Math.max(0, Math.hypot(dx, dz) - bulto(o));
   if (metros > (rumbo === null ? ALCANCE : A_MANO.metros)) continue;
   const giro = rumbo === null ? 0 : Math.atan2(dx, dz) - rumbo;
   if (Math.abs(Math.atan2(Math.sin(giro), Math.cos(giro))) <= A_MANO.angulo) cercanos.push({ o, metros });

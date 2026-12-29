@@ -6,6 +6,7 @@ import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, clave, cruzaValla, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
+import { esMuro } from './soportes.ts';
 import type { Terreno } from './terreno.ts';
 import { buscarAndando } from './patrulla.ts';
 
@@ -127,10 +128,12 @@ export type NoPintar = 'lejos' | 'no-cabe' | 'sin-hueco';
  * esta para cada tamaño. Con `rumbo`, manda la pared a la que se mira. Si pisaría una pieza, se retoma esa.
  */
 export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (zona: Medidas) => number = () => FRENTE, rumbo?: number): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
- const { ancho, alto, anchoMax, altoMax, abajo } = AJUSTES.zona, hueco = ancho / 2 + MARGEN, y = abajo + alto / 2;
+ const { alto, anchoMax, altoMax, abajo } = AJUSTES.zona, y = abajo + alto / 2;
  let motivo: NoPintar = 'lejos';
  for (const x of aMano(m, desde, rumbo)) {
   if (motivo === 'lejos') motivo = 'no-cabe';
+  // La base de un monumento es más estrecha que una fachada: vale entera.
+  const ancho = esMuro(x.t.edificio) ? Math.min(AJUSTES.zona.ancho, alCm(x.t.largo - 2 * MARGEN - 0.005)) : AJUSTES.zona.ancho, hueco = ancho / 2 + MARGEN;
   if (x.t.largo < 2 * hueco || x.t.altura < abajo + alto) continue;
   const vista = aLaVista(m, x.t, x.s, anchoMax + 2 * MARGEN);
   if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
@@ -222,6 +225,14 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia
  }
  const c = en(0, sitioCamara(m, sitio, distancia) ?? Math.min(FRENTE, distancia));
  return { camara: [c[0], centro[1], c[1]], mira, rumbo, pies };
+}
+
+const ROZA = 0.5; // m: con la cámara pegada a una reja, los barrotes también se le meten delante
+/** ¿Se ve alguna reja entre la cámara y lo que se mira, `medio` metros a cada lado de `centro`? */
+export function rejaDelante(m: Mundo, camara: Punto, centro: Punto, medio: number): boolean {
+ const dx = centro[0] - camara[0], dz = centro[1] - camara[1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+ const c: Punto = [camara[0] - ux * ROZA, camara[1] - uz * ROZA];
+ return [-1, -0.5, 0, 0.5, 1].some(k => cruzaValla(m, c, [centro[0] + uz * medio * k, centro[1] - ux * medio * k]));
 }
 
 /** Al pintar: la mano le queda cómoda entre estos metros a la derecha del cuerpo, y él se mueve a esa velocidad como mucho. */

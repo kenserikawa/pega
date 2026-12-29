@@ -74,9 +74,10 @@ function crearSuelo(aceras: Poligono[]): Suelo | null {
  return { caja: caja(aceras.flatMap(p => p[0]), 0), franjas };
 }
 
-export function crearMundo(zona: Zona, vallas: Valla[] = [], recintos: Recinto[] = []): Mundo {
+/** `muros`: lo que es pared sin ser casa (las bases de los monumentos). */
+export function crearMundo(zona: Zona, vallas: Valla[] = [], recintos: Recinto[] = [], muros: readonly Edificio[] = []): Mundo {
  const celdas = new Map<number, Celda>(), terreno = terrenoDe(zona);
- for (const e of zona.edificios) {
+ for (const e of [...zona.edificios, ...muros]) {
   const alto = terreno.base(e) + e.altura;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of e.planta) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }

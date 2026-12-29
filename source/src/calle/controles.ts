@@ -14,7 +14,8 @@ import { Corte } from '../comun/marcas.ts';
 import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
 import { ALCANCE, enMundo, type Golpe, paredEnRayo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
 import { aZona, deZona } from './piezas.ts';
-import { objetoTocado, type Rayo, type SitioObjeto, superficieTocada } from './superficies.ts';
+import { ESCULTURAS, esMuro } from './soportes.ts';
+import { aLaVista, encajar, objetoTocado, type Rayo, type SitioObjeto, superficies, superficieTocada, trasReja } from './superficies.ts';
 import { Pincel } from './teclado.ts';
 
 const GRADO = Math.PI / 180;
@@ -37,6 +38,7 @@ type Puntero = { x: number; y: number; x0: number; y0: number; t0: number; mapa:
 const BOTON_CENTRAL = 1, NORTE_MS = 350;
 
 const SEGUIR_S = 0.03;
+const ESCULTURA_CERCA = 14; // m: más lejos no se mira si se toca
 
 type Elegible = { objeto: SitioObjeto; pared?: undefined } | { pared: Sitio; objeto?: undefined };
 /** Si la vista previa quedaría en el mismo sitio, al medio milímetro. */
@@ -453,12 +455,15 @@ export class Controles {
 
  /** Dónde se pegaría con el rayo ya lanzado; `pared`, la pared en la que da, y `tope`, a cuántos metros da en algo; un texto si no se puede, y null si ahí no hay nada. */
  private dondePegar(pared: Golpe | null, tope: number): Elegible | string | null {
-  const { zona: { pegables }, grafico: { terreno }, camara, calleActual: { p } } = this.escena, m = this.escena.mundo();
+  const { grafico: { terreno }, camara, calleActual: { p } } = this.escena, m = this.escena.mundo();
   const lejos = (metros: number) => `Estás a ${Math.ceil(metros)} m: acércate a ${ALCANCE} m o menos.`;
+  const pegables = this.escena.zona.pegables;
   if (this.alElegirObjeto) {
    const rayo = this.elRayo();
    const radianes = (MARGEN_DEDO_PX / this.lienzo.getBoundingClientRect().height) * camara.fov * GRADO;
    const r = objetoTocado(m, pegables, rayo, radianes, tope, p, this.giro);
+   const talla = this.enEscultura(Math.min(tope, r && typeof r !== 'string' ? r.distancia : Infinity));
+   if (talla) return talla;
    if (r === 'lejos') return lejos(superficieTocada(pegables, terreno, rayo, radianes, tope, p)!.metros);
    if (r === 'no-cabe') return 'Aquí no cabe la pegatina.';
    if (r === 'tapada') return 'Eso lo tapa un edificio.';
@@ -473,6 +478,19 @@ export class Controles {
   if (r === 'reja') return 'Hay una reja en medio.';
   if (r === 'no-cabe') return 'Aquí no cabe el póster.';
   return r && { pared: r };
+ }
+
+ /** La escultura en la que da el rayo ya lanzado, si no hay nada antes de `tope`. */
+ private enEscultura(tope: number): Elegible | string | null {
+  const { p } = this.escena.calleActual, m = this.escena.mundo(), t = this.escena.monumentos.tocada(this.rayo, p, ESCULTURA_CERCA);
+  if (!t || t.distancia >= tope) return null;
+  const lejos = (o: { p: Punto }) => Math.hypot(o.p[0] - t.punto.x, o.p[1] - t.punto.z), o = ESCULTURAS.filter(e => e.de === t.de).reduce((a, b) => (lejos(b) < lejos(a) ? b : a));
+  const metros = Math.hypot(t.punto.x - p[0], t.punto.z - p[1]);
+  if (metros > ALCANCE) return `Estás a ${Math.ceil(metros)} m: acércate a ${ALCANCE} m o menos.`;
+  const sitio = encajar(superficies(o)[0], Math.atan2(t.punto.x - o.p[0], t.punto.z - o.p[1]), t.punto.y - m.terreno.cota(...o.p), this.giro);
+  if (!sitio) return 'Aquí no cabe la pegatina.';
+  if (!aLaVista(m, p, sitio)) return 'Eso lo tapa un edificio.';
+  return trasReja(m, p, sitio) ? 'Hay una reja en medio.' : { objeto: sitio };
  }
 
  private elegir(x: Elegible) {
@@ -504,8 +522,10 @@ export class Controles {
   if (this.escena.pegando) return;
   const tope = i?.distance ?? Infinity;
   if (this.modoPegar) {
-   const n = i?.face?.normal, pared: Golpe | null = i && n && Math.abs(n.y) < 0.1 ? { distancia: i.distance, punto: [i.point.x, i.point.y, i.point.z], normal: [n.x, n.z] } : null;
-   const x = this.dondePegar(pared, tope);
+   const n = i?.face?.normal, ante = paredEnRayo(this.escena.mundo(), this.escena.calleActual.p, this.elRayo(), esMuro);
+   // La base de un monumento no es de la ciudad: si está delante de lo tocado, es ella.
+   const pared: Golpe | null = ante && ante.distancia < tope - 0.05 ? ante : i && n && Math.abs(n.y) < 0.1 ? { distancia: i.distance, punto: [i.point.x, i.point.y, i.point.z], normal: [n.x, n.z] } : null;
+   const x = this.dondePegar(pared, Math.min(tope, pared?.distancia ?? Infinity));
    if (typeof x === 'string') this.alAvisar?.(x); else if (x) this.elegir(x);
    return;
   }
