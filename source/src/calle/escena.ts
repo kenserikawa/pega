@@ -61,6 +61,7 @@ import { PoliciaAjena } from './policiaAjena.ts';
 import type { Visto } from './red/reproductor.ts';
 import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
+import { type Estacion, ESTACIONES, estacionCerca, llegadaA, type NoViaja, porQueNo } from './metro.ts';
 import type { SitioMonumento, AMedias, EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
@@ -365,7 +366,8 @@ export class Escena {
  /** Te han cogido: de 0 (de pie) a 1 (en el suelo, encogido), y cómo se encoge con cada porrazo. */
  private caida = 0;
  private golpe = 0;
- private reaparicion: { g: Generator<void, Punto>; t: number; p: Punto | null; puerta?: Puerta | null } | null = null;
+ /** `g`: busca dónde, si aún no se sabe. `llega`: se llega en metro, sin que haya pasado nada malo. */
+ private reaparicion: { g?: Generator<void, Punto>; t: number; p: Punto | null; puerta?: Puerta | null; llega?: Pose } | null = null;
  /** Te han quitado las latas: no se rellenan solas. */
  private castigado = false;
  /** Fotogramas que faltan para decir que ya se está en la puerta. */
@@ -374,6 +376,9 @@ export class Escena {
  alPerder: ((s: Salida) => void) | null = null;
  /** Ya estás en la puerta, y se ha dibujado. */
  alSalir: (() => void) | null = null;
+ /** La estación de la boca que se tiene a mano; null si no hay ninguna. */
+ alMetro: ((e: Estacion | null) => void) | null = null;
+ private bocaDicha: Estacion | null = null;
  /** Para probar: siempre a una de estas. */
  sedeDePrueba: TipoSede | null = null;
  private brazo = new Brazo();
@@ -941,6 +946,7 @@ export class Escena {
   this.avanzarReaparicion(dt);
   this.ponerAjenos(dt);
   this.ponerBicis();
+  this.mirarBocas();
   const ruedan = this.avanzarLatasCalle(dt), pizza = this.avanzarPizza(dt);
   return ronda || ruedan || pizza || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !quieta(this.dibuja) || sigue;
  }
@@ -1242,10 +1248,11 @@ export class Escena {
   const r = this.reaparicion;
   if (!r) return;
   r.t += dt;
-  r.p ??= aRatos(r.g)?.valor ?? null;
+  if (r.g) r.p ??= aRatos(r.g)?.valor ?? null;
   // Se espera a que la pantalla se haya fundido, para que no se vea el salto.
   if (!r.p || r.t < FUNDIDO_S) return;
   this.reaparicion = null;
+  if (r.llega) { this.llegarEnMetro(r.llega); return; }
   if (r.puerta) this.salirPor(r.puerta); else this.recolocar(r.p);
   this.saliendo = 3;
  }
@@ -1267,6 +1274,41 @@ export class Escena {
   // Después de ponerlo: `calle` lo deja sano y vacía la acera.
   if (x.sede.tipo === 'hospital') this.cojera = AJUSTES.sedes.cojera;
   else { this.latasCalle ??= this.nuevasLatasCalle(); this.latasCalle.dejar(pose.p, pose.rumbo); }
+ }
+
+ // ---------- el metro ----------
+
+ /** Por qué no se puede coger el metro ahora; null si se puede. */
+ get noViaja(): NoViaja | null {
+  return porQueNo({
+   alerta: !!this.patrulla?.alerta, vigilante: this.perseguido,
+   ocupado: this.modo !== 'calle' || this.volando || !this.enSuelo || !!this.trepada || !!this.paso || !!this.atropello || this.caida > 0 || !!this.creacion || this.pegando || !!this.dibuja.meta || !!this.reaparicion,
+  });
+ }
+
+ /** A la entrada de otra estación: se funde la pantalla y se aparece allí. Dice por qué no, si no se puede. */
+ viajar(id: string): NoViaja | null {
+  const no = this.noViaja, e = ESTACIONES.find(x => x.id === id), llega = !no && e && llegadaA(this.mundo(), e);
+  if (no || !llega) return no ?? 'ocupado';
+  this.dejarBici(); // aquí: al llegar, se quedaría en el destino
+  this.ponerAgachado(false);
+  this.reaparicion = { t: 0, p: llega.p, llega };
+  this.despertar();
+  return null;
+ }
+
+ private llegarEnMetro(x: Pose): void {
+  if (this.noViaja) return; // te han visto mientras se fundía
+  const { stamina, cojera } = this;
+  this.calle(conSitioDetras(this.mundo(), x, encuadrePara(this.camara.aspect)));
+  // Viajar ni cansa ni cura: `calle` lo deja como nuevo.
+  this.stamina = stamina; this.cojera = cojera;
+  this.alStamina?.(stamina.valor, false);
+ }
+
+ private mirarBocas() {
+  const e = this.zona.id === 'malasana' ? estacionCerca(this.jugador.p) : null;
+  if (e !== this.bocaDicha) this.alMetro?.(this.bocaDicha = e);
  }
 
  // ---------- pintar y la patrulla ----------

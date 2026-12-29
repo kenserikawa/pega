@@ -54,3 +54,7 @@ export function llegadaA(m: Mundo, e: Estacion): { p: Punto; rumbo: number } | n
  }
  return r;
 }
+
+/** Por qué ahora no se puede viajar. `ocupado`: a medio hacer otra cosa; no hace falta decirlo. */
+export type NoViaja = 'alerta' | 'vigilante' | 'ocupado';
+export const porQueNo = (x: Record<NoViaja, boolean>): NoViaja | null => (x.alerta ? 'alerta' : x.vigilante ? 'vigilante' : x.ocupado ? 'ocupado' : null);

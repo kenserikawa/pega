@@ -6,7 +6,7 @@ import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { expandirVida } from '../../datos/lib/vida.ts';
 import { FUENTES } from '../calle/fuentes.ts';
-import { BOCAS_NUEVAS, conBocasNuevas, ESTACIONES, estacionCerca, llegadaA } from '../calle/metro.ts';
+import { BOCAS_NUEVAS, conBocasNuevas, ESTACIONES, estacionCerca, llegadaA, porQueNo } from '../calle/metro.ts';
 import { obstaculosVida } from '../calle/mobiliario.ts';
 import { MONUMENTOS, obstaculosMonumentos } from '../calle/monumentos.ts';
 import { crearMundo, estorbo, libre, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
@@ -56,4 +56,12 @@ test('la boca se tiene a mano a 3 m o menos', () => {
  const [x, z] = ESTACIONES.find(e => e.id === 'tribunal')!.bocas[0];
  assert.equal(estacionCerca([x - 2.9, z])?.id, 'tribunal');
  assert.equal(estacionCerca([x - 3.1, z]), null);
+});
+
+test('no se viaja con la policía o un vigilante detrás, ni a medio hacer otra cosa; manda la policía', () => {
+ const nada = { alerta: false, vigilante: false, ocupado: false };
+ assert.equal(porQueNo(nada), null);
+ for (const k of ['alerta', 'vigilante', 'ocupado'] as const) assert.equal(porQueNo({ ...nada, [k]: true }), k);
+ assert.equal(porQueNo({ alerta: true, vigilante: true, ocupado: true }), 'alerta');
+ assert.equal(porQueNo({ alerta: false, vigilante: true, ocupado: true }), 'vigilante');
 });
