@@ -45,7 +45,7 @@ export const AJUSTES = {
   * deciden: `secreta` (tanto por uno) va a por ti, `llaman` tarda `llamar` segundos en avisar y el resto sigue su camino.
   * `talla`: lo que varía la estatura y la corpulencia de cada uno dentro de su silueta (tanto por uno, arriba o abajo).
   */
- gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 2.5, llaman: 0.19, secreta: 0.01, talla: 0.035 },
+ gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 6, llaman: 0.19, secreta: 0.01, talla: 0.035 },
  /**
   * El público de un graffiti: quien te ha visto y no llama, y `curiosos` (tanto por uno) de los que pasan a `cerca` metros de uno ya hecho. Como mucho `aLaVez`.
   * Se quedan `piensa` segundos parados antes de ir, andan hasta `camino` metros, miran `mira` segundos (o hasta `espera`, si sigues pintando) y opinan durante `dura`.
@@ -79,8 +79,8 @@ export const AJUSTES = {
   */
  sonido: { volumen: 0.5, paso: { hz: 480, dura: 0.026, fuerza: 0.7 }, suela: { hz: 220, dura: 0.032, fuerza: 0.8 }, lleno: { paso: 0.88, hz: 300, dura: 0.045, fuerza: 0.45 }, asienta: 0.8, siseo: { fina: 6200, ancha: 2600, fuerza: 0.8 } },
  /**
-  * Las latas que se tiran a los policías que te persiguen a pie: llevas `lleva` por persecución, más las que cojas por la calle, hasta las que `caben` en la mochila; llegan a `alcance` metros a `velocidad` m/s,
-  * dan si caen a menos de `radio` metros de uno y lo dejan aturdido `aturde` segundos (ni corre, ni te ve, ni te coge). Entre una y otra, `entre` segundos.
+  * Las latas que se tiran a la gente y a los policías que te persiguen a pie: llevas `lleva` por persecución, más las que cojas por la calle, hasta las que `caben` en la mochila; llegan a `alcance` metros a `velocidad` m/s,
+  * dan si caen a menos de `radio` metros de uno y lo dejan aturdido `aturde` segundos (ni corre, ni te ve, ni te coge; un testigo olvida lo que ha visto, y con otra lata queda inconsciente). Entre una y otra, `entre` segundos.
   */
  latas: { lleva: 3, caben: 6, alcance: 14, velocidad: 17, radio: 1.4, aturde: 10, entre: 0.7 },
  /**
@@ -88,6 +88,13 @@ export const AJUSTES = {
   * Se cogen al pasar a `alcance` metros. Si no cabe otra, se cae una: hasta que no te `aparta`s esos metros no se vuelve a coger. Contando las caídas, nunca hay más de `maximo`. Se dibujan a `tamano` veces el suyo.
   */
  latasCalle: { aLaVez: 4, cerca: 15, lejos: 60, entre: 14, cada: 4, seVa: 80, alcance: 0.7, aparta: 2, maximo: 10, tamano: 1.3 },
+ /**
+  * Chocar con la gente, que ocupa `radio` metros contigo. A pie, desde `corre` m/s contra alguien lo dejas confuso `confunde` segundos, y sigues a `frena` de tu velocidad; en bici, desde `tumba` m/s
+  * cae inconsciente, y sigues a `frenaBici`; más despacio, solo se aparta. Inconsciente, `inconsciente` segundos en el suelo y `levanta` en ponerse en pie. Al recuperarse no se acuerda de nada.
+  * A los policías que te persiguen también se les tumba en bici, a `brinco` metros más, antes de que te cojan; los demás policías y las motos te paran.
+  * Como mucho `cuerpos` caen a la vez con física; los demás, sin ella. Verte dar a alguien es como verte pintar, durante `delito` segundos.
+  */
+ topar: { radio: 0.5, corre: 4, tumba: 5, frena: 0.35, frenaBici: 0.25, confunde: 4, inconsciente: 12, levanta: 2.1, brinco: 0.25, cuerpos: 2, delito: 1.5 },
  /** El sprint, corriendo con stamina: a `velocidad` m/s, `dura` segundos. Se recarga entera en `recarga` segundos, tras `espera` sin correr. */
  stamina: { velocidad: 8, dura: 15, espera: 1, recarga: 6 },
  /**

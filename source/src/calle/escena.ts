@@ -55,13 +55,14 @@ import { sitiosCarteles } from './rotulos.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
-import { type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
+import { type Cuerpo, toparse } from './toparse.ts';
+import { blancoDe, type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { Pegatinas, atlasDeLienzo } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { Vida } from './vida.ts';
 import { BLANCO, MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
-import { ejes, type EnElSuelo, Trapo } from './trapo.ts';
+import { type Alrededor, ejes, type EnElSuelo, Trapo } from './trapo.ts';
 import { CAPA_TRAZOS, crearCristales, crearTrazos, trazosDesdeElAire } from './trazos.ts';
 import { Escaparates, REFLEJO } from './reflejos.ts';
 import { Flota, siluetaDe } from './turismo.ts';
@@ -82,6 +83,7 @@ export type Modo = 'aire' | 'calle';
 
 const FOV = 65;
 const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
+const POLICIA = -1, MOTO = -20, VIGILANTE = -50; // los números de quien no es de la gente, para chocar: POLICIA − k y VIGILANTE − k
 const TOMA_IMPULSO = 0.12;   // s que el brazo va hacia atrás antes de soltar la lata que se tira
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
@@ -238,7 +240,13 @@ export class Escena {
  alPerderLata: ((latas: number) => void) | null = null;
  /** La lata tirada ha llegado: si le ha dado a un policía o no. */
  alLatazo: ((da: boolean) => void) | null = null;
- private tiro: { t: number; s: number; k: number; de: THREE.Vector3 | null; a: THREE.Vector3 } | null = null;
+ /** Le has dado a alguien (a un policía, solo con la bici; con la lata, alLatazo): cómo queda, con qué, y si se le olvida que iba a contar lo que vio. */
+ alGolpe: ((que: 'confuso' | 'caido', con: 'lata' | 'cuerpo' | 'bici', olvida: boolean, policia: boolean) => void) | null = null;
+ /** A quién se le puede tirar una lata, fuera de una persecución: alguien que te ha visto, uno cualquiera o nadie. */
+ alBlanco: ((b: 'testigo' | 'gente' | null) => void) | null = null;
+ private aQuien: { dicho: 'testigo' | 'gente' | null; mira: number; queda: number } = { dicho: null, mira: 0, queda: 0 };
+ /** `k`: el policía al que va, o `id`: la persona. */
+ private tiro: { t: number; s: number; k: number; id: number | null; de: THREE.Vector3 | null; a: THREE.Vector3 } | null = null;
  private entreTiros = 0;
  private proyectil: Lata | null = null;
  /** Con qué boquilla se está pintando ahora mismo (0, con ninguna): lo dicen los controles. */
@@ -755,10 +763,12 @@ export class Escena {
   if (this.stamina.avanzar(o.corre, dt)) o = { ...o, velocidad: ESPRINTAR };
   if (this.stamina.valor !== habia || this.moviendose !== antes) this.alStamina?.(this.stamina.valor, this.moviendose);
   const m = this.mundo(), c = this.calleActual;
+  const venia = this.jugador.p;
   if (this.trepada) this.avanzarTrepada(this.trepada, dt);
   else if (this.paso) this.avanzarPaso(this.paso, dt);
   else if (this.bici) this.pedalear(this.bici, o, dt);
   else if (!this.atropello) this.jugador = pasoJugador(m, this.jugador, o, dt);
+  this.toparGente(venia);
   this.avanzarTrafico(dt);
   const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt) || this.avanzarPegatina(dt), j = this.jugador;
   c.p = [j.p[0], j.p[1]];
@@ -851,6 +861,64 @@ export class Escena {
   return this.trafico;
  }
 
+ /** Todo el que ocupa sitio alrededor: la gente, los policías a pie, sus motos y los vigilantes. */
+ private cuerpos(): Cuerpo[] {
+  const r: Cuerpo[] = [...(this.transeuntes?.gente ?? [])], e = this.patrulla?.estado;
+  if (e && e.fase !== 'detenido') {
+   const caza = e.fase === 'persecucion';
+   e.agentes.forEach((a, k) => { if (!a.tirado && !a.moto?.montada) r.push({ id: POLICIA - k, p: a.p, animo: 'confuso', firme: !caza || a.trepa !== undefined, brinco: caza ? AJUSTES.topar.brinco : 0 }); });
+   for (const w of e.motos ?? []) for (const d of [-0.6, 0, 0.6]) r.push({ id: MOTO, p: [w.p[0] + Math.sin(w.rumbo) * d, w.p[1] + Math.cos(w.rumbo) * d], animo: 'confuso', firme: true });
+  }
+  this.vigilantes.forEach(({ v }, k) => { if (v.fase !== 'reduce') r.push({ id: VIGILANTE - k, p: v.agente.p, animo: 'confuso', firme: true }); });
+  return r;
+ }
+
+ /** Aparta a quien sea. Una moto no se mueve. */
+ private apartarA(id: number, d: Punto) {
+  if (id >= 0) this.transeuntes?.empujar(id, d);
+  else if (id <= VIGILANTE) this.vigilantes[VIGILANTE - id]?.v.empujar(d);
+  else if (id !== MOTO) this.patrulla?.empujar(POLICIA - id, d);
+ }
+
+ /** Los policías, al correr, se abren paso entre la gente. */
+ private abrirsePaso(agentes: readonly Agente[]) {
+  for (const a of agentes) if (!a.tirado && a.trepa === undefined) for (const g of this.transeuntes?.gente ?? []) {
+   const dx = g.p[0] - a.p[0], dz = g.p[1] - a.p[1], d = Math.hypot(dx, dz), hondo = AJUSTES.topar.radio - d;
+   if (hondo > 0 && g.animo !== 'caido') this.transeuntes!.empujar(g.id, d > 1e-6 ? [(dx / d) * hondo, (dz / d) * hondo] : [hondo, 0]);
+  }
+ }
+
+ /** La gente y la policía ocupan sitio: andando os apartáis; corriendo dejas confusa a la gente, y en bici, deprisa, tumbas a quien sea. */
+ private toparGente(venia: Punto) {
+  const x = this.transeuntes, j = this.jugador;
+  if (!this.muneco || this.trepada || this.paso || this.atropello || this.reaparicion || this.caida > 0) return;
+  const firme = !!this.creacion || !!this.pegado || !!this.pegada; // pintando o pegando no te mueven: se aparta quien pasa
+  const r = toparse(firme ? j.p : venia, j.p, firme ? [0, 0] : j.v, j.rumbo, !!this.bici, this.cuerpos());
+  if (!r.topadas.length) return;
+  if (!firme) this.jugador = { ...j, p: moverCuerpo(this.mundo(), j.p, [r.p[0] - j.p[0], r.p[1] - j.p[1]]), v: r.v };
+  const aparta = (d: Punto) => { if (!firme) this.jugador = { ...this.jugador, p: moverCuerpo(this.mundo(), this.jugador.p, d) }; };
+  const rapido = Math.hypot(j.v[0], j.v[1]), T = AJUSTES.topar;
+  for (const { id, que, n, hondo } of r.topadas) {
+   if (que === 'empuja') {
+    const parte = firme ? hondo : hondo / 2;
+    if (id === MOTO) aparta([-n[0] * parte, -n[1] * parte]); else this.apartarA(id, [n[0] * parte, n[1] * parte]);
+    continue;
+   }
+   const sale = rapido * (que === 'caido' ? 0.6 : 0.35), va: Punto = que === 'caido' ? [(j.v[0] / rapido) * sale, (j.v[1] / rapido) * sale] : [n[0] * sale, n[1] * sale];
+   if (id < 0) { if (this.patrulla!.tumbar(POLICIA - id, va)) this.golpeado('caido', 'bici', false, true); continue; }
+   this.golpeado(que, this.bici ? 'bici' : 'cuerpo', x!.golpear(id, que, va, que === 'caido' ? T.inconsciente : T.confunde));
+  }
+ }
+
+ /** Le has dado a alguien: quien lo vea reacciona como si te viera pintar. */
+ private golpeado(que: 'confuso' | 'caido', con: 'lata' | 'cuerpo' | 'bici', olvida: boolean, policia = false) {
+  const p = this.jugador.p;
+  this.delito = Math.max(this.delito, AJUSTES.topar.delito);
+  this.lugarDelito = [p[0], p[1]];
+  if (con !== 'lata') this.alSonido?.('suela', 1, 0);
+  this.alGolpe?.(que, con, olvida, policia);
+ }
+
  /** Un fotograma de los coches: circulan, se dibujan y, si tocan al jugador, lo apartan o lo tiran. */
  private avanzarTrafico(dt: number) {
   if (!this.conTrafico || !this.muneco) return;
@@ -865,8 +933,7 @@ export class Escena {
   if (!caido && !this.reaparicion && !this.trepada) for (const c of coches) empuja = this.chocar(c, dt) || empuja;
   if (!empuja) this.arrastre = 0;
   if (this.atropello && !this.atropello.levanta) this.atropello.trapo.avanzar(dt, {
-   suelo: (x, z) => this.grafico.terreno.cota(x, z) - (sobreCalzada(m, [x, z]) ? BORDILLO : 0),
-   apartar: (antes, q, r) => apartar(m, antes, q, r),
+   ...this.dondeCaer,
    coches: coches.filter(c => Math.hypot(c.p[0] - p[0], c.p[1] - p[1]) < 12).map(c => this.enElSuelo(c)),
   });
   for (const id of this.estaban.keys()) if (id >= 0 && !t.coches.some(c => c.id === id)) this.visor.olvidar(-100 - id);
@@ -875,6 +942,12 @@ export class Escena {
   this.flota.grupo.visible = true;
   this.flota.poner(t.coches.filter(c => this.visor.ve(m, -100 - c.id, { p: c.p, y: this.grafico.terreno.cota(...c.p) }, dt)), dt);
  }
+
+ /** El suelo y las paredes con los que choca un cuerpo sin fuerzas. */
+ private dondeCaer: Alrededor = {
+  suelo: (x, z) => this.grafico.terreno.cota(x, z) - (sobreCalzada(this.mundo(), [x, z]) ? BORDILLO : 0),
+  apartar: (antes, q, r) => apartar(this.mundo(), antes, q, r),
+ };
 
  /** Los coches van 14 cm bajo la acera solo en la calzada: en las calles peatonales el suelo está a ras. */
  private hondo = (p: Punto) => hondoEn(this.mundo(), p);
@@ -1100,7 +1173,7 @@ export class Escena {
   const libre = this.patrulla?.soltar();
   if (libre && this.secreta !== null) { x.devolver(this.secreta, libre); this.secreta = null; }
   const pegando = !!this.posteres.mano || this.pegada?.t === 1; // de camino todavía no se le nota
-  if (this.piezas.pintando || pegando) { this.delito = 1; this.lugarDelito = [p[0], p[1]]; }
+  if (this.piezas.pintando || pegando) { this.delito = Math.max(this.delito, 1); this.lugarDelito = [p[0], p[1]]; }
   if (pegando) this.obra = null;
   else if (this.piezas.pintando && this.creacion) this.obra = obraDe(this.creacion.sitio);
   this.piezas.pintando = false;
@@ -1124,6 +1197,7 @@ export class Escena {
    this.visor.olvidar(id);
    this.libres.push(q);
   }
+  this.buscarBlanco(gente, dt);
   let nuevos = 1; // las figuras se hacen de una en una, para no parar la imagen
   for (const a of gente) {
    if (!this.peatones.has(a.id)) {
@@ -1155,9 +1229,20 @@ export class Escena {
  private ponerPeaton(q: Peaton, a: Parameters<Peaton['poner']>[0], dt: number) {
   // Quien no se ve no se dibuja ni mueve la figura; andar y mirar es cosa de Transeuntes.
   if (!this.visor.ve(this.mundo(), q.numero, a, dt)) { q.grupo.visible = false; return; }
-  q.poner(a, dt, this.camara, !sinMovimiento());
+  const cae = a.animo === 'caido' || !!a.tirado;
+  q.poner(a, dt, this.camara, !sinMovimiento(), this.fisicaDe(q, cae));
+  if (cae) this.dejarCuerpo(q, a, (p, rumbo) => (a.tirado ? this.patrulla?.yace(0, p, rumbo) : this.transeuntes?.yace(a.id!, p, rumbo)));
   q.opacidad(this.opacidadEn(a));
  }
+
+ /** Con qué cae `q`: con física, salvo con «reducir movimiento» o si ya hay bastantes cayendo. */
+ private fisicaDe(q: Peaton | Policia, cae: boolean): Alrededor | undefined {
+  if (!cae || sinMovimiento()) return undefined;
+  const otros = [...this.peatones.values(), ...this.policias].filter(o => o !== q && o.cuerpo?.moviendose).length;
+  return q.cuerpo || otros < AJUSTES.topar.cuerpos ? this.dondeCaer : undefined;
+ }
+ /** Quien ha caído está donde ha quedado su cuerpo. */
+ private dejarCuerpo(q: Peaton | Policia, a: { p: Punto }, yace: (p: Punto, rumbo: number) => void) { const c = q.cuerpo; if (c) yace(apartar(this.mundo(), a.p, c.p, 0.3), c.rumbo); }
 
  /** Lo opaco que se ve alguien según lo cerca que esté de la cámara. */
  private opacidadEn(a: { p: Punto; y: number }): number {
@@ -1276,19 +1361,40 @@ export class Escena {
   this.posteres.empezar();
  }
 
+ /** A quién de la gente iría la lata. */
+ private aTiro(gente: readonly Transeunte[]): Transeunte | null {
+  const p = this.jugador.p;
+  return blancoDe(p, this.calleActual.rumbo, gente, q => seVe(this.mundo(), p, q, AJUSTES.latas.alcance));
+ }
+
+ /** Dice, unas veces por segundo, si hay a quién tirarle una lata. Tarda un poco en decir que no, para que el botón no parpadee. */
+ private buscarBlanco(gente: readonly Transeunte[], dt: number) {
+  const b = this.aQuien;
+  b.queda -= dt;
+  if ((b.mira -= dt) > 0) return;
+  b.mira = 0.15;
+  const a = this.aTiro(gente), que = !a ? null : a.animo === 'llama' || a.animo === 'visto' ? 'testigo' : 'gente';
+  if (que) b.queda = 0.8;
+  if (que === b.dicho || (!que && b.queda > 0)) return;
+  this.alBlanco?.(b.dicho = que);
+ }
+
  /**
-  * Tira una lata al policía más cercano de los que te persiguen a pie, si lo ves y está a tiro: si le da, lo deja aturdido un rato.
+  * Tira una lata. En una persecución, al policía más cercano de los que te siguen a pie, si lo ves y está a tiro: lo deja aturdido un rato.
+  * Si no hay ninguno, a la gente: primero a quien llama o te ha visto.
   * Dice qué ha pasado: lanzada, que no hay nadie a tiro, que no quedan latas o que ahora no se puede.
   */
  lanzarLata(): 'lanzada' | 'nadie' | 'sin-latas' | 'no' {
   const x = this.patrulla, e = x?.estado, l = AJUSTES.latas, p = this.jugador.p;
-  if (!e || e.fase !== 'persecucion' || !this.muneco || this.atropello || this.trepada || this.caida > 0 || this.creacion || this.tiro || this.entreTiros > 0) return 'no';
+  if (!this.muneco || this.modo !== 'calle' || this.reaparicion || this.atropello || this.trepada || this.caida > 0 || this.creacion || this.tiro || this.entreTiros > 0) return 'no';
   if (this.latas <= 0) return 'sin-latas';
   let k = -1, cerca = Infinity;
-  e.agentes.forEach((a, i) => { const d = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]); if (!a.aturdido && d < cerca && seVe(this.mundo(), p, a.p, l.alcance)) { k = i; cerca = d; } });
-  if (k < 0) return 'nadie';
-  const a = e.agentes[k], s = Math.max(0.25, cerca / l.velocidad);
-  this.tiro = { t: -TOMA_IMPULSO, s, k, de: null, a: new THREE.Vector3(a.p[0], a.y + 1.3, a.p[1]) };
+  if (e?.fase === 'persecucion') e.agentes.forEach((a, i) => { const d = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]); if (!a.aturdido && d < cerca && seVe(this.mundo(), p, a.p, l.alcance)) { k = i; cerca = d; } });
+  const quien = k < 0 ? this.aTiro(this.transeuntes?.gente ?? []) : null, a = quien ?? e?.agentes[k];
+  if (!a) return 'nadie';
+  if (quien) cerca = Math.hypot(quien.p[0] - p[0], quien.p[1] - p[1]);
+  const s = Math.max(0.25, cerca / l.velocidad);
+  this.tiro = { t: -TOMA_IMPULSO, s, k, id: quien?.id ?? null, de: null, a: new THREE.Vector3(a.p[0], a.y + 1.3, a.p[1]) };
   this.entreTiros = l.entre;
   this.alLatas?.(--this.latas);
   this.alSonido?.('lanza', 1, 0);
@@ -1307,7 +1413,7 @@ export class Escena {
   if (t.t < 0) return;
   if (!t.de) { const mano = this.muneco!.hueso('manoD'); mano.updateWorldMatrix(true, false); t.de = new THREE.Vector3().setFromMatrixPosition(mano.matrixWorld); }
   // Va a por él aunque se mueva: lo que cuesta es verlo, tenerlo a tiro y que queden latas.
-  const va = this.patrulla?.estado.agentes[t.k];
+  const va = t.id === null ? this.patrulla?.estado.agentes[t.k] : this.transeuntes?.gente.find(a => a.id === t.id);
   if (va) t.a.set(va.p[0], va.y + 1.3, va.p[1]);
   const u = Math.min(1, t.t / t.s), largo = t.de.distanceTo(t.a);
   lata.position.lerpVectors(t.de, t.a, u);
@@ -1315,11 +1421,17 @@ export class Escena {
   lata.rotation.set(t.t * 16, Math.atan2(t.a.x - t.de.x, t.a.z - t.de.z), 0, 'YXZ');
   lata.visible = u < 1;
   if (u < 1) return;
-  const a = this.patrulla?.estado.agentes[t.k], l = AJUSTES.latas;
-  const da = !!a && Math.hypot(a.p[0] - t.a.x, a.p[1] - t.a.z) < l.radio && this.patrulla!.aturdir(t.k, l.aturde);
+  const l = AJUSTES.latas;
+  this.tiro = null;
+  if (t.id !== null) {
+   const largo = Math.hypot(t.a.x - t.de.x, t.a.z - t.de.z) || 1, r = va ? this.transeuntes!.lata(t.id, [(t.a.x - t.de.x) / largo, (t.a.z - t.de.z) / largo]) : null;
+   this.alSonido?.(r ? 'golpe' : 'rueda', 1, 0);
+   if (r) this.golpeado(r.que, 'lata', r.olvida); else this.alLatazo?.(false);
+   return;
+  }
+  const a = va, da = !!a && Math.hypot(a.p[0] - t.a.x, a.p[1] - t.a.z) < l.radio && this.patrulla!.aturdir(t.k, l.aturde);
   this.alSonido?.(da ? 'golpe' : 'rueda', 1, 0);
   this.alLatazo?.(da);
-  this.tiro = null;
  }
 
  /** Las latas de la calle: aparecen, se cogen al pasar a pie por encima y, si no caben, se cae una. Devuelve si hace falta otro fotograma. */
@@ -1386,6 +1498,7 @@ export class Escena {
   const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello, bici: !!this.bici }), e = x.estado, ahora = this.reloj;
   // Pasado el susto, vuelve a llevar las de siempre; las que haya cogido de más se quedan.
   if (e.fase === 'calma' && this.latas < AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
+  this.abrirsePaso(e.agentes);
   // Lo que no se ve se quita de su camino.
   if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino);
   if (this.coche) {
@@ -1403,7 +1516,8 @@ export class Escena {
    const a: Agente | undefined = e.secreta ? undefined : e.agentes[k] ?? (w && { ...crearJugador(this.mundo(), w.p, w.rumbo), v: [Math.sin(w.rumbo) * w.velocidad, Math.cos(w.rumbo) * w.velocidad], porra: 0, golpe: 0, moto: { p: w.p, rumbo: w.rumbo, montada: true } });
    q.grupo.visible = !!a && this.visor.ve(this.mundo(), -1 - k, a, dt);
    if (!a || !q.grupo.visible) return;
-   q.poner(a, dt, va);
+   q.poner(a, dt, va, this.fisicaDe(q, !!a.tirado));
+   if (a.tirado) this.dejarCuerpo(q, a, (p, rumbo) => x.yace(k, p, rumbo));
    q.opacidad(this.opacidadEn(a));
   });
   const secreto = e.secreta && this.secreta !== null ? this.peatones.get(this.secreta) : undefined;

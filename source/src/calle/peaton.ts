@@ -7,9 +7,11 @@ import { AJUSTES } from './ajustes.ts';
 import { CRISTAL } from './paleta.ts';
 import type { Agente } from './persecucion.ts';
 import { girarPorra, piezasPorra, SITIO_PORRA } from './policia.ts';
-import { Animador, poseAturdido, poseOpina, posePorra, poseTelefono, poseTrepar } from './poses.ts';
+import { Animador, mezclarPoses, poseAturdido, poseOpina, posePorra, poseTelefono, poseTrepar } from './poses.ts';
 import { Marca, type Signo } from './signos.ts';
 import type { Transeunte } from './transeuntes.ts';
+import type { Alrededor } from './trapo.ts';
+import { Tumbado } from './tumbado.ts';
 
 const CALLA_S = 1.5, CORRE_S = 2; // lo que duran el «…» de quien pasa de ti y la «!» del secreta
 /** Lo que lleva uno que pasea, o la porra y el golpe si es el secreta. */
@@ -36,6 +38,11 @@ export class Peaton {
  private porra: THREE.Mesh;
  /** Su material mientras se desvanece pegado a la cámara: se hace la primera vez que pasa. */
  private fundido: THREE.MeshToonMaterial | null = null;
+
+ private caida = new Tumbado();
+ /** Lo confuso que se le ve (de 0 a 1) y su reloj, para tambalearse. */
+ private mareo = 0;
+ private reloj = 0;
 
  constructor(jugador: Muneco, numero: number) {
   this.numero = numero;
@@ -81,18 +88,31 @@ export class Peaton {
   this.desde = 0;
   this.callado = false;
   this.signo = null;
+  this.caida.soltar();
+  this.mareo = 0;
   this.marca.olvidar();
  }
 
  get grupo(): THREE.Group { return this.muneco.grupo; }
 
- poner(a: Como, dt: number, camara: THREE.Camera, anima = true): void {
+ /** Dónde está su cuerpo, si ha caído con física. */
+ get cuerpo(): Tumbado['cuerpo'] { return this.caida.cuerpo; }
+
+ /** `con`: lo que hay alrededor, si al caer inconsciente lo hace con física. */
+ poner(a: Como, dt: number, camara: THREE.Camera, anima = true, con?: Alrededor): void {
   const porra = a.porra ?? 0, golpe = a.golpe ?? 0, telefono = a.telefono ?? 0;
   // El paso va a la medida del cuerpo: el mismo trecho son más pasos para quien es más bajo.
   const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]) / this.muneco.fondo, vy: a.vy, estado: a.estado, t: a.t }, dt);
-  const con = a.trepa !== undefined ? poseTrepar(pose, a.trepa) : a.porra === undefined ? poseTelefono(a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe);
-  this.muneco.poner(a.aturdido ? poseAturdido(con, a.aturdido) : con);
-  this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);
+  const hace = a.trepa !== undefined ? poseTrepar(pose, a.trepa) : a.porra === undefined ? poseTelefono(a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe);
+  const caido = a.animo === 'caido' || !!a.tirado;
+  if (caido) this.caida.poner(this.muneco, a, pose, dt, con);
+  else {
+   this.caida.soltar();
+   this.reloj += dt;
+   this.mareo = a.aturdido ? Math.min(1, this.mareo + 5 * dt) : Math.max(0, this.mareo - 3 * dt);
+   this.muneco.poner(this.mareo > 0 ? mezclarPoses(hace, poseAturdido(hace, this.reloj), this.mareo) : hace);
+   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);
+  }
   girarPorra(this.porra, golpe);
   this.porra.visible = a.porra !== undefined;
   this.movil.visible = telefono > 0.3;
@@ -100,8 +120,10 @@ export class Peaton {
   if (ahora !== this.antes) this.callado = this.antes === 'va' || this.antes === 'mira' || this.antes === 'opina';
   this.desde = ahora === this.antes ? this.desde + dt : 0;
   this.antes = ahora;
-  this.signo = ahora === 'visto' || (ahora === 'secreta' && this.desde < CORRE_S) ? '!' : ahora === 'llama' ? 'telefono'
+  this.signo = caido ? (a.levanta === undefined ? 'mareo' : null) : ahora === 'visto' || (ahora === 'secreta' && this.desde < CORRE_S) ? '!' : ahora === 'llama' ? 'telefono' : ahora === 'confuso' ? 'mareo'
    : ahora === 'pasa' && !this.callado && this.desde < CALLA_S ? '…' : ahora === 'pasea' && (a.nota ?? 0) > 0.1 ? '?' : null;
+  // Sobre la cabeza; de quien está en el suelo, encima del cuerpo, esté como esté girado.
+  if (caido) this.marca.grupo.position.set(0, 0.7, 0).applyQuaternion(this.grupo.quaternion.clone().invert()); else this.marca.grupo.position.set(0, 1.95 * this.figura.talla, 0);
   this.marca.poner(this.signo, dt, camara, this.grupo, anima);
  }
 
