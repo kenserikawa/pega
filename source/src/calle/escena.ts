@@ -45,6 +45,9 @@ import { golpeDe, type Sonido } from './sonido.ts';
 import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
+import { Ajenos } from './ajenos.ts';
+import type { Visto } from './red/reproductor.ts';
+import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
 import type { EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
@@ -255,6 +258,9 @@ export class Escena {
  alBici: ((x: 'cerca' | 'montado' | null) => void) | null = null;
  /** La gente de alrededor, con su figura por número. */
  private transeuntes: Transeuntes | null = null;
+ /** Dónde están ahora los demás jugadores; null sin calle compartida. */
+ losDemas: (() => readonly Visto[]) | null = null;
+ private ajenos: Ajenos | null = null;
  private peatones = new Map<number, Peaton>();
  /** Figuras de gente que ya se ha ido, para la próxima que venga: hacer una cuesta varios milisegundos, y nunca hay más de unas pocas. */
  private libres: Peaton[] = [];
@@ -806,6 +812,7 @@ export class Escena {
   this.visor.mirar(this.camara);
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente, vigila = this.avanzarVigilantes(dt);
   this.avanzarReaparicion(dt);
+  this.ponerAjenos(dt);
   this.ponerBicis();
   return ronda || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
@@ -1018,7 +1025,7 @@ export class Escena {
   if (!this.coche) { this.coche = new Coche(this.grafico.terreno, this.hondo); this.coche.grupo.visible = false; this.escena.add(this.coche.grupo); return true; }
   if (this.motos.length < 2) { const x = new Moto(this.alto); x.grupo.visible = false; this.escena.add(x.grupo); this.motos.push(x); return true; }
   if (!this.dibujoBicis && this.bicis.length) {
-   this.dibujoBicis = new Bicis(this.bicis.length);
+   this.dibujoBicis = new Bicis(this.bicis.length + AJUSTES.ajenos.maximo);
    this.dibujoBicis.poner(this.bicis, this.bicis[0].p, this.alto, null);
    this.dibujoBicis.grupo.visible = false;
    this.escena.add(this.dibujoBicis.grupo);
@@ -1118,6 +1125,27 @@ export class Escena {
  /** ¿Sale su frase? Si se le ve o, fuera de la pantalla, si está cerca y sin un edificio en medio. */
  private seOye(a: Transeunte, yo: Punto): boolean {
   return this.peatones.get(a.id)?.grupo.visible ? this.opacidadEn(a) > 0.5 : seVe(this.mundo(), yo, a.p, OIR);
+ }
+
+ /** Los demás jugadores: solo se dibujan. */
+ private ponerAjenos(dt: number) {
+  if (!this.losDemas || !this.muneco) return;
+  if (!this.ajenos) this.escena.add((this.ajenos = new Ajenos(this.muneco)).grupo);
+  // En el visor los transeúntes van por su número: los demás jugadores, por debajo de cero.
+  this.ajenos.poner(this.losDemas(), this.jugador.p, dt, {
+   ve: (quien, a) => this.visor.ve(this.mundo(), -1 - quien, a, dt),
+   opaco: a => this.opacidadEn(a),
+   olvidar: quien => this.visor.olvidar(-1 - quien),
+  });
+ }
+
+ /** Lo que ven de ti los demás jugadores; null si no estás en la calle. */
+ get deMi(): Omit<Muestra, 't'> | null {
+  if (this.modo !== 'calle') return null;
+  const j = this.jugador, [x, y, z] = this.pies();
+  const gesto = this.atropello || this.caida > 0 ? 'suelo' : this.trepada ? 'trepa' : this.bici ? 'bici' : this.creacion?.entra && this.creacion.t >= 1 ? 'pinta'
+   : this.pegado || this.pegada ? 'pega' : j.estado === 'aire' ? 'aire' : this.agachado ? 'agachado' : 'pie';
+  return { x, y, z, rumbo: j.rumbo, gesto };
  }
 
  private nuevoPeaton(numero: number): Peaton {
@@ -1481,7 +1509,7 @@ export class Escena {
   if (!d) return;
   if (x && !this.paso) { const b = this.bicis[x.cual]; b.p = [j.p[0], j.p[1]]; b.rumbo = j.rumbo; }
   d.grupo.visible = true;
-  d.poner(this.bicis, j.p, this.alto, x && !this.paso ? { cual: x.cual, ladeo: x.balanceo.ladeo, cuesta: x.balanceo.cuesta, vueltas: x.balanceo.vueltas, pedal: x.pedal } : null);
+  d.poner(this.ajenos ? [...this.bicis, ...this.ajenos.bicis] : this.bicis, j.p, this.alto, x && !this.paso ? { cual: x.cual, ladeo: x.balanceo.ladeo, cuesta: x.balanceo.cuesta, vueltas: x.balanceo.vueltas, pedal: x.pedal } : null);
   const dice = x ? 'montado' : biciCerca(this.bicis, j.p) !== null ? 'cerca' : null;
   if (dice !== this.bicidicha) this.alBici?.(this.bicidicha = dice);
  }
@@ -1730,6 +1758,7 @@ export class Escena {
    this.dejarBici();
    for (const x of [...this.motos, this.dibujoBicis]) if (x) x.grupo.visible = false;
    for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.grupo.visible = false;
+   this.ajenos?.esconder();
    if (this.flota) this.flota.grupo.visible = false;
    this.atropello = null;
    this.frases.vaciar();
@@ -1911,7 +1940,7 @@ export class Escena {
   if (!this.muneco) return;
   const e = this.escaparates ??= medido('escaparates', () => new Escaparates(this.trazos().flatMap(t => t.fachadas), REFLEJO.pared));
   const yo = this.calleActual.p, { distancia, desvanece, opacidad } = REFLEJO;
-  for (const m of [this.muneco, ...this.policias.map(x => x.muneco), ...[...this.peatones.values()].map(x => x.muneco)]) {
+  for (const m of [this.muneco, ...this.policias.map(x => x.muneco), ...[...this.peatones.values()].map(x => x.muneco), ...(this.ajenos?.munecos ?? [])]) {
    if (!m.grupo.visible) continue;
    const p: Punto = [m.grupo.position.x, m.grupo.position.z];
    const o = opacidad * Math.min(1, Math.max(0, (distancia - Math.hypot(p[0] - yo[0], p[1] - yo[1])) / desvanece));
@@ -1941,6 +1970,7 @@ export class Escena {
   for (const x of this.motos) x.dispose();
   this.dibujoBicis?.dispose();
   for (const x of [...this.policias, ...this.peatones.values(), ...this.libres, ...this.vigilantes.map(v => v.figura)]) x.dispose();
+  this.ajenos?.dispose();
   this.flota?.dispose();
   this.lata?.dispose();
   this.proyectil?.dispose();

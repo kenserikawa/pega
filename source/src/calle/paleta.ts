@@ -6,6 +6,8 @@ export const MESA = TINTA, CANTO = '#9fb2ee', SOMBRA_MESA = '#17308a';
 /** El suelo de los recintos vallados: el azul claro del canto, para que se vea que no es calle. */
 export const PRIVADO = CANTO;
 /** Lo que informa del juego (dónde se pinta, quién te ha visto), con su borde oscuro para que se lea sobre las paredes claras. */
+/** Los colores del spray, en el orden de la paleta de pintar. */
+export const SPRAY = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3'];
 export const AMARILLO = '#ffd23f', NEGRO = '#16151c';
 /** El cristal de ventanas y escaparates: oscuro, con un poco de cielo reflejado. */
 export const CRISTAL = '#18234f', CIELO = '#5d74c4';

@@ -11,7 +11,7 @@ import { BICI } from './poses.ts';
 export const CLASES = ['bicimad', 'reparto'] as const;
 export type Clase = (typeof CLASES)[number];
 /** `tirada`: en el suelo, de lado, tras un golpe. */
-export type Bici = { p: Punto; rumbo: number; clase: Clase; tirada?: boolean };
+export type Bici = { p: Punto; rumbo: number; clase: Clase; tirada?: boolean; /** La lleva otro jugador. */ va?: Pick<Montada, 'ladeo' | 'vueltas' | 'pedal'> };
 /** Lo que cambia en la que se lleva: lo tumbada que va, la cuesta, y las vueltas de sus ruedas y sus pedales. */
 export type Montada = { cual: number; ladeo: number; cuesta: number; vueltas: number; pedal: number };
 
@@ -167,8 +167,8 @@ export class Bicis {
   let n = 0, quietas = 0;
   bicis.forEach((b, i) => {
    if (Math.hypot(b.p[0] - yo[0], b.p[1] - yo[1]) > VISTA) return;
-   const x = montada?.cual === i ? montada : null, s = Math.sin(b.rumbo), c = Math.cos(b.rumbo);
-   const cuesta = x ? x.cuesta : Math.atan2(alto([b.p[0] + s * D, b.p[1] + c * D]) - alto([b.p[0] - s * T, b.p[1] - c * T]), D + T);
+   const mia = montada?.cual === i ? montada : null, x = mia ?? b.va, s = Math.sin(b.rumbo), c = Math.cos(b.rumbo);
+   const cuesta = mia ? mia.cuesta : Math.atan2(alto([b.p[0] + s * D, b.p[1] + c * D]) - alto([b.p[0] - s * T, b.p[1] - c * T]), D + T);
    base.makeRotationFromEuler(e.set(-cuesta, b.rumbo, x ? x.ladeo : b.tirada ? -1.42 : -PATA, 'YXZ')).setPosition(b.p[0], alto(b.p) + (b.tirada ? 0.08 : 0), b.p[1]);
    this.cuadros[b.clase].setMatrixAt(van[b.clase]++, base);
    if (!x && !b.tirada) this.patas.setMatrixAt(quietas++, base);
