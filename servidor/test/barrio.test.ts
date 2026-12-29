@@ -1031,6 +1031,15 @@ test('una persecución con el servidor recién despertado: a medio segundo, y la
  assert.deepEqual(ritmos(ana), [2, 0.5]);
 });
 
+test('pedir un policía y darlo: solo lo saben los dos, sin escribir en la base', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), carla = await m.cliente().entra(A), q = (c: typeof ana) => c.ficha.presente!.quien;
+ const escritas = m.base.escritas();
+ await berta.manda({ t: 'coger', a: q(ana), poli: 77 });
+ await ana.manda({ t: 'dado', a: q(berta), poli: 77, si: true });
+ assert.deepEqual([ana.de('coger'), berta.de('dado')], [[{ t: 'coger', de: q(berta), poli: 77 }], [{ t: 'dado', de: q(ana), poli: 77, si: true }]]);
+ assert.deepEqual([carla.de('coger'), carla.de('dado'), m.base.escritas() - escritas], [[], [], 0]);
+});
+
 test('huir a medio segundo un minuto seguido no es ir con prisa', async () => {
  const m = new Mundo(), ana = await m.cliente().entra(A);
  for (let i = 0; i < 120; i++) { m.ahora += 500; await ana.manda({ t: 'ruta', tramo: por(10, i * 500) }); }

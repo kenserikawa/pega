@@ -25,6 +25,10 @@ export type DelNavegador =
  | { t: 'ruta'; tramo: Tramo } & Mas
  /** Le ha tirado una lata al policía `poli` de los que persiguen a `a`. */
  | { t: 'lata'; a: number; poli: number }
+ /** Te ve pintar el policía `poli` de los que persiguen a `a`: que te lo dé. */
+ | { t: 'coger'; a: number; poli: number }
+ /** Lo que se contesta a `a`, que lo ha pedido. `si`: ya es suyo. */
+ | { t: 'dado'; a: number; poli: number; si: boolean }
  | { t: 'nada' };
 
 export type DelServidor =
@@ -47,6 +51,8 @@ export type DelServidor =
  | { t: 'ruta'; quien: number; tramo: Tramo } & Mas
  /** `de` te ayuda: le ha tirado una lata a tu policía `poli`. */
  | { t: 'lata'; de: number; poli: number }
+ | { t: 'coger'; de: number; poli: number }
+ | { t: 'dado'; de: number; poli: number; si: boolean }
  | { t: 'sefue'; quien: number };
 
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
@@ -81,7 +87,8 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
  switch (x.t) {
   case 'nada': return { t: 'nada' };
   case 'ruta': return leerRuta(x.tramo) && { t: 'ruta', tramo: x.tramo as Tramo, ...leerMas(x) };
-  case 'lata': return esNumero(x.a) && esNumero(x.poli) ? { t: 'lata', a: x.a, poli: x.poli } : null;
+  case 'lata': case 'coger': return esNumero(x.a) && esNumero(x.poli) ? { t: x.t, a: x.a, poli: x.poli } : null;
+  case 'dado': return esNumero(x.a) && esNumero(x.poli) && typeof x.si === 'boolean' ? { t: 'dado', a: x.a, poli: x.poli, si: x.si } : null;
   case 'hola':
    // de otra versión no se sabe qué más trae, pero hay que poder decirle que no vale
    if (esCuenta(x.version) && x.version !== VERSION) return { t: 'hola', version: x.version, secreto: '', clave: '' };
@@ -151,7 +158,8 @@ export function leerDelServidor(texto: string): DelServidor | null {
   case 'gente': return esCuenta(x.cuantos) ? { t: 'gente', cuantos: x.cuantos } : null;
   case 'ritmo': return RITMOS.includes(x.cada as number) ? { t: 'ritmo', cada: x.cada as number } : null;
   case 'ruta': return esCuenta(x.quien) && leerRuta(x.tramo) ? { t: 'ruta', quien: x.quien, tramo: x.tramo as Tramo, ...leerMas(x) } : null;
-  case 'lata': return esNumero(x.de) && esNumero(x.poli) ? { t: 'lata', de: x.de, poli: x.poli } : null;
+  case 'lata': case 'coger': return esNumero(x.de) && esNumero(x.poli) ? { t: x.t, de: x.de, poli: x.poli } : null;
+  case 'dado': return esNumero(x.de) && esNumero(x.poli) && typeof x.si === 'boolean' ? { t: 'dado', de: x.de, poli: x.poli, si: x.si } : null;
   case 'sefue': return esCuenta(x.quien) ? { t: 'sefue', quien: x.quien } : null;
   default: return null;
  }

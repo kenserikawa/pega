@@ -61,7 +61,12 @@ export function mover(todos: readonly Presente[], yo: Presente, tramo: Tramo, ga
  return [...r, ...repartir(todos, gastado)];
 }
 
-/** `yo` le tira una lata a un policía de los que persiguen a `a`: se le dice solo a él, y solo si lo está viendo. */
-export function lata(todos: readonly Presente[], yo: Presente, a: number, poli: number): Envio[] {
- return yo.ve.includes(a) && todos.some(p => p.quien === a) ? [{ a, m: { t: 'lata', de: yo.quien, poli } }] : [];
-}
+/** Un mensaje de `yo` solo para `a`, si lo está viendo. */
+const pasar = (todos: readonly Presente[], yo: Presente, a: number, m: DelServidor): Envio[] => (yo.ve.includes(a) && todos.some(p => p.quien === a) ? [{ a, m }] : []);
+
+/** `yo` le tira una lata a un policía de los que persiguen a `a`. */
+export const lata = (todos: readonly Presente[], yo: Presente, a: number, poli: number): Envio[] => pasar(todos, yo, a, { t: 'lata', de: yo.quien, poli });
+/** `yo` le pide a `a` uno de sus policías: solo si se ven los dos, que si no el sí se perdería por el camino. */
+export const coger = (todos: readonly Presente[], yo: Presente, a: number, poli: number): Envio[] => (todos.some(p => p.quien === a && p.ve.includes(yo.quien)) ? pasar(todos, yo, a, { t: 'coger', de: yo.quien, poli }) : []);
+/** Lo que `yo` contesta a `a`. */
+export const dado = (todos: readonly Presente[], yo: Presente, a: number, poli: number, si: boolean): Envio[] => pasar(todos, yo, a, { t: 'dado', de: yo.quien, poli, si });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { alrededor } from '../../source/src/comun/cuadros.ts';
 import { escribirPolicia, type Fase } from '../../source/src/comun/policia.ts';
 import { escribirRuta } from '../../source/src/comun/recorrido.ts';
-import { lata, mover, type Presente, repartir, ritmoDe } from '../src/vecinos.ts';
+import { coger, dado, lata, mover, type Presente, repartir, ritmoDe } from '../src/vecinos.ts';
 
 const tramo = (x: number, t = 0) => escribirRuta([{ t, x, y: 0, z: 10, rumbo: 0, gesto: 'pie' }]);
 const nuevo = (quien: number, x: number, sabido = false): Presente => ({ quien, cuadros: alrededor([x, 10]), donde: sabido ? tramo(x) : null, cada: 0, ve: [] });
@@ -110,4 +110,14 @@ test('una lata llega solo a quien se ve', () => {
  for (const quien of [2, 3, 99]) assert.deepEqual(lata(todos, b, quien, 77), []);
  repartir(todos, 80_000);
  assert.deepEqual(lata(todos, b, 1, 77), []);
+});
+
+test('pedir un policía llega si los dos se ven; la contestación, si se ve a quien lo pidió', () => {
+ const a = nuevo(1, 10, true), b = nuevo(2, 50, true), c = nuevo(3, 900, true), todos = [a, b, c];
+ repartir(todos, 0);
+ assert.deepEqual(coger(todos, b, 1, 77), [{ a: 1, m: { t: 'coger', de: 2, poli: 77 } }]);
+ for (const si of [true, false]) assert.deepEqual(dado(todos, a, 2, 77, si), [{ a: 2, m: { t: 'dado', de: 1, poli: 77, si } }]);
+ for (const quien of [2, 3, 99]) { assert.deepEqual(coger(todos, b, quien, 77), []); assert.deepEqual(dado(todos, b, quien, 77, true), []); }
+ a.ve = [];
+ assert.deepEqual(coger(todos, b, 1, 77), [], 'el sí no podría volver');
 });

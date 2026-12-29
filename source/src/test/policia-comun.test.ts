@@ -57,3 +57,14 @@ test('el mayor mensaje posible cabe', () => {
  assert.ok(texto.length < 65_536, `${texto.length}`);
  assert.ok(leerDelNavegador(texto));
 });
+
+test('pedir un policía y contestar', () => {
+ assert.deepEqual(leerDelNavegador('{"t":"coger","a":5,"poli":6}'), { t: 'coger', a: 5, poli: 6 });
+ assert.deepEqual(leerDelServidor('{"t":"coger","de":5,"poli":6}'), { t: 'coger', de: 5, poli: 6 });
+ for (const si of [true, false]) {
+  assert.deepEqual(leerDelNavegador(JSON.stringify({ t: 'dado', a: 5, poli: 6, si })), { t: 'dado', a: 5, poli: 6, si });
+  assert.deepEqual(leerDelServidor(JSON.stringify({ t: 'dado', de: 5, poli: 6, si })), { t: 'dado', de: 5, poli: 6, si });
+ }
+ for (const m of ['{"t":"coger","a":-1,"poli":6}', '{"t":"coger","a":5}', '{"t":"dado","a":5,"poli":6}', '{"t":"dado","a":5,"poli":6,"si":1}', '{"t":"dado","a":5,"poli":4294967296,"si":true}']) assert.equal(leerDelNavegador(m), null, m);
+ for (const m of ['{"t":"coger","de":"5","poli":6}', '{"t":"dado","de":5,"poli":6,"si":"si"}']) assert.equal(leerDelServidor(m), null, m);
+});
