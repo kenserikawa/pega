@@ -14,7 +14,7 @@
 
 - Worktree `/home/ken/Desktop/html/urban-sticker-policia`, rama `policia-online`, desde `main` ec022d1. Rutas relativas a él.
 - Sin push, sin unir a `main`, sin publicar la web y sin desplegar en Cloudflare: cada cosa necesita el visto bueno de Ken. Al publicar, primero el servidor.
-- `VERSION` sigue en 1. Sin servidor, o solo, nada cambia: pasan las 1.473 pruebas de ahora sin tocarlas.
+- El cebo no necesita cambiar `VERSION`. La rama `tamanos` propone subirla a 2, pendiente de Ken: código y pruebas usan la constante, nunca el número. Sin servidor, o solo, nada cambia: pasan las 1.473 pruebas de ahora sin tocarlas.
 - Un policía lo mueve un solo navegador en cada momento. A quien le queda uno no se lo quitan.
 - Código, comentarios y textos en español, sangría de un espacio. Los valores de juego van en `ajustes.ts`.
 - Un `git commit` va en una llamada aparte de lo que cambia ficheros (lo exige un hook), con las líneas de atribución de la sesión.
