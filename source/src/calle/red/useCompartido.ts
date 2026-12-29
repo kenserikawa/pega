@@ -6,10 +6,13 @@ import { indiceDe } from '../../comun/sitio.ts';
 import type { Modo } from '../escena.ts';
 import { abrirAlmacen, type Almacen } from './almacen.ts';
 import { Compartido, type Vista } from './compartido.ts';
+import { Directo } from './directo.ts';
+import { type DeQuien, Turno } from './turno.ts';
+import type { Muestra } from '../../comun/recorrido.ts';
 import { Conexion, RELOJ, type Reloj } from './conexion.ts';
 import { claveDeAcceso, secretoPropio, SERVIDOR } from './servidor.ts';
 
-const AIRE_MS = 30_000, OCULTA_MS = 60_000, MOVER_MS = 1000;
+const AIRE_MS = 30_000, OCULTA_MS = 60_000, MOVER_MS = 1000, APUNTAR_MS = 100;
 const NADA: Vista = { posters: [], pegatinas: [], piezas: [], firmas: {}, estado: 'apagada', gente: 0, pendientes: 0, esperandoCupo: false };
 
 /** Se conecta a pie de calle y con la pestaña a la vista; se corta tras un rato en el aire o con la pestaña oculta. */
@@ -76,13 +79,18 @@ function almacenAlAbrirse(): Almacen {
 
 const almacenLocal = (): Storage | null => { try { return localStorage; } catch { return null; } };
 
+/** `otra`: juega otra pestaña; `jugarAqui` se lo quita. */
+export type Compartida = { vista: Vista; red: Compartido; directo: Directo; otra: boolean; jugarAqui: () => void };
+
 /** null sin servidor o sin clave: todo se queda en este navegador. */
-export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null): { vista: Vista; red: Compartido } | null {
+export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null): Compartida | null {
  const [clave] = useState(() => (SERVIDOR ? claveDeAcceso() : ''));
- const [partes, setPartes] = useState<{ red: Compartido; conexion: Conexion } | null>(null);
+ const [partes, setPartes] = useState<{ red: Compartido; conexion: Conexion; directo: Directo } | null>(null);
+ const [turno] = useState(() => new Turno()), [deQuien, setDeQuien] = useState<DeQuien>('libre');
  const [vista, setVista] = useState(NADA);
- const estoy = useRef(donde);
+ const estoy = useRef(donde), soy = useRef(deMi);
  estoy.current = donde;
+ soy.current = deMi;
 
  useEffect(() => {
   if (!zona || !clave) return;
@@ -92,7 +100,10 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
   red.alCambiar = v => setVista(a => ({
    ...v, posters: igualQue(a.posters, v.posters), pegatinas: igualQue(a.pegatinas, v.pegatinas), piezas: igualQue(a.piezas, v.piezas), firmas: igualQue(a.firmas, v.firmas),
   }));
-  setPartes({ red, conexion });
+  const directo = new Directo(m => conexion.enviar(m));
+  red.alMoverse = m => directo.recibir(m);
+  red.retraso = () => directo.retraso;
+  setPartes({ red, conexion, directo });
   return () => {
    red.alCambiar = red.alAvisar = () => {};
    conexion.apagar();
@@ -100,6 +111,19 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
    setVista(NADA);
   };
  }, [zona, clave]);
+
+ // En la calle juega una sola pestaña.
+ useEffect(() => {
+  if (!partes || modo !== 'calle') return;
+  turno.alCambiar = setDeQuien;
+  turno.pedir();
+  return () => turno.soltar();
+ }, [partes, modo, turno]);
+ useEffect(() => {
+  if (!partes || deQuien !== 'mio') return;
+  const t = setInterval(() => partes.directo.apuntar(soy.current()), APUNTAR_MS);
+  return () => clearInterval(t);
+ }, [partes, deQuien]);
 
  // Uno por conexión, y no por modo: la cuenta de la pestaña oculta sigue aunque se cambie de modo.
  const presencia = useRef<Presencia | null>(null);
@@ -110,14 +134,15 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
  }, [partes]);
  useEffect(() => {
   if (!partes) return;
-  const enCalle = modo === 'calle', mover = () => { if (enCalle) partes.red.mover(estoy.current()); };
+  if (deQuien === 'otra') { partes.conexion.apagar(); return; }
+  const enCalle = modo === 'calle' && deQuien === 'mio', mover = () => { if (enCalle) partes.red.mover(estoy.current()); };
   const mirar = () => presencia.current?.poner(enCalle, document.visibilityState !== 'hidden');
   mover(); // antes de conectar: sin saber dónde se está no se envía nada
   mirar();
   document.addEventListener('visibilitychange', mirar);
   const t = enCalle ? setInterval(mover, MOVER_MS) : undefined;
   return () => { document.removeEventListener('visibilitychange', mirar); clearInterval(t); };
- }, [partes, modo]);
+ }, [partes, modo, deQuien]);
 
- return partes && { vista, red: partes.red };
+ return partes && { vista, red: partes.red, directo: partes.directo, otra: deQuien === 'otra', jugarAqui: () => turno.quitar() };
 }

@@ -35,7 +35,7 @@ import { accionDe, AEREA_DESDE_LA_CALLE, type Momento } from './teclado.ts';
 import { type Mando, Teclas } from './Teclas.tsx';
 import { esFalloDeWebgl } from './webgl.ts';
 import { idFirma, idMarca, type MarcaPegatina, type MarcaPoster, marcasDeTrazo } from '../comun/marcas.ts';
-import { AvisoPrevio, Indicador } from './red/Aviso.tsx';
+import { AvisoPrevio, Indicador, OtraPestana } from './red/Aviso.tsx';
 import { idDeMarca } from './red/mostrado.ts';
 import { deQuien, paraQuitar, trasPreparar } from './red/decidir.ts';
 import { recordarFoco } from './red/foco.ts';
@@ -235,7 +235,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [prueba, setPrueba] = useState<ReturnType<typeof pegatinasDePrueba> | null>(null);
  const [multitud, setMultitud] = useState<ReturnType<typeof marcasDePrueba> | null>(null);
  /** La calle de todos; null si todo se queda en este navegador. */
- const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null), red = compartida?.red;
+ const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null, () => escena.current?.deMi ?? null), red = compartida?.red, directo = compartida?.directo, otra = !!compartida?.otra;
+ useEffect(() => { if (escena.current) escena.current.losDemas = directo ? () => directo.en() : null; }, [directo, estado.tipo]);
  useEffect(() => { if (red) red.alAvisar = setNota; }, [red]);
  useEffect(() => { if (controles.current) controles.current.porMarcas = !!red; }, [red, estado.tipo]);
  const avisado = useRef<boolean | null>(null), trasAviso = useRef(() => {}), devolverFoco = useRef(() => {});
@@ -366,16 +367,16 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const c = controles.current;
   if (!c) return;
   c.modoPegar = fase === 'apuntar';
-  c.pausado = conDialogo(fase) || fase === 'mapa' || menu;
+  c.pausado = conDialogo(fase) || fase === 'mapa' || menu || otra;
   if (escena.current) escena.current.enPausa = c.pausado;
   if (c.pausado) c.soltarRaton();
   // La pausa: el menú abierto en la calle. Sobre la maqueta no hay nada que parar.
   // En la calle compartida el tiempo es de todos y no se para.
   const pausa = menu && modo === 'calle' && AJUSTES.menu.paraElTiempo && !red;
-  escena.current?.congelar((fase === 'mapa' && AJUSTES.mapa.paraElTiempo && !red) || pausa);
-  callar.current = pausa;
+  escena.current?.congelar((fase === 'mapa' && AJUSTES.mapa.paraElTiempo && !red) || pausa || otra);
+  callar.current = pausa || otra;
   sonidos.current?.alVer();
- }, [fase, estado.tipo, menu, modo, red]);
+ }, [fase, estado.tipo, menu, modo, red, otra]);
  // Pintar: los controles pintan en vez de mirar, y al salir (como sea) la cámara vuelve detrás del muñeco.
  useEffect(() => {
   const c = controles.current;
@@ -746,7 +747,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const cerrarMapa = () => { setFase('nada'); if (controles.current) controles.current.pausado = false; if (mirabaConRaton.current) controles.current?.recapturar(); };
  const alTeclear = (e: KeyboardEvent) => {
   const x = escena.current, t = e.target instanceof Element ? e.target : null;
-  if (!x || estado.tipo !== 'lista' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || x.volando || x.pegando || conDialogo(fase)) return;
+  if (!x || estado.tipo !== 'lista' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || x.volando || x.pegando || conDialogo(fase) || otra) return;
   // Intro sobre un botón o un enlace lo pulsa, como siempre.
   if (t?.matches('input, textarea, select') || (e.key === 'Enter' && t?.closest('button, a'))) return;
   if (menu) { if (e.key === 'Escape') { e.preventDefault(); cerrarMenu(); } return; }
@@ -773,7 +774,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const manejadores = useRef({ alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alPatrulla, alBoquilla, alTeclear });
  manejadores.current = { alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alPatrulla, alBoquilla, alTeclear };
 
- const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && !menu && !conDialogo(fase) && fase !== 'crear' && fase !== 'mapa';
+ const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && !menu && !otra && !conDialogo(fase) && fase !== 'crear' && fase !== 'mapa';
  const sePuede = !alerta && !vigilada && (paraPintar === 'nueva' || paraPintar === 'seguir');
  /** Null con el aviso, el Paint o el mapa abiertos, que llevan sus propios botones. */
  const momento: Momento | null = estado.tipo !== 'lista' || conDialogo(fase) || fase === 'mapa' ? null : modo === 'aire' ? 'aire' : fase === 'nada' ? 'calle' : fase;
@@ -862,6 +863,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
   {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alMirar={(dx, dy) => controles.current?.arrastrar(dx, dy)} alSaltar={() => controles.current?.saltar()} salto={salto} sigilo={fase === 'nada' && bici !== 'montado' ? { si: agachado, al: agacharse } : null}
    crear={fase === 'nada' ? { alGraffiti: empezarACrear, hayGraffiti: sePuede, alSticker: quererPegar, haySticker: aMano && !alerta } : null} />}
+  {otra && <OtraPestana alJugar={compartida!.jugarAqui} />}
   {fase === 'aviso' && <AvisoPrevio alEntender={entendido} alCancelar={() => setFase('nada')} />}
   {(fase === 'paint' || fase === 'cambiar') && <Paint cambiar={fase === 'cambiar'} alUsar={usarFirma} alCancelar={() => setFase(fase === 'cambiar' ? 'apuntar' : 'nada')} />}
   {zona && <footer className="calle-creditos">Datos: {zona.fuentes.map((f, i) => <React.Fragment key={f.url}>{i ? ' · ' : ''}<a href={f.url} target="_blank" rel="noreferrer">{nombreCorto(f.nombre)}</a> ({f.licencia})</React.Fragment>)}</footer>}

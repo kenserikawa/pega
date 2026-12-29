@@ -1,8 +1,9 @@
 // Lo que hay pegado y pintado en la calle entre todos, visto desde este navegador: lo que ha contado el servidor y, encima, lo de
 // uno que aún no ha confirmado. Se dibuja al momento, se guarda, se envía cuando se puede y se reenvía sin repetirlo.
 import type { Punto } from '../../../datos/lib/tipos.ts';
-import { alrededor, avanzar, cuadroDe, type Seguido, vacio } from '../../comun/cuadros.ts';
+import { alrededor, avanzar, cuadroDe, type Novedad, type Seguido, vacio } from '../../comun/cuadros.ts';
 import { idMarca, leerMarca, type Marca } from '../../comun/marcas.ts';
+import type { DeDirecto } from './directo.ts';
 import type { DelNavegador, DelServidor } from '../../comun/protocolo.ts';
 import { type Indice, posicionDe } from '../../comun/sitio.ts';
 import type { Pieza, Trazo } from '../graffiti.ts';
@@ -54,6 +55,11 @@ export function alFotograma(f: () => void, reloj: Reloj = RELOJ): void {
 export class Compartido {
  alCambiar: (v: Vista) => void = () => {};
  alAvisar: (texto: string) => void = () => {};
+ /** Lo que llega de los demás jugadores; null al cortarse la conexión. */
+ alMoverse: (m: DeDirecto | null) => void = () => {};
+ /** Cuánto se tarda en enseñar las marcas ajenas que llegan (ms): a los demás se les ve por detrás, y su marca no puede salir antes que ellos. */
+ retraso: () => number = () => 0;
+ private esperan = new Set<string>();
  private almacen: Almacen;
  private conexion: Conexion;
  private zona: Indice;
@@ -111,7 +117,7 @@ export class Compartido {
   this.reloj = reloj;
   this.fotograma = fotograma;
   this.firmas = new Firmas(f => this.conAlmacen(f));
-  this.mostrado = new Mostrado(k => this.cuadros.get(k)?.cuadro, () => [...this.confirmadas, ...this.cola], this.mias);
+  this.mostrado = new Mostrado(k => this.cuadros.get(k)?.cuadro, () => [...this.confirmadas, ...this.cola], this.mias, this.esperan);
   conexion.alEstado = e => this.alEstado(e);
   conexion.alRecibir = m => this.recibir(m);
   this.listo = this.cargar();
@@ -407,7 +413,19 @@ export class Compartido {
 
  // ——— lo que llega ———
 
+ /** Se retrasa solo lo que se ve: el cuadro tiene que saberlo ya, o al confirmarse algo propio con una n mayor se perdería. */
+ private esperar(k: string, x: Novedad) {
+  const ms = 'marca' in x ? this.retraso() : 0, id = 'marca' in x ? idEnCalle(k, x.marca.id) : '';
+  if (!ms || this.mias.has(id)) return;
+  this.esperan.add(id);
+  this.reloj.poner(() => {
+   this.esperan.delete(id);
+   this.cambio(k);
+  }, ms);
+ }
+
  private alEstado(e: EstadoRed) {
+  if (e !== 'conectada') this.alMoverse(null);
   this.estado = e;
   this.turno++;
   this.gente = 0;
@@ -468,7 +486,8 @@ export class Compartido {
    case 'gente': this.gente = m.cuantos; this.cambio(); return;
    case 'firma': void this.recibirFirma(m.id, m.imagen); return;
    case 'cuadro': this.recibirCuadro(m); break;
-   case 'novedad': if (this.avanza(m.cuadro, m.novedad)) this.sabido(m.cuadro); break;
+   case 'ritmo': case 'ruta': case 'sefue': this.alMoverse(m); return;
+   case 'novedad': this.esperar(m.cuadro, m.novedad); if (this.avanza(m.cuadro, m.novedad)) this.sabido(m.cuadro); break;
    case 'hecho': case 'cupo': case 'no': {
     for (const [clase, id] of this.enVuelo) if (id === m.id) this.enVuelo.delete(clase);
     const e = this.cola.find(x => x.p.id === m.id);

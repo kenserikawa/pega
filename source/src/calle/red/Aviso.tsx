@@ -34,6 +34,17 @@ export function AvisoPrevio({ alEntender, alCancelar }: { alEntender: () => void
  </div>;
 }
 
+export function OtraPestana({ alJugar }: { alJugar: () => void }) {
+ const boton = useRef<HTMLButtonElement>(null);
+ useEffect(() => boton.current?.focus(), []);
+ return <div className="calle-paint calle-compartir" role="dialog" aria-modal="true" aria-labelledby="calle-otra-titulo">
+  <div className="calle-paint-panel">
+   <h2 id="calle-otra-titulo">Estás jugando en otra pestaña</h2>
+   <div className="calle-paint-acciones"><button type="button" ref={boton} className="calle-boton calle-paint-usar" onClick={alJugar}>Jugar aquí</button></div>
+  </div>
+ </div>;
+}
+
 const DIBUJO: Record<Letrero['tipo'], React.ReactNode> = {
  gente: <><circle cx="8" cy="7" r="3.5" /><path d="M2 20v-3a6 6 0 0 1 12 0v3M15 4a3.5 3.5 0 0 1 0 6.5M17 13a6 6 0 0 1 5 5v2" /></>,
  espera: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>,

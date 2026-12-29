@@ -28,10 +28,13 @@ export class Mostrado {
  private servidor: (k: string) => Cuadro | undefined;
  private mio: () => EnCola[];
  private mias: ReadonlySet<string>;
+ private esperan: ReadonlySet<string>;
  private hechos = new Map<string, EnCuadro>();
 
- /** `servidor`: lo contado de un cuadro. `mio`: lo de uno sin confirmar, por orden. `mias`: los ids de lo propio, como en `idEnCalle`. */
- constructor(servidor: (k: string) => Cuadro | undefined, mio: () => EnCola[], mias: ReadonlySet<string>) {
+ /** `servidor`: lo contado de un cuadro. `mio`: lo de uno sin confirmar, por orden. `mias`: los ids de lo propio, como en `idEnCalle`.
+  * `esperan`: los de lo ajeno que ya ha llegado y aún no toca enseñar. */
+ constructor(servidor: (k: string) => Cuadro | undefined, mio: () => EnCola[], mias: ReadonlySet<string>, esperan: ReadonlySet<string> = new Set()) {
+  this.esperan = esperan;
   this.servidor = servidor;
   this.mio = mio;
   this.mias = mias;
@@ -64,7 +67,8 @@ export class Mostrado {
  enCuadro(k: string): EnCuadro {
   const ya = this.hechos.get(k);
   if (ya) return ya;
-  const c = this.montar(k);
+  const todo = this.montar(k), toca = (m: Marca) => !this.esperan.has(idEnCalle(k, m.id));
+  const c = this.esperan.size ? { posters: todo.posters.filter(toca), pegatinas: todo.pegatinas.filter(toca), trazos: todo.trazos.filter(toca) } : todo;
   const hecho: EnCuadro = {
    cuadro: c,
    posters: c.posters.map(({ id, firma, edificio, tramo, s, y, giro }) => ({ id: idEnCalle(k, id), firma, edificio, tramo, s, y, giro, fecha: '' })),

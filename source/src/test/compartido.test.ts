@@ -10,6 +10,7 @@ import { alFotograma, Compartido, type Vista } from '../calle/red/compartido.ts'
 import { urlDeFirma } from '../calle/red/firmas.ts';
 import { idDeMarca, idEnCalle } from '../calle/red/mostrado.ts';
 import { Conexion, type EstadoRed, type Reloj } from '../calle/red/conexion.ts';
+import { Directo } from '../calle/red/directo.ts';
 import { vacio } from '../comun/cuadros.ts';
 import { idFirma, idMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
 import type { DelNavegador, DelServidor } from '../comun/protocolo.ts';
@@ -73,7 +74,7 @@ class Enchufe implements DelBarrio {
  onopen: (() => void) | null = null;
  onclose: (() => void) | null = null;
  onmessage: ((e: { data: unknown }) => void) | null = null;
- ficha: Ficha = { autor: null, cuadros: [], ip: '' };
+ ficha: Ficha = { autor: null, cuadros: [], ip: '', presente: null };
  /** Lo que ha mandado el navegador, y cuándo. */
  enviados: { cuando: number; m: DelNavegador }[] = [];
  readonly nacido: number;
@@ -1222,4 +1223,61 @@ test('la base de datos del navegador es de esta web y de ese servidor', () => {
  const a = nombreDeBase('/pega/', 'wss://uno/malasana');
  assert.equal(nombreDeBase('/pega/index.html', 'wss://uno/malasana'), a);
  assert.equal(new Set([a, nombreDeBase('/otra/', 'wss://uno/malasana'), nombreDeBase('/pega/', 'wss://dos/malasana')]).size, 3);
+});
+
+// ---------- los demás jugadores ----------
+type Yo = Parameters<Directo['apuntar']>[0];
+/** Con los muñecos encendidos, como en `useCompartido`. */
+async function conMuneco(s: Servidor, p: Punto = EN_A) {
+ const n = new Navegador(s), d = new Directo(m => n.conexion.enviar(m), () => s.reloj.ms);
+ n.red.alMoverse = m => d.recibir(m);
+ n.red.retraso = () => d.retraso;
+ await n.entra(p);
+ return { n, d };
+}
+const de = (x: number): Yo => ({ x, y: 0, z: 5, rumbo: 0, gesto: 'pie' });
+
+test('dos que andan se ven por detrás, con un mensaje cada 2 s cada uno; solo, ninguno', async () => {
+ const s = new Servidor(), a = await conMuneco(s);
+ const andar = async (ms: number, ...quien: { d: Directo }[]) => { const t0 = s.reloj.ms; for (let t = 0; t < ms; t += 100) { quien.forEach((q, i) => q.d.apuntar(de(50 + i + (s.reloj.ms - t0) * 0.002))); await s.reloj.avanza(100); } };
+ await andar(10_000, a);
+ assert.equal(a.n.de('ruta').length, 0);
+ const b = await conMuneco(s);
+ await andar(60_000, a, b);
+ for (const { n } of [a, b]) assert.ok(n.de('ruta').length >= 29 && n.de('ruta').length <= 31, `${n.de('ruta').length}`);
+ const [visto] = b.d.en();
+ assert.equal(b.d.en().length, 1);
+ assert.ok(Math.abs(visto.x - (50 + (60_000 - 2300) * 0.002)) < 0.5, `${visto.x}`);
+ a.n.cierra();
+ await s.reloj.avanza(3000);
+ b.d.en();
+ assert.deepEqual(b.d.en(), []);
+});
+
+test('al cortarse la conexión no queda nadie, y al volver se le ve otra vez', async () => {
+ const s = new Servidor(), a = await conMuneco(s), b = await conMuneco(s);
+ for (const t of [1, 2]) { a.d.apuntar(de(50 + t)); await s.reloj.avanza(100); }
+ assert.equal(b.d.en().length, 1);
+ s.cortar();
+ await s.reloj.avanza(1);
+ assert.deepEqual(b.d.en(), []);
+ assert.equal(b.d.retraso, 0);
+ await s.reloj.avanza(5000);
+ a.d.apuntar(de(60));
+ await s.reloj.avanza(100);
+ assert.deepEqual(b.d.en().map(v => v.x), [60]);
+});
+
+test('la marca de otro espera a su muñeco; la propia sale ya, y no hace perder la ajena', async () => {
+ const s = new Servidor(), a = await conMuneco(s), b = await conMuneco(s), ajena = trazo(idMarca('g')), propia = trazo(idMarca('g'), { s: 9 });
+ await a.n.red.marcar(ajena);
+ await s.reloj.avanza(200);
+ assert.deepEqual([trazosDe(a.n.v), trazosDe(b.n.v)], [[ajena.id], []]);
+ await b.n.red.marcar(propia); // se confirma con una n mayor
+ await s.reloj.avanza(200);
+ assert.deepEqual(trazosDe(b.n.v), [propia.id]);
+ await s.reloj.avanza(1600);
+ assert.deepEqual(trazosDe(b.n.v), [propia.id]);
+ await s.reloj.avanza(500);
+ assert.deepEqual(trazosDe(b.n.v).sort(), [ajena.id, propia.id].sort());
 });
