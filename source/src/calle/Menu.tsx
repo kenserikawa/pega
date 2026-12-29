@@ -78,8 +78,9 @@ function Cuenta({ cuenta }: { cuenta: MiCuenta }) {
 /**
  * `pausa`: se ha abierto en la calle. `parado`: con el juego parado; en la calle compartida, no. `children`: lo que se cuenta debajo de los botones (la obra).
  * `cuenta`: null si esta web no tiene cuentas; entonces hay un solo «Jugar». `online`: si se está jugando online. `alJugar(online)`: null, como se estaba.
+ * `alCuaderno`: abre el cuaderno de bocetos; sin él, no sale el botón.
  */
-export function Menu({ pausa, parado, cuenta, online, alJugar, alCerrar, children }: { pausa: boolean; parado: boolean; cuenta: MiCuenta | null; online: boolean; alJugar: (online: boolean | null) => void; alCerrar: () => void; children?: React.ReactNode }) {
+export function Menu({ pausa, parado, cuenta, online, alJugar, alCerrar, alCuaderno, children }: { pausa: boolean; parado: boolean; cuenta: MiCuenta | null; online: boolean; alJugar: (online: boolean | null) => void; alCerrar: () => void; alCuaderno?: () => void; children?: React.ReactNode }) {
  const jugar = useRef<HTMLButtonElement>(null);
  const [aviso, setAviso] = useState<string | null>(null);
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
@@ -103,6 +104,7 @@ export function Menu({ pausa, parado, cuenta, online, alJugar, alCerrar, childre
     </button>
     {!puede && cuenta.lista && <p id="calle-menu-candado" className="calle-menu-nota">{aviso ?? (cuenta.dentro ? 'Te falta el apodo para jugar online.' : 'Inicia sesión para jugar online.')}</p>}
    </>}
+   {alCuaderno && <button className="calle-boton" type="button" onClick={alCuaderno}>Cuaderno</button>}
    <button className="calle-boton" type="button" disabled>Crear grupo<span>pronto</span></button>
    {cuenta && <Cuenta cuenta={cuenta} />}
    {children}

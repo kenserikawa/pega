@@ -7,7 +7,7 @@ import { COLORES, NOMBRES } from './Paint.tsx';
 const CHORRO = [1.5, 6, 11], MOTAS = [[], [[27, 8], [27, 24]], [[24, 3.5], [29, 1.5], [24, 28.5], [29, 30.5], [20, 7], [20, 25]]];
 
 /** El difusor de la lata, de lado, echando un chorro más o menos abierto. */
-function DibujoBoquilla({ cual }: { cual: number }) {
+export function DibujoBoquilla({ cual }: { cual: number }) {
  const a = CHORRO[cual], alto = 5 + cual * 2.5;
  return <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" fill="currentColor">
   <path d={`M2 ${16 - alto}h${7 + cual}v${2 * alto}H2z`} />

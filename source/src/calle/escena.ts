@@ -953,6 +953,8 @@ export class Escena {
  // ---------- el tráfico y los atropellos ----------
 
  /** Tirado o levantándose tras un atropello. */
+ /** Con los pies en el suelo (no salta ni cae). */
+ get enSuelo(): boolean { return this.jugador.estado === 'suelo'; }
  get atropellado(): boolean { return !!this.atropello; }
 
  /** Un paso de buscar por dónde circulan los coches (entero tarda décimas de segundo). */
