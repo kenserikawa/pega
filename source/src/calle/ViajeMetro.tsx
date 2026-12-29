@@ -34,9 +34,11 @@ export function ViajeMetro({ desde, alElegir, aqui, mapa, colocar, dibujar }: Vi
   addEventListener('keydown', f);
   return () => { removeEventListener('keydown', f); colocar.current = null; };
  }, []);
- return <div className="calle-viaje">
+ return <><div className="calle-viaje">
   {sitios.map(({ id, nombre }) => <button key={id} type="button" disabled={id === desde.id} ref={b => { if (b) botones.current.set(id, b); else botones.current.delete(id); }} onClick={() => alElegir(id)}>
    <Rombo /><span>{nombre}{id === desde.id && <em>Estás aquí</em>}</span>
   </button>)}
- </div>;
+ </div>
+ {/* En el móvil caben una o dos en el mapa, y a veces ninguna: aquí están todas sin tener que arrastrar. */}
+ <nav className="calle-viaje-lista" aria-label="Estaciones">{sitios.filter(s => s.id !== desde.id).map(({ id, nombre }) => <button key={id} type="button" onClick={() => alElegir(id)}>{nombre}</button>)}</nav></>;
 }
