@@ -6,7 +6,7 @@ import type { Escena } from './escena.ts';
 import { haciaCalle } from './obra.ts';
 
 /** La calle que toca: una flecha hacia ella y a cuántos metros queda; en ella, «aquí». Se mira dos veces por segundo, no en cada fotograma. */
-export function ObraEnCalle({ escena, calles, calle, hechas, total }: { escena: Escena; calles: Calle[]; calle: string; hechas: number; total: number }) {
+export function ObraEnCalle({ escena, calles, calle, hechas, total, racha }: { escena: Escena; calles: Calle[]; calle: string; hechas: number; total: number; racha: number }) {
  const [x, setX] = useState<{ giro: number; metros: number } | null>(null);
  useEffect(() => {
   const mirar = () => {
@@ -22,21 +22,23 @@ export function ObraEnCalle({ escena, calles, calle, hechas, total }: { escena: 
   return () => clearInterval(t);
  }, [escena, calles, calle]);
  if (!x) return null;
- return <p className={x.metros ? 'calle-obra' : 'calle-obra calle-obra-aqui'} aria-label={`Obra: calle ${hechas + 1} de ${total}, ${calle}${x.metros ? `, a ${x.metros} metros` : ', estás en ella'}`}>
+ return <p className={x.metros ? 'calle-obra' : 'calle-obra calle-obra-aqui'} aria-label={`Obra: calle ${hechas + 1} de ${total}, ${calle}${x.metros ? `, a ${x.metros} metros` : ', estás en ella'}${racha ? `. Racha de ${racha}` : ''}`}>
   <b aria-hidden="true">{hechas + 1}/{total}</b>
   <span aria-hidden="true">{calle}</span>
   <i aria-hidden="true">{x.metros ? <><span className="calle-flecha" style={{ transform: `rotate(${x.giro}rad)` }}>↑</span> {x.metros} m</> : 'pinta aquí'}</i>
+  {racha > 0 && <em aria-hidden="true">Racha {racha}</em>}
  </p>;
 }
 
 /** En el menú: las calles de la obra, las hechas tachadas y la que toca señalada; terminada, el botón de empezar otra. */
-export function ObraEnMenu({ numero, calles, hechas, alOtra }: { numero: number; calles: string[]; hechas: number; alOtra: () => void }) {
+export function ObraEnMenu({ numero, calles, hechas, racha, record, alOtra }: { numero: number; calles: string[]; hechas: number; racha: number; record: number; alOtra: () => void }) {
  if (!calles.length) return null;
  const terminada = hechas >= calles.length;
  return <section className="calle-menu-obra" aria-label={`Obra ${numero + 1}`}>
   <h2>Obra {numero + 1}<span>{terminada ? 'terminada' : `${hechas} de ${calles.length}`}</span></h2>
   <p>{terminada ? 'Una pieza en cada calle. Hecho.' : 'Deja una pieza en cada calle, en este orden.'}</p>
   <ol>{calles.map((c, i) => <li key={c} className={i < hechas ? 'calle-hecha' : i === hechas ? 'calle-toca' : undefined} aria-current={i === hechas ? 'step' : undefined}>{c}</li>)}</ol>
+  {record > 0 && <p className="calle-menu-racha">Racha {racha} · Récord {record}</p>}
   {terminada && <button className="calle-boton calle-menu-jugar" type="button" onClick={alOtra}>Otra obra</button>}
  </section>;
 }
