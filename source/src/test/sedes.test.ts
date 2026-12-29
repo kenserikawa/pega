@@ -14,6 +14,7 @@ import { tramos } from '../calle/pared.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { sitiosCarteles } from '../calle/rotulos.ts';
 import { fachadasACalle } from '../calle/trazos.ts';
+import { Patrulla } from '../calle/patrulla.ts';
 import { puertaDe, rellenarLatas, SEDES, sortearSede } from '../calle/sedes.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -71,10 +72,26 @@ test('con un estorbo delante de la puerta se sale por otro lado', () => {
 });
 
 test('las latas quitadas no vuelven solas: hasta juntar tres o escapar', () => {
- assert.deepEqual(rellenarLatas(0, true, true, false), { latas: 0, castigado: true });
- assert.deepEqual(rellenarLatas(3, true, true, false), { latas: 3, castigado: false });
- assert.deepEqual(rellenarLatas(1, true, true, true), { latas: 3, castigado: false });
- assert.deepEqual(rellenarLatas(1, false, true, false), { latas: 3, castigado: false });
- assert.deepEqual(rellenarLatas(5, false, true, false), { latas: 5, castigado: false });
- assert.deepEqual(rellenarLatas(0, false, false, false), { latas: 0, castigado: false });
+ assert.deepEqual(rellenarLatas(0, true, 'calma', [], false), { latas: 0, castigado: true });
+ assert.deepEqual(rellenarLatas(3, true, 'calma', [], false), { latas: 3, castigado: false });
+ assert.deepEqual(rellenarLatas(1, true, 'calma', ['escapas'], false), { latas: 3, castigado: false });
+ assert.deepEqual(rellenarLatas(1, false, 'calma', [], false), { latas: 3, castigado: false });
+ assert.deepEqual(rellenarLatas(5, false, 'calma', [], false), { latas: 5, castigado: false });
+ assert.deepEqual(rellenarLatas(0, false, 'policias', [], false), { latas: 0, castigado: false });
+});
+
+test('si te cogen sin latas, no te las rellena justo antes de quitártelas', () => {
+ const p = puertaDe(M, SEDES[0])!.sale, x = new Patrulla(M, () => null);
+ x.secreta({ p, y: 0, v: [0, 0], rumbo: 0, estado: 'suelo' } as Parameters<Patrulla['secreta']>[0], p);
+ let latas = 0, castigado = false, cogido = false;
+ for (let k = 0; k < 4000 && !cogido; k++) {
+  const sucesos = x.avanzar(1 / 60, { p, v: [0, 0], creando: false });
+  ({ latas, castigado } = rellenarLatas(latas, castigado, x.estado.fase, sucesos, false));
+  cogido = sucesos.includes('pillado');
+ }
+ assert.ok(cogido);
+ assert.equal(latas, 0);
+});
+test('ni mientras el cuerpo está en el suelo, si te mata un coche en plena persecución', () => {
+ assert.deepEqual(rellenarLatas(0, false, 'calma', [], true), { latas: 0, castigado: false });
 });

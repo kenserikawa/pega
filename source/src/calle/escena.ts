@@ -1618,7 +1618,7 @@ export class Escena {
   const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello, bici: !!this.bici }), e = x.estado, ahora = this.reloj;
   // Pasado el susto, vuelve a llevar las de siempre; las que haya cogido de más se quedan.
   // Si se las han quitado, no: hasta que junte otras tantas o escape.
-  const l = rellenarLatas(this.latas, this.castigado, e.fase === 'calma', sucesos.includes('escapas'));
+  const l = rellenarLatas(this.latas, this.castigado, e.fase, sucesos, !!this.atropello?.muere);
   this.castigado = l.castigado;
   if (l.latas !== this.latas) this.alLatas?.(this.latas = l.latas);
   this.abrirsePaso(e.agentes);

@@ -59,9 +59,9 @@ export function puertaDe(m: Mundo, sede: Sede): Puerta | null {
  return null;
 }
 
-/** Las latas que llevas pasado el susto: las de siempre, salvo que te las hayan quitado (`castigado`); entonces, hasta que juntes otras tantas o escapes. */
-export function rellenarLatas(latas: number, castigado: boolean, calma: boolean, escapa: boolean): { latas: number; castigado: boolean } {
+/** Las latas que llevas pasado el susto: las de siempre, salvo que te las hayan quitado (`castigado`); entonces, hasta que juntes otras tantas o escapes. Recién cogido o muerto, tampoco: se te quitarían latas que no llevabas. */
+export function rellenarLatas(latas: number, castigado: boolean, fase: string, sucesos: readonly string[], muerto: boolean): { latas: number; castigado: boolean } {
  const { lleva } = AJUSTES.latas;
- castigado &&= !escapa && latas < lleva;
- return { latas: calma && !castigado ? Math.max(latas, lleva) : latas, castigado };
+ castigado &&= !sucesos.includes('escapas') && latas < lleva;
+ return { latas: fase === 'calma' && !castigado && !muerto && !sucesos.includes('pillado') ? Math.max(latas, lleva) : latas, castigado };
 }
