@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
 import { calleEn, DIBUJO_BICI, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
+import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
 export function MinimapaCalle({ escena, visible, alAbrir }: { escena: Escena; visible: boolean; alAbrir: () => void }) {
  const lienzo = useRef<HTMLCanvasElement>(null), rotulo = useRef<HTMLSpanElement>(null);
@@ -29,6 +30,8 @@ const Bici = ({ mochila }: { mochila?: boolean }) => <svg viewBox={`${-RADIO_BIC
  <circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_BICI} fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />{mochila && <path d={DIBUJO_MOCHILA} fill="#d3122c" />}
 </svg>;
 
+const Sede = ({ tipo }: { tipo: TipoSede }) => <svg viewBox="-15 -15 30 30" aria-hidden="true"><circle r="14" fill={COLOR_SEDE[tipo]} /><path d={DIBUJO_SEDE[tipo]} fill="#fff" stroke="none" /></svg>;
+
 /** El barrio a pantalla completa. Se arrastra si no cabe entero. */
 export function MapaAmpliado({ escena, enPausa, alCerrar }: { escena: Escena; enPausa: boolean; alCerrar: () => void }) {
  const lienzo = useRef<HTMLCanvasElement>(null), cerrar = useRef<HTMLButtonElement>(null), mapa = useRef<MapaGrande | null>(null);
@@ -54,6 +57,6 @@ export function MapaAmpliado({ escena, enPausa, alCerrar }: { escena: Escena; en
    {enPausa && <strong>En pausa</strong>}
    <button ref={cerrar} className="calle-boton" type="button" onClick={alCerrar}>Cerrar</button>
   </div>
-  <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span></p>
+  <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span><span><Sede tipo="comisaria" />Comisaría</span><span><Sede tipo="hospital" />Hospital</span></p>
  </div>;
 }

@@ -60,6 +60,8 @@ import type { EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
+import { dibujarRotulos, RotulosSedes } from './rotulosSedes.ts';
+import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede } from './sedes.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
@@ -78,6 +80,8 @@ import { CAPA_TRAZOS, crearCristales, crearTrazos, trazosDesdeElAire } from './t
 import { Escaparates, REFLEJO } from './reflejos.ts';
 import { Flota, siluetaDe } from './turismo.ts';
 
+/** A dónde te llevan y cuántas latas has perdido. */
+export type Salida = { tipo: TipoSede; latas: number };
 /** Lo que pasa en un atropello: te tira, ya estás en pie (y cojo), o has muerto y vas a reaparecer. */
 export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
 /** Tirado por un coche: `t`, segundos en esta fase. Tras parar, `foto` y `de` son cómo y dónde quedó el cuerpo, y `a`, dónde se pone en pie. */
@@ -218,6 +222,8 @@ export class Escena {
  private creandoMuneco: Generator<void, Muneco> | null = null;
  /** Los nombres de las calles en las fachadas; se buscan sus sitios a ratos, en segundo plano. */
  private carteles: Carteles | null = null;
+ private rotulosSedes: RotulosSedes | null = null;
+ private sedes: { p: Punto; tipo: TipoSede }[] = [];
  /** Árboles y mobiliario: llegan en un fichero aparte, después de enseñar el barrio. */
  private vida: Vida;
  /** Las estatuas, el arco y la fuente: se esculpen al acercarse, con el cuerpo del muñeco. */
@@ -335,7 +341,17 @@ export class Escena {
  /** Te han cogido: de 0 (de pie) a 1 (en el suelo, encogido), y cómo se encoge con cada porrazo. */
  private caida = 0;
  private golpe = 0;
- private reaparicion: { g: Generator<void, Punto>; t: number; p: Punto | null } | null = null;
+ private reaparicion: { g: Generator<void, Punto>; t: number; p: Punto | null; puerta?: Puerta | null } | null = null;
+ /** Te han quitado las latas: no se rellenan solas. */
+ private castigado = false;
+ /** Fotogramas que faltan para decir que ya se está en la puerta. */
+ private saliendo = 0;
+ /** Te han cogido o te han matado: a dónde vas y cuántas latas has perdido. Aún no te has movido. */
+ alPerder: ((s: Salida) => void) | null = null;
+ /** Ya estás en la puerta, y se ha dibujado. */
+ alSalir: (() => void) | null = null;
+ /** Para probar: siempre a una de estas. */
+ sedeDePrueba: TipoSede | null = null;
  private brazo = new Brazo();
  /** Sin tráfico, si es false (para probar). */
  conTrafico = true;
@@ -515,7 +531,11 @@ export class Escena {
   this.haciendoCarteles = null;
   this.carteles = r.value;
   this.escena.add(this.carteles.malla);
-  if (this.modo === 'calle') { this.carteles.ver(this.calleActual.p); this.pedirDibujo(); }
+  const puertas = SEDES.map(s => puertaDe(this.mundo(), s)).filter(x => x !== null);
+  this.sedes = puertas.map(x => ({ p: x.sale, tipo: x.sede.tipo }));
+  this.rotulosSedes = new RotulosSedes(puertas, dibujarRotulos());
+  this.escena.add(this.rotulosSedes.malla);
+  if (this.modo === 'calle') { this.carteles.ver(this.calleActual.p); this.rotulosSedes.ver(this.calleActual.p); this.pedirDibujo(); }
  }
 
  private trazos(): TrozoTrazos[] {
@@ -686,7 +706,7 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []), ...(this.dibujoPizza ? [this.dibujoPizza.grupo] : []),
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.rotulosSedes ? [this.rotulosSedes.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []), ...(this.dibujoPizza ? [this.dibujoPizza.grupo] : []),
    ...[this.coche, this.policias[0], this.motos[0], this.dibujoBicis, ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   this.materiales.blanco.color.copy(this.blanco);
@@ -1053,7 +1073,7 @@ export class Escena {
    if (a.muere) {
     if (!a.acabado && a.t >= CAIDA.muerto && (a.trapo.quieto || a.t >= CAIDA.muertoMaximo)) {
      a.acabado = true;
-     this.reaparicion = { g: pasosReaparicion(m, p, sitioDePie(m, p)), t: 0, p: null };
+     this.llevarASede(sitioDePie(m, p), p, 'hospital');
      this.alAtropello?.('muerto', a.kmh);
     }
    } else if (a.t >= CAIDA.minimo && (a.trapo.quieto || a.t >= CAIDA.maximo)) {
@@ -1119,7 +1139,29 @@ export class Escena {
   r.t += dt;
   r.p ??= aRatos(r.g)?.valor ?? null;
   // Se espera a que la pantalla se haya fundido, para que no se vea el salto.
-  if (r.p && r.t >= FUNDIDO_S) { this.reaparicion = null; this.recolocar(r.p); }
+  if (!r.p || r.t < FUNDIDO_S) return;
+  this.reaparicion = null;
+  if (r.puerta) this.salirPor(r.puerta); else this.recolocar(r.p);
+  this.saliendo = 3;
+ }
+
+ /** A la comisaría o al hospital: las latas se pierden ya, y al fundirse la pantalla se sale por la puerta. `tipo`: si no lo decide el azar. */
+ private llevarASede(desde: Punto, coche: Punto, tipo = this.sedeDePrueba ?? undefined): void {
+  const m = this.mundo(), sede = sortearSede(desde, Math.random, tipo), puerta = puertaDe(m, sede), antes = this.latas;
+  this.latas = AJUSTES.sedes.latas[sede.tipo];
+  this.castigado = true;
+  this.alLatas?.(this.latas);
+  // Sin puerta donde salir, cerca de donde te cogieron, como cuando te echa el vigilante.
+  this.reaparicion = { g: pasosReaparicion(m, coche, desde), t: 0, p: puerta?.sale ?? null, puerta };
+  this.alPerder?.({ tipo: sede.tipo, latas: Math.max(0, antes - this.latas) });
+ }
+
+ private salirPor(x: Puerta): void {
+  const pose = conSitioDetras(this.mundo(), { p: x.sale, rumbo: x.rumbo }, encuadrePara(this.camara.aspect));
+  this.calle(pose);
+  // Después de ponerlo: `calle` lo deja sano y vacía la acera.
+  if (x.sede.tipo === 'hospital') this.cojera = AJUSTES.sedes.cojera;
+  else { this.latasCalle ??= this.nuevasLatasCalle(); this.latasCalle.dejar(pose.p, pose.rumbo); }
  }
 
  // ---------- pintar y la patrulla ----------
@@ -1278,7 +1320,11 @@ export class Escena {
   const esperaba = !this.ayuda.rellena;
   if (this.ayuda.avanzar(dt, this.jugador.p, vistos, p => seVe(this.mundo(), this.jugador.p, p, AJUSTES.ayuda.aviso)).avisa) this.alAyuda?.('persiguen');
   // Quien ayuda sin haber pintado aún no tiene patrulla que se las devuelva.
-  if (esperaba && this.ayuda.rellena && !this.patrulla && this.latas < AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
+  if (esperaba && this.ayuda.rellena && !this.patrulla) {
+   const l = rellenarLatas(this.latas, this.castigado, 'calma', [], !!this.atropello?.muere);
+   this.castigado = l.castigado;
+   if (l.latas !== this.latas) this.alLatas?.(this.latas = l.latas);
+  }
   if (!this.muneco || (!this.ajenos && !vistos.length)) return;
   if (!this.ajenos) this.escena.add((this.ajenos = new Ajenos(this.muneco, this.materiales.muneco)).grupo);
   // En el visor los transeúntes van por su número: los demás jugadores, por debajo de cero.
@@ -1561,12 +1607,17 @@ export class Escena {
   });
  }
 
+ private nuevasLatasCalle(): LatasCalle {
+  const x = new LatasCalle(this.mundo(), Math.random);
+  x.alSuelo = () => this.alSonido?.('rueda', 0.6, 0);
+  return x;
+ }
+
  /** Las latas de la calle: aparecen, se cogen al pasar a pie por encima y, si no caben, se cae una. Devuelve si hace falta otro fotograma. */
  private avanzarLatasCalle(dt: number): boolean {
   const m = this.mundo(), j = this.jugador, d = this.dibujoLatas;
   if (!d) return false;
-  if (!this.latasCalle) { this.latasCalle = new LatasCalle(m, Math.random); this.latasCalle.alSuelo = () => this.alSonido?.('rueda', 0.6, 0); }
-  const x = this.latasCalle, coge = j.estado === 'suelo' && !this.bici && !this.trepada && !this.paso && !this.creacion && !this.pegado && !this.pegada && !this.atropello && !this.caida && !this.reaparicion;
+  const x = this.latasCalle ??= this.nuevasLatasCalle(), coge = j.estado === 'suelo' && !this.bici && !this.trepada && !this.paso && !this.creacion && !this.pegado && !this.pegada && !this.atropello && !this.caida && !this.reaparicion;
   if (x.avanzar(dt, j.p, coge, p => Math.hypot(p[0] - j.p[0], p[1] - j.p[1]) < AJUSTES.latasCalle.lejos && seVe(m, j.p, p, AJUSTES.latasCalle.lejos))) {
    const r = alLlegar(this.latas);
    this.latas = r.latas;
@@ -1638,7 +1689,10 @@ export class Escena {
   const p = this.calleActual.p;
   const sucesos = x.avanzar(dt, { p, v: this.jugador.v, creando: !!this.creacion?.entra, caido: !!this.atropello, bici: !!this.bici }), e = x.estado, ahora = this.reloj;
   // Pasado el susto, vuelve a llevar las de siempre; las que haya cogido de más se quedan.
-  if (e.fase === 'calma' && this.ayuda.rellena && this.latas < AJUSTES.latas.lleva) this.alLatas?.(this.latas = AJUSTES.latas.lleva);
+  // Si se las han quitado, no: hasta que junte otras tantas o escape. Ayudando a otro, tampoco, hasta que acabe lo suyo.
+  const l = rellenarLatas(this.latas, this.castigado, e.fase, sucesos, !!this.atropello?.muere, !this.ayuda.rellena);
+  this.castigado = l.castigado;
+  if (l.latas !== this.latas) this.alLatas?.(this.latas = l.latas);
   this.abrirsePaso(e.agentes);
   // Lo que no se ve se quita de su camino.
   if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino);
@@ -1665,7 +1719,7 @@ export class Escena {
   if (secreto && e.agentes[0]) this.ponerPeaton(secreto, e.agentes[0], dt);
   if (sucesos.includes('atrapado')) { this.dejarloLosVigilantes(); this.tumbar(e.puestos); }
   if (e.detenido !== null) this.encoger(e.detenido, e.agentes);
-  if (sucesos.includes('pillado')) this.reaparicion = { g: pasosReaparicion(this.mundo(), e.coche?.p ?? p, [p[0], p[1]]), t: 0, p: null };
+  if (sucesos.includes('pillado')) this.llevarASede([p[0], p[1]], e.coche?.p ?? p);
   this.alPatrulla?.(e, sucesos);
   return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.motos || !!e.vigilada || !!this.reaparicion;
  }
@@ -2056,6 +2110,7 @@ export class Escena {
    if (cambia) this.verPegado(null); // al subir, el póster a medias queda pegado; lo de cerca lo vuelve a enseñar verDesdeElAire
    this.pegatinas.ver(null);
    this.carteles?.ver(null);
+   this.rotulosSedes?.ver(null);
    this.monumentos.ver(null);
   }
  }
@@ -2120,6 +2175,7 @@ export class Escena {
   this.verPegado(this.calleActual.p);
   this.pegatinas.ver(this.calleActual.p);
   this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.rotulosSedes?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.vida.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.monumentos.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
@@ -2209,6 +2265,7 @@ export class Escena {
   if (this.modo === 'calle') this.ponerReflejos();
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
   this.frases.dibujar(this.renderer);
+  if (this.saliendo) { if (--this.saliendo) this.pedirDibujo(); else this.alSalir?.(); }
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
   if (this.modo === 'calle') this.alMapa?.(this.enMapa);
   // El segundo plano empieza un poco después del primer fotograma, para que la página pinte antes sus botones.
@@ -2221,6 +2278,7 @@ export class Escena {
   return {
    p: j.p, mira: this.calleActual.rumbo, cuerpo: j.rumbo,
    bicis: this.bicis.filter((_, k) => k !== suya),
+   sedes: this.sedes,
    policias: [...(e?.fase === 'persecucion' ? e.agentes : []), ...this.vigilantes.filter(x => x.v.teSigue).map(x => x.v.agente)].map(a => a.p),
   };
  }
@@ -2254,6 +2312,7 @@ export class Escena {
   this.frases.vaciar();
   this.escupitajos.vaciar();
   this.carteles?.destruir();
+  this.rotulosSedes?.dispose();
   this.vida.destruir();
   this.monumentos.destruir();
   this.quitarMarco();

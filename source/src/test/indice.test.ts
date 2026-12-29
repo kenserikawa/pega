@@ -64,3 +64,9 @@ test('el paquete principal no importa de forma estática ningún trozo: la calle
  assert.ok(!/(?:^|[;\n])import[^;(]*from\s*["']\.\/estrato-/.test(principal), 'estrato.js importa un trozo compartido');
  assert.ok(principal.includes('import("./estrato-VistaCalle.js")'), 'la calle 3D ya no se carga aparte');
 });
+
+test('todo lo que el juego importa de fuera está en el import map: si falta algo, la calle no carga', () => {
+ const src = new URL('../', import.meta.url), codigo = readdirSync(src, { recursive: true }).map(String).filter(f => /\.tsx?$/.test(f) && !/^test[\\/]/.test(f));
+ assert.ok(codigo.length > 50);
+ for (const f of codigo) for (const [, que] of readFileSync(new URL(f.replaceAll('\\', '/'), src), 'utf8').matchAll(/^import (?!type)[^'"]*?from '((?:three|react)[^']*)'/gm)) assert.ok(mapa.imports[que], `${f}: ${que}`);
+});

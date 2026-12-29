@@ -4,6 +4,7 @@ import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
 import type { Clase } from './bici.ts';
 import { AMARILLO, BLANCO, CANTO, NEGRO, PRIVADO, TINTA } from './paleta.ts';
+import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
 /** Metros del centro al borde. */
 export const ALCANCE = 75;
@@ -12,8 +13,10 @@ const LEJOS = 35;       // más lejos de cualquier eje que esto, no se dice ning
 const CAMBIO = 3;       // m que otra calle tiene que estar más cerca para cambiar el nombre: en los cruces no baila
 const ROJO = '#d3122c', AZUL = '#1a3fd6';
 
+/** Una comisaría o un hospital. */
+export type EnSuSitio = { p: Punto; tipo: TipoSede };
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
-export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[] };
+export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[] };
 export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: Punto[] };
 
 /** La calle en la que se está: la del eje más cercano, sin cambiar de `antes` por poco. */
@@ -97,6 +100,19 @@ function chapaBici(g: CanvasRenderingContext2D, q: Punto, clase: Clase, radio: n
  g.restore();
 }
 
+/** Las que caen dentro del minimapa estando en `p`. */
+export const chapasCerca = (p: Punto, l: EnSuSitio[]): EnSuSitio[] => l.filter(x => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) < ALCANCE);
+
+/** La chapa de una comisaría o de un hospital, con el color y el dibujo de su rótulo. */
+function chapaSede(g: CanvasRenderingContext2D, q: Punto, tipo: TipoSede, radio: number, u: number) {
+ punto(g, q, radio, COLOR_SEDE[tipo], BLANCO, u);
+ const e = (radio * u) / 14;
+ g.save();
+ g.translate(q[0], q[1]); g.scale(e, e);
+ g.fillStyle = BLANCO; g.fill(new Path2D(DIBUJO_SEDE[tipo]));
+ g.restore();
+}
+
 /** Un busto en su pedestal, centrado en el origen. Cabe en RADIO_BICI. */
 export const DIBUJO_MONUMENTO = 'M-2.6 -4.8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM-5 2.2C-5 -1.2 -2.6 -1.9 0 -1.9S5 -1.2 5 2.2ZM-3.2 3.4H3.2V5.6H5V7.8H-5V5.6H-3.2Z';
 /** La chapa de un monumento: blanca, que el amarillo es de lo que se usa. */
@@ -163,6 +179,7 @@ export class Minimapa {
 
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
   for (const m of this.plano.monumentos) { const q = en(m); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, 9.5, u); }
+  for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
   for (const b of x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
 
   const n = alBorde(en([x.p[0], x.p[1] - 1e4]), R - 9 * u);
@@ -263,6 +280,7 @@ export class MapaGrande {
   const escala = (k * u) / this.pintado;
   g.drawImage(this.fondo, ...en([x0, z0]), this.fondo.width * escala, this.fondo.height * escala);
   for (const m of this.plano.monumentos) chapaMonumento(g, en(m), 14, u);
+  for (const s of x.sedes) chapaSede(g, en(s.p), s.tipo, 16, u);
   for (const b of x.bicis) chapaBici(g, en(b.p), b.clase, 16, u);
   x.policias.forEach((q, i) => punto(g, en(q), 7, i % 2 ? AZUL : ROJO, BLANCO, u));
   flecha(g, en(x.p), Math.PI - x.cuerpo, 1.7 * u);

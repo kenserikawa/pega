@@ -139,6 +139,11 @@ export const AJUSTES = {
  vigilada: 45,
  radioVigilada: 60,
  reaparecer: [15, 25] as [number, number],
+ /**
+  * Las comisarías y los hospitales (sedes.ts): sales de una a más de `lejos` metros de donde te cogieron, con esas `latas`; del hospital, cojeando `cojera` segundos.
+  * `lata`: entre cuántos metros queda la que te espera al salir de comisaría. El `rotulo`, en metros, con el centro a `y`.
+  */
+ sedes: { lejos: 60, latas: { comisaria: 0, hospital: 1 }, cojera: 10, lata: [3, 8] as [number, number], rotulo: { ancho: 2.4, alto: 0.5, y: 3.2 } },
  maxTrazos: 300,
  /**
   * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,

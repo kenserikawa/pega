@@ -44,11 +44,11 @@ export class Castigo {
   };
  }
 
- /** Al abrir la web. Si se cerró con la patrulla encima, es como si te hubieran cogido. */
- alCargar(): Pendiente {
-  const x = this.ahora(), a = this.leer().alerta;
-  if (x.vigilada && a && a.hasta > this.reloj()) this.vigilar(x.vigilada.p, x.vigilada.cuenta);
-  return x;
+ /** Al abrir la web. Si se cerró con la patrulla encima (`cogido`), es como si te hubieran cogido. */
+ alCargar(): Pendiente & { cogido: boolean } {
+  const x = this.ahora(), a = this.leer().alerta, cogido = !!x.vigilada && !!a && a.hasta > this.reloj();
+  if (cogido) this.vigilar(x.vigilada!.p, x.vigilada!.cuenta);
+  return { ...x, cogido };
  }
 
  private leer(): Guardado {

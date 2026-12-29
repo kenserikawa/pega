@@ -233,3 +233,10 @@ test('si quien huye calla sin despedirse, su policía no se queda clavada; si vu
  mandar(r, 1, 10_500, 0.5, con('persecucion', 10_000, 10_500, [7, 'corre']));
  assert.equal(r.en(11_100)[0].policia!.polis.length, 1);
 });
+
+test('quien sale de la comisaría aparece allí: no se le ve cruzar el barrio', () => {
+ const r = new Reproductor();
+ r.recibir(1, [en(0, 0), en(2000, 4)], 2000);
+ r.recibir(1, [en(2050, 404), en(4000, 406)], 4000);
+ for (let t = 2000; t <= 9000; t += 16) { const [v] = r.en(t); if (v) assert.ok(v.x <= 4.01 || v.x >= 403.99, `${v.x} a los ${t} ms`); }
+});
