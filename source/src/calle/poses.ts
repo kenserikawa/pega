@@ -24,6 +24,8 @@ const base = (): Pose => ({
  cadera: CADERA, pelvis: 0, ladeo: 0, tronco: 0, torso: 0, cabeza: 0, nuca: 0, oreja: 0,
  musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, giraI: 0, palmaI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0, giraD: 0, palmaD: 0,
 });
+/** De pie, recto y con los brazos pegados: de aquí parte la postura de una estatua. */
+export const poseRecta = base;
 export const mezclarPoses = (a: Pose, b: Pose, t: number): Pose => mezclar(a, b, t);
 function mezclar(a: Pose, b: Pose, t: number): Pose {
  if (t <= 0) return a;

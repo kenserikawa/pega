@@ -35,7 +35,7 @@ import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, paso
 import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
-import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, moverCuerpo, recintoEn, salidaDe, sitioDePie, sobreCalzada } from './mundo.ts';
+import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, moverCuerpo, ponerObstaculos, recintoEn, salidaDe, sitioDePie, sobreCalzada } from './mundo.ts';
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
@@ -65,6 +65,7 @@ import { blancoDe, type SucesoGente, type Transeunte, Transeuntes } from './tran
 import { atlasDeLienzo } from './atlas.ts';
 import { Pegatinas } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
+import { MONUMENTOS, Monumentos, obstaculosMonumentos, pisaMonumento } from './monumentos.ts';
 import { Vida } from './vida.ts';
 import { BLANCO, MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
@@ -215,6 +216,10 @@ export class Escena {
  private carteles: Carteles | null = null;
  /** Árboles y mobiliario: llegan en un fichero aparte, después de enseñar el barrio. */
  private vida: Vida;
+ /** Las estatuas, el arco y la fuente: se esculpen al acercarse, con el cuerpo del muñeco. */
+ private monumentos: Monumentos;
+ /** Dónde se señalan en el mapa. */
+ readonly sitiosMonumentos: Punto[];
  private haciendoCarteles: Generator<void, Carteles> | null = null;
  private animador = new Animador();
  /** Pintando: la cámara y el muñeco van a su puesto (`t` de 0 a 1) y, al salir, la cámara vuelve detrás (`entra` a false). */
@@ -397,7 +402,11 @@ export class Escena {
   this.grafico = crearGrafico(zona);
   this.maqueta = new Maqueta(this.contorno, this.grafico.terreno, this.materiales);
   this.escena.add(this.grafico.raiz, this.maqueta.raiz);
-  this.vida = new Vida(this.grafico, { avisar: () => this.programarFondo() });
+  const monumentos = zona.id === 'malasana' ? MONUMENTOS : [], ocupado = obstaculosMonumentos(monumentos);
+  this.sitiosMonumentos = monumentos.filter(m => !m.deOtro).map(m => m.p);
+  this.monumentos = new Monumentos(monumentos, this.grafico.terreno);
+  this.escena.add(this.monumentos.raiz);
+  this.vida = new Vida(this.grafico, { avisar: () => this.programarFondo(), vale: p => !pisaMonumento(ocupado, p) });
   this.escena.add(this.vida.raiz, ...this.vida.pruebas);
   const raizPosteres = new THREE.Group();
   raizPosteres.name = 'posteres';
@@ -445,7 +454,11 @@ export class Escena {
 
  /** El mundo de choques y aceras: se crea la primera vez que hace falta (o antes, en segundo plano). */
  mundo(): Mundo {
-  return this.mundoHecho ??= medido('mundo', () => crearMundo(this.zona, this.vallas, this.vallas.length ? RECINTOS : []));
+  return this.mundoHecho ??= medido('mundo', () => {
+   const m = crearMundo(this.zona, this.vallas, this.vallas.length ? RECINTOS : []);
+   if (this.zona.id === 'malasana') ponerObstaculos(m, obstaculosMonumentos(MONUMENTOS));
+   return m;
+  });
  }
 
  /** Un tramo de la creación del muñeco (unos milisegundos). */
@@ -617,9 +630,11 @@ export class Escena {
   return false; // si aún se está compilando, al acabar se vuelve a programar
  }
 
- /** Un trabajo de la vida de la calle (árboles y mobiliario) alrededor del foco. Si cambia lo que se ve, se dibuja. */
+ /** Un trabajo de la vida de la calle (monumentos, árboles y mobiliario) alrededor del foco. Si cambia lo que se ve, se dibuja. */
  private trabajoDeVida(): boolean {
-  if (!this.vida.trabajar(this.foco, this.mundoHecho)) return false;
+  const esculpido = this.monumentos.trabajar(this.foco, this.muneco);
+  if (esculpido) this.monumentos.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  if (!esculpido && !this.vida.trabajar(this.foco, this.mundoHecho)) return false;
   if (this.modo === 'calle') this.pedirDibujo();
   return true;
  }
@@ -675,7 +690,7 @@ export class Escena {
   return !!this.muneco && this.calentado === 'hecho'
    && !masCercanoPendiente(this.grafico.objetos, p, t => !t.mallas, VISTA_OBJETOS)
    && !!this.grafico.trazos && !masCercanoPendiente(this.grafico.trazos, p, t => !t.objeto, VISTA_OBJETOS)
-   && this.vida.listaEn(p);
+   && this.vida.listaEn(p) && this.monumentos.listaEn(p);
  }
 
  private intentarBajar() {
@@ -1968,6 +1983,7 @@ export class Escena {
    if (cambia) this.verPegado(null); // al subir, el póster a medias queda pegado; lo de cerca lo vuelve a enseñar verDesdeElAire
    this.pegatinas.ver(null);
    this.carteles?.ver(null);
+   this.monumentos.ver(null);
   }
  }
 
@@ -2032,6 +2048,7 @@ export class Escena {
   this.pegatinas.ver(this.calleActual.p);
   this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.vida.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.monumentos.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
  }
 
@@ -2165,6 +2182,7 @@ export class Escena {
   this.escupitajos.vaciar();
   this.carteles?.destruir();
   this.vida.destruir();
+  this.monumentos.destruir();
   this.quitarMarco();
   this.coche?.dispose();
   for (const x of this.motos) x.dispose();

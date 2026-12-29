@@ -180,7 +180,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-plano-barra{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px;pointer-events:none}
 .calle-plano-barra strong{padding:6px 10px;background:#ffd23f;border:2px solid #16151c;color:#16151c;text-transform:uppercase;letter-spacing:.06em}
 .calle-plano-barra button{margin-left:auto;pointer-events:auto}
-.calle-plano-leyenda{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:14px;margin:0;padding:6px 12px;background:#fff;border:2px solid #16151c;color:#16151c;white-space:nowrap;pointer-events:none}
+.calle-plano-leyenda{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);margin:0;padding:6px 12px;background:#fff;border:2px solid #16151c;color:#16151c;white-space:nowrap;pointer-events:none}
 .calle-plano-leyenda span{display:flex;align-items:center;gap:6px}.calle-plano-leyenda svg{width:24px;height:24px;stroke:#16151c}
 /* Tumbado, el nombre va al lado, que debajo está el joystick. */
 @media (max-height:480px){.calle .calle-mapa{--lado:104px;width:auto;flex-direction:row}}
