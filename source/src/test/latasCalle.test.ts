@@ -5,7 +5,9 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { expandirZona } from '../../datos/lib/compacto.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { alLlegar, LatasCalle } from '../calle/latasCalle.ts';
-import { alturaSuelo, crearMundo, libre, puntoDeAcera, recintoEn, sobreCalzada } from '../calle/mundo.ts';
+import { alturaSuelo, crearMundo, libre, puntoDeAcera, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
+import { puertaDe, SEDES } from '../calle/sedes.ts';
 
 const { latas: { lleva, caben }, latasCalle: C } = AJUSTES, DT = 1 / 60;
 const zona = expandirZona(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8'))), m = crearMundo(zona);
@@ -87,4 +89,20 @@ test('la cuenta: se acumulan hasta las que caben; la siguiente se cae', () => {
  assert.deepEqual(alLlegar(lleva), { latas: lleva + 1, cae: false });
  assert.deepEqual(alLlegar(caben - 1), { latas: caben, cae: false });
  assert.deepEqual(alLlegar(caben), { latas: caben, cae: true });
+});
+
+test('al salir de comisaría espera una en la acera, a la vista y delante, y se coge andando', () => {
+ const m = crearMundo(zona, VALLAS, RECINTOS), [min, max] = AJUSTES.sedes.lata;
+ for (const sede of SEDES.filter(s => s.tipo === 'comisaria')) {
+  const { sale, rumbo } = puertaDe(m, sede)!, x = new LatasCalle(m, azar());
+  assert.equal(x.dejar(sale, rumbo), true);
+  const [l] = x.latas, d = lejos(l.p, sale);
+  assert.equal(x.latas.length, 1);
+  assert.ok(d >= min && d <= max, `a ${d} m`);
+  assert.ok(libre(m, l.p) && !sobreCalzada(m, l.p) && recintoEn(m, l.p) === null);
+  assert.ok(vistaLibre(m, sale, l.p) > d - 0.5);
+  assert.ok(((l.p[0] - sale[0]) * Math.sin(rumbo) + (l.p[1] - sale[1]) * Math.cos(rumbo)) / d > 0.5, 'delante');
+  assert.equal(l.y, alturaSuelo(m, l.p));
+  assert.equal(x.avanzar(DT, l.p, true, () => true), 1);
+ }
 });

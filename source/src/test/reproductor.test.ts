@@ -88,3 +88,10 @@ test('no guarda lo ya pasado', () => {
  andar(r, 600_000);
  assert.ok(r.guardadas <= 6, `${r.guardadas}`);
 });
+
+test('quien sale de la comisaría aparece allí: no se le ve cruzar el barrio', () => {
+ const r = new Reproductor();
+ r.recibir(1, [en(0, 0), en(2000, 4)], 2000);
+ r.recibir(1, [en(2050, 404), en(4000, 406)], 4000);
+ for (let t = 2000; t <= 9000; t += 16) { const [v] = r.en(t); if (v) assert.ok(v.x <= 4.01 || v.x >= 403.99, `${v.x} a los ${t} ms`); }
+});

@@ -4,7 +4,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { GRAVEDAD } from './fisica.ts';
 import { ALTO_LATA, formaLata, RADIO_LATA } from './mochila.ts';
-import { alturaSuelo, libre, moverCuerpo, type Mundo, puntosDeAcera } from './mundo.ts';
+import { alturaSuelo, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, sobreCalzada, vistaLibre } from './mundo.ts';
 import { AMARILLO, NEGRO } from './paleta.ts';
 
 const { latasCalle: C, latas: { caben: CABEN } } = AJUSTES;
@@ -81,9 +81,25 @@ export class LatasCalle {
    const a = this.azar() * 2 * Math.PI, d = C.cerca + 3 + this.azar() * (C.lejos - C.cerca - 6);
    const q: Punto | undefined = puntosDeAcera(this.m, [yo[0] + Math.sin(a) * d, yo[1] + Math.cos(a) * d], 3).next().value;
    if (!q || !libre(this.m, q) || lejos(q, yo) < C.cerca || lejos(q, yo) > C.lejos || seVe(q) || this.latas.some(l => lejos(l.p, q) < C.entre)) continue;
-   this.latas.push({ id: ++this.serie, p: q, y: alturaSuelo(this.m, q), rumbo: this.azar() * 2 * Math.PI, cae: false, tumbada: false, suelta: true, v: [0, 0], vy: 0, botes: 0, giro: 0 });
+   this.poner(q);
    return;
   }
+ }
+
+ /** Deja una en la acera, a unos pasos de `p` y a la vista de quien mira a `rumbo`: delante si cabe. false si no hay dónde. */
+ dejar(p: Punto, rumbo: number): boolean {
+  const [min, max] = AJUSTES.sedes.lata;
+  for (let k = 0; k <= 12; k++) for (const lado of k ? [1, -1] : [1]) for (let d = min + 0.5; d < max; d += 0.5) {
+   const a = rumbo + (lado * k * Math.PI) / 12, q: Punto = [p[0] + Math.sin(a) * d, p[1] + Math.cos(a) * d];
+   if (!libre(this.m, q) || sobreCalzada(this.m, q) || recintoEn(this.m, q) !== null || vistaLibre(this.m, p, q) < d) continue;
+   this.poner(q);
+   return true;
+  }
+  return false;
+ }
+
+ private poner(p: Punto): void {
+  this.latas.push({ id: ++this.serie, p, y: alturaSuelo(this.m, p), rumbo: this.azar() * 2 * Math.PI, cae: false, tumbada: false, suelta: true, v: [0, 0], vy: 0, botes: 0, giro: 0 });
  }
 
  vaciar(): void { this.latas = []; this.falta = 0; }
