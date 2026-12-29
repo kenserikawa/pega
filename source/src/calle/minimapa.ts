@@ -4,6 +4,7 @@ import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
 import type { Clase } from './bici.ts';
 import { AMARILLO, BLANCO, CANTO, NEGRO, PRIVADO, TINTA } from './paleta.ts';
+import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
 /** Metros del centro al borde. */
 export const ALCANCE = 75;
@@ -12,8 +13,10 @@ const LEJOS = 35;       // más lejos de cualquier eje que esto, no se dice ning
 const CAMBIO = 3;       // m que otra calle tiene que estar más cerca para cambiar el nombre: en los cruces no baila
 const ROJO = '#d3122c', AZUL = '#1a3fd6';
 
+/** Una comisaría o un hospital. */
+export type EnSuSitio = { p: Punto; tipo: TipoSede };
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
-export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[] };
+export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[] };
 export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[] };
 
 /** La calle en la que se está: la del eje más cercano, sin cambiar de `antes` por poco. */
@@ -97,6 +100,19 @@ function chapaBici(g: CanvasRenderingContext2D, q: Punto, clase: Clase, radio: n
  g.restore();
 }
 
+/** Las que caen dentro del minimapa estando en `p`. */
+export const chapasCerca = (p: Punto, l: EnSuSitio[]): EnSuSitio[] => l.filter(x => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) < ALCANCE);
+
+/** La chapa de una comisaría o de un hospital, con el color y el dibujo de su rótulo. */
+function chapaSede(g: CanvasRenderingContext2D, q: Punto, tipo: TipoSede, radio: number, u: number) {
+ punto(g, q, radio, COLOR_SEDE[tipo], BLANCO, u);
+ const e = (radio * u) / 14;
+ g.save();
+ g.translate(q[0], q[1]); g.scale(e, e);
+ g.fillStyle = BLANCO; g.fill(new Path2D(DIBUJO_SEDE[tipo]));
+ g.restore();
+}
+
 /** Tú: la flecha amarilla, girada `giro` desde arriba. */
 function flecha(g: CanvasRenderingContext2D, q: Punto, giro: number, u: number) {
  g.save();
@@ -150,6 +166,7 @@ export class Minimapa {
   g.restore();
 
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
+  for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
   for (const b of x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
 
   const n = alBorde(en([x.p[0], x.p[1] - 1e4]), R - 9 * u);
@@ -249,6 +266,7 @@ export class MapaGrande {
   g.fillStyle = CANTO; g.fillRect(0, 0, pw, ph);
   const escala = (k * u) / this.pintado;
   g.drawImage(this.fondo, ...en([x0, z0]), this.fondo.width * escala, this.fondo.height * escala);
+  for (const s of x.sedes) chapaSede(g, en(s.p), s.tipo, 16, u);
   for (const b of x.bicis) chapaBici(g, en(b.p), b.clase, 16, u);
   x.policias.forEach((q, i) => punto(g, en(q), 7, i % 2 ? AZUL : ROJO, BLANCO, u));
   flecha(g, en(x.p), Math.PI - x.cuerpo, 1.7 * u);

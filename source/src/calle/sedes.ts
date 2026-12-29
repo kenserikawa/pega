@@ -15,6 +15,13 @@ export const SEDES: readonly Sede[] = [
  { id: 'universidad', tipo: 'hospital', p: [192, -135] },
 ];
 
+/** Su color y su dibujo, en blanco (cabe en un radio de 12): una estrella lisa y una cruz. Los usan los rótulos y los mapas. */
+export const COLOR_SEDE: Record<TipoSede, string> = { comisaria: '#2039b8', hospital: '#d3122c' };
+export const DIBUJO_SEDE: Record<TipoSede, string> = {
+ comisaria: 'M0.0 -10.5L2.7 -3.7L10.0 -3.2L4.4 1.4L6.2 8.5L0.0 4.6L-6.2 8.5L-4.4 1.4L-10.0 -3.2L-2.7 -3.7Z',
+ hospital: 'M-3 -9H3V-3H9V3H3V9H-3V3H-9V-3H-3Z',
+};
+
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** A dónde vas si te cogen en `desde`: primero, a medias, comisaría u hospital; luego, uno de los que no están en la zona vigilada. */
@@ -32,7 +39,7 @@ const FUERA = [1.5, 2, 1.2, 2.5, 3];      // m de la pared al sitio en el que ap
 /** La puerta de una sede: en la fachada más cercana con sitio para el rótulo y con acera delante. null si no hay ninguna. */
 export function puertaDe(m: Mundo, sede: Sede): Puerta | null {
  const { rotulo: { ancho, alto, y } } = AJUSTES.sedes, p = sede.p, hueco = ancho / 2 + MARGEN;
- const cerca = [...edificiosAlrededor(m, p, BUSCA)].filter(e => e.altura > y + alto).flatMap(e => tramos(e, m.terreno))
+ const cerca = [...edificiosAlrededor(m, p, BUSCA)].filter(e => e.altura > y + alto + 1).flatMap(e => tramos(e, m.terreno))
   .filter(t => t.largo >= 2 * hueco).map(t => ({ t, d: distanciaASegmento(p, t.a, t.b) })).filter(x => x.d < BUSCA).sort((a, b) => a.d - b.d);
  for (const { t } of cerca) {
   const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo, s0 = (p[0] - t.a[0]) * ux + (p[1] - t.a[1]) * uz;

@@ -57,7 +57,8 @@ import type { EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
-import { type Puerta, puertaDe, rellenarLatas, sortearSede, type TipoSede } from './sedes.ts';
+import { dibujarRotulos, RotulosSedes } from './rotulosSedes.ts';
+import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede } from './sedes.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import type { Obra, Opinion } from './opiniones.ts';
@@ -216,6 +217,8 @@ export class Escena {
  private creandoMuneco: Generator<void, Muneco> | null = null;
  /** Los nombres de las calles en las fachadas; se buscan sus sitios a ratos, en segundo plano. */
  private carteles: Carteles | null = null;
+ private rotulosSedes: RotulosSedes | null = null;
+ private sedes: { p: Punto; tipo: TipoSede }[] = [];
  /** Árboles y mobiliario: llegan en un fichero aparte, después de enseñar el barrio. */
  private vida: Vida;
  private haciendoCarteles: Generator<void, Carteles> | null = null;
@@ -498,7 +501,11 @@ export class Escena {
   this.haciendoCarteles = null;
   this.carteles = r.value;
   this.escena.add(this.carteles.malla);
-  if (this.modo === 'calle') { this.carteles.ver(this.calleActual.p); this.pedirDibujo(); }
+  const puertas = SEDES.map(s => puertaDe(this.mundo(), s)).filter(x => x !== null);
+  this.sedes = puertas.map(x => ({ p: x.sale, tipo: x.sede.tipo }));
+  this.rotulosSedes = new RotulosSedes(puertas, dibujarRotulos());
+  this.escena.add(this.rotulosSedes.malla);
+  if (this.modo === 'calle') { this.carteles.ver(this.calleActual.p); this.rotulosSedes.ver(this.calleActual.p); this.pedirDibujo(); }
  }
 
  private trazos(): TrozoTrazos[] {
@@ -667,7 +674,7 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []), ...(this.dibujoPizza ? [this.dibujoPizza.grupo] : []),
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.rotulosSedes ? [this.rotulosSedes.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []), ...(this.dibujoPizza ? [this.dibujoPizza.grupo] : []),
    ...[this.coche, this.policias[0], this.motos[0], this.dibujoBicis, ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   this.materiales.blanco.color.copy(this.blanco);
@@ -2011,6 +2018,7 @@ export class Escena {
    if (cambia) this.verPegado(null); // al subir, el póster a medias queda pegado; lo de cerca lo vuelve a enseñar verDesdeElAire
    this.pegatinas.ver(null);
    this.carteles?.ver(null);
+   this.rotulosSedes?.ver(null);
   }
  }
 
@@ -2074,6 +2082,7 @@ export class Escena {
   this.verPegado(this.calleActual.p);
   this.pegatinas.ver(this.calleActual.p);
   this.carteles?.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.rotulosSedes?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.vida.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
  }
@@ -2175,6 +2184,7 @@ export class Escena {
   return {
    p: j.p, mira: this.calleActual.rumbo, cuerpo: j.rumbo,
    bicis: this.bicis.filter((_, k) => k !== suya),
+   sedes: this.sedes,
    policias: [...(e?.fase === 'persecucion' ? e.agentes : []), ...this.vigilantes.filter(x => x.v.teSigue).map(x => x.v.agente)].map(a => a.p),
   };
  }
@@ -2208,6 +2218,7 @@ export class Escena {
   this.frases.vaciar();
   this.escupitajos.vaciar();
   this.carteles?.destruir();
+  this.rotulosSedes?.dispose();
   this.vida.destruir();
   this.quitarMarco();
   this.coche?.dispose();
