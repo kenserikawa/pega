@@ -123,3 +123,53 @@ test('persecución: con los dos aturdidos, quien se quita de su vista los pierde
  assert.equal(r, 'perdido');
  assert.ok(t < AJUSTES.policia.sinVerte + AJUSTES.policia.intuye + 1.5, `${t} s`);
 });
+
+// ---------- tienen cuerpo ----------
+
+const { topar: T } = AJUSTES, FUERA = T.inconsciente + T.levanta;
+test('persecución: un policía tumbado con la bici no coge, se levanta al final y vuelve a por ti', () => {
+ const x = nueva();
+ correr(x, 1, () => PARED);
+ x.tumbar(0, [0, 4]); x.tumbar(1, [0, 4]);
+ assert.ok(x.agentes[0].tirado); assert.deepEqual(x.agentes[0].empujon, [0, 4]);
+ const q: Punto = [x.agentes[0].p[0], x.agentes[0].p[1]];
+ x.yace(0, q, 1);
+ assert.equal(correr(x, T.inconsciente - 0.2, () => q).r, null, 'encima de él y no coge');
+ assert.equal(x.agentes[0].levanta, undefined);
+ correr(x, 1, () => q);
+ const k = x.agentes[0].levanta!; assert.ok(k > 0 && k < 1);
+ const { r, t } = correr(x, 12, () => PARED);
+ assert.equal(r, 'atrapado'); assert.ok(t > T.levanta - 1);
+});
+test('persecución: también se tumba a quien ya está aturdido; no a quien trepa, va en moto o ya está en el suelo', () => {
+ const x = nueva();
+ x.aturdir(0, 10);
+ assert.equal(x.tumbar(0, [0, 4]), true); assert.equal(x.tumbar(0, [0, 4]), false); assert.equal(x.tumbar(7, [0, 4]), false);
+ const y = new Persecucion(M, PARED); y.mirar(PARED, 0, true);
+ y.bajar(COCHE, [], [COCHE, { p: [COCHE.p[0], COCHE.p[1]], rumbo: COCHE.rumbo }]);
+ assert.equal(y.tumbar(0, [0, 4]), false);
+});
+test('persecución: acabada con uno en el suelo, vuelve al coche cuando se levanta, no antes', () => {
+ const x = nueva();
+ correr(x, 1.5, () => PARED);
+ x.tumbar(0, [0, 0]);
+ const p = x.agentes[0].p; let t = 0;
+ for (; t < T.inconsciente - 1; t += DT) x.volver(DT);
+ assert.ok(dist(x.agentes[0].p, p) < 1.2 && x.agentes[0].tirado);
+ for (; t < 60 && !x.volver(DT); t += DT);
+ assert.ok(t > FUERA && t < 50, `${t} s`); assert.equal(x.agentes.length, 0);
+});
+test('persecución: si el otro te coge, el que está en el suelo ahí se queda', () => {
+ const x = nueva();
+ correr(x, 1.5, () => PARED);
+ x.tumbar(0, [0, 0]);
+ const { r } = correr(x, 10, () => PARED); assert.equal(r, 'atrapado');
+ const p = x.agentes[0].p;
+ for (let t = 0; t < 2; t += DT) x.reducir(DT, PARED);
+ assert.ok(dist(x.agentes[0].p, p) < 0.05); assert.equal(x.agentes[0].golpe, 0);
+});
+test('persecución: al rozarte con uno se aparta, sin meterse en una pared', () => {
+ const x = nueva(), p = x.agentes[0].p;
+ x.empujar(0, [0.1, 0]); assert.ok(dist(p, x.agentes[0].p) > 0.05 && libre(M, x.agentes[0].p));
+ x.empujar(9, [1, 0]);
+});

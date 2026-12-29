@@ -114,3 +114,12 @@ test('gente: a quien va agachado se le ve de la mitad de lejos', () => {
  };
  assert.deepEqual([ve(10, false), ve(10, true), ve(5, true)], [true, false, true]);
 });
+test('vigilante: ocupa sitio: al rozarte con él se aparta, en su ronda y persiguiéndote', () => {
+ const { x, j } = escena(4);
+ for (const fase of ['ronda', 'persigue']) {
+  if (fase === 'persigue') correr(x, 3, () => j, 'descubre');
+  assert.equal(x.fase, fase);
+  const p = x.agente.p; x.empujar([-0.2, 0]);
+  assert.ok(lejos(p, x.agente.p) > 0.1 && libre(M, x.agente.p));
+ }
+});

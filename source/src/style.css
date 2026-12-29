@@ -91,7 +91,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-escritorio .calle-stamina svg{display:none}
 .calle-escritorio .calle-stamina span{display:block;width:fit-content;margin:0 0 4px auto;padding:1px 4px;background:rgba(255,255,255,.92);font-size:11px}
 .calle-escritorio .calle-stamina i{height:12px;border-radius:6px}
-@media (max-width:839px){.calle-escritorio .calle-stamina{right:12px;width:110px}.calle-escritorio .calle-stamina span{display:none}.calle-escritorio .calle-stamina i{height:9px}}
+@media (max-width:839px){.calle-escritorio .calle-stamina{top:64px;right:12px;width:110px}.calle-escritorio .calle-stamina span{display:none}.calle-escritorio .calle-stamina i{height:9px}}
 
 /* Pintar en la pared y la patrulla */
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}

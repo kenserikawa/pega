@@ -1,10 +1,10 @@
-// Los signos sobre la cabeza de la gente (?, !, teléfono, …): planos, de frente a la cámara y con salto al aparecer.
+// Los signos sobre la cabeza de la gente (?, !, teléfono, … y las estrellas de un golpe): planos, de frente a la cámara y con salto al aparecer.
 import * as THREE from 'three';
 import { AMARILLO, NEGRO } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
-export type Signo = '?' | '!' | 'telefono' | '…';
-const COLOR: Record<Signo, string> = { '?': AMARILLO, '!': '#ff3b1f', telefono: '#ff9a1f', '…': '#ffffff' };
+export type Signo = '?' | '!' | 'telefono' | '…' | 'mareo';
+const COLOR: Record<Signo, string> = { '?': AMARILLO, '!': '#ff3b1f', telefono: '#ff9a1f', '…': '#ffffff', mareo: '#ffffff' };
 const BORDE = 0.028;
 const LEGIBLE = 7, MAYOR = 3;   // desde esos metros crece con la distancia, hasta tantas veces
 const SALTO_S = 0.28;
@@ -22,6 +22,9 @@ function piezas(s: Signo, e: number): THREE.Shape[] {
  if (s === '!') return [punto(0, 0.055, 0.05), poligono([-0.034 - e, 0.14 - e], [0.034 + e, 0.14 - e], [0.066 + e, 0.5 + e], [-0.066 - e, 0.5 + e])];
  if (s === '?') return [punto(0, 0.055, 0.05), poligono([-0.035 - e, 0.14 - e], [0.035 + e, 0.14 - e], [0.035 + e, 0.29 + e], [-0.035 - e, 0.29 + e]), arco(0, 0.385, 0.105, 0.07, -Math.PI / 2, Math.PI * 0.95)];
  if (s === '…') return [-0.15, 0, 0.15].map(x => punto(x, 0.06, 0.045));
+ // Tres estrellas de cinco puntas, la de en medio más grande y más alta.
+ if (s === 'mareo') return ([[-0.2, 0.08, 0.075], [0, 0.17, 0.1], [0.2, 0.08, 0.075]] as const).map(([x, y, r]) =>
+  poligono(...Array.from({ length: 10 }, (_, k): [number, number] => { const a = Math.PI / 2 + (k * Math.PI) / 5, l = k % 2 ? r * 0.45 + e : r + 1.6 * e; return [x + l * Math.cos(a), y + l * Math.sin(a)]; })));
  // Un auricular: el mango en arco y las dos puntas.
  return [arco(0, 0.06, 0.2, 0.075, 0.1 * Math.PI, 0.9 * Math.PI), punto(-0.19, 0.11, 0.07), punto(0.19, 0.11, 0.07)];
 }

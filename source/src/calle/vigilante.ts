@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { crearJugador, type Jugador, pasoJugador, QUIETO } from './fisica.ts';
-import { type Mundo, recintoEn } from './mundo.ts';
+import { alturaSuelo, moverCuerpo, type Mundo, recintoEn } from './mundo.ts';
 import { buscarAndando } from './patrulla.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
 import type { Ronda } from './rondas.ts';
@@ -66,6 +66,9 @@ export class Vigilante {
 
  /** Para las pruebas: lo pone en otra parte. */
  poner(j: Jugador): void { this.agente = { ...j, porra: 0, golpe: 0 }; this.rumbo = j.rumbo; }
+
+ /** Se aparta al rozarse contigo. */
+ empujar(d: Punto): void { if (this.caza) { this.caza.empujar(0, d); this.agente = this.caza.agentes[0]; } else { const p = moverCuerpo(this.m, this.agente.p, d); this.agente = { ...this.agente, p, y: alturaSuelo(this.m, p) }; } }
 
  avanzar(dt: number, j: Quien): SucesoVigilante[] {
   const sucesos: SucesoVigilante[] = [];

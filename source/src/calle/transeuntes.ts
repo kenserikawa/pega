@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { crearJugador, type Jugador } from './fisica.ts';
-import { alturaSuelo, anchoCalle, libre, moverCuerpo, type Mundo, pegadoAPoste, puntosDeAcera, sobreCalzada, estorbo } from './mundo.ts';
+import { alturaSuelo, anchoCalle, libre, moverCuerpo, type Mundo, pegadoAPoste, puntosDeAcera, sitioDePie, sobreCalzada, estorbo } from './mundo.ts';
 import { type Blanco, blanco, type Dicho, type Obra, type Opinion, puestos, Repertorio } from './opiniones.ts';
 import { buscarAndando } from './patrulla.ts';
 import { seVe } from './persecucion.ts';
@@ -11,16 +11,18 @@ import { ESCUPE_S } from './poses.ts';
 /**
  * pasea; visto: te ha visto y te mira, parado; llama: está al teléfono con la policía; pasa: ya decidió y sigue su camino.
  * va, mira y opina: se acerca a un graffiti, lo mira y dice lo que le parece. Esos no llaman a nadie.
+ * confuso y caido: le han dado un golpe. Ni ve ni anda, y al recuperarse no se acuerda de nada.
  */
-export type Animo = 'pasea' | 'visto' | 'llama' | 'pasa' | 'va' | 'mira' | 'opina';
-/** `nota`: de 0 a 1, lo que lleva de darse cuenta. `telefono`: de 0 a 1, el móvil en la oreja. `dicho`: lo que opina, mientras lo dice. */
-export type Transeunte = Jugador & { id: number; animo: Animo; nota: number; telefono: number; dicho: Dicho | null };
+export type Animo = 'pasea' | 'visto' | 'llama' | 'pasa' | 'va' | 'mira' | 'opina' | 'confuso' | 'caido';
+/** `nota`: de 0 a 1, lo que lleva de darse cuenta. `telefono`: de 0 a 1, el móvil en la oreja. `dicho`: lo que opina, mientras lo dice.
+ * `aturdido`: segundos que le quedan de confusión. `empujon`: la velocidad que le ha dado el golpe (m/s). `levanta`: de 0 a 1, lo que lleva de ponerse en pie. */
+export type Transeunte = Jugador & { id: number; animo: Animo; nota: number; telefono: number; dicho: Dicho | null; aturdido?: number; empujon?: Punto; levanta?: number };
 /** visto: se ha dado cuenta. pasa, llama, secreta: lo que decide. avisa: ha terminado de llamar. opina: empieza a decirlo. escupe: hacia `blanco`. */
 export type SucesoGente = { tipo: 'visto' | 'pasa' | 'llama' | 'avisa' | 'secreta' | 'opina' | 'escupe'; quien: Transeunte; blanco?: Blanco };
 /** `delinque`: está pintando, pegando o colándose. `agachado`: se le ve de menos lejos. `atento`: no hay ya una patrulla en marcha. `obra`: la última que has pintado, y `pintando` si sigues con ella. `obras`: las de alrededor. */
 type Jugando = { p: Punto; delinque: boolean; agachado?: boolean; atento: boolean; obra?: Obra | null; pintando?: boolean; obras?: readonly Obra[] };
 
-const { gente: G, publico: P } = AJUSTES;
+const { gente: G, publico: P, topar: T, latas: L } = AJUSTES;
 const TURNOS = 3;                // de búsqueda del camino por fotograma y persona
 const TARDA = 40;                // s: si no ha llegado, lo deja
 const GRADO = Math.PI / 180;
@@ -29,6 +31,9 @@ const PENSAR_S = 0.2;            // cada cuánto elige por dónde seguir
 const GIRAR = 4;                 // rad/s
 const SALTO = 30;                // m de golpe: no ha andado, ha bajado en otra parte
 const APARTE = 0.8;              // m que se deja con los demás
+const TROPIEZA = 5;              // 1/s: lo que se frena quien se tambalea
+const A_LA_ACERA = 8;            // m: hasta dónde busca la acera quien ha acabado en la calzada
+const DELANTE = 60;              // grados a cada lado de adonde miras: a quién se le tira una lata si no hay testigos
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const hacia = (a: Punto, b: Punto) => Math.atan2(b[0] - a[0], b[1] - a[1]);
@@ -45,7 +50,17 @@ export function decidir(suerte: number): 'pasa' | 'llama' | 'secreta' {
  return suerte >= 1 - G.secreta ? 'secreta' : suerte >= 1 - G.secreta - G.llaman ? 'llama' : 'pasa';
 }
 
-type Interno = { a: Transeunte; paso: number; rumbo: number; piensa: number; t: number; ve: boolean; mira: number; visita: Visita | null; vistas: Set<string> };
+/**
+ * A quién se le tira una lata desde `p`, mirando a `rumbo`: a quien está llamando, si no a quien te ha visto y si no al más cercano de los que tienes
+ * delante. `ve`: si se le ve desde ahí. null: no hay nadie a tiro.
+ */
+export function blancoDe(p: Punto, rumbo: number, gente: readonly Transeunte[], ve: (q: Punto) => boolean): Transeunte | null {
+ const grado = (a: Transeunte) => (a.animo === 'llama' ? 0 : a.animo === 'visto' ? 1 : 2);
+ return gente.filter(a => a.animo !== 'caido' && lejos(a.p, p) < L.alcance && (grado(a) < 2 || Math.abs(corto(hacia(p, a.p) - rumbo)) < DELANTE * GRADO))
+  .sort((a, b) => grado(a) - grado(b) || lejos(a.p, p) - lejos(b.p, p)).find(a => ve(a.p)) ?? null;
+}
+
+type Interno = { a: Transeunte; paso: number; rumbo: number; piensa: number; t: number; ve: boolean; mira: number; visita: Visita | null; vistas: Set<string>; dura: number };
 /** `vuelve`: lo que será después. `busca`: el camino, mientras se calcula; `camino`: lo que queda por andar. */
 type Visita = { obra: Obra; vuelve: 'pasea' | 'pasa'; puesto: Punto | null; busca: ReturnType<typeof buscarAndando> | null; camino: Punto[]; escupido: boolean };
 
@@ -73,10 +88,35 @@ export class Transeuntes {
  get gente(): Transeunte[] { return this.todos.map(x => x.a); }
 
  meter(j: Jugador, id = this.hueco(), animo: Animo = 'pasea'): void {
-  this.todos.push({ a: { ...j, id, animo, nota: 0, telefono: 0, dicho: null }, paso: G.andar[0] + (G.andar[1] - G.andar[0]) * this.azar(), rumbo: j.rumbo, piensa: 0, t: 0, ve: false, mira: 0, visita: null, vistas: new Set() });
+  this.todos.push({ a: { ...j, id, animo, nota: 0, telefono: 0, dicho: null }, paso: G.andar[0] + (G.andar[1] - G.andar[0]) * this.azar(), rumbo: j.rumbo, piensa: 0, t: 0, ve: false, mira: 0, visita: null, vistas: new Set(), dura: 0 });
  }
  /** El policía secreta vuelve a ser uno más. */
  devolver(id: number, j: Jugador): void { this.fuera.delete(id); this.meter({ ...j }, id, 'pasa'); }
+
+ private busca = (id: number) => this.todos.find(x => x.a.id === id);
+
+ /** Un golpe: queda confuso o inconsciente `s` segundos, y sale a `v` m/s. Deja lo que estuviera haciendo y lo olvida; devuelve si iba a contarlo. */
+ golpear(id: number, que: 'confuso' | 'caido', v: Punto, s: number): boolean {
+  const x = this.busca(id);
+  if (!x || x.a.animo === 'caido') return false;
+  const sabia = x.a.animo === 'visto' || x.a.animo === 'llama';
+  this.dejar(x);
+  x.a = { ...x.a, animo: que, nota: 0, dicho: null, empujon: [v[0], v[1]], aturdido: que === 'confuso' ? s : undefined, levanta: undefined };
+  x.t = 0; x.dura = s; x.ve = false;
+  return sabia;
+ }
+ /** Le da una lata que llega hacia `u`: confuso, o inconsciente si ya lo estaba. null: no le hace nada. */
+ lata(id: number, u: Punto): { que: 'confuso' | 'caido'; olvida: boolean } | null {
+  const x = this.busca(id);
+  if (!x || x.a.animo === 'caido') return null;
+  const que = x.a.animo === 'confuso' ? 'caido' : 'confuso';
+  return { que, olvida: this.golpear(id, que, [u[0] * 1.3, u[1] * 1.3], que === 'caido' ? T.inconsciente : L.aturde) };
+ }
+ /** Se aparta al rozarse contigo. */
+ empujar(id: number, d: Punto): void { const x = this.busca(id); if (x) this.ponerEn(x.a, moverCuerpo(this.m, x.a.p, d)); }
+ /** Dónde ha quedado el cuerpo de quien está en el suelo, y hacia dónde mirará al levantarse. */
+ yace(id: number, p: Punto, rumbo: number): void { const x = this.busca(id); if (x?.a.animo === 'caido' && x.a.levanta === undefined) { this.ponerEn(x.a, [p[0], p[1]]); x.a.rumbo = x.rumbo = rumbo; } }
+ private ponerEn(a: Transeunte, p: Punto) { a.p = p; a.y = alturaSuelo(this.m, p); }
 
  /** El más cercano de los que pueden verte ahora mismo y aún no han decidido: conviene parar. */
  testigo(p: Punto, agachado = false): Transeunte | null {
@@ -93,13 +133,14 @@ export class Transeuntes {
   this.t += dt;
   if ((this.contar -= dt) <= 0) { this.contar = 1; this.cuantos = this.fijos ?? cuantosEn(this.m, j.p); }
   this.poblar(j.p);
-  for (const x of this.todos.slice()) this.uno(x, dt, j, sucesos);
+  if (dt > 0) for (const x of this.todos.slice()) this.uno(x, dt, j, sucesos); // sin tiempo no hay velocidad: sería dividir entre cero
   return sucesos;
  }
 
  private uno(x: Interno, dt: number, j: Jugando, sucesos: SucesoGente[]) {
   const a = x.a = { ...x.a }, di = (tipo: SucesoGente['tipo']) => sucesos.push({ tipo, quien: a });
   x.t += dt;
+  if (a.animo === 'confuso' || a.animo === 'caido') { this.fueraDeSi(x, dt); return; }
   if (x.visita && !this.sigue(x.visita.obra, j)) this.dejar(x);
   if (a.animo === 'pasea') {
    if ((x.mira -= dt) <= 0) { x.mira = 0.1; x.ve = this.puedeVer(a, j.p, j.agachado); this.curiosear(x, j); }
@@ -128,6 +169,29 @@ export class Transeuntes {
   a.p = p;
   a.y = alturaSuelo(this.m, p);
   a.t += dt;
+ }
+
+ /** Confuso o en el suelo: el golpe lo lleva un poco, y no hace nada hasta que se le pasa. */
+ private fueraDeSi(x: Interno, dt: number) {
+  const a = x.a, v = a.empujon ?? [0, 0], de = a.p;
+  a.telefono = a0(a.telefono, 0, 8 * dt);
+  a.t += dt;
+  if (a.animo === 'confuso') {
+   this.ponerEn(a, moverCuerpo(this.m, de, [v[0] * dt, v[1] * dt]));
+   const queda = Math.exp(-TROPIEZA * dt);
+   a.empujon = [v[0] * queda, v[1] * queda];
+   a.aturdido = Math.max(0, x.dura - x.t);
+   a.v = [(a.p[0] - de[0]) / dt, (a.p[1] - de[1]) / dt];
+   if (x.t < x.dura) return;
+  } else {
+   a.v = [0, 0];
+   if (x.t < x.dura) return;
+   if (a.levanta === undefined) this.ponerEn(a, sitioDePie(this.m, a.p));
+   a.levanta = Math.min(1, (x.t - x.dura) / T.levanta);
+   if (a.levanta < 1) return;
+  }
+  a.animo = 'pasea'; a.aturdido = a.empujon = a.levanta = undefined; a.nota = 0;
+  x.t = 0; x.piensa = 0;
  }
 
  // ---------- el público ----------
@@ -215,6 +279,8 @@ export class Transeuntes {
  /** De frente si se puede; si no, lo que menos se desvíe y siga siendo acera, sin echarse encima de nadie. */
  private elegir(x: Interno, jugador: Punto): number {
   const { p } = x.a, otros = [jugador, ...this.todos.filter(o => o !== x).map(o => o.a.p)].filter(q => lejos(q, p) < 3);
+  // Un golpe lo ha dejado en la calzada: a la acera más cercana.
+  if (sobreCalzada(this.m, p)) { const [q] = puntosDeAcera(this.m, p, A_LA_ACERA); if (q) return hacia(p, q); }
   let mejor = x.rumbo + Math.PI, nota = 0;
   for (let k = 0; k < 24; k++) {
    const giro = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 15 * GRADO, r = x.rumbo + giro;

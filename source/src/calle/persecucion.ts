@@ -2,13 +2,13 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { ANDAR, crearJugador, type Jugador, pasoJugador, QUIETO } from './fisica.ts';
-import { cruzaValla, libre, type Mundo, vistaLibre } from './mundo.ts';
+import { alturaSuelo, cruzaValla, libre, moverCuerpo, type Mundo, sitioDePie, vistaLibre } from './mundo.ts';
 import { pasoRodar, RODADAS } from './rodar.ts';
 import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
 
 /** `porra`: de 0 (abajo) a 1 (en alto, a punto de alcanzarte). `golpe`: de 0 (en alto) a 1 (abajo del todo). */
-/** `aturdido`: segundos que le quedan sin poder correr ni ver, tras darle una lata. `trepa`: de 0 a 1, lo que lleva de pasar una reja; sin él, no está en ninguna. `moto`: la suya, dónde está y si va en ella. */
-export type Agente = Jugador & { porra: number; golpe: number; aturdido?: number; trepa?: number; moto?: { p: Punto; rumbo: number; montada: boolean } };
+/** `aturdido`: segundos que le quedan sin poder correr ni ver, tras darle una lata. `tirado`: está en el suelo, inconsciente, mientras le dure `aturdido`; `empujon`, la velocidad del golpe, y `levanta`, de 0 a 1, lo que lleva de ponerse en pie. `trepa`: de 0 a 1, lo que lleva de pasar una reja; sin él, no está en ninguna. `moto`: la suya, dónde está y si va en ella. */
+export type Agente = Jugador & { porra: number; golpe: number; aturdido?: number; tirado?: boolean; empujon?: Punto; levanta?: number; trepa?: number; moto?: { p: Punto; rumbo: number; montada: boolean } };
 const GOLPE_S = 0.75;      // un porrazo de cada uno; van alternos
 const AL_LADO = 0.8;       // m de quien está en el suelo
 
@@ -23,6 +23,7 @@ const HUECO_REJA = 0.7;    // m entre dos que trepan a la vez
 const EN_MOTO = { frena: 9, llega: 1.3, vuelve: 5, miga: 1.6, atasco: 1.2 }; // m antes de una reja en que frena; m a los que se sube a ella; m/s de vuelta; m a los que da por pisado un punto; s atascado hasta que la deja
 const RECUERDAN = 200;     // puntos del rastro que miran, del último hacia atrás
 
+const T = AJUSTES.topar;
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? */
 export const seVe = (m: Mundo, a: Punto, b: Punto, max: number) => { const d = lejos(a, b); return d <= max && (d < 0.5 || vistaLibre(m, a, b, d) >= d - 0.5); };
@@ -94,6 +95,32 @@ export class Persecucion {
  /** Le han dado con una lata al agente `i`: `s` segundos fuera de juego. */
  aturdir(i: number, s: number): void { const x = this.dos[i]; if (x) { x.a = { ...x.a, aturdido: s }; x.ve = false; } }
 
+ /** Lo tumba un golpe que lo manda a `v` m/s. Devuelve si le ha hecho efecto: subido a una reja o a la moto, o ya en el suelo, no. */
+ tumbar(i: number, v: Punto): boolean {
+  const x = this.dos[i];
+  if (!x || x.trepada || x.a.moto?.montada || x.a.tirado) return false;
+  x.a = { ...x.a, v: [0, 0], golpe: 0, aturdido: T.inconsciente + T.levanta, tirado: true, empujon: [v[0], v[1]], levanta: undefined }; x.ve = false;
+  return true;
+ }
+ /** Se aparta al rozarse contigo. */
+ empujar(i: number, d: Punto): void { const x = this.dos[i]; if (x && !x.trepada && !x.a.moto?.montada && !x.a.tirado) this.ponerEn(x, moverCuerpo(this.m, x.a.p, d)); }
+ /** Dónde ha quedado el cuerpo de quien está en el suelo, y hacia dónde mirará al levantarse. */
+ yace(i: number, p: Punto, rumbo: number): void { const x = this.dos[i]; if (x?.a.tirado && x.a.levanta === undefined) { this.ponerEn(x, [p[0], p[1]]); x.a.rumbo = rumbo; } }
+ private ponerEn(x: Interno, p: Punto) { x.a = { ...x.a, p, y: alturaSuelo(this.m, p) }; }
+
+ /** Aturdido o en el suelo: se queda donde está, con la porra baja, hasta que se le pasa; luego sigue por tu rastro. */
+ private fueraDeSi(x: Interno, i: number, dt: number) {
+  if (!x.a.tirado) this.correr(x, i, null, 0, dt);
+  const queda = Math.max(0, x.a.aturdido! - dt);
+  if (x.a.tirado && queda <= T.levanta) {
+   if (x.a.levanta === undefined) this.ponerEn(x, sitioDePie(this.m, x.a.p));
+   x.a.levanta = 1 - queda / T.levanta;
+  }
+  x.a.porra = Math.max(0, x.a.porra - 4 * dt); x.a.golpe = Math.max(0, x.a.golpe - 4 * dt); x.ve = false;
+  x.a.aturdido = queda || undefined;
+  if (!queda) { x.a.tirado = x.a.empujon = x.a.levanta = undefined; x.mira = 0; x.meta = this.porElRastro(x); }
+ }
+
  /** `v`: la velocidad del jugador, para cortarle el paso. */
  avanzar(dt: number, p: Punto, v: Punto): 'atrapado' | 'perdido' | null {
   const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = this.ritmo;
@@ -114,14 +141,7 @@ export class Persecucion {
   // Aguantan un rato a tope y luego aflojan poco a poco.
   const k = Math.min(1, Math.max(0, (this.t - aguante) / 3)), rapidez = velocidad + (cansado - velocidad) * k;
   this.dos.forEach((x, i) => {
-   // Aturdido: se queda donde está, con la porra baja, hasta que se le pasa; luego sigue por tu rastro.
-   if (x.a.aturdido) {
-    this.correr(x, i, null, 0, dt);
-    x.a.aturdido = Math.max(0, x.a.aturdido - dt) || undefined;
-    x.a.porra = Math.max(0, x.a.porra - 4 * dt); x.ve = false;
-    if (!x.a.aturdido) { x.mira = 0; x.meta = this.porElRastro(x); }
-    return;
-   }
+   if (x.a.aturdido) { this.fueraDeSi(x, i, dt); return; }
    const d = lejos(x.a.p, p);
    if (x.ve) x.meta = this.atajo(x, i, p, v, d);
    this.subirOBajar(x, p, v, d);
@@ -139,6 +159,7 @@ export class Persecucion {
   this.puestos ??= this.repartir(p);
   this.detenido += dt;
   this.dos.forEach((x, i) => {
+   if (x.a.aturdido) { this.fueraDeSi(x, -1, dt); return; }
    this.apearse(x);
    const meta = this.puestos![i], llega = !x.trepada && (lejos(x.a.p, meta) < 0.15 || (this.detenido > 0.9 && !cruzaValla(this.m, x.a.p, meta)));
    this.correr(x, -1, llega ? null : meta, ANDAR, dt);
@@ -169,6 +190,7 @@ export class Persecucion {
  volver(dt: number): boolean {
   for (const x of this.dos) {
    if (x.trepada) { this.trepar(x, dt); continue; }
+   if (x.a.aturdido) { this.fueraDeSi(x, -1, dt); continue; }
    const w = x.a.moto;
    if (w && !w.montada && lejos(x.a.p, w.p) < EN_MOTO.llega && !cruzaValla(this.m, x.a.p, w.p)) this.montarse(x);
    while (x.camino.length && lejos(x.a.p, x.camino[x.camino.length - 1]) < (w?.montada ? EN_MOTO.miga : LLEGAR)) x.camino.pop();

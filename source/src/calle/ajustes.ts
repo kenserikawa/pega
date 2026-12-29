@@ -45,7 +45,7 @@ export const AJUSTES = {
   * deciden: `secreta` (tanto por uno) va a por ti, `llaman` tarda `llamar` segundos en avisar y el resto sigue su camino.
   * `talla`: lo que varía la estatura y la corpulencia de cada uno dentro de su silueta (tanto por uno, arriba o abajo).
   */
- gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 2.5, llaman: 0.19, secreta: 0.01, talla: 0.035 },
+ gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 6, llaman: 0.19, secreta: 0.01, talla: 0.035 },
  /** Los demás jugadores: hasta cuántos se dibujan y a cuántos metros. */
  ajenos: { maximo: 12, lejos: 150 },
  /**
@@ -67,15 +67,36 @@ export const AJUSTES = {
   */
  lata: { saca: 0.36, agita: 0.5, guarda: 0.32, tapon: 0.34, cambio: 0.46 },
  /**
-  * El sonido: `volumen` general (de 0 a 1) y el `siseo` del spray, que va de `fina` Hz con la boquilla más fina a `ancha` con la más ancha,
-  * con esa `fuerza`. El `paso`: el golpe seco de las latas de la mochila, a `hz`, de `dura` segundos y con esa `fuerza`.
+  * Las latas dentro de la mochila, tumbadas y en montón, con física: pesan, chocan entre ellas y con las paredes. Al cambiar cuántas lleva, la parte de atrás se transparenta (`deja`: su opacidad) durante
+  * `abierta` segundos y tarda `abre` en ir y en volver. `caja`: el hueco (m, de delante atrás, de alto y de ancho), y `sitio`, el centro de su fondo desde el hueso del pecho (hacia delante y hacia arriba).
+  * `rebote`: la velocidad que les queda al chocar; `roza`, lo que la pierden tocándose (1/s). Los tirones: `inclina`, m/s que se van por cada m/s que cambia el paso; `flota`, lo mismo al subir y caer el cuerpo;
+  * `pisa`, m/s que bota la de arriba con una pisada a la carrera (las del fondo, `fondo` de eso); `sacude`, la última sacudida al parar tras correr a `corre` m/s o más; `empuja`, al salir una o no caber otra.
+  * Entra una cada `entra` segundos, con la solapa levantada `boca` segundos. Con todas las que caben, corriendo o saltando se sale una a las `aguanta` sacudidas: una por pisada, `salto` por caída; se olvidan `calma` por segundo.
   */
- sonido: { volumen: 0.5, paso: { hz: 480, dura: 0.026, fuerza: 0.7 }, siseo: { fina: 6200, ancha: 2600, fuerza: 0.8 } },
+ mochila: { deja: 0.2, abierta: 2.2, abre: 0.25, caja: [0.1115, 0.319, 0.248] as [number, number, number], sitio: [-0.1863, -0.144] as [number, number], rebote: 0.45, roza: 5, inclina: 0.12, flota: 0.5, pisa: 1.35, fondo: 0.2, sacude: 0.7, corre: 4, empuja: 0.6, entra: 0.25, boca: 0.4, aguanta: 7, salto: 2.5, calma: 0.5 },
  /**
-  * Las latas que se tiran a los policías que te persiguen a pie: llevas `lleva` por persecución; llegan a `alcance` metros a `velocidad` m/s,
-  * dan si caen a menos de `radio` metros de uno y lo dejan aturdido `aturde` segundos (ni corre, ni te ve, ni te coge). Entre una y otra, `entre` segundos.
+  * El sonido: `volumen` general (de 0 a 1) y el `siseo` del spray, que va de `fina` Hz con la boquilla más fina a `ancha` con la más ancha,
+  * con esa `fuerza`. El `paso`: el golpe seco de dos latas en la mochila, a `hz`, de `dura` segundos y con esa `fuerza`. Con una o ninguna suena solo la `suela`; con tres, el paso a
+  * `lleno.paso` de su fuerza y, debajo, un golpe más grave que lo llena sin subirlo; y al asentarse, uno de `asienta` veces la del paso.
   */
- latas: { lleva: 3, alcance: 14, velocidad: 17, radio: 1.4, aturde: 10, entre: 0.7 },
+ sonido: { volumen: 0.5, paso: { hz: 480, dura: 0.026, fuerza: 0.7 }, suela: { hz: 220, dura: 0.032, fuerza: 0.8 }, lleno: { paso: 0.88, hz: 300, dura: 0.045, fuerza: 0.45 }, asienta: 0.8, siseo: { fina: 6200, ancha: 2600, fuerza: 0.8 } },
+ /**
+  * Las latas que se tiran a la gente y a los policías que te persiguen a pie: llevas `lleva` por persecución, más las que cojas por la calle, hasta las que `caben` en la mochila; llegan a `alcance` metros a `velocidad` m/s,
+  * dan si caen a menos de `radio` metros de uno y lo dejan aturdido `aturde` segundos (ni corre, ni te ve, ni te coge; un testigo olvida lo que ha visto, y con otra lata queda inconsciente). Entre una y otra, `entre` segundos.
+  */
+ latas: { lleva: 3, caben: 6, alcance: 14, velocidad: 17, radio: 1.4, aturde: 10, entre: 0.7 },
+ /**
+  * Las latas que hay por la calle: `aLaVez`, en la acera, entre `cerca` y `lejos` metros de ti y a `entre` metros o más una de otra; aparece una cada `cada` segundos, sin que la veas, y a más de `seVa` se quitan.
+  * Se cogen al pasar a `alcance` metros. Si no cabe otra, se cae una: hasta que no te `aparta`s esos metros no se vuelve a coger. Contando las caídas, nunca hay más de `maximo`. Se dibujan a `tamano` veces el suyo.
+  */
+ latasCalle: { aLaVez: 4, cerca: 15, lejos: 60, entre: 14, cada: 4, seVa: 80, alcance: 0.7, aparta: 2, maximo: 10, tamano: 1.3 },
+ /**
+  * Chocar con la gente, que ocupa `radio` metros contigo. A pie, desde `corre` m/s contra alguien lo dejas confuso `confunde` segundos, y sigues a `frena` de tu velocidad; en bici, desde `tumba` m/s
+  * cae inconsciente, y sigues a `frenaBici`; más despacio, solo se aparta. Inconsciente, `inconsciente` segundos en el suelo y `levanta` en ponerse en pie. Al recuperarse no se acuerda de nada.
+  * A los policías que te persiguen también se les tumba en bici, a `brinco` metros más, antes de que te cojan; los demás policías y las motos te paran.
+  * Como mucho `cuerpos` caen a la vez con física; los demás, sin ella. Verte dar a alguien es como verte pintar, durante `delito` segundos.
+  */
+ topar: { radio: 0.5, corre: 4, tumba: 5, frena: 0.35, frenaBici: 0.25, confunde: 4, inconsciente: 12, levanta: 2.1, brinco: 0.25, cuerpos: 2, delito: 1.5 },
  /** El sprint, corriendo con stamina: a `velocidad` m/s, `dura` segundos. Se recarga entera en `recarga` segundos, tras `espera` sin correr. */
  stamina: { velocidad: 8, dura: 15, espera: 1, recarga: 6 },
  /**
