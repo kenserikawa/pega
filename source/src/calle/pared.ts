@@ -78,9 +78,9 @@ const PAREDES_CERCA = 12; // m: lo que alcanza a haber entre la cámara y un sit
  * La primera pared que da al rayo, solo entre los edificios de alrededor de `desde`: lo mismo que lanzarlo contra la ciudad
  * entera, pero tan barato que se puede hacer en cada fotograma. Una pared por debajo de la acera es que antes estaba el suelo.
  */
-export function paredEnRayo(m: Mundo, desde: Punto, { origen: o, dir: d }: Rayo): Golpe | null {
+export function paredEnRayo(m: Mundo, desde: Punto, { origen: o, dir: d }: Rayo, vale: (edificio: string) => boolean = () => true): Golpe | null {
  let mejor: Golpe | null = null;
- for (const e of edificiosAlrededor(m, desde, PAREDES_CERCA))
+ for (const e of edificiosAlrededor(m, desde, PAREDES_CERCA)) if (vale(e.id))
   for (const { a, b, normal, altura } of tramos(e)) {
    const baja = d[0] * normal[0] + d[2] * normal[1];
    if (baja >= 0) continue; // de espaldas o de canto

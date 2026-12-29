@@ -1,8 +1,8 @@
 // Dónde se propone pegar mientras se apunta: lo tocado, el objeto o la pared que se tienen a mano, o una pared a la que ir.
-import type { Pegable, Punto } from '../../datos/lib/tipos.ts';
+import type { Punto } from '../../datos/lib/tipos.ts';
 import { cruzaValla, type Mundo } from './mundo.ts';
 import { ALCANCE, enMundo, type Sitio } from './pared.ts';
-import { aLaVista, objetoAMano, puntoDe, trasReja, type SitioObjeto } from './superficies.ts';
+import { aLaVista, type Objeto, objetoAMano, puntoDe, trasReja, type SitioObjeto } from './superficies.ts';
 import { paredParaPoster, posterAMano } from './zonas.ts';
 
 export type Blanco = { tipo: 'pared'; sitio: Sitio } | { tipo: 'objeto'; sitio: SitioObjeto };
@@ -28,7 +28,7 @@ function alcanza(m: Mundo, b: Blanco, p: Punto): boolean {
 }
 
 /** Sin contar lo tocado: el objeto que se tiene delante, la pared a mano, un objeto a mano aunque no se mire y, si no, la pared a la que se llega andando. */
-export function elegirBlanco(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: number, giro: number): Propuesta | null {
+export function elegirBlanco(m: Mundo, pegables: readonly Objeto[], desde: Punto, rumbo: number, giro: number): Propuesta | null {
  const aqui = { metros: 0, camino: null, desde: [desde[0], desde[1]] as Punto, rumbo };
  const mirado = objetoAMano(m, pegables, desde, rumbo, giro);
  if (mirado) return { ...aqui, blanco: { tipo: 'objeto', sitio: mirado } };
@@ -46,7 +46,7 @@ export function elegirBlanco(m: Mundo, pegables: Pegable[], desde: Punto, rumbo:
  * al buscar otro sitio con la vista la cámara volvería sola al de antes). Un objeto no se cambia por una pared mientras siga
  * delante. Si no cambia, `blanco` es el mismo.
  */
-export function proponer(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: number, giro: number, tocado: Blanco | null, antes: Propuesta | null): Propuesta | null {
+export function proponer(m: Mundo, pegables: readonly Objeto[], desde: Punto, rumbo: number, giro: number, tocado: Blanco | null, antes: Propuesta | null): Propuesta | null {
  if (tocado && alcanza(m, tocado, desde)) return { blanco: tocado, metros: 0, camino: null, desde: [desde[0], desde[1]], rumbo };
  if (!antes) return elegirBlanco(m, pegables, desde, rumbo, giro);
  const aMano = !antes.camino && alcanza(m, antes.blanco, desde);
@@ -63,7 +63,7 @@ export function proponer(m: Mundo, pegables: Pegable[], desde: Punto, rumbo: num
  // y al pasar junto a un objeto no se alterna con la pared: se deja cuando queda a más de SEGUIR.metros o a un lado
  if (nueva?.blanco.tipo === 'pared' && aMano && antes.blanco.tipo === 'objeto') {
   const { objeto } = antes.blanco.sitio.superficie, o = pegables.find(x => x.id === objeto)!, dx = o.p[0] - desde[0], dz = o.p[1] - desde[1], da = Math.atan2(dx, dz) - rumbo;
-  const sitio = Math.hypot(dx, dz) <= SEGUIR.metros && Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) <= SEGUIR.angulo && objetoAMano(m, [o], desde, null, giro);
+  const sitio = Math.hypot(dx, dz) - (o.tipo === 'escultura' ? o.r : 0) <= SEGUIR.metros && Math.abs(Math.atan2(Math.sin(da), Math.cos(da))) <= SEGUIR.angulo && objetoAMano(m, [o], desde, null, giro);
   if (sitio) return { ...nueva, blanco: { tipo: 'objeto', sitio }, metros: 0, camino: null };
  }
  return nueva;

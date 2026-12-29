@@ -3,13 +3,14 @@
 // se funden las que están a CERCA m y se rehace al moverse más de MOVERSE, así que hasta 40 m están
 // siempre y alguna se ve hasta 60.
 import * as THREE from 'three';
-import type { Pegable, Punto } from '../../datos/lib/tipos.ts';
+import type { Punto } from '../../datos/lib/tipos.ts';
 import { type AtlasFirmas, Casillas, type FabricaAtlas, type Papel, type Tarjeta } from './atlas.ts';
 import { dosTonos } from './estilo.ts';
 import type { Pegatina } from './guardado.ts';
 import { FAROLA, POSTE_SENAL, SEGMENTOS, SEMAFORO } from './objetos.ts';
 import { TONO_PAPEL } from './posteres.ts';
-import { LADO_PEGATINA, type Cilindro, type Plana, type SitioObjeto, type Superficie, esquinas, puntoDe, superficies } from './superficies.ts';
+import { LADO_PEGATINA, type Cilindro, type Objeto, type Plana, type SitioObjeto, type Superficie, esquinas, puntoDe, superficies } from './superficies.ts';
+import { alMundo, amoldar, asentar, type Cuerpo } from './tallado.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 
 const CERCA = 50, MOVERSE = 10;
@@ -20,6 +21,8 @@ const ANGULO_LADO = 2 * Math.PI / SEGMENTOS;
 const SEPARACION = 0.001, CAPA = 0.0005;
 const SOLAPE = 0.13; // girada 15°, la caja de la pegatina mide 12,2 cm: más lejos que esto no se tocan
 /** La vista previa: algo transparente, sobre una hoja de tinta que asoma 1 cm. */
+/** En una escultura el papel va a trozos planos: algo más separado, para que la curva no asome entre ellos. */
+const EN_TALLA = { fuera: 0.003, veces: 3, radio: 0.15 };
 const PREVIA = { opacidad: 0.82, marco: 0.01, sobreMarco: 0.001 };
 
 type Hoja = { pos: number[]; nor: number[]; uv: number[]; indices: number[] };
@@ -105,6 +108,7 @@ function geometriaDe(hojas: Hoja[]): THREE.BufferGeometry {
 
 /** El radio del cilindro en el que está, o 0 si es una cara plana. */
 function radioDe(p: Pegatina): number {
+ if (p.parte === 'escultura') return EN_TALLA.radio; // de menos: así ningún solape se escapa
  if (p.parte === 'base') return FAROLA.rBase;
  if (p.parte === 'columna') return FAROLA.rColumna;
  if (p.parte === 'poste') return p.objeto.startsWith('semaforo:') ? SEMAFORO.r : POSTE_SENAL;
@@ -138,7 +142,9 @@ export class Pegatinas {
  private fabrica: FabricaAtlas;
  private alCambiar: () => void;
  private terreno: Terreno;
- private porId: Map<string, Pegable>;
+ private porId: Map<string, Objeto>;
+ private cuerpoDe: (monumento: string) => Cuerpo | null;
+ private asientos = new Map<string, { cuerpo: Cuerpo; a: ReturnType<typeof asentar> }>();
  private caras = new Map<string, Superficie[]>();
  private lista: Pegatina[] = [];
  private firmas: Record<string, string> = {};
@@ -152,10 +158,37 @@ export class Pegatinas {
  private casillas: Casillas;
  private vista: Vista | null = null;
 
- constructor(raiz: THREE.Group, pegables: Pegable[], tinta: string, fabrica: FabricaAtlas, alCambiar: () => void, terreno: Terreno = LLANO) {
+ constructor(raiz: THREE.Group, pegables: readonly Objeto[], tinta: string, fabrica: FabricaAtlas, alCambiar: () => void, terreno: Terreno = LLANO, cuerpoDe: (monumento: string) => Cuerpo | null = () => null) {
   this.raiz = raiz; this.tinta = tinta; this.fabrica = fabrica; this.alCambiar = alCambiar; this.terreno = terreno;
+  this.cuerpoDe = cuerpoDe;
   this.porId = new Map(pegables.map(o => [o.id, o]));
   this.casillas = new Casillas(LADOS, CASILLA, papelDe(tinta), fabrica, alCambiar);
+ }
+
+ /** Hay una escultura más hecha: lo que lleve pegado ya tiene dónde ir. */
+ rehacer(): void { if (this.lista.some(p => p.parte === 'escultura')) this.cambiar(); }
+
+ /** Dónde se apoya en una escultura; null si no es una, si aún no está hecha o si por ahí no hay nada. */
+ private asiento({ superficie: s, u, v }: SitioObjeto) {
+  const o = this.porId.get(s.objeto);
+  if (o?.tipo !== 'escultura') return null;
+  const clave = `${o.id}|${u}|${v}`, ya = this.asientos.get(clave);
+  if (ya) return ya;
+  const cuerpo = this.cuerpoDe(o.de);
+  if (!cuerpo) return null;
+  const x = { cuerpo, a: asentar(cuerpo, o.p, this.terreno.cota(...o.p), u, v) };
+  if (this.asientos.size > 400) this.asientos.clear(); // la vista previa deja uno en cada sitio por el que pasa
+  this.asientos.set(clave, x);
+  return x;
+ }
+
+ /** El centro de la pegatina en una escultura, en el mundo; null si no está en una. */
+ enTalla(s: SitioObjeto): [number, number, number] | null { const x = this.asiento(s); return x?.a ? alMundo(x.cuerpo, x.a.punto) : null; }
+
+ private hoja(s: SitioObjeto, pie: number, fuera: number, uv: [number, number, number, number], lado = LADO_PEGATINA): Hoja {
+  if (s.superficie.parte !== 'escultura') return hoja(s, pie, fuera, uv, lado);
+  const x = this.asiento(s);
+  return x?.a ? amoldar(x.cuerpo, x.a, s.giro, lado, EN_TALLA.fuera + EN_TALLA.veces * fuera, uv) : { pos: [], nor: [], uv: [], indices: [] };
  }
 
  /** Las pegatinas que tiene que haber. Las de un objeto, parte o cara que ya no existe no se dibujan. */
@@ -178,8 +211,8 @@ export class Pegatinas {
    const { sitio } = v, { objeto: id, parte, cara } = sitio.superficie;
    const capa = capasPegatinas([...this.lista, { id: '', firma: v.firma, objeto: id, parte, cara, u: sitio.u, v: sitio.v, giro: sitio.giro, fecha: '' }]).get('')!;
    const pie = this.terreno.cota(...objeto.p), fuera = SEPARACION + CAPA * capa;
-   const marco = hoja(sitio, pie, fuera, [0, 0, 1, 1], LADO_PEGATINA + 2 * PREVIA.marco);
-   const papel = hoja(sitio, pie, fuera + PREVIA.sobreMarco, [0, 0, 1, 1]);
+   const marco = this.hoja(sitio, pie, fuera, [0, 0, 1, 1], LADO_PEGATINA + 2 * PREVIA.marco);
+   const papel = this.hoja(sitio, pie, fuera + PREVIA.sobreMarco, [0, 0, 1, 1]);
    const geometria = geometriaDe([marco, papel]);
    geometria.addGroup(0, marco.indices.length, 0);
    geometria.addGroup(marco.indices.length, papel.indices.length, 1);
@@ -291,7 +324,7 @@ export class Pegatinas {
   this.material.map = this.casillas.textura;
   // Las de encima, después: a partir de unos 29 m la profundidad ya no distingue dos capas, y a igual profundidad gana la última.
   const dibujadas = cercanas.filter(x => firmas.has(x.p.firma)).sort((a, b) => a.capa - b.capa);
-  const hojas = dibujadas.map(x => hoja(x.sitio, x.pie, SEPARACION + CAPA * x.capa, this.casillas.uv(x.p.firma)));
+  const hojas = dibujadas.map(x => this.hoja(x.sitio, x.pie, SEPARACION + CAPA * x.capa, this.casillas.uv(x.p.firma)));
   let hasta = 0;
   this.tramos = dibujadas.map((x, i) => ({ id: x.p.id, hasta: hasta += hojas[i].indices.length / 3 }));
   this.malla = new THREE.Mesh(geometriaDe(hojas), this.material);

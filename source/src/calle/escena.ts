@@ -1,6 +1,6 @@
 // La escena 3D en el navegador: renderer, luces, cámara aérea o a pie de calle y dibujo bajo demanda.
 import * as THREE from 'three';
-import type { Punto, Zona } from '../../datos/lib/tipos.ts';
+import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Pegatina, Poster } from './guardado.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
@@ -28,7 +28,7 @@ import { enMundo, SEPARACION, type Sitio, tramoDe } from './pared.ts';
 import { aZona, deZona, obraDe, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
-import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, pasoLateral } from './zonas.ts';
+import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, rejaDelante, pasoLateral } from './zonas.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces, SOL } from './estilo.ts';
 import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
@@ -67,6 +67,8 @@ import { Pegatinas } from './pegatinas.ts';
 import { Posteres, hojaDeLienzo } from './posteres.ts';
 import { FUENTES } from './fuentes.ts';
 import { MONUMENTOS, Monumentos, obstaculosMonumentos, pisaMonumento } from './monumentos.ts';
+import { ESCULTURAS, MUROS } from './soportes.ts';
+import type { Objeto } from './superficies.ts';
 import { Vida } from './vida.ts';
 import { BLANCO, MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
@@ -218,9 +220,13 @@ export class Escena {
  /** Árboles y mobiliario: llegan en un fichero aparte, después de enseñar el barrio. */
  private vida: Vida;
  /** Las estatuas, el arco y la fuente: se esculpen al acercarse, con el cuerpo del muñeco. */
- private monumentos: Monumentos;
+ readonly monumentos: Monumentos;
  /** Dónde se señalan en el mapa. */
  readonly sitiosMonumentos: Punto[];
+ /** En lo que se pega sin ser pared: lo de la calle y las esculturas. */
+ readonly pegables: readonly Objeto[];
+ /** Lo que es pared para pintar y pegar: las casas y las bases de los monumentos. */
+ private readonly paredes: Edificio[];
  private haciendoCarteles: Generator<void, Carteles> | null = null;
  private animador = new Animador();
  /** Pintando: la cámara y el muñeco van a su puesto (`t` de 0 a 1) y, al salir, la cámara vuelve detrás (`entra` a false). */
@@ -405,6 +411,8 @@ export class Escena {
   this.escena.add(this.grafico.raiz, this.maqueta.raiz);
   const monumentos = zona.id === 'malasana' ? [...MONUMENTOS, ...FUENTES] : [], ocupado = obstaculosMonumentos(monumentos);
   this.sitiosMonumentos = monumentos.filter(m => !m.deOtro).map(m => m.p);
+  this.pegables = [...zona.pegables, ...(monumentos.length ? ESCULTURAS : [])];
+  this.paredes = [...zona.edificios, ...(monumentos.length ? MUROS : [])];
   this.monumentos = new Monumentos(monumentos, this.grafico.terreno);
   this.escena.add(this.monumentos.raiz);
   this.vida = new Vida(this.grafico, { avisar: () => this.programarFondo(), vale: p => !pisaMonumento(ocupado, p) });
@@ -412,15 +420,15 @@ export class Escena {
   const raizPosteres = new THREE.Group();
   raizPosteres.name = 'posteres';
   this.escena.add(raizPosteres);
-  this.posteres = new Posteres(raizPosteres, zona.edificios, TINTA, hojaDeLienzo, atlasDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
+  this.posteres = new Posteres(raizPosteres, this.paredes, TINTA, hojaDeLienzo, atlasDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
   const raizPegatinas = new THREE.Group();
   raizPegatinas.name = 'pegatinas';
   this.escena.add(raizPegatinas);
-  this.pegatinas = new Pegatinas(raizPegatinas, zona.pegables, TINTA, atlasDeLienzo, () => this.pedirDibujo(), this.grafico.terreno);
+  this.pegatinas = new Pegatinas(raizPegatinas, this.pegables, TINTA, atlasDeLienzo, () => this.pedirDibujo(), this.grafico.terreno, id => this.monumentos.cuerpo(id));
   const raizPiezas = new THREE.Group();
   raizPiezas.name = 'graffitis';
   this.escena.add(raizPiezas, this.escupitajos.raiz);
-  this.piezas = new Piezas(raizPiezas, zona.edificios, () => this.pedirDibujo(), undefined, this.grafico.terreno);
+  this.piezas = new Piezas(raizPiezas, this.paredes, () => this.pedirDibujo(), undefined, this.grafico.terreno);
   this.contornos = new Contornos(TINTA);
 
   // Tras perder el contexto (móvil en segundo plano, GPU reiniciada) Three lo recupera solo, pero hay que volver a dibujar.
@@ -456,7 +464,7 @@ export class Escena {
  /** El mundo de choques y aceras: se crea la primera vez que hace falta (o antes, en segundo plano). */
  mundo(): Mundo {
   return this.mundoHecho ??= medido('mundo', () => {
-   const m = crearMundo(this.zona, this.vallas, this.vallas.length ? RECINTOS : []);
+   const m = crearMundo(this.zona, this.vallas, this.vallas.length ? RECINTOS : [], this.vallas.length ? MUROS : []);
    if (this.zona.id === 'malasana') ponerObstaculos(m, obstaculosMonumentos([...MONUMENTOS, ...FUENTES]));
    return m;
   });
@@ -634,7 +642,7 @@ export class Escena {
  /** Un trabajo de la vida de la calle (monumentos, árboles y mobiliario) alrededor del foco. Si cambia lo que se ve, se dibuja. */
  private trabajoDeVida(): boolean {
   const esculpido = this.monumentos.trabajar(this.foco, this.muneco);
-  if (esculpido) this.monumentos.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  if (esculpido) { this.monumentos.ver(this.modo === 'calle' ? this.calleActual.p : null); this.pegatinas.rehacer(); }
   if (!esculpido && !this.vida.trabajar(this.foco, this.mundoHecho)) return false;
   if (this.modo === 'calle') this.pedirDibujo();
   return true;
@@ -1320,17 +1328,26 @@ export class Escena {
   this.quitarMarco();
  }
 
+ /** Adónde se ha girado la cámara para pegar. */
+ private mirado: Punto | null = null;
+
+ /** Mientras se pinta o se pega, una reja entre la cámara y la pared no se dibuja: taparía lo que se hace. */
+ private verRejas(si: boolean) { for (const x of this.grafico.raiz.children) if (x.name === 'rejas') x.visible = si; }
+
  /** El borde de lo que se puede pintar. */
  private ponerMarco(sitio: Sitio) {
   this.quitarMarco();
   const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION);
   this.marco = crearMarco(medidas(sitio));
+  const { camara } = this.creacion!.puesto;
+  this.verRejas(!rejaDelante(this.mundo(), [camara[0], camara[2]], [centro[0], centro[2]], medidas(sitio).ancho / 2));
   this.marco.position.set(...centro);
   this.marco.rotation.y = Math.atan2(normal[0], normal[1]);
   this.escena.add(this.marco);
  }
 
  private quitarMarco() {
+  this.verRejas(true);
   this.ponerPincel(null);
   if (!this.marco) return;
   this.escena.remove(this.marco);
@@ -1809,6 +1826,7 @@ export class Escena {
  /** Gira la cámara, por el lado corto, hasta dejar `meta` en el centro de la pantalla con ese encuadre. */
  mirarA(meta: [number, number, number], e: Encuadre | null, ms = 500) {
   this.encuadrar(e, ms);
+  this.mirado = [meta[0], meta[2]];
   const c = this.calleActual, a = mirarDesdeDetras(this.mundo(), this.pies(), meta, e ?? encuadrePara(this.camara.aspect));
   // En `a` va lo que falta por girar, no el destino.
   const falta = Math.atan2(Math.sin(a.rumbo - c.rumbo), Math.cos(a.rumbo - c.rumbo));
@@ -1879,7 +1897,7 @@ export class Escena {
   */
  pegarPoster(p: Poster, firma: string): number {
   this.dejarDePegar();
-  const t = tramoDe(new Map(this.zona.edificios.map(e => [e.id, e])), p.edificio, p.tramo, this.grafico.terreno);
+  const t = tramoDe(new Map(this.paredes.map(e => [e.id, e])), p.edificio, p.tramo, this.grafico.terreno);
   const anima = !sinMovimiento(), va = anima && !!t && this.modo === 'calle' && !this.volando;
   this.posteres.pegar(p, firma, anima, va);
   this.pedirDibujo();
@@ -1895,6 +1913,8 @@ export class Escena {
 
  /** El centro de una pegatina en la escena: su altura es sobre el terreno al pie del objeto. */
  puntoPegatina(s: SitioObjeto): Vec3 {
+  const talla = this.pegatinas.enTalla(s);
+  if (talla) return talla;
   const { centro: [x, y, z] } = puntoDe(s, 0), pie = this.zona.pegables.find(o => o.id === s.superficie.objeto)?.p ?? [x, z];
   return [x, this.grafico.terreno.cota(pie[0], pie[1]) + y, z];
  }
@@ -1953,6 +1973,7 @@ export class Escena {
  }
 
  private ponerModo(m: Modo) {
+  this.verRejas(true);
   const cambia = this.modo !== m;
   if (cambia) { this.modo = m; this.alCambiarModo?.(m); }
   const enCalle = m === 'calle';
@@ -2010,6 +2031,7 @@ export class Escena {
   this.camara.position.set(...posicion);
   this.camara.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ');
   const cr = this.creacion;
+  if (!cr) this.verRejas(!(this.transicion?.a && this.mirado && rejaDelante(this.mundo(), [posicion[0], posicion[2]], this.mirado, 0.4)));
   if (cr) {
    const k = suave(cr.t);
    this.camara.position.lerp(new THREE.Vector3(...cr.puesto.camara), k);

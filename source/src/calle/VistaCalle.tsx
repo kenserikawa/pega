@@ -409,7 +409,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    antes = [c.p[0], c.p[1], c.rumbo];
    const q = dondePintar();
    setParaPintar(typeof q === 'string' ? q : q.pieza ? 'seguir' : 'nueva');
-   setAMano(!!posterAMano(e.mundo(), [c.p[0], c.p[1]]) || !!objetoAMano(e.mundo(), e.zona.pegables, [c.p[0], c.p[1]], null, 0));
+   setAMano(!!posterAMano(e.mundo(), [c.p[0], c.p[1]]) || !!objetoAMano(e.mundo(), e.pegables, [c.p[0], c.p[1]], null, 0));
   };
   mirar();
   const t = setInterval(mirar, 250);
@@ -449,7 +449,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (controles.current) controles.current.giro = giro;
   const mirar = () => {
    const c = e.calleActual, antes = propuesta?.blanco ?? null;
-   propuesta = proponer(e.mundo(), e.zona.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta);
+   propuesta = proponer(e.mundo(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta);
    const blanco = propuesta?.blanco ?? null, camino = propuesta?.camino ?? null;
    if (blanco !== elegida.current) elegida.current = null; // lo tocado ha quedado lejos o detrás de un edificio
    if (blanco !== antes) {
@@ -858,7 +858,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {/* La nota (pasajera, y a veces de que algo no se pudo guardar) pasa por delante del aviso fijo, que vuelve al irse. */}
   {(nota || aviso) && !(pintandoAhora && (alerta || testigo)) && <p className="calle-aviso" role="status">{nota ?? aviso}</p>}
   {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
-   ? <p className="calle-pista" role="status">{!apuntado ? 'Por aquí no hay dónde pegar: acércate a una pared, una farola o una señal.'
+   ? <p className="calle-pista" role="status">{!apuntado ? 'Por aquí no hay dónde pegar: acércate a una pared, una farola, una señal o una estatua.'
     : apuntado.blanco.tipo === 'objeto' ? `Tu pegatina quedará así · ${TACTIL ? 'toca otro sitio' : 'mueve el ratón'} para cambiarla`
     : apuntado.flecha === null ? `Tu póster quedará así · ${TACTIL ? 'toca otra pared' : 'mueve el ratón'} para cambiarlo de sitio`
      : <><span className="calle-flecha" aria-hidden="true" style={{ transform: `rotate(${apuntado.flecha}rad)` }}>↑</span> Acércate a la pared marcada: {apuntado.metros} m</>}</p>

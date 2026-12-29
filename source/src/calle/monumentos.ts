@@ -10,6 +10,8 @@ import type { Muneco } from './muneco.ts';
 import type { Obstaculo } from './mundo.ts';
 import { BLANCO, CALZADA, CANTO, CIELO, SOMBRA, TINTA } from './paleta.ts';
 import { type Pose, poseRecta } from './poses.ts';
+import { ARCO, CONDESA, ESCULTURAS, LUGARES, type Lugar, PEDESTAL } from './soportes.ts';
+import type { Cuerpo } from './tallado.ts';
 import type { Terreno } from './terreno.ts';
 
 type V3 = [number, number, number];
@@ -185,8 +187,6 @@ export type Monumento = {
  deOtro?: true;
 };
 
-/** La puerta del cuartel de Monteleón: de lado a lado, el hueco por el que se pasa, el arranque del arco, el alero y el fondo. */
-const ARCO = { ancho: 8.2, hueco: 4.2, arranque: 4, alero: 7.6, fondo: 2.4, zocalo: 1.3 };
 
 function arcoDeMonteleon(t: Taller) {
  const { ancho, hueco, arranque, alero, fondo, zocalo } = ARCO, w = ancho / 2, h = hueco / 2, pata = w - h;
@@ -195,9 +195,9 @@ function arcoDeMonteleon(t: Taller) {
  for (const [x, y] of [[h, -CIMIENTO], [w, -CIMIENTO], [w, alero], [-w, alero]]) muro.lineTo(x, y);
  t.pon(LADRILLO, new THREE.ExtrudeGeometry(muro, { depth: fondo, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, -fondo / 2));
  for (const s of [-1, 1]) {
-  t.pon(GRANITO, bloque(pata + 0.12, -CIMIENTO, zocalo, fondo + 0.12, s * (h + pata / 2)), bloque(pata + 0.2, zocalo, zocalo + 0.12, fondo + 0.2, s * (h + pata / 2)));
-  // Las pilastras de las esquinas y la rosca del arco, que sobresalen un dedo.
-  t.pon(LADRILLO, bloque(0.75, zocalo, alero, fondo + 0.16, s * (w - 0.33)));
+  t.pon(GRANITO, bloque(pata + 0.04, -CIMIENTO, zocalo, fondo + 0.04, s * (h + pata / 2)), bloque(pata + 0.06, zocalo, zocalo + 0.12, fondo + 0.06, s * (h + pata / 2)));
+  // Las pilastras de las esquinas y la rosca del arco, que sobresalen un dedo: menos que el papel y la pintura, que van a 6 cm.
+  t.pon(LADRILLO, bloque(0.75, zocalo, alero, fondo + 0.03, s * (w - 0.36)));
  }
  const rosca = new THREE.Shape();
  rosca.absarc(0, arranque, h + 0.5, 0, Math.PI, false);
@@ -217,11 +217,12 @@ function arcoDeMonteleon(t: Taller) {
 }
 
 function daoizYVelarde(t: Taller) {
- t.pon(GRANITO, bloque(3, -CIMIENTO, 0.28, 2.1), bloque(2.6, 0.28, 1.55, 1.7), bloque(2.8, 1.55, 1.7, 1.9));
- t.pon(MARMOL, bloque(2.5, 1.7, 1.82, 1.6));
+ const { ancho, fondo, alto } = PEDESTAL, y = alto + 0.27;
+ t.pon(GRANITO, bloque(ancho + 0.2, -CIMIENTO, 0.12, fondo + 0.2), bloque(ancho, 0.12, alto, fondo), bloque(ancho + 0.2, alto, alto + 0.15, fondo + 0.2));
+ t.pon(MARMOL, bloque(2.5, alto + 0.15, y, 1.6));
  // Un cañón a sus espaldas: defendían el parque de artillería.
- t.pon(MARMOL, mover(new THREE.CylinderGeometry(0.13, 0.19, 1.5, 14), [0.35, 2.2, -0.5], [0, 0, 1.25]), mover(new THREE.TorusGeometry(0.14, 0.03, 6, 14), [-0.36, 2.43, -0.5], [0, Math.PI / 2, 0]), bloque(0.7, 1.82, 2.1, 0.3, 0.3, -0.5));
- const y = 1.82, talla = 1.36;
+ t.pon(MARMOL, mover(new THREE.CylinderGeometry(0.13, 0.19, 1.5, 14), [0.35, y + 0.38, -0.5], [0, 0, 1.25]), mover(new THREE.TorusGeometry(0.14, 0.03, 6, 14), [-0.36, y + 0.61, -0.5], [0, Math.PI / 2, 0]), bloque(0.7, y, y + 0.28, 0.3, 0.3, -0.5));
+ const talla = 1.36;
  const patillas = () => [bola(0.03, [0.045, 1.6, 0.088], [1, 1.6, 0.6]), bola(0.03, [0.045, 1.6, -0.088], [1, 1.6, 0.6])];
  // Daoíz, de pie y de frente: la toga al hombro y la mano derecha baja, con lo que lleva echado hacia fuera.
  const d = t.estatua({
@@ -305,11 +306,11 @@ function laPaseante(t: Taller) {
 
 /** La condesa, en mármol, sentada y pensativa sobre un pedestal alto. */
 function pardoBazan(t: Taller) {
- t.pon(GRANITO, bloque(4.4, -CIMIENTO, 0.45, 3.4), bloque(3.9, 0.45, 0.65, 2.9), bloque(3.5, 0.65, 0.85, 2.5));
- const cuerpo = new THREE.CylinderGeometry(1.35 * Math.SQRT1_2 * 2, 1.65 * Math.SQRT1_2 * 2, 1.9, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.7).translate(0, 1.8, 0);
- t.pon(PIEDRA, tallada(cuerpo), bloque(3, 2.75, 2.95, 2.2), bloque(2.6, 2.95, 3.1, 1.8));
+ const { ancho, fondo, alto } = CONDESA;
+ t.pon(GRANITO, bloque(ancho + 0.4, -CIMIENTO, 0.12, fondo + 0.4));
+ t.pon(PIEDRA, bloque(ancho, 0.12, alto, fondo), bloque(ancho + 0.2, alto, alto + 0.2, fondo + 0.2), bloque(2.6, alto + 0.2, alto + 0.35, 1.8));
  // El relieve de delante, en su marco.
- t.pon(MARMOL, mover(new THREE.BoxGeometry(1.3, 0.85, 0.08), [0, 1.85, 1.07], [-0.11, 0, 0]));
+ t.pon(MARMOL, bloque(1.3, 1.35, 2.2, 0.04, 0, fondo / 2));
  t.pon(MARMOL, bloque(1.9, 3.1, 3.25, 1.45), bloque(1.1, 3.25, 3.86, 0.75, 0.1, -0.2), bloque(0.42, 3.25, 4.3, 0.55, -0.72, 0.05), bloque(0.54, 4.3, 4.4, 0.67, -0.72, 0.05));
  t.estatua({
   p: [0.08, 3.25, -0.12], rumbo: -0.25, talla: 1.3, ancho: 1.1, color: MARMOL,
@@ -368,17 +369,17 @@ function fuenteDeLosAfligidos(t: Taller) {
 
 const PATA = (ARCO.hueco + ARCO.ancho) / 4;
 export const MONUMENTOS: readonly Monumento[] = [
- { id: 'daoiz-velarde', nombre: 'Daoíz y Velarde', p: [366.2, -180.5], rumbo: -0.11, choques: [[-0.8, -0.3, 0.75], [0, -0.3, 0.75], [0.8, -0.3, 0.75], [-0.8, 0.3, 0.75], [0, 0.3, 0.75], [0.8, 0.3, 0.75]], esculpir: daoizYVelarde },
- { id: 'arco-monteleon', nombre: 'Arco de Monteleón', p: [366.8, -185.8], rumbo: -0.11, choques: [-1, 1].flatMap(s => [-0.45, 0.45].flatMap(x => [-0.65, 0, 0.65].map((z): [number, number, number] => [s * PATA + x, z, 0.62]))), esculpir: arcoDeMonteleon, deOtro: true },
- { id: 'lecturas', nombre: 'Las lecturas del Dos de Mayo', p: [356, -165.1], rumbo: 2.56, choques: [[-0.8, -0.35, 0.42], [0, -0.35, 0.42], [0.8, -0.35, 0.42], [0, 0.25, 0.32]], esculpir: lasLecturas },
- { id: 'joven-caminando', nombre: 'Joven caminando', p: [527.9, 143.1], rumbo: 2.4, choques: [[0, 0, 0.35]], esculpir: jovenCaminando },
- { id: 'tras-julia', nombre: 'Tras Julia', p: [99.8, 104.28], rumbo: 0.03, choques: [[0, 0, 0.28]], esculpir: trasJulia },
- { id: 'paseante', nombre: 'La paseante', p: [216, -137.1], rumbo: -0.14, choques: [[0, 0, 0.38]], esculpir: laPaseante },
- { id: 'pardo-bazan', nombre: 'Emilia Pardo Bazán', p: [-377.4, -117.5], rumbo: 0.2, choques: [[-1, -0.5, 1.25], [1, -0.5, 1.25], [-1, 0.5, 1.25], [1, 0.5, 1.25]], esculpir: pardoBazan },
- { id: 'clara-campoamor', nombre: 'Clara Campoamor', p: [-184.5, -197.2], rumbo: 1.6, choques: [[0, 0, 0.6]], esculpir: claraCampoamor },
- { id: 'clara-del-rey', nombre: 'Clara del Rey', p: [-79.7, -216], rumbo: 1.6, choques: [[0, 0, 0.48]], esculpir: claraDelRey },
- { id: 'dos-columnas', nombre: 'Dos columnas', p: [-113, -385.1], rumbo: 1.6, choques: [[-0.45, 0, 0.3], [0.45, 0.1, 0.34]], esculpir: dosColumnas },
- { id: 'afligidos', nombre: 'Fuente de los Afligidos', p: [-332.6, -21.4], rumbo: 0.4, choques: [[0, 0, 2.25]], esculpir: fuenteDeLosAfligidos },
+ { id: 'daoiz-velarde', nombre: 'Daoíz y Velarde', ...LUGARES['daoiz-velarde'] as Lugar, choques: [[-0.8, -0.3, 0.75], [0, -0.3, 0.75], [0.8, -0.3, 0.75], [-0.8, 0.3, 0.75], [0, 0.3, 0.75], [0.8, 0.3, 0.75]], esculpir: daoizYVelarde },
+ { id: 'arco-monteleon', nombre: 'Arco de Monteleón', ...LUGARES['arco-monteleon'] as Lugar, choques: [-1, 1].flatMap(s => [-0.45, 0.45].flatMap(x => [-0.65, 0, 0.65].map((z): [number, number, number] => [s * PATA + x, z, 0.62]))), esculpir: arcoDeMonteleon, deOtro: true },
+ { id: 'lecturas', nombre: 'Las lecturas del Dos de Mayo', ...LUGARES['lecturas'] as Lugar, choques: [[-0.8, -0.35, 0.42], [0, -0.35, 0.42], [0.8, -0.35, 0.42], [0, 0.25, 0.32]], esculpir: lasLecturas },
+ { id: 'joven-caminando', nombre: 'Joven caminando', ...LUGARES['joven-caminando'] as Lugar, choques: [[0, 0, 0.35]], esculpir: jovenCaminando },
+ { id: 'tras-julia', nombre: 'Tras Julia', ...LUGARES['tras-julia'] as Lugar, choques: [[0, 0, 0.28]], esculpir: trasJulia },
+ { id: 'paseante', nombre: 'La paseante', ...LUGARES['paseante'] as Lugar, choques: [[0, 0, 0.38]], esculpir: laPaseante },
+ { id: 'pardo-bazan', nombre: 'Emilia Pardo Bazán', ...LUGARES['pardo-bazan'] as Lugar, choques: [[-0.85, -0.35, 0.75], [0, -0.35, 0.75], [0.85, -0.35, 0.75], [-0.85, 0.35, 0.75], [0, 0.35, 0.75], [0.85, 0.35, 0.75]], esculpir: pardoBazan },
+ { id: 'clara-campoamor', nombre: 'Clara Campoamor', ...LUGARES['clara-campoamor'] as Lugar, choques: [[0, 0, 0.6]], esculpir: claraCampoamor },
+ { id: 'clara-del-rey', nombre: 'Clara del Rey', ...LUGARES['clara-del-rey'] as Lugar, choques: [[0, 0, 0.48]], esculpir: claraDelRey },
+ { id: 'dos-columnas', nombre: 'Dos columnas', ...LUGARES['dos-columnas'] as Lugar, choques: [[-0.45, 0, 0.3], [0.45, 0.1, 0.34]], esculpir: dosColumnas },
+ { id: 'afligidos', nombre: 'Fuente de los Afligidos', ...LUGARES['afligidos'] as Lugar, choques: [[0, 0, 2.25]], esculpir: fuenteDeLosAfligidos },
 ];
 
 /** Con lo que choca el cuerpo, en el mundo. */
@@ -435,6 +436,27 @@ export class Monumentos {
 
  /** ¿Está esculpido lo que se verá en p? */
  listaEn(p: Punto): boolean { return this.lista.every(m => this.mallas.has(m) || !this.cerca(p, m)); }
+
+ /** La malla de un monumento, para pegar en ella; null si aún no está esculpido. */
+ cuerpo(id: string): Cuerpo | null {
+  for (const [m, malla] of this.mallas) if (m.id === id) {
+   const g = malla.geometry;
+   return { pos: g.getAttribute('position').array, indice: g.index!.array, p: m.p, y: malla.position.y, rumbo: m.rumbo };
+  }
+  return null;
+ }
+
+ /** La escultura en la que da el rayo, de las que se tienen a `metros` o menos de `desde`. */
+ tocada(rayo: THREE.Raycaster, desde: Punto, metros: number): { de: string; punto: THREE.Vector3; distancia: number } | null {
+  let mejor: { de: string; punto: THREE.Vector3; distancia: number } | null = null;
+  if (!this.raiz.visible) return null;
+  for (const [m, malla] of this.mallas) {
+   if (Math.hypot(m.p[0] - desde[0], m.p[1] - desde[1]) > metros || !ESCULTURAS.some(e => e.de === m.id)) continue;
+   const [x] = rayo.intersectObject(malla, false);
+   if (x && (!mejor || x.distance < mejor.distancia)) mejor = { de: m.id, punto: x.point, distancia: x.distance };
+  }
+  return mejor;
+ }
 
  /** Desde p, a pie de calle, los de alrededor; desde el aire (null), ninguno. */
  ver(p: Punto | null): void {

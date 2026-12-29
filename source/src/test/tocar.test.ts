@@ -6,6 +6,7 @@ import type { Pegable, Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from '../calle/escena.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import type { Sitio } from '../calle/pared.ts';
+import { ESCULTURAS } from '../calle/soportes.ts';
 import type { SitioObjeto } from '../calle/superficies.ts';
 import { ZONA_PRUEBA, caja4, edificio, farola } from './zonaPrueba.ts';
 
@@ -21,7 +22,7 @@ function montar({ z = 47, y = 1.5, pegables = [] as Pegable[], pared = true, peg
  const ciudad = pared ? [new THREE.Mesh(new THREE.BoxGeometry(10, 9.6, 10).translate(55, 4.8, 55))] : [];
  const tocable = (id: string, d: number | null) => () => (d === null ? null : { id, distancia: d });
  const escena = { modo: 'calle', volando: false, pegando: false, camara, zona, mundo: () => mundo, grafico: { ciudad, terreno: mundo.terreno }, calleActual: { p, rumbo: 0, cabeceo: 0 },
-  pegatinas: { tocada: tocable('s1', pegatina) }, posteres: { tocado: tocable('p1', poster) }, piezas: { tocada: () => null },
+  pegatinas: { tocada: tocable('s1', pegatina) }, posteres: { tocado: tocable('p1', poster) }, piezas: { tocada: () => null }, monumentos: { tocada: () => null as { de: string; punto: THREE.Vector3; distancia: number } | null },
   alPaso: null as ((dt: number) => boolean) | null, avanzarCalle: () => false, despertar() {}, dejarDeMirar() {} };
  const lienzo = Object.assign(new EventTarget(), { setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }) });
  const c = new Controles(escena as unknown as Escena, lienzo as unknown as HTMLCanvasElement);
@@ -150,4 +151,17 @@ test('al volver a apuntar manda otra vez la propuesta hasta que se mueva el ratÃ
  a.c.modoPegar = true; a.raton(400); assert.equal(a.c.siguiendo, true);
  a.c.modoPegar = false; a.c.modoPegar = true;
  assert.equal(a.c.siguiendo, false); a.escena.alPaso!(0.05); assert.equal(a.objetos.length, 1);
+});
+test('pegar: en una escultura, donde da el dedo; con algo delante, no; y de lejos se avisa', () => {
+ const o = ESCULTURAS.find(x => x.id === 'escultura:paseante')!, m = montar({ pared: false });
+ m.escena.calleActual.p = [o.p[0], o.p[1] + 1.5];
+ m.escena.monumentos.tocada = () => ({ de: 'paseante', punto: new THREE.Vector3(o.p[0] + 0.1, 1.3, o.p[1] + 0.2), distancia: 1.3 });
+ m.c.modoPegar = true;
+ m.tocar();
+ assert.equal(m.objetos[0]?.superficie.objeto, o.id);
+ assert.ok(Math.abs(m.objetos[0].u - Math.atan2(0.1, 0.2)) < 1e-6 && Math.abs(m.objetos[0].v - 1.3) < 1e-6);
+ m.escena.calleActual.p = [o.p[0], o.p[1] + 9];
+ m.tocar();
+ assert.equal(m.objetos.length, 1);
+ assert.match(m.avisos[0], /acÃ©rcate/);
 });

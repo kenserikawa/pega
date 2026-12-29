@@ -1,6 +1,6 @@
 // Lo pegado, guardado en este navegador: las firmas (id → imagen), cuál es la actual, los pósters,
 // cada uno relativo a su pared para que siga en su sitio aunque se regenere la escena, y las pegatinas,
-// cada una relativa a su señal, farola o semáforo.
+// cada una relativa a su señal, farola, semáforo o escultura.
 // Se valida al leer: un dato roto o manipulado no rompe la web, y no se borra hasta el siguiente guardado.
 import { ABAJO, ARRIBA, LADO } from './pared.ts';
 
@@ -20,7 +20,7 @@ const IMAGEN = /^data:image\/(webp|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 export const MAX_IMAGEN = 400_000;
 export const MAX_POR_OBJETO = 40;
 const ID_PEGATINA = /^s[\w-]{1,40}$/;
-const PARTE = /^(poste|base|columna|peatones|pulsador|placa:\d{1,2})$/;
+const PARTE = /^(poste|base|columna|escultura|peatones|pulsador|placa:\d{1,2})$/;
 export const GIRO_PEGATINA = 15 * Math.PI / 180;
 const Y_MIN = ABAJO + LADO / 2, Y_MAX = ARRIBA - LADO / 2;
 
