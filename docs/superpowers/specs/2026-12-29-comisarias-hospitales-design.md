@@ -1,6 +1,6 @@
 # Comisarías, hospitales y racha
 
-Pendiente de que Ken lo apruebe. Rama `comisarias`, desde `main` (`d2d666f`).
+Aprobado por Ken el 29-12-2026. Rama `comisarias`, desde `main` (`d2d666f`).
 
 ## Para qué
 
