@@ -64,8 +64,8 @@ A 10 s y esprintando, dos personas se acercan unos 140 m entre mensajes: con 300
 
 - Cada muñeco va `ritmo + 0,3 s` por detrás. El reloj del otro se ajusta con la llegada más rápida vista, para que un mensaje lento no lo frene.
 - Si falta el siguiente tramo, se queda quieto donde acabó: no se adivina. Si un recorrido no empieza donde acabó el anterior (a más de 1 m), o pide ir a más de 15 m/s, no se camina: aparece en su sitio (mío).
-- Los 12 más cercanos a 150 m o menos, con la malla compartida de los transeúntes y el `Animador` del jugador.
-- La prenda de arriba, de uno de los colores del spray según `quien`, y con mochila (mío). Sin nombre.
+- Los 12 más cercanos a 150 m o menos, con la malla del muñeco propio y el `Animador` del jugador.
+- Iguales que el muñeco propio, con su mochila: de momento nadie tiene aspecto propio (Ken, 29-12). Sin nombre.
 - No entran en los choques, ni en la patrulla, el tráfico o los transeúntes.
 - En el minimapa no salen (mío: se puede añadir después sin gastar más).
 - Con servidor, el mapa ampliado no para el tiempo (pedido por Ken el 28-12).

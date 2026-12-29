@@ -1130,7 +1130,7 @@ export class Escena {
  /** Los demás jugadores: solo se dibujan. */
  private ponerAjenos(dt: number) {
   if (!this.losDemas || !this.muneco) return;
-  if (!this.ajenos) this.escena.add((this.ajenos = new Ajenos(this.muneco)).grupo);
+  if (!this.ajenos) this.escena.add((this.ajenos = new Ajenos(this.muneco, this.materiales.muneco)).grupo);
   // En el visor los transeúntes van por su número: los demás jugadores, por debajo de cero.
   this.ajenos.poner(this.losDemas(), this.jugador.p, dt, {
    ve: (quien, a) => this.visor.ve(this.mundo(), -1 - quien, a, dt),

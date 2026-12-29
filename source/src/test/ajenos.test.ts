@@ -1,15 +1,15 @@
-// Los demás jugadores en la escena: a quién se dibuja, de qué color y sin hacer muñecos de más.
+// Los demás jugadores en la escena: a quién se dibuja, iguales que el propio y sin hacer muñecos de más.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { Ajenos, colorDe, elegir, type Mirada } from '../calle/ajenos.ts';
+import { Ajenos, elegir, type Mirada } from '../calle/ajenos.ts';
 import { Muneco } from '../calle/muneco.ts';
-import { SPRAY } from '../calle/paleta.ts';
 import type { Visto } from '../calle/red/reproductor.ts';
 import { GESTOS } from '../comun/recorrido.ts';
 
 const visto = (quien: number, x: number, mas: Partial<Visto> = {}): Visto => ({ quien, t: 0, x, y: 0, z: 0, rumbo: 0, gesto: 'pie', velocidad: 0, ...mas });
-const crear = () => { const g = Muneco.crear(new THREE.MeshToonMaterial()); let r = g.next(); while (!r.done) r = g.next(); return r.value; };
+const material = new THREE.MeshToonMaterial({ color: '#e2e2e2' });
+const crear = () => { const g = Muneco.crear(material); let r = g.next(); while (!r.done) r = g.next(); return r.value; };
 const jugador = crear();
 const todo: Mirada = { ve: () => true, opaco: () => 1, olvidar: () => {} };
 
@@ -19,14 +19,21 @@ test('se dibuja a los 12 más cercanos, hasta 150 m', () => {
  assert.deepEqual(elegir([visto(1, 151), visto(2, 149)], [0, 0]).map(v => v.quien), [2]);
 });
 
-test('cada cual es siempre del mismo color del spray, y nunca negro ni crema', () => {
- const colores = new Set(Array.from({ length: 50 }, (_, i) => colorDe(i * 7919)));
- assert.equal(colorDe(4_000_000_001), colorDe(4_000_000_001));
- assert.deepEqual([...colores].sort(), SPRAY.slice(2).sort());
+test('son iguales que el muñeco propio, y no se desvanecen con él', () => {
+ const a = new Ajenos(jugador, material);
+ a.poner([visto(1, 5)], [0, 0], 0.016, todo);
+ const malla = (m: Muneco) => m.grupo.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh, suya = malla(a.munecos[0]);
+ assert.equal(suya.geometry, jugador.geometria);
+ assert.equal(suya.scale.y, 1);
+ assert.equal((suya.material as THREE.MeshToonMaterial).color.getHex(), material.color.getHex());
+ jugador.opacidad(0.1);
+ assert.equal((suya.material as THREE.MeshToonMaterial).opacity, 1);
+ jugador.opacidad(1);
+ a.dispose();
 });
 
 test('se hacen de uno en uno, y el de quien se va sirve para otro', () => {
- const a = new Ajenos(jugador), olvidados: number[] = [], mirada = { ...todo, olvidar: (q: number) => { olvidados.push(q); } };
+ const a = new Ajenos(jugador, material), olvidados: number[] = [], mirada = { ...todo, olvidar: (q: number) => { olvidados.push(q); } };
  a.poner([visto(1, 1), visto(2, 2)], [0, 0], 0.016, mirada);
  assert.equal(a.grupo.children.length, 1);
  a.poner([visto(1, 1), visto(2, 2)], [0, 0], 0.016, mirada);
@@ -40,7 +47,7 @@ test('se hacen de uno en uno, y el de quien se va sirve para otro', () => {
 });
 
 test('todos los gestos se dibujan donde toca, y solo quien va en bici lleva bici', () => {
- const a = new Ajenos(jugador);
+ const a = new Ajenos(jugador, material);
  for (const gesto of GESTOS) {
   for (let k = 0; k < 40; k++) a.poner([visto(1, 5, { y: 2, gesto, velocidad: 2, rumbo: 1 })], [0, 0], 0.05, todo);
   const { x, y, z } = a.munecos[0].grupo.position;

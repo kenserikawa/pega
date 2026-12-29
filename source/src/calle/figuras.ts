@@ -140,7 +140,7 @@ export class Figuras {
  /** El material de todos los cuerpos y el de todo lo que llevan: los colores van en los vértices. */
  readonly material = new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: dosTonos(), vertexColors: true, transparent: true });
  readonly cosas = new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: dosTonos(), vertexColors: true });
- private vestidos = new Map<number | string, THREE.BufferGeometry>();
+ private vestidos = new Map<number, THREE.BufferGeometry>();
  private cabezas = new Map<string, THREE.BufferGeometry>();
  private complementos = new Map<number, THREE.BufferGeometry | null>();
  private sueltas = new Map<string, THREE.BufferGeometry>();
@@ -149,17 +149,14 @@ export class Figuras {
  constructor(base: THREE.BufferGeometry) { this.base = base; }
 
  /** La malla de todos con la ropa `atuendo`: comparte vértices, pesos y triángulos con la base, y solo añade sus colores. */
- vestido(atuendo: number): THREE.BufferGeometry { return this.traje(atuendo, ATUENDOS[atuendo]); }
-
- /** Lo mismo con una ropa que no está entre las de la gente; `clave`, siempre la misma para la misma ropa. */
- traje(clave: number | string, atuendo: Atuendo): THREE.BufferGeometry {
-  let g = this.vestidos.get(clave);
+ vestido(atuendo: number): THREE.BufferGeometry {
+  let g = this.vestidos.get(atuendo);
   if (!g) {
    g = new THREE.BufferGeometry();
    g.setIndex(this.base.getIndex());
    for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(n, this.base.getAttribute(n));
-   g.setAttribute('color', colorDeAtuendo(this.base, atuendo));
-   this.vestidos.set(clave, g);
+   g.setAttribute('color', colorDeAtuendo(this.base, ATUENDOS[atuendo]));
+   this.vestidos.set(atuendo, g);
   }
   return g;
  }
