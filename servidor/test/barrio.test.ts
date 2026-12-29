@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { type Cuadro, avanzar, type Seguido, vacio } from '../../source/src/comun/cuadros.ts';
 import { idFirma, idMarca, LIMITES, type Marca, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
 import { type DelNavegador, type DelServidor, leerDelNavegador, leerDelServidor } from '../../source/src/comun/protocolo.ts';
+import { escribirPolicia } from '../../source/src/comun/policia.ts';
 import { escribirRuta } from '../../source/src/comun/recorrido.ts';
 import { indiceDe } from '../../source/src/comun/sitio.ts';
 import { caja4, edificio, farola } from '../../source/src/test/zonaPrueba.ts';
@@ -1011,4 +1012,27 @@ test('si no se puede leer la cuenta del día, irse no falla y luego todo se pone
  m.base.fallar = null;
  await ana.mira(A);
  assert.equal(ana.de('sefue').length, 1);
+});
+
+test('una persecución con el servidor recién despertado: a medio segundo, y la lata llega a quien huye', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
+ const policia = escribirPolicia({ fase: 'persecucion', secreta: false, polis: [{ id: 77, muestras: [{ t: 0, x: 9, y: 0, z: 10, rumbo: 0, gesto: 'corre' }] }], vehiculos: [] });
+ await berta.manda({ t: 'ruta', tramo: por(20) });
+ await ana.manda({ t: 'ruta', tramo: por(10), cada: 2, policia });
+ assert.deepEqual([ritmos(ana), ritmos(berta)], [[2, 0.5], [2]]);
+ assert.deepEqual(berta.de('ruta').at(-1), { t: 'ruta', quien: ana.ficha.presente!.quien, tramo: por(10), cada: 2, policia });
+ for (const c of m.conexiones) c.ficha = JSON.parse(JSON.stringify(c.ficha));
+ m.despertar();
+ const escritas = m.base.escritas();
+ await berta.manda({ t: 'lata', a: ana.ficha.presente!.quien, poli: 77 });
+ assert.deepEqual(ana.de('lata'), [{ t: 'lata', de: berta.ficha.presente!.quien, poli: 77 }]);
+ assert.deepEqual([berta.de('lata'), m.base.escritas() - escritas], [[], 0]);
+ await ana.manda({ t: 'ruta', tramo: por(10, 100), cada: 0.5, policia });
+ assert.deepEqual(ritmos(ana), [2, 0.5]);
+});
+
+test('huir a medio segundo un minuto seguido no es ir con prisa', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ for (let i = 0; i < 120; i++) { m.ahora += 500; await ana.manda({ t: 'ruta', tramo: por(10, i * 500) }); }
+ assert.deepEqual(ana.de('fuera'), []);
 });
