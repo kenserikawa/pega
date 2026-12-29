@@ -32,6 +32,7 @@ type Otro = {
 const SEGUIDO = 1;           // m: si un tramo empieza más lejos de donde acabó el anterior, es otro camino
 const VELOCIDAD_MAX = 15;    // m/s: nadie va tan deprisa
 const RELOJ_ROTO = 5000;     // ms: tanta diferencia no es un mensaje lento, es que un reloj se ha parado
+const CALLA = 3000;          // ms de más sin saber de quien huye para dejar de ver su policía
 const AJUSTE = 0.25;         // lo que cambia el retraso por cada segundo que pasa
 
 /** Lo que puede tardar en llegar un mensaje (ms). */
@@ -141,6 +142,8 @@ export class Reproductor {
    const t = o.va = Math.max(o.va, ahora - o.retraso - o.desfase);
    if (o.seFue && t >= o.muestras[o.muestras.length - 1].t) { this.otros.delete(quien); continue; }
    const v: Visto = { ...mirar(o.muestras, t), quien };
+   // Con policía se manda siempre, también quieto: si calla es que se le ha bloqueado el móvil o no tiene cobertura.
+   if (o.cada !== null && t > o.muestras[o.muestras.length - 1].t + o.cada * 1000 + CALLA) { o.polis.clear(); o.vehiculos.clear(); }
    const polis = verPistas(o.polis, t), vehiculos = verPistas(o.vehiculos, t) as PoliciaVista['vehiculos'];
    while (o.fases.length > 1 && o.fases[1].t <= t) o.fases.shift();
    if (polis.length || vehiculos.length) v.policia = { fase: o.fases[0].fase, secreta: o.fases[0].secreta, polis, vehiculos };

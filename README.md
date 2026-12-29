@@ -55,7 +55,7 @@ node herramientas/dos-clientes.mjs wss://paint-and-run.paint-and-run-servidor.wo
 
 La clave no está en el repositorio. Para probar la web contra ese servidor sin tocar `assets/`, compílala en otra carpeta (`SERVIDOR=wss://… SALIDA=<carpeta> node build.mjs`, en `source/`) y ábrela por `localhost` con `?online=1&clave=…`. Las medidas y lo que falta, en `docs/superpowers/plans/2026-12-28-online-fase-2-resultado.md`.
 
-**La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén.
+**La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén. Primero el servidor y después la web: uno nuevo entiende a las webs de antes, y uno viejo le quita al recorrido lo que no conoce (la policía, por ejemplo).
 
 ## Instalarla como app
 

@@ -220,3 +220,16 @@ test('de un navegador a otro: la policía llega con el recorrido, y la lata se m
  a.recibir({ t: 'lata', de: 6, poli: 9 });
  assert.deepEqual(latas, [[6, 9]]);
 });
+
+test('si quien huye calla sin despedirse, su policía no se queda clavada; si vuelve, se la ve otra vez', () => {
+ const r = new Reproductor();
+ mandar(r, 1, 500, 0.5, con('persecucion', 0, 500, [7, 'corre']));
+ mandar(r, 1, 1000, 0.5, con('persecucion', 500, 1000, [7, 'corre']));
+ assert.equal(r.en(4000)[0].policia!.polis.length, 1, 'un corte corto no la quita');
+ const [solo] = r.en(6000);
+ assert.equal(solo.policia, undefined);
+ assert.equal(solo.quien, 1, 'el muñeco sigue');
+ mandar(r, 1, 10_000, 0.5, con('persecucion', 9500, 10_000, [7, 'corre']));
+ mandar(r, 1, 10_500, 0.5, con('persecucion', 10_000, 10_500, [7, 'corre']));
+ assert.equal(r.en(11_100)[0].policia!.polis.length, 1);
+});
