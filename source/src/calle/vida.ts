@@ -10,7 +10,7 @@ import { AJUSTES } from './ajustes.ts';
 import { Bandada } from './bandada.ts';
 import { dosTonos } from './estilo.ts';
 import { type Grafico, distanciaACaja } from './grafico.ts';
-import { conBocasNuevas } from './metro.ts';
+import { sinBocas } from './metro.ts';
 import { type TrozoVida, filtrarVida, geometriaVida, obstaculosVida, trocearVida, unirVida } from './mobiliario.ts';
 import { type Mundo, ponerObstaculos, vistaLibre } from './mundo.ts';
 import { type Paloma, Palomas } from './palomas.ts';
@@ -133,7 +133,7 @@ export class Vida {
   };
   let pedido: Promise<Response>;
   try { pedido = this.descargar(); } catch (e) { fin(null, e); return; }
-  pedido.then(r => { if (!r.ok) throw new Error(`${r.status}`); return r.json(); }).then(expandirVida).then(conBocasNuevas).then(d => fin(d), e => fin(null, e));
+  pedido.then(r => { if (!r.ok) throw new Error(`${r.status}`); return r.json(); }).then(expandirVida).then(sinBocas).then(d => fin(d), e => fin(null, e));
  }
 
  private geometria(centro: Punto, desde: number, hasta: number, detalle: boolean): THREE.BufferGeometry {

@@ -8,7 +8,7 @@ import { caja, dentroDePoligono } from '../../datos/lib/plano.ts';
 import { crearAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { Materiales } from './estilo.ts';
-import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, pasosPoligonos, pasosSuelo, trocear } from './geometria.ts';
+import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, pasosPoligonos, pasosSuelo, trocear, perforar } from './geometria.ts';
 import { type Tramo, construirObjetos } from './objetos.ts';
 import { type Terreno, terrenoDe } from './terreno.ts';
 import { CAPA_TRAZOS, type Fachada, fachadasACalle } from './trazos.ts';
@@ -65,13 +65,13 @@ export function crearGrafico(zona: Zona): Grafico {
 
 /**
  * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales, el suelo de los recintos y las cebras. La calzada es un plano
- * hundido bajo todo el barrio, que se ve por los huecos de la acera. Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
+ * hundido bajo todo el barrio, que se ve por los huecos de la acera. `huecos`: donde no hay suelo ninguno (las bocas de metro). Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
  */
-export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = [], privado: SueloPrivado | null = null): Generator<void, void, void> {
+export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = []): Generator<void, void, void> {
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
  const hay = zona.aceras.length > 0, t = terrenoDe(zona);
  const suelo = function* (partes: THREE.BufferGeometry[], material: THREE.Material, y = 0) {
-  for (const x of yield* trocear(partes, LADO_SUELO)) { poner(malla(x, material, { recibe: true, y })); yield; }
+  for (const x of yield* trocear(huecos.length ? partes.map(p => perforar(p, huecos)) : partes, LADO_SUELO)) { poner(malla(x, material, { recibe: true, y })); yield; }
  };
  yield* suelo([yield* pasosSuelo(zona.limite, t)], hay ? m.calzada : m.suelo, hay ? -BORDILLO : 0);
  if (hay) {
@@ -107,9 +107,9 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
 }
 
 /** La ciudad entera de una vez, sin objetos ni fachadas (Node y tests). */
-export function construirGrafico(zona: Zona, m: Materiales): Grafico {
+export function construirGrafico(zona: Zona, m: Materiales, huecos: readonly Punto[][] = []): Grafico {
  const g = crearGrafico(zona);
- for (const _ of pasosCiudad(g, zona, m));
+ for (const _ of pasosCiudad(g, zona, m, [], null, huecos));
  return g;
 }
 

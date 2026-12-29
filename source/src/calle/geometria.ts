@@ -111,6 +111,55 @@ export function* pasosPoligonos(poligonos: Poligono[], t: Terreno = LLANO): Gene
 }
 export const geometriaPoligonos = (poligonos: Poligono[], t: Terreno = LLANO): THREE.BufferGeometry => deGolpe(pasosPoligonos(poligonos, t));
 
+/** Un polígono convexo cortado por la recta a-b: lo que queda del lado `lado` (1 o −1). Cada vértice, x, y, z. */
+function cortar(poli: V3[], a: Punto, b: Punto, lado: number): V3[] {
+ const d = (p: V3) => lado * ((b[0] - a[0]) * (p[2] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])), r: V3[] = [];
+ poli.forEach((p, i) => {
+  const q = poli[(i + 1) % poli.length], dp = d(p), dq = d(q);
+  if (dp >= 0) r.push(p);
+  if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) { const k = dp / (dp - dq); r.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]); }
+ });
+ return r.length < 3 ? [] : r;
+}
+
+/** El suelo `g` (sin índice) con unos huecos convexos abiertos: lo de dentro se quita y lo de fuera queda a su altura. Si no toca ninguno, el mismo; si no, libera el que recibe. */
+export function perforar(g: THREE.BufferGeometry, huecos: readonly Punto[][]): THREE.BufferGeometry {
+ const pos = g.getAttribute('position').array, nor = g.getAttribute('normal').array, cajas = huecos.map(h => caja(h, 0)), tocan: number[] = [];
+ for (let i = 0; i < pos.length; i += 9) {
+  const x0 = Math.min(pos[i], pos[i + 3], pos[i + 6]), x1 = Math.max(pos[i], pos[i + 3], pos[i + 6]), z0 = Math.min(pos[i + 2], pos[i + 5], pos[i + 8]), z1 = Math.max(pos[i + 2], pos[i + 5], pos[i + 8]);
+  if (cajas.some(([a, b]) => x0 < b[0] && x1 > a[0] && z0 < b[1] && z1 > a[1])) tocan.push(i);
+ }
+ if (!tocan.length) return g;
+ const m = new Malla();
+ for (const i of tocan) {
+  let trozos: V3[][] = [[0, 3, 6].map((k): V3 => [pos[i + k], pos[i + k + 1], pos[i + k + 2]])];
+  for (const h of huecos) {
+   const s = areaConSigno(h) >= 0 ? 1 : -1;
+   trozos = trozos.flatMap(t => {
+    const fuera: V3[][] = [];
+    let dentro = t;
+    for (let k = 0; k < h.length && dentro.length; k++) {
+     const a = h[k], b = h[(k + 1) % h.length], x = cortar(dentro, a, b, -s);
+     if (x.length) fuera.push(x);
+     dentro = cortar(dentro, a, b, s);
+    }
+    return dentro.length ? fuera : [t]; // si no lo pisa, entero
+   });
+  }
+  for (const t of trozos) for (let k = 1; k + 1 < t.length; k++) m.tri(t[0], t[k], t[k + 1], [nor[i], nor[i + 1], nor[i + 2]]);
+ }
+ const nuevos = m.geometria(), r = new THREE.BufferGeometry(), quita = new Set(tocan);
+ for (const n of ['position', 'normal']) {
+  const de = g.getAttribute(n).array, mas = nuevos.getAttribute(n).array, a = new Float32Array(de.length - tocan.length * 9 + mas.length);
+  let o = 0, desde = 0;
+  for (let i = 0; i <= de.length; i += 9) if (i === de.length || quita.has(i)) { a.set((de as Float32Array).subarray(desde, i), o); o += i - desde; desde = i + 9; }
+  a.set(mas, o);
+  r.setAttribute(n, new THREE.BufferAttribute(a, 3));
+ }
+ g.dispose();
+ return r;
+}
+
 /** Los bordillos: una pared por arista de la acera, de la calzada a la acera, que mira a la calzada (fuera del polígono). */
 export function geometriaBordillos(aceras: Poligono[], t: Terreno = LLANO): THREE.BufferGeometry {
  const m = new Malla(), y = -BORDILLO;

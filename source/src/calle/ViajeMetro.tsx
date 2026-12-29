@@ -15,7 +15,7 @@ export function ViajeMetro({ desde, alElegir, aqui, mapa, colocar, dibujar }: Vi
  const botones = useRef(new Map<string, HTMLButtonElement>());
  // La tuya, en la boca en la que estás; las demás, en la que se llega.
  const lejos = (p: Punto) => Math.hypot(p[0] - aqui[0], p[1] - aqui[1]);
- const sitios = ESTACIONES.map(e => ({ id: e.id, nombre: e.nombre, p: e.id === desde.id ? [...e.bocas].sort((a, b) => lejos(a) - lejos(b))[0] : e.bocas[0] }));
+ const sitios = ESTACIONES.map(e => ({ id: e.id, nombre: e.nombre, p: e.id === desde.id ? [...e.bocas].sort((a, b) => lejos(a.p) - lejos(b.p))[0].p : e.bocas[0].p }));
  colocar.current = () => { for (const { id, p } of sitios) { const q = mapa.current?.enPantalla(p), b = botones.current.get(id); if (q && b) b.style.transform = `translate(${q[0]}px, ${q[1]}px) translate(-50%, -17px)`; } };
  const alTeclear = useRef<(e: KeyboardEvent) => void>(() => {});
  alTeclear.current = e => {

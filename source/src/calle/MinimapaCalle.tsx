@@ -7,7 +7,7 @@ import { BOCAS } from './metro.ts';
 import { type Viaje, Rombo, ViajeMetro } from './ViajeMetro.tsx';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
-const bocasDe = (e: Escena) => (e.zona.id === 'malasana' ? BOCAS : []);
+const bocasDe = (e: Escena) => (e.zona.id === 'malasana' ? BOCAS.map(b => b.p) : []);
 
 export function MinimapaCalle({ escena, visible, alAbrir }: { escena: Escena; visible: boolean; alAbrir: () => void }) {
  const lienzo = useRef<HTMLCanvasElement>(null), rotulo = useRef<HTMLSpanElement>(null);

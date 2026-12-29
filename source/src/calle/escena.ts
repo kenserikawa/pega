@@ -37,6 +37,7 @@ import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, paso
 import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
+import { BocasMetro, dibujarRotulosMetro, huecoDe } from './bocas.ts';
 import { alrededor, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, libre, moverCuerpo, ponerObstaculos, recintoEn, salidaDe, sitioDePie, sobreCalzada } from './mundo.ts';
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
@@ -61,7 +62,7 @@ import { PoliciaAjena } from './policiaAjena.ts';
 import type { Visto } from './red/reproductor.ts';
 import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
-import { type Estacion, ESTACIONES, estacionCerca, llegadaA, type NoViaja, porQueNo } from './metro.ts';
+import { BOCAS, type Estacion, ESTACIONES, estacionCerca, llegadaA, type NoViaja, obstaculosBocas, porQueNo } from './metro.ts';
 import type { SitioMonumento, AMedias, EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
 import { crearMuestras, soltarMuestras } from './muestras.ts';
@@ -233,6 +234,7 @@ export class Escena {
  /** Los nombres de las calles en las fachadas; se buscan sus sitios a ratos, en segundo plano. */
  private carteles: Carteles | null = null;
  private rotulosSedes: RotulosSedes | null = null;
+ private bocas: BocasMetro | null = null;
  private bocetos: Proyecciones;
  private proyectada: string | null = null;
  private sedes: { p: Punto; tipo: TipoSede }[] = [];
@@ -470,12 +472,13 @@ export class Escena {
   this.grafico = crearGrafico(zona);
   this.maqueta = new Maqueta(this.contorno, this.grafico.terreno, this.materiales);
   this.escena.add(this.grafico.raiz, this.maqueta.raiz);
-  const monumentos = zona.id === 'malasana' ? [...MONUMENTOS, ...FUENTES] : [], ocupado = obstaculosMonumentos(monumentos);
+  const monumentos = zona.id === 'malasana' ? [...MONUMENTOS, ...FUENTES] : [], ocupado = [...obstaculosMonumentos(monumentos), ...(monumentos.length ? obstaculosBocas() : [])];
   this.sitiosMonumentos = monumentos.filter(m => !m.deOtro).map(m => ({ p: m.p, fuente: !!m.fuente }));
   this.pegables = [...zona.pegables, ...(monumentos.length ? ESCULTURAS : [])];
   this.paredes = [...zona.edificios, ...(monumentos.length ? MUROS : [])];
   this.monumentos = new Monumentos(monumentos, this.grafico.terreno);
   this.escena.add(this.monumentos.raiz);
+  if (zona.id === 'malasana') this.escena.add((this.bocas = new BocasMetro(ESTACIONES, this.grafico.terreno, dibujarRotulosMetro(ESTACIONES))).raiz);
   this.vida = new Vida(this.grafico, { avisar: () => this.programarFondo(), vale: p => !pisaMonumento(ocupado, p) });
   this.escena.add(this.vida.raiz, ...this.vida.pruebas);
   const raizPosteres = new THREE.Group();
@@ -509,7 +512,7 @@ export class Escena {
   * Los objetos, los trazos, el mundo y los programas de la calle se preparan después, en segundo plano.
   */
  async montar(): Promise<void> {
-  const pasos = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null);
+  const pasos = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null, this.bocas ? BOCAS.map(huecoDe) : []);
   const t = performance.now();
   for (let hecho = false; !hecho;) {
    await ceder();
@@ -527,7 +530,7 @@ export class Escena {
  mundo(): Mundo {
   return this.mundoHecho ??= medido('mundo', () => {
    const m = crearMundo(this.zona, this.vallas, this.vallas.length ? RECINTOS : [], this.vallas.length ? MUROS : []);
-   if (this.zona.id === 'malasana') ponerObstaculos(m, obstaculosMonumentos([...MONUMENTOS, ...FUENTES]));
+   if (this.zona.id === 'malasana') ponerObstaculos(m, [...obstaculosMonumentos([...MONUMENTOS, ...FUENTES]), ...obstaculosBocas()]);
    return m;
   });
  }
@@ -1288,7 +1291,7 @@ export class Escena {
 
  /** A la entrada de otra estación: se funde la pantalla y se aparece allí. Dice por qué no, si no se puede. */
  viajar(id: string): NoViaja | null {
-  const no = this.noViaja, e = ESTACIONES.find(x => x.id === id), llega = !no && e && llegadaA(this.mundo(), e);
+  const no = this.noViaja, e = ESTACIONES.find(x => x.id === id), llega = !no && e && llegadaA(e);
   if (no || !llega) return no ?? 'ocupado';
   this.dejarBici(); // aquí: al llegar, se quedaría en el destino
   this.ponerAgachado(false);
@@ -2325,6 +2328,7 @@ export class Escena {
    this.carteles?.ver(null);
    this.rotulosSedes?.ver(null);
    this.monumentos.ver(null);
+   this.bocas?.ver(null);
   }
  }
 
@@ -2392,6 +2396,7 @@ export class Escena {
   this.rotulosSedes?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.vida.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.monumentos.ver(this.modo === 'calle' ? this.calleActual.p : null);
+  this.bocas?.ver(this.modo === 'calle' ? this.calleActual.p : null);
   this.programarFondo();
  }
 
@@ -2542,6 +2547,7 @@ export class Escena {
   this.rotulosSedes?.dispose();
   this.vida.destruir();
   this.monumentos.destruir();
+  this.bocas?.dispose();
   this.quitarMarco();
   this.coche?.dispose();
   for (const x of this.motos) x.dispose();

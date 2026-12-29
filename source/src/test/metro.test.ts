@@ -1,4 +1,4 @@
-// El metro: que las bocas de la lista sean las del barrio, que las tres movidas quepan en su acera, y que se llegue bien a cada una.
+// El metro: que cada boca quepa en su acera, que no se entre andando en el hueco, y que se llegue bien a cada una.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,11 +6,12 @@ import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { expandirVida } from '../../datos/lib/vida.ts';
 import { FUENTES } from '../calle/fuentes.ts';
-import { BOCAS_NUEVAS, conBocasNuevas, ESTACIONES, estacionCerca, llegadaA, porQueNo, vecina } from '../calle/metro.ts';
-import { obstaculosVida } from '../calle/mobiliario.ts';
-import { MONUMENTOS, obstaculosMonumentos } from '../calle/monumentos.ts';
-import { crearMundo, estorbo, libre, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { type Boca, BOCAS, enBoca, ESTACIONES, estacionCerca, llegadaA, obstaculosBocas, porQueNo, REBORDE, sinBocas, vecina } from '../calle/metro.ts';
+import { filtrarVida, obstaculosVida } from '../calle/mobiliario.ts';
+import { MONUMENTOS, obstaculosMonumentos, pisaMonumento } from '../calle/monumentos.ts';
+import { crearMundo, estorbo, libre, moverCuerpo, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
+import { puertaDe, SEDES } from '../calle/sedes.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const Z = zonaReal(), VIDA = expandirVida(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana-vida.json', import.meta.url), 'utf8')));
@@ -21,42 +22,77 @@ const mundo = (vida: typeof VIDA) => {
  return m;
 };
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const ordenadas = (l: readonly Punto[]) => l.map(p => p.join()).sort();
 
 test('diez estaciones, cada una con su nombre', () => {
  assert.equal(ESTACIONES.length, 10);
  for (const k of ['id', 'nombre'] as const) assert.equal(new Set(ESTACIONES.map(e => e[k])).size, 10);
 });
 
-test('las bocas de la lista son las que se dibujan, ni una más ni una menos', () => {
- assert.deepEqual(ordenadas(ESTACIONES.flatMap(e => e.bocas)), ordenadas(conBocasNuevas(VIDA).metros));
+test('trece bocas, y ninguna sale ya con el mobiliario', () => {
+ assert.equal(BOCAS.length, 13);
+ assert.deepEqual(sinBocas(VIDA).metros, []);
  assert.equal(VIDA.metros.length, 13); // no toca lo que le dan
 });
 
-test('las tres bocas movidas caben: en la acera, dentro del barrio y sin nada a 1,2 m', () => {
- const m = mundo(VIDA);
- for (const p of BOCAS_NUEVAS) assert.ok(dentro(p, Z.limite) && libre(m, p) && !sobreCalzada(m, p) && recintoEn(m, p) === null && !estorbo(m, p, 1.2), p.join());
-});
+/** Los puntos de un rectángulo de una boca, en sus medidas, cada 0,3 m como mucho. */
+function* rejilla(b: Boca, x0: number, x1: number, z0: number, z1: number): Generator<Punto> {
+ const n = Math.ceil((x1 - x0) / 0.3), m = Math.ceil((z1 - z0) / 0.3);
+ for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) yield enBoca(b, [x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * j) / m]);
+}
 
-test('a cada estación se llega de pie en la acera, con la boca detrás y a un lado, que no la tape a la cámara, y con calle delante', () => {
- const m = mundo(conBocasNuevas(VIDA));
+test('cada boca cabe en su acera sin pisar la calzada ni nada, con sitio delante y paso por un costado', () => {
+ const m = mundo(sinBocas(filtrarVida(VIDA, p => !pisaMonumento(obstaculosBocas(), p))));
+ const acera = (p: Punto) => dentro(p, Z.limite) && libre(m, p) && !sobreCalzada(m, p) && recintoEn(m, p) === null;
+ for (const e of ESTACIONES) for (const b of e.bocas) {
+  const w = b.ancho / 2, l = b.largo / 2, que = `${e.nombre} ${b.p}`;
+  for (const p of rejilla(b, -w, w, -l, l)) assert.ok(acera(p) && !estorbo(m, p, 0.05), `${que}: no cabe en ${p}`);
+  for (const p of rejilla(b, -0.7, 0.7, l, l + 1.6)) assert.ok(acera(p) && !estorbo(m, p, 0.2), `${que}: sin sitio delante`);
+  assert.ok([1, -1].some(s => [...rejilla(b, s > 0 ? w : -w - 1.2, s > 0 ? w + 1.2 : -w, -l, l)].every(acera)), `${que}: no deja paso`);
+  for (const x of Z.pegables) assert.ok(!enRectangulo(b, x.p, 0.2), `${que}: farola o señal en ${x.p}`);
+  for (const s of SEDES) { const q = puertaDe(m, s); assert.ok(!q || !enRectangulo(b, q.sale, 0.8), `${que}: tapa una sede`); }
+ }
+});
+const enRectangulo = (b: Boca, p: Punto, mas: number) => {
+ const dx = p[0] - b.p[0], dz = p[1] - b.p[1], s = Math.sin(b.rumbo), c = Math.cos(b.rumbo);
+ return Math.abs(dx * c - dz * s) < b.ancho / 2 + mas && Math.abs(dx * s + dz * c) < b.largo / 2 + mas;
+};
+
+test('a cada estación se llega como quien acaba de subir: delante de su entrada, de espaldas a ella y con calle delante', () => {
+ const m = mundo(sinBocas(VIDA));
+ ponerObstaculos(m, obstaculosBocas());
  for (const e of ESTACIONES) {
-  const x = llegadaA(m, e);
-  assert.ok(x, e.nombre);
-  const { p, rumbo } = x, boca = e.bocas[0], d = lejos(p, boca), delante: Punto = [p[0] + Math.sin(rumbo), p[1] + Math.cos(rumbo)];
+  const { p, rumbo } = llegadaA(e), b = e.bocas[0];
+  assert.ok(Math.abs(lejos(p, b.p) - b.largo / 2 - 1) < 1e-6 && rumbo === b.rumbo, e.nombre);
   assert.ok(dentro(p, Z.limite) && libre(m, p) && !estorbo(m, p, 0.4) && !sobreCalzada(m, p) && recintoEn(m, p) === null, e.nombre);
-  assert.ok(d >= 1.19 && d <= 2.51, `${e.nombre}: a ${d} m`);
-  const atras = -((boca[0] - p[0]) * Math.sin(rumbo) + (boca[1] - p[1]) * Math.cos(rumbo)) / d; // 1: justo detrás; 0: al lado
-  assert.ok(atras > 0.3 && atras < 0.6, `${e.nombre}: la boca queda a ${atras}`);
-  assert.ok(vistaLibre(m, p, delante, 4) >= 4, `${e.nombre}: pared delante`);
+  assert.ok(vistaLibre(m, p, [p[0] + Math.sin(rumbo), p[1] + Math.cos(rumbo)], 4) >= 4, `${e.nombre}: pared delante`);
   assert.equal(estacionCerca(p)?.id, e.id);
  }
 });
 
-test('la boca se tiene a mano a 3 m o menos', () => {
- const [x, z] = ESTACIONES.find(e => e.id === 'tribunal')!.bocas[0];
- assert.equal(estacionCerca([x - 2.9, z])?.id, 'tribunal');
- assert.equal(estacionCerca([x - 3.1, z]), null);
+test('el metro se coge por delante, no por detrás ni desde el costado de la barandilla', () => {
+ for (const e of ESTACIONES) for (const b of e.bocas) {
+  const l = b.largo / 2, w = b.ancho / 2;
+  assert.equal(estacionCerca(enBoca(b, [0, l + 2.9]))?.id, e.id);
+  assert.equal(estacionCerca(enBoca(b, [0, l + 3.1])), null);
+  for (const q of [[0, -l - 0.6], [w + 0.6, 0], [-w - 0.6, 0], [w + 0.5, l - 1.5]] as Punto[]) assert.equal(estacionCerca(enBoca(b, q)), null, e.nombre);
+ }
+});
+
+test('al hueco no se entra andando, desde ningún lado', () => {
+ const m = mundo(sinBocas(VIDA));
+ ponerObstaculos(m, obstaculosBocas());
+ for (const b of BOCAS) for (let k = 0; k < 24; k++) {
+  const a = (k / 24) * 2 * Math.PI, r = Math.hypot(b.ancho, b.largo) / 2 + 0.6;
+  let p = enBoca(b, [Math.sin(a) * r, Math.cos(a) * r]);
+  if (!libre(m, p)) continue;
+  for (let i = 0; i < 80; i++) {
+   const d = lejos(p, b.p);
+   if (d < 0.1) break;
+   p = moverCuerpo(m, p, [((b.p[0] - p[0]) / d) * 0.1, ((b.p[1] - p[1]) / d) * 0.1]);
+   const dx = p[0] - b.p[0], dz = p[1] - b.p[1], x = dx * Math.cos(b.rumbo) - dz * Math.sin(b.rumbo), z = dx * Math.sin(b.rumbo) + dz * Math.cos(b.rumbo);
+   assert.ok(Math.abs(x) > b.ancho / 2 || z < -b.largo / 2 || z > b.largo / 2 - REBORDE, `${b.p}: dentro, en ${x}, ${z}`);
+  }
+ }
 });
 
 test('no se viaja con la policía o un vigilante detrás, ni a medio hacer otra cosa; manda la policía', () => {
@@ -74,7 +110,7 @@ test('con las flechas se pasa a la más cercana de ese lado, y si no hay ninguna
 });
 
 test('a todas las estaciones se llega con las flechas, desde cualquiera', () => {
- const lista = ESTACIONES.map(e => ({ id: e.id, p: e.bocas[0] })), flechas: Punto[] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+ const lista = ESTACIONES.map(e => ({ id: e.id, p: e.bocas[0].p })), flechas: Punto[] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
  for (const origen of lista) {
   const resto = lista.filter(x => x.id !== origen.id), vistas = new Set([origen.id]), cola = [origen];
   for (let x = cola.pop(); x; x = cola.pop()) for (const h of flechas) { const id = vecina(x.p, h, resto); if (id && !vistas.has(id)) { vistas.add(id); cola.push(lista.find(y => y.id === id)!); } }

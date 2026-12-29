@@ -34,10 +34,10 @@ Corregido al hacer el plan, con las escaleras de OpenStreetMap (consulta a Overp
 | Plaza de España, Reyes | −198,4, 180,8 | 123° | a 1,2 m |
 | Plaza de España, Princesa | −217,9, 179,9 | −129° | en su sitio |
 | Plaza de España, Coliseum | −184,5, 216,2 | 50° | en su sitio |
-| Noviciado (2,6 × 5 m) | 81, −21,6 | 166° | en su sitio |
-| Noviciado, Ministerio de Justicia | 87,7, 108,3 | −4° | a 15,6 m, en la acera de enfrente |
+| Noviciado | 79,8, −21,6 | 166° | a 1 m |
+| Noviciado, Ministerio de Justicia (2,6 × 5 m) | 87,9, 113,9 | −4° | a unos 11 m, en la acera de enfrente |
 | San Bernardo | 181,2, −468,5 | 102° | a 43 m: la primera acera ancha dentro del barrio |
-| Bilbao | 515,4, −372,2 | −64° | a 28 m, por lo mismo |
+| Bilbao | 515,8, −371,7 | −67° | a 28 m, por lo mismo |
 | Tribunal | 618,3, −36,8 | −163° | en su sitio |
 | Gran Vía | 546,1, 575,9 | 85° | en su sitio |
 | Callao | 192,7, 535,1 | −134° | en su sitio |
