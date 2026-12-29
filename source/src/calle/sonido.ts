@@ -1,9 +1,9 @@
-// El sonido del juego, hecho con Web Audio: nada se descarga. Las latas que suenan en la mochila a cada paso, el roce de sacar y guardar
+// El sonido del juego, hecho con Web Audio: nada se descarga. El paso (con las latas de la mochila, si lleva más de una), el roce de sacar y guardar
 // la lata, la bolita al agitarla, el clic del tapón y el siseo del spray. Hay un solo AudioContext, que no se crea hasta el primer toque
 // o la primera tecla; calla con la pestaña oculta y con el silencio puesto, que se recuerda.
 import { AJUSTES } from './ajustes.ts';
 
-export type Sonido = 'paso' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda';
+export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda';
 /** Dónde se recuerda el silencio: aparte de lo pintado y lo pegado (estrato.v2:…), que no se toca. */
 export const CLAVE_SILENCIO = 'agua.silencio';
 const { sonido: S } = AJUSTES;
@@ -13,8 +13,11 @@ export function siseoDe(grosor: number): { hz: number; q: number; fuerza: number
  const [fina, , ancha] = AJUSTES.boquillas.map(b => b.grosor), k = Math.max(0, Math.min(1, Math.log(grosor / fina) / Math.log(ancha / fina)));
  return { hz: S.siseo.fina * Math.pow(S.siseo.ancha / S.siseo.fina, k), q: 2.4 - 1.4 * k, fuerza: 0.55 + 0.45 * k };
 }
-/** Lo fuerte que suenan las latas con un paso a `v` m/s: nada parado, a medias andando y del todo corriendo. */
+/** Lo fuerte que suena un paso a `v` m/s: nada parado, a medias andando y del todo corriendo. */
 export const golpeDe = (v: number): number => (v < 0.3 ? 0 : Math.max(0.25, Math.min(1, v / 7)));
+
+/** Cómo suena una pisada con `latas` en la mochila: el metal es de dos que se tocan; con una o ninguna queda la suela. */
+export const pasoDe = (latas: number): Sonido => (latas < 2 ? 'suela' : latas < 3 ? 'paso' : 'lleno');
 
 type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 
@@ -103,10 +106,14 @@ export class Sonidos {
  sonar(s: Sonido, fuerza = 1, n = 0): void {
   if (!this.suena || fuerza <= 0) return;
   const t = this.ctx!.currentTime + 0.005, vario = 1 + 0.07 * Math.sin(n * 2.4);
-  if (s === 'paso') {
+  if (s === 'suela') this.soplo(t, S.suela.dura, S.suela.hz * vario, 0.7, S.suela.fuerza * fuerza, 'lowpass');
+  else if (s === 'paso' || s === 'lleno' || s === 'asienta') {
    // Las latas, apretadas en la mochila: un solo golpe seco y sordo, con un toque de metal que no llega a sonar como nota.
-   this.soplo(t, S.paso.dura, S.paso.hz * vario, 0.9, S.paso.fuerza * fuerza);
-   this.tin(t, 1300 * vario, 0.012, 0.12 * S.paso.fuerza * fuerza);
+   const f = S.paso.fuerza * fuerza * (s === 'lleno' ? S.lleno.paso : s === 'asienta' ? S.asienta : 1);
+   this.soplo(t, S.paso.dura, S.paso.hz * vario, 0.9, f);
+   this.tin(t, 1300 * vario, 0.012, 0.12 * f);
+   // Con tres pesa más: el mismo golpe con algo de grave debajo, no más fuerte.
+   if (s === 'lleno') this.soplo(t, S.lleno.dura, S.lleno.hz * vario, 0.9, S.lleno.fuerza * fuerza);
   } else if (s === 'sacar' || s === 'guardar') {
    // La tela de la mochila: un roce que sube al sacar y baja al guardar, y la lata que toca a las otras.
    this.soplo(t, 0.2, s === 'sacar' ? [700, 2600] : [2400, 600], 0.9, 0.8);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { Lata } from '../calle/lata.ts';
 import { poseLata, poseReposo } from '../calle/poses.ts';
-import { CLAVE_SILENCIO, golpeDe, siseoDe, Sonidos } from '../calle/sonido.ts';
+import { CLAVE_SILENCIO, golpeDe, pasoDe, siseoDe, Sonidos } from '../calle/sonido.ts';
 
 const { lata: L, boquillas } = AJUSTES, [FINA, NORMAL, ANCHA] = boquillas.map(b => b.grosor);
 function nueva() {
@@ -100,15 +100,15 @@ test('el gesto mueve solo el brazo derecho y el tronco, y sin peso no cambia nad
 // ---------- el sonido ----------
 
 function falso() {
- const hechos: { estado: string; nodos: number }[] = [];
+ const hechos: { estado: string; nodos: number; osciladores: number }[] = [];
  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
  const nodo = (c: { nodos: number }) => { c.nodos++; const n: Record<string, unknown> = { connect: (x: unknown) => x, start() {}, stop() {}, gain: param(), frequency: param(), Q: param() }; return n; };
  const crear = () => {
-  const c = { estado: 'running', nodos: 0 };
+  const c = { estado: 'running', nodos: 0, osciladores: 0 };
   hechos.push(c);
   return {
    get state() { return c.estado; }, sampleRate: 8000, currentTime: 0, destination: {},
-   createGain: () => nodo(c), createBiquadFilter: () => nodo(c), createOscillator: () => nodo(c), createBufferSource: () => nodo(c),
+   createGain: () => nodo(c), createBiquadFilter: () => nodo(c), createOscillator: () => (c.osciladores++, nodo(c)), createBufferSource: () => nodo(c),
    createBuffer: (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) }),
    suspend: async () => { c.estado = 'suspended'; }, resume: async () => { c.estado = 'running'; }, close: async () => { c.estado = 'closed'; },
   } as unknown as AudioContext;
@@ -170,4 +170,15 @@ test('el spray suena más agudo con la boquilla fina y más ancho y fuerte con l
  assert.ok(f.fuerza < a.fuerza);
  assert.equal(golpeDe(0), 0);
  assert.ok(golpeDe(2) > 0 && golpeDe(2) < golpeDe(6) && golpeDe(8) === 1);
+});
+
+test('el paso suena según las latas que lleva: con una o ninguna, solo la suela, floja y sin metal; con tres, más lleno que con dos', () => {
+ assert.deepEqual([0, 1, 2, 3].map(pasoDe), ['suela', 'suela', 'paso', 'lleno']);
+ const f = falso(), s = new Sonidos({ crear: f.crear, almacen: f.almacen, oculta: () => false });
+ s.despertar();
+ const metal = (que: Parameters<Sonidos['sonar']>[0]) => { const c = f.hechos[0], n = c.osciladores; s.sonar(que, 1); return c.osciladores - n; };
+ assert.equal(metal('suela'), 0);
+ assert.equal(metal('paso'), 1);
+ assert.equal(metal('lleno'), 1);
+ assert.equal(metal('asienta'), 1);
 });

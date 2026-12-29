@@ -204,16 +204,20 @@ export class Muneco {
   pelvis.quaternion.copy(this.grupo.quaternion.clone().invert().multiply(f.q.clone().slerp(a.q, k)));
  }
 
- private puesto: THREE.Mesh[] = [];
- /** Algo que lleva encima y se desvanece con él (su material, que ha de ser solo suyo, tiene que ser transparente). */
- llevar(hueso: string, m: THREE.Mesh): void { this.hueso(hueso).add(m); this.puesto.push(m); }
+ private puesto: { m: THREE.Mesh; deja: () => number }[] = [];
+ /** Algo que lleva encima y se desvanece con él (su material, que ha de ser solo suyo, tiene que ser transparente). `deja`: su propia opacidad, si no va siempre entero. */
+ llevar(hueso: string, m: THREE.Mesh, deja = () => 1): void { this.hueso(hueso).add(m); this.puesto.push({ m, deja }); }
 
  /** De 1 (entero) a 0 (no se dibuja). A medias va en la capa de los trazos, que no entra en la pasada de contornos; con `silueta`, el contorno se queda. */
  opacidad(o: number, silueta = false): void {
   this.grupo.visible = o > 0;
   (this.malla.material as THREE.MeshToonMaterial).opacity = o;
   this.malla.layers.set(o < 1 && !silueta ? CAPA_TRAZOS : 0);
-  for (const m of this.puesto) { (m.material as THREE.MeshToonMaterial).opacity = o; m.layers.mask = this.malla.layers.mask; }
+  for (const { m, deja } of this.puesto) {
+   const d = deja();
+   (m.material as THREE.MeshToonMaterial).opacity = o * d;
+   if (d < 1) m.layers.set(CAPA_TRAZOS); else m.layers.mask = this.malla.layers.mask;
+  }
  }
 
  /** Su reflejo en los escaparates. Se hace la primera vez que se pide, con lo que lleve encima en ese momento. */

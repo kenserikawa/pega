@@ -1,0 +1,114 @@
+// Las latas que hay por la calle: unas pocas en la acera, que se cogen al pasar por encima, y las que se caen de la mochila porque no caben.
+import * as THREE from 'three';
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from './ajustes.ts';
+import { GRAVEDAD } from './fisica.ts';
+import { ALTO_LATA, formaLata, RADIO_LATA } from './mochila.ts';
+import { alturaSuelo, libre, moverCuerpo, type Mundo, puntosDeAcera } from './mundo.ts';
+import { AMARILLO, NEGRO } from './paleta.ts';
+
+const { latasCalle: C, latas: { caben: CABEN } } = AJUSTES;
+
+/** Lo que pasa al coger una lata llevando `latas`: una más o, si no cabe, se cae una. */
+export const alLlegar = (latas: number): { latas: number; cae: boolean } => (latas < CABEN ? { latas: latas + 1, cae: false } : { latas, cae: true });
+
+/** `cae`: aún por el aire o rodando. `tumbada`: las que se han caído; las otras están de pie. `suelta`: ya se puede coger. `giro`, lo que ha rodado (rad). */
+export type LataSuelta = { id: number; p: Punto; y: number; rumbo: number; cae: boolean; tumbada: boolean; suelta: boolean; v: Punto; vy: number; botes: number; giro: number };
+
+const ESPALDA = 0.32, ALTURA = 1.45;         // m detrás del cuerpo y sobre el suelo: de dónde sale la que se cae
+const SALE = 1.1, SUBE = 1.4;                // m/s hacia atrás y hacia arriba
+const REBOTE = 0.3, RUEDA = 1.6;             // lo que le queda de velocidad en cada bote, y m/s² que pierde rodando
+const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+export class LatasCalle {
+ latas: LataSuelta[] = [];
+ /** Una de las que se caen da en el suelo. */
+ alSuelo: (() => void) | null = null;
+ private m: Mundo;
+ private azar: () => number;
+ private falta = 0;
+ private serie = 0;
+
+ constructor(m: Mundo, azar: () => number) { this.m = m; this.azar = azar; }
+
+ /** Un fotograma. `coge`: si puede cogerlas (de pie y con las manos libres). `seVe`: si se vería aparecer una en p. Devuelve cuántas ha cogido. */
+ avanzar(dt: number, yo: Punto, coge: boolean, seVe: (p: Punto) => boolean): number {
+  let cogidas = 0;
+  this.latas = this.latas.filter(l => {
+   const d = lejos(l.p, yo);
+   if (d > C.seVa) return false;
+   if (l.cae) { this.caida(l, dt); return true; }
+   if (!l.suelta) { l.suelta = d > C.aparta; return true; }
+   if (!coge || cogidas || d > C.alcance || Math.abs(l.y - alturaSuelo(this.m, yo)) > 1) return true;
+   cogidas++;
+   return false;
+  });
+  this.falta -= dt;
+  if (this.falta <= 0) { this.falta = C.cada; if (this.latas.filter(l => !l.tumbada).length < C.aLaVez && this.latas.length < C.maximo) this.nacer(yo, seVe); }
+  return cogidas;
+ }
+
+ /** Una que no cabe: sale por detrás del que está en `p` mirando a `rumbo`. Con `quieto` («reducir movimiento») está ya en el suelo. */
+ caer(p: Punto, rumbo: number, quieto: boolean): void {
+  if (this.latas.length >= C.maximo) this.latas.splice(this.latas.findIndex(l => l.tumbada), 1); // la que lleva más tiempo caída
+  // Hacia atrás y hacia un lado: la cámara va justo detrás.
+  const x = this.azar() - 0.5, a = rumbo + Math.PI + (x < 0 ? -1 : 1) * (0.7 + Math.abs(x)), atras: Punto = [Math.sin(rumbo + Math.PI), Math.cos(rumbo + Math.PI)];
+  const q = moverCuerpo(this.m, p, [atras[0] * (quieto ? 2 : 1) * ESPALDA, atras[1] * (quieto ? 2 : 1) * ESPALDA]), suelo = alturaSuelo(this.m, q);
+  this.latas.push({ id: ++this.serie, p: q, y: quieto ? suelo : suelo + ALTURA, rumbo: a, cae: !quieto, tumbada: true, suelta: false, v: [Math.sin(a) * SALE, Math.cos(a) * SALE], vy: SUBE, botes: 0, giro: 0 });
+ }
+
+ private caida(l: LataSuelta, dt: number): void {
+  const antes = l.p;
+  l.p = moverCuerpo(this.m, l.p, [l.v[0] * dt, l.v[1] * dt]);
+  const suelo = alturaSuelo(this.m, l.p), v = Math.hypot(...l.v);
+  l.giro += lejos(antes, l.p) / (RADIO_LATA * C.tamano);
+  if (l.botes < 3) {
+   l.vy -= GRAVEDAD * dt; l.y += l.vy * dt;
+   if (l.y > suelo) return;
+   if (!l.botes++) this.alSuelo?.();
+   l.y = suelo; l.vy = Math.abs(l.vy) * REBOTE;
+   return;
+  }
+  // Rodando, hasta pararse.
+  l.y = suelo;
+  const queda = Math.max(0, v - RUEDA * dt);
+  l.v = v ? [(l.v[0] / v) * queda, (l.v[1] / v) * queda] : [0, 0];
+  if (!queda) l.cae = false;
+ }
+
+ private nacer(yo: Punto, seVe: (p: Punto) => boolean): void {
+  for (let k = 0; k < 4; k++) {
+   const a = this.azar() * 2 * Math.PI, d = C.cerca + 3 + this.azar() * (C.lejos - C.cerca - 6);
+   const q: Punto | undefined = puntosDeAcera(this.m, [yo[0] + Math.sin(a) * d, yo[1] + Math.cos(a) * d], 3).next().value;
+   if (!q || !libre(this.m, q) || lejos(q, yo) < C.cerca || lejos(q, yo) > C.lejos || seVe(q) || this.latas.some(l => lejos(l.p, q) < C.entre)) continue;
+   this.latas.push({ id: ++this.serie, p: q, y: alturaSuelo(this.m, q), rumbo: this.azar() * 2 * Math.PI, cae: false, tumbada: false, suelta: true, v: [0, 0], vy: 0, botes: 0, giro: 0 });
+   return;
+  }
+ }
+
+ vaciar(): void { this.latas = []; this.falta = 0; }
+}
+
+const q = new THREE.Quaternion(), giro = new THREE.Euler(), donde = new THREE.Vector3(), escala = new THREE.Vector3().setScalar(C.tamano), matriz = new THREE.Matrix4(), centro = new THREE.Matrix4().makeTranslation(0, -ALTO_LATA / 2, 0);
+
+/** Todas en una sola malla. En amarillo y negro, como todo lo que se puede coger o usar. */
+export class DibujoLatas {
+ readonly malla: THREE.InstancedMesh;
+ constructor(cosas: THREE.Material) {
+  this.malla = new THREE.InstancedMesh(formaLata(AMARILLO, NEGRO), cosas, C.maximo);
+  this.malla.name = 'latasCalle';
+  this.malla.frustumCulled = false; // están repartidas: se dibujan solo las que se ven
+  this.malla.count = 0; this.malla.visible = false;
+ }
+ poner(latas: LataSuelta[]): void {
+  latas.forEach((l, i) => {
+   // De pie sobre el culo; caída, tumbada de través a hacia donde rueda.
+   if (l.tumbada) q.setFromEuler(giro.set(l.giro, l.rumbo, Math.PI / 2, 'YXZ')); else q.setFromEuler(giro.set(0, l.rumbo, 0, 'YXZ'));
+   donde.set(l.p[0], l.y + (l.tumbada ? RADIO_LATA : ALTO_LATA / 2) * C.tamano, l.p[1]);
+   this.malla.setMatrixAt(i, matriz.compose(donde, q, escala).multiply(centro));
+  });
+  this.malla.count = latas.length; this.malla.visible = latas.length > 0;
+  if (latas.length) this.malla.instanceMatrix.needsUpdate = true;
+ }
+ dispose(): void { this.malla.geometry.dispose(); this.malla.dispose(); }
+}
