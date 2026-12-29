@@ -12,6 +12,8 @@ export class Directo {
  private grabador = new Grabador();
  private reproductor = new Reproductor();
  private cada = 0;
+ /** Lo que lleva puesto cada cual, que llega con su recorrido. */
+ private aspectos = new Map<number, string>();
  private enviar: (m: DelNavegador) => unknown;
  private ahora: () => number;
  /** `de` le ha tirado una lata a tu policía `poli`. */
@@ -34,13 +36,17 @@ export class Directo {
   if (!m) {
    this.ritmo(0);
    this.reproductor.vaciar();
+   this.aspectos.clear();
    this.alCortar?.();
   } else if (m.t === 'ritmo') this.ritmo(m.cada);
-  else if (m.t === 'sefue') this.reproductor.sefue(m.quien);
+  else if (m.t === 'sefue') { this.reproductor.sefue(m.quien); this.aspectos.delete(m.quien); }
   else if (m.t === 'lata') this.alLata?.(m.de, m.poli);
   else if (m.t === 'coger') this.enviar({ t: 'dado', a: m.de, poli: m.poli, si: this.alPedir?.(m.de, m.poli) ?? false });
   else if (m.t === 'dado') this.alContestar?.(m.de, m.poli, m.si);
-  else this.reproductor.recibir(m.quien, leerRuta(m.tramo) ?? [], this.ahora(), { cada: m.cada, policia: leerPolicia(m.policia) });
+  else {
+   if (m.aspecto) this.aspectos.set(m.quien, m.aspecto); else this.aspectos.delete(m.quien);
+   this.reproductor.recibir(m.quien, leerRuta(m.tramo) ?? [], this.ahora(), { cada: m.cada, policia: leerPolicia(m.policia) });
+  }
  }
 
  private ritmo(cada: number) {
@@ -71,5 +77,9 @@ export class Directo {
  retrasoDe(quien: number): number { return this.reproductor.retrasoDe(quien); }
 
  /** Dónde se ve ahora a cada cual. */
- en(): Visto[] { return this.reproductor.en(this.ahora()); }
+ en(): Visto[] {
+  const vistos = this.reproductor.en(this.ahora());
+  for (const v of vistos) { const a = this.aspectos.get(v.quien); if (a) v.aspecto = a; }
+  return vistos;
+ }
 }

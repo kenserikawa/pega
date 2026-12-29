@@ -1,0 +1,95 @@
+// La cuenta, para React: quién hay dentro, su perfil y lo que puede hacer. Sin cuentas configuradas (config.ts) no hace nada.
+import { useCallback, useEffect, useState } from 'react';
+import { claveLocal } from '../calle/guardado.ts';
+import { HAY_CUENTAS, SUPABASE_CLAVE, SUPABASE_URL } from './config.ts';
+import { type NoApodo, type Perfil, Perfiles, type Puesto } from './perfil.ts';
+import { Cuenta } from './sesion.ts';
+
+const almacen = (cual: 'localStorage' | 'sessionStorage'): Storage | null => { try { return window[cual]; } catch { return null; } };
+
+/** Una por página: la sesión es de todas las pestañas. */
+let partes: { cuenta: Cuenta; perfiles: Perfiles; vuelta: Promise<boolean> } | null = null;
+function montar() {
+ if (partes || !HAY_CUENTAS) return partes;
+ const traer = (url: string, init: RequestInit) => fetch(url, init);
+ const cuenta = new Cuenta({
+  url: SUPABASE_URL, clave: SUPABASE_CLAVE, almacen: almacen('localStorage'), temporal: almacen('sessionStorage'), nombre: claveLocal(location.pathname, 'sesion'),
+  traer, ahora: () => Date.now(), azar: b => crypto.getRandomValues(b), resumir: t => crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)),
+ });
+ const perfiles = new Perfiles({ url: SUPABASE_URL, clave: SUPABASE_CLAVE, traer, token: () => cuenta.token() });
+ // si se vuelve de Google, se termina de entrar y se quita el código de la barra; lo que se resuelve es si ha fallado
+ const vuelta = cuenta.volver(location.href).then(r => {
+  if (r) history.replaceState(history.state, '', r.limpia);
+  return r?.fallo ?? false;
+ }, () => true);
+ return partes = { cuenta, perfiles, vuelta };
+}
+
+export type MiCuenta = {
+ /** Si esta web tiene cuentas. Sin ellas, lo demás no cuenta. */
+ hay: boolean;
+ /** Ya se sabe si hay sesión y, si la hay, se ha intentado leer el perfil. */
+ lista: boolean;
+ dentro: boolean;
+ id: string | null;
+ /** null hasta leerlo, o si no se ha podido. */
+ perfil: Perfil | null;
+ /** No se ha podido entrar al volver de Google. */
+ fallo: boolean;
+ entrar(): void;
+ salir(): void;
+ ponerApodo(apodo: string): Promise<NoApodo | null>;
+ ponerAspecto(aspecto: string): Promise<boolean>;
+ marcador(): Promise<Puesto[]>;
+ /** Una pieza más en la racha online, y que te han pillado. No esperan a nada ni fallan. */
+ pieza(): void;
+ perdida(): void;
+ token(): Promise<string | null>;
+};
+
+export function useCuenta(): MiCuenta {
+ const [p] = useState(montar);
+ const [lista, setLista] = useState(!p), [dentro, setDentro] = useState(p?.cuenta.dentro ?? false), [perfil, setPerfil] = useState<Perfil | null>(null), [fallo, setFallo] = useState(false);
+
+ useEffect(() => {
+  if (!p) return;
+  let vivo = true;
+  const leer = async () => {
+   const hay = p.cuenta.dentro, perfil = hay ? await p.perfiles.leer() : null;
+   if (!vivo) return;
+   setDentro(p.cuenta.dentro); setPerfil(p.cuenta.dentro ? perfil : null); setLista(true);
+  };
+  p.cuenta.alCambiar = () => { setDentro(p.cuenta.dentro); if (!p.cuenta.dentro) setPerfil(null); void leer(); };
+  void p.vuelta.then(f => { if (vivo) setFallo(f); return leer(); });
+  const otraPestana = (e: StorageEvent) => { if (e.key === null || e.key.endsWith(':sesion')) p.cuenta.mirar(); };
+  window.addEventListener('storage', otraPestana);
+  return () => { vivo = false; p.cuenta.alCambiar = () => {}; window.removeEventListener('storage', otraPestana); };
+ }, [p]);
+
+ const entrar = useCallback(() => {
+  if (!p) return;
+  const vuelta = new URL(location.href);
+  vuelta.hash = '';
+  void p.cuenta.irAGoogle(vuelta.href).then(u => location.assign(u));
+ }, [p]);
+ const salir = useCallback(() => p?.cuenta.salir(), [p]);
+ const ponerApodo = useCallback(async (apodo: string) => {
+  const id = p?.cuenta.id;
+  if (!p || !id) return 'fallo' as const;
+  const no = await p.perfiles.ponerApodo(id, apodo);
+  if (!no) setPerfil(x => x && { ...x, apodo });
+  return no;
+ }, [p]);
+ const ponerAspecto = useCallback(async (aspecto: string) => {
+  const id = p?.cuenta.id;
+  if (!p || !id || !(await p.perfiles.ponerAspecto(id, aspecto))) return false;
+  setPerfil(x => x && { ...x, aspecto });
+  return true;
+ }, [p]);
+ const marcador = useCallback(async () => (p ? p.perfiles.marcador() : []), [p]);
+ const pieza = useCallback(() => { void p?.perfiles.pieza().then(r => { if (r) setPerfil(x => x && { ...x, ...r }); }); }, [p]);
+ const perdida = useCallback(() => { void p?.perfiles.perdida().then(() => setPerfil(x => x && { ...x, racha: 0 })); }, [p]);
+ const token = useCallback(async () => { try { return await p?.cuenta.token() ?? null; } catch (e) { throw e instanceof Error ? e : new Error('sin red'); } }, [p]);
+
+ return { hay: !!p, lista, dentro, id: dentro ? p?.cuenta.id ?? null : null, perfil, fallo, entrar, salir, ponerApodo, ponerAspecto, marcador, pieza, perdida, token };
+}

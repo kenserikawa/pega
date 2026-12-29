@@ -6,6 +6,7 @@ import { expandirZona, type ZonaCompacta } from '../../source/datos/lib/compacto
 import { leerDelNavegador } from '../../source/src/comun/protocolo.ts';
 import { indiceDe, type Indice } from '../../source/src/comun/sitio.ts';
 import { Barrio, type Conexion, type Ficha, type Sql } from './barrio.ts';
+import { correos, Cuentas } from './cuenta.ts';
 import { type Ajustes, claveDe, llenaPara, Llegadas, rechazo, redDe, ZONA } from './puerta.ts';
 
 interface Env extends Ajustes {
@@ -70,8 +71,10 @@ export class Zona extends DurableObject<Env> {
    filas: () => this.filas,
    transaccion: f => ctx.storage.transactionSync(f),
   };
+  const cuentas = env.SUPABASE_URL && env.SUPABASE_CLAVE ? new Cuentas({ url: env.SUPABASE_URL, clave: env.SUPABASE_CLAVE, invitados: correos(env.INVITADOS) }) : null;
   this.barrio = new Barrio(sql, zonaPerezosa(), {
    clave: claveDe(env),
+   ...(cuentas && { cuentas: token => cuentas.entrar(token) }),
    ahora: () => Date.now(),
    conexiones: () => this.abiertas(),
   });

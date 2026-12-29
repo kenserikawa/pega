@@ -270,3 +270,23 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-leccion{position:absolute;z-index:11;left:0;right:0;top:calc(132px + env(safe-area-inset-top));width:max-content;max-width:calc(100% - 24px);margin:0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#ffd23f;border:2px solid #16151c;box-shadow:3px 3px 0 #16151c;color:#16151c;font-size:20px;pointer-events:none}
 .calle-leccion svg{display:block;width:60px;height:50px}
 .calle-escritorio .calle-leccion{top:70px}
+.calle-menu-nota{display:flex;align-items:center;gap:6px;margin:-4px 0 0;font-size:12px;line-height:1.4;color:#16151c}
+.calle-menu-nota svg{flex:none}
+.calle-menu-enlace{padding:0;border:0;background:none;font:inherit;color:#1f3fae;text-decoration:underline;cursor:pointer}
+.calle-menu-cuenta{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:2px solid #16151c}
+.calle-menu-cuenta p{margin:0;font-size:13px;line-height:1.4}
+.calle-menu-pestanas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.calle-menu .calle-menu-pestanas .calle-boton{min-height:44px;gap:6px}
+.calle-menu .calle-boton[aria-expanded=true]{background:#16151c;color:#fff}
+.calle-menu-apodo{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:2px solid #16151c;font-size:13px}
+.calle-menu-apodo div{display:flex;gap:8px}
+.calle-menu-apodo input,.calle-menu-aspecto select{flex:1;min-width:0;min-height:44px;box-sizing:border-box;padding:0 10px;border:2px solid #16151c;background:#fff;color:#16151c;font:inherit;font-size:16px}
+.calle-menu-apodo p,.calle-menu-aspecto p[role=alert]{margin:0;color:#d3122c;font-size:12px}
+.calle-menu-marcador{list-style:none;margin:0;padding:0;font-size:13px;max-height:220px;overflow:auto;border:2px solid #16151c}
+.calle-menu-marcador li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;padding:6px 8px}
+.calle-menu-marcador li+li{border-top:1px solid #dfe6f6}
+.calle-menu-marcador li.calle-yo{background:#ffd23f}
+.calle-menu-marcador i{font-style:normal;font-weight:700}
+.calle-menu-aspecto{display:flex;flex-direction:column;gap:8px}
+.calle-menu-aspecto label{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.calle-menu-aspecto select:disabled{opacity:.55}

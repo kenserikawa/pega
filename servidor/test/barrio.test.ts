@@ -10,6 +10,7 @@ import { escribirRuta } from '../../source/src/comun/recorrido.ts';
 import { indiceDe } from '../../source/src/comun/sitio.ts';
 import { caja4, edificio, farola } from '../../source/src/test/zonaPrueba.ts';
 import { Barrio, type Conexion, type Ficha, type Filas, type Sql } from '../src/barrio.ts';
+import type { Entrada } from '../src/cuenta.ts';
 
 const ZONA = indiceDe({
  edificios: [edificio('a', caja4(10, 10, 110, 110)), edificio('b', caja4(410, 10, 510, 110))],
@@ -1183,4 +1184,68 @@ test('el tamaño de pósters y pegatinas llega a los demás, y sigue ahí con el
  await ana.quita(sobra.id); // quitar rehace el cuadro
  m.despertar();
  assert.deepEqual(tams(await deCero(m)), ['g', 'p', undefined, 'p']);
+});
+
+test('con cuentas: se entra con el token y no con la clave, y el autor es la cuenta', async () => {
+ const m = new Mundo('abc');
+ const quien: Record<string, Entrada> = { ana: { si: true, autor: 'u:ana', aspecto: '120' }, berta: { si: true, autor: 'u:berta', aspecto: '' }, fuera: { si: false, motivo: 'invitado' } };
+ const pedidos: string[] = [];
+ m.barrio = new Barrio(m.base, ZONA, { clave: 'abc', ahora: () => m.ahora, conexiones: () => m.conexiones,
+  cuentas: async token => { pedidos.push(token); if (token === 'caida') throw new Error('sin red'); return quien[token] ?? { si: false, motivo: 'cuenta' }; } });
+ const con = async (token: string | undefined, clave = '') => {
+  const c = m.cliente();
+  m.conexiones.push(c);
+  const r = await c.manda({ t: 'hola', version: VERSION, secreto: c.secreto, clave, ...(token !== undefined && { token }) });
+  return { c, r };
+ };
+ // ni la clave buena vale sin token
+ for (const [token, motivo] of [[undefined, 'cuenta'], ['', 'cuenta'], ['falso', 'cuenta'], ['fuera', 'invitado']] as const) {
+  const { c, r } = await con(token, 'abc');
+  assert.deepEqual(r, { t: 'fuera', motivo }, String(token));
+  assert.ok(c.cerrada);
+  assert.equal(c.ficha.autor, null);
+ }
+ // si no se ha podido preguntar, se le cierra sin decirle que su cuenta no vale
+ const caida = await con('caida');
+ assert.ok(caida.c.cerrada);
+ assert.equal(caida.c.mensajes.length, 0);
+
+ const ana = (await con('ana')).c, otraAna = (await con('ana')).c, berta = (await con('berta')).c;
+ assert.equal(ana.mensajes[0].t, 'hola');
+ assert.equal(ana.ficha.autor, otraAna.ficha.autor, 'la misma cuenta desde dos navegadores es el mismo autor');
+ assert.notEqual(ana.ficha.autor, berta.ficha.autor);
+ assert.equal(ana.ficha.aspecto, '120');
+ assert.equal(berta.ficha.aspecto, undefined);
+ assert.ok(!m.base.todo().includes('u:ana'), 'en la base no queda de qué cuenta es');
+ // lo que pega desde un navegador lo quita desde el otro
+ await ana.mira(A); await otraAna.mira(A); await berta.mira(A);
+ const p = poster(await ana.conFirma());
+ assert.equal((await ana.marca(p))?.t, 'hecho');
+ assert.deepEqual(await berta.quita(p.id), { t: 'no', id: 'q-' + p.id, motivo: 'ajena' });
+ assert.equal((await otraAna.quita(p.id))?.t, 'hecho');
+ assert.equal(ana.cuadro(A).posters.length, 0);
+});
+
+test('con cuentas: los demás reciben el recorrido con lo que lleva puesto', async () => {
+ const m = new Mundo();
+ m.barrio = new Barrio(m.base, ZONA, { clave: null, ahora: () => m.ahora, conexiones: () => m.conexiones,
+  cuentas: async token => ({ si: true, autor: 'u:' + token, aspecto: token === 'ana' ? '120' : '' }) });
+ const entra = async (token: string) => {
+  const c = m.cliente();
+  m.conexiones.push(c);
+  await c.manda({ t: 'hola', version: VERSION, secreto: c.secreto, clave: '', token });
+  await c.mira(A);
+  return c;
+ };
+ const ana = await entra('ana'), berta = await entra('berta');
+ const tramo = por(20);
+ await ana.manda({ t: 'ruta', tramo, aspecto: '555' } as DelNavegador); // lo que diga el navegador no cuenta
+ await berta.manda({ t: 'ruta', tramo });
+ const deAna = berta.mensajes.filter(x => x.t === 'ruta'), deBerta = ana.mensajes.filter(x => x.t === 'ruta');
+ assert.ok(deAna.length > 0 && deAna.every(x => x.aspecto === '120'));
+ assert.ok(deBerta.length > 0 && deBerta.every(x => !('aspecto' in x)));
+ // tras dormirse el objeto sigue llevándolo: va en la ficha
+ m.despertar();
+ await ana.manda({ t: 'ruta', tramo });
+ assert.equal(berta.mensajes.filter(x => x.t === 'ruta').at(-1)?.aspecto, '120');
 });

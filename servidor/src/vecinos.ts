@@ -4,8 +4,8 @@ import { FASES } from '../../source/src/comun/policia.ts';
 import type { DelServidor, Mas } from '../../source/src/comun/protocolo.ts';
 import { POR_MUESTRA, type Tramo } from '../../source/src/comun/recorrido.ts';
 
-/** `cuadros`: los que sigue, el suyo el primero. `donde`: su última muestra. `cada`: el ritmo que se le ha dicho. `ve`: los `quien` que ve. `huye`: tiene la policía encima. */
-export type Presente = { quien: number; cuadros: string[]; donde: Tramo | null; cada: number; ve: number[]; huye?: boolean };
+/** `cuadros`: los que sigue, el suyo el primero. `donde`: su última muestra. `cada`: el ritmo que se le ha dicho. `ve`: los `quien` que ve. `huye`: tiene la policía encima. `aspecto`: lo que lleva puesto. */
+export type Presente = { quien: number; cuadros: string[]; donde: Tramo | null; cada: number; ve: number[]; huye?: boolean; aspecto?: string };
 /** `a`: el `quien` de quien lo recibe. */
 export type Envio = { a: number; m: DelServidor };
 
@@ -21,6 +21,8 @@ const VUELTA = FASES.indexOf('vuelta');
 const vecinos = (a: Presente, b: Presente) => a.quien !== b.quien && a.cuadros.length > 0 && b.cuadros.includes(a.cuadros[0]);
 /** En cm; null si de alguno no se sabe dónde está. */
 const distancia = (a: Presente, b: Presente) => (a.donde && b.donde ? Math.hypot(a.donde[1] - b.donde[1], a.donde[3] - b.donde[3]) : null);
+/** El recorrido de `de`, como lo reciben los demás. */
+const ruta = (de: Presente, tramo: Tramo, mas: Mas = {}): DelServidor => ({ t: 'ruta', quien: de.quien, tramo, ...mas, ...(de.aspecto && { aspecto: de.aspecto }) });
 const lejos = (a: Presente, b: Presente) => (distancia(a, b) ?? 0) > CERCA_CM;
 
 /** Cada cuántos segundos tiene que mandar `yo` su recorrido; 0, nunca. */
@@ -45,7 +47,7 @@ export function repartir(todos: readonly Presente[], gastado: number): Envio[] {
  for (const p of todos) {
   const hay = p.cada ? todos.filter(o => vecinos(p, o)) : [];
   for (const quien of p.ve) if (!hay.some(o => o.quien === quien)) r.push({ a: p.quien, m: { t: 'sefue', quien } });
-  for (const o of hay) if (!p.ve.includes(o.quien) && o.donde) r.push({ a: p.quien, m: { t: 'ruta', quien: o.quien, tramo: o.donde } });
+  for (const o of hay) if (!p.ve.includes(o.quien) && o.donde) r.push({ a: p.quien, m: ruta(o, o.donde) });
   p.ve = hay.map(o => o.quien);
  }
  return r;
@@ -53,7 +55,7 @@ export function repartir(todos: readonly Presente[], gastado: number): Envio[] {
 
 /** Al llegar el recorrido de `yo`, con lo que lo acompañe. */
 export function mover(todos: readonly Presente[], yo: Presente, tramo: Tramo, gastado: number, mas: Mas = {}): Envio[] {
- const r: Envio[] = gastado < APAGADO ? todos.filter(p => p.ve.includes(yo.quien)).map(p => ({ a: p.quien, m: { t: 'ruta', quien: yo.quien, tramo, ...mas } })) : [];
+ const r: Envio[] = gastado < APAGADO ? todos.filter(p => p.ve.includes(yo.quien)).map(p => ({ a: p.quien, m: ruta(yo, tramo, mas) })) : [];
  yo.donde = tramo.slice(-POR_MUESTRA);
  const { policia: x } = mas;
  if (x && x.f !== VUELTA && x.p.length + x.v.length > 0) yo.huye = true;

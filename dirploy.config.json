@@ -16,6 +16,7 @@
     "node_modules",
     "source",
     "servidor",
+    "supabase",
     "README.md",
     "package.json",
     "package-lock.json",

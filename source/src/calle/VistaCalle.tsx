@@ -46,6 +46,7 @@ import { idDeMarca } from './red/mostrado.ts';
 import { deQuien, paraQuitar, trasPreparar } from './red/decidir.ts';
 import { recordarFoco } from './red/foco.ts';
 import { useCompartido } from './red/useCompartido.ts';
+import { useCuenta } from '../cuenta/useCuenta.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
 /** Aviso: que lo que se ponga lo verán todos. Pegar: nada, el Paint (primera firma o cambiarla) o apuntando a una pared o a un objeto. Crear: pintando un graffiti. */
@@ -244,7 +245,12 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [prueba, setPrueba] = useState<ReturnType<typeof pegatinasDePrueba> | null>(null);
  const [multitud, setMultitud] = useState<ReturnType<typeof marcasDePrueba> | null>(null);
  /** La calle de todos; null si todo se queda en este navegador. */
- const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null, () => escena.current?.deMi ?? null, () => escena.current?.miPolicia ?? null), red = compartida?.red, directo = compartida?.directo, otra = !!compartida?.otra;
+ // Con cuentas, el online se elige en el menú y se recuerda; solo vale con sesión y apodo.
+ const miCuenta = useCuenta(), claveModo = claveLocal(location.pathname, 'modo');
+ const [quiereOnline, setQuiereOnline] = useState(() => { try { return almacenLocal()?.getItem(claveModo) === 'online'; } catch { return false; } });
+ const conApodo = !!miCuenta.perfil?.apodo;
+ const acceso = useMemo(() => (quiereOnline && miCuenta.id && conApodo ? { id: miCuenta.id, token: miCuenta.token } : null), [quiereOnline, miCuenta.id, conApodo, miCuenta.token]);
+ const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null, () => escena.current?.deMi ?? null, () => escena.current?.miPolicia ?? null, acceso), red = compartida?.red, directo = compartida?.directo, otra = !!compartida?.otra;
  useEffect(() => {
   const e = escena.current;
   if (!e) return;
@@ -417,6 +423,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Las que hay ya, aunque React aún no se haya enterado. */
  const ponerPiezas = () => escena.current?.piezas.poner([...multitud?.piezas ?? [], ...graffitiActual.current.piezas, ...red?.piezas() ?? []]);
  useEffect(() => { if (estado.tipo === 'lista') ponerPiezas(); }, [graffiti, estado.tipo, multitud, comunes?.piezas]);
+ // Lo que lleva puesto el muñeco de quien ha pagado, también en local.
+ const aspecto = miCuenta.perfil?.pago ? miCuenta.perfil.aspecto : '';
+ useEffect(() => { if (estado.tipo === 'lista') escena.current?.ponerAspecto(aspecto); }, [aspecto, estado.tipo]);
  useEffect(() => { if (estado.tipo === 'lista' && descartadas) setNota('Algún graffiti guardado estaba estropeado y no se ha podido recuperar.'); }, [estado.tipo, descartadas]);
  useEffect(() => {
   if (estado.tipo !== 'lista' || !recuperado.current) return;
@@ -714,6 +723,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const alPerder = ({ tipo, latas }: Salida) => {
   const antes = rachaPerdida.current ?? cambiarRacha(perderRacha);
   rachaPerdida.current = null;
+  if (red && miCuenta.dentro) miCuenta.perdida();
   setSalida(x => ({ n: (x?.n ?? 0) + 1, tipo, ...lineasSalida({ tipo, latas, racha: antes.cuenta, record: antes.record }), fuera: false }));
  };
  const alAtropello = (x: SucesoAtropello, kmh: number, mata = false) => {
@@ -804,7 +814,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!trazos?.length) return;
   // La racha, en cualquier calle; la obra, solo en la que toca.
   const metros = metrosDePieza({ trazos });
+  const llevaba = rachaActual.current.cuenta;
   cambiarRacha(r => sumarPieza(r, { id: x.id, metros }));
+  // La del marcador solo cuenta lo pintado online y con sesión, y la lleva la base.
+  if (red && miCuenta.dentro && rachaActual.current.cuenta > llevaba) miCuenta.pieza();
   if (!zona || !tocaCalle) return;
   const { centro } = enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, SEPARACION);
   const r = avanzarObra(obraActual.current, callesObra.length, { id: x.id, metros, lejos: haciaCalle(zona.calles, tocaCalle, [centro[0], centro[2]])?.d ?? null });
@@ -823,8 +836,12 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const abrirMenu = () => { const e = escena.current; if (fase !== 'nada' || !e || e.volando || e.pegando) return; mirabaConRaton.current = capturado; setElegido(null); setConfirmar(false); setMenu(true); };
  const cerrarMenu = () => { setMenu(false); if (controles.current) controles.current.pausado = false; if (mirabaConRaton.current && modo === 'calle') controles.current?.recapturar(); };
  /** «Jugar»: en la calle, seguir; desde el aire, bajar en un toque (la primera vez, al cruce del menú; después, adonde se estaba). */
- const jugar = () => {
+ const jugar = (online: boolean | null = null) => {
   const e = escena.current;
+  if (online !== null && online !== quiereOnline) {
+   setQuiereOnline(online);
+   try { almacenLocal()?.setItem(claveModo, online ? 'online' : 'local'); } catch { /* vale hasta recargar */ }
+  }
   cerrarMenu();
   if (!e || modo === 'calle') return;
   if (e.ultimaCalle || cruce !== null) bajar(); else location.hash = `#/3d/${AJUSTES.menu.cruce}`;
@@ -923,7 +940,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
   {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} />}
   {estado.tipo === 'cargando' && (carga ?? <p className="calle-mensaje" role="status">Cargando Malasaña…</p>)}
-  {estado.tipo === 'lista' && menu && <Menu pausa={modo === 'calle'} parado={modo === 'calle' && AJUSTES.menu.paraElTiempo && !red} alJugar={jugar} alCerrar={cerrarMenu}>
+  {estado.tipo === 'lista' && menu && <Menu pausa={modo === 'calle'} parado={modo === 'calle' && AJUSTES.menu.paraElTiempo && !red} cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} alJugar={jugar} alCerrar={cerrarMenu}>
    <ObraEnMenu numero={obra.numero} calles={callesObra} hechas={obra.hechas.length} racha={racha.cuenta} record={racha.record} alOtra={() => ponerObra(otraObra(obraActual.current))} />
   </Menu>}
   {enCalle && fase === 'nada' && !menu && tocaCalle && !alerta && !testigo && escena.current && zona && <ObraEnCalle escena={escena.current} calles={zona.calles} calle={tocaCalle} hechas={obra.hechas.length} total={callesObra.length} racha={racha.cuenta} />}
