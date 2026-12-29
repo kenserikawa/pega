@@ -55,6 +55,8 @@ node herramientas/dos-clientes.mjs wss://paint-and-run.paint-and-run-servidor.wo
 
 La clave no está en el repositorio. Para probar la web contra ese servidor sin tocar `assets/`, compílala en otra carpeta (`SERVIDOR=wss://… SALIDA=<carpeta> node build.mjs`, en `source/`) y ábrela por `localhost` con `?online=1&clave=…`. Las medidas y lo que falta, en `docs/superpowers/plans/2026-12-28-online-fase-2-resultado.md`.
 
+**Topes** (`puerta.ts` y arriba de `barrio.ts`): por IP, 20 conexiones a la vez y 30 nuevas cada 10 minutos; por conexión, 5.000 filas leídas por hora; y al día, el 80 % del cupo gratuito de filas: sin escrituras, lo que se pega espera a mañana; sin lecturas, no entra nadie más. Un cuadro lleno pierde lo más antiguo, y las firmas que nadie usa se borran en el segundo repaso semanal. El porqué, en `docs/superpowers/specs/2026-12-29-abrir-online-design.md`.
+
 **La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén. Primero el servidor y después la web: uno nuevo entiende a las webs de antes, y uno viejo le quita al recorrido lo que no conoce (la policía, por ejemplo).
 
 ## Instalarla como app

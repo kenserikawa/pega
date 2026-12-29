@@ -6,7 +6,7 @@ import { expandirZona, type ZonaCompacta } from '../../source/datos/lib/compacto
 import { leerDelNavegador } from '../../source/src/comun/protocolo.ts';
 import { indiceDe, type Indice } from '../../source/src/comun/sitio.ts';
 import { Barrio, type Conexion, type Ficha, type Sql } from './barrio.ts';
-import { type Ajustes, claveDe, llenaPara, rechazo, ZONA } from './puerta.ts';
+import { type Ajustes, claveDe, llenaPara, Llegadas, rechazo, redDe, ZONA } from './puerta.ts';
 
 interface Env extends Ajustes {
  ZONA: DurableObjectNamespace<Zona>;
@@ -51,6 +51,9 @@ export class Zona extends DurableObject<Env> {
  private sal: string;
  private depurar: boolean;
  private filas = { leidas: 0, escritas: 0 };
+ /** Las de antes del último `apuntar`. */
+ private anteriores = { leidas: 0, escritas: 0 };
+ private llegadas = new Llegadas();
 
  constructor(ctx: DurableObjectState, env: Env) {
   super(ctx, env);
@@ -64,6 +67,7 @@ export class Zona extends DurableObject<Env> {
     this.filas.escritas += cursor.rowsWritten;
     return filas;
    },
+   filas: () => this.filas,
    transaccion: f => ctx.storage.transactionSync(f),
   };
   this.barrio = new Barrio(sql, zonaPerezosa(), {
@@ -76,11 +80,11 @@ export class Zona extends DurableObject<Env> {
 
  async fetch(peticion: Request): Promise<Response> {
   this.barrio.contar(); // conectar también es una petición
-  const ip = peticion.headers.get(CABECERA_IP) ?? '';
+  const ip = redDe(peticion.headers.get(CABECERA_IP) ?? '');
   const ficha: Ficha = { autor: null, cuadros: [], ip: await huella(this.sal, ip), presente: null };
   const { 0: cliente, 1: ws } = new WebSocketPair();
   // sin ningún await desde aquí: dos que llegan a la vez se cuentan bien
-  if (llenaPara(ip, ficha.ip, this.abiertas())) {
+  if (llenaPara(ip, ficha.ip, this.abiertas()) || this.llegadas.demasiadas(ip, ficha.ip, Date.now())) {
    ws.accept();
    ws.send(JSON.stringify({ t: 'fuera', motivo: 'lleno' }));
    ws.close(1000);
@@ -141,7 +145,7 @@ export class Zona extends DurableObject<Env> {
 
  /** Las filas desde el apunte anterior: el total es exacto, aunque dos mensajes a la vez se las pueden repartir mal. Sin autores, claves ni IP. */
  private apuntar(que: string) {
-  if (this.depurar) console.log(`${que}: ${this.filas.leidas} leídas, ${this.filas.escritas} escritas`);
-  this.filas = { leidas: 0, escritas: 0 };
+  if (this.depurar) console.log(`${que}: ${this.filas.leidas - this.anteriores.leidas} leídas, ${this.filas.escritas - this.anteriores.escritas} escritas`);
+  this.anteriores = { ...this.filas };
  }
 }

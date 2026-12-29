@@ -42,6 +42,13 @@ test('el sorteo: nunca el sitio de al lado, y el tipo se puede pedir', () => {
  }
 });
 
+test('el sorteo: con todos cerca, el más lejano, y no uno al azar', () => {
+ const f = azar(), hospitales = SEDES.filter(s => s.tipo === 'hospital'), [a, b] = hospitales.map(s => s.p);
+ const desde: Punto = [a[0] + (b[0] - a[0]) * 0.45, a[1] + (b[1] - a[1]) * 0.45];
+ assert.ok(hospitales.every(s => lejos(s.p, desde) <= AJUSTES.sedes.lejos));
+ for (let i = 0; i < 50; i++) assert.equal(sortearSede(desde, f, 'hospital').id, hospitales[1].id);
+});
+
 const FACHADAS = fachadasACalle(Z.edificios, Z.calles);
 const CARTELES = (() => { const g = sitiosCarteles(Z, M); for (;;) { const r = g.next(); if (r.done) return r.value; } })();
 for (const sede of SEDES) test(`la puerta de ${sede.id}: en una fachada a la vista, y se sale a la acera`, () => {
