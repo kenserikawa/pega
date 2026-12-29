@@ -49,6 +49,12 @@ export const AJUSTES = {
  /** Los demás jugadores: hasta cuántos se dibujan y a cuántos metros. */
  ajenos: { maximo: 12, lejos: 150 },
  /**
+  * La policía que persigue a otros: se dibuja a `lejos` metros o menos, hasta `policias` policías y los `vehiculos` de otros tantos perseguidos. Al verla a `aviso` metros o menos, se avisa.
+  * Su lata vale si quien la tira está a `tirador` metros o menos del policía. Tras ayudar, las latas vuelven a los `rellena` segundos de no haber ninguna persecución a `lejos` metros.
+  * `mareo`: los segundos de más que se espera a ver parado a quien le has dado.
+  */
+ ayuda: { lejos: 150, policias: 6, vehiculos: 3, aviso: 60, tirador: 40, rellena: 5, mareo: 1 },
+ /**
   * El público de un graffiti: quien te ha visto y no llama, y `curiosos` (tanto por uno) de los que pasan a `cerca` metros de uno ya hecho. Como mucho `aLaVez`.
   * Se quedan `piensa` segundos parados antes de ir, andan hasta `camino` metros, miran `mira` segundos (o hasta `espera`, si sigues pintando) y opinan durante `dura`.
   * De los que escupen, `aLaPared` (tanto por uno) lo hace en la pared.
