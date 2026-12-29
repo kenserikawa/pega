@@ -43,6 +43,8 @@ import { Animador, BICI, mezclarPoses, poseBici, poseEncogido, poseLata, poseLev
 import { Lata } from './lata.ts';
 import { enMochila, Mochila } from './mochila.ts';
 import { alLlegar, DibujoLatas, LatasCalle } from './latasCalle.ts';
+import { DibujoPizza, Pizza } from './pizza.ts';
+import { kmh } from './velocimetro.ts';
 import { golpeDe, pasoDe, type Sonido } from './sonido.ts';
 import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
@@ -272,6 +274,12 @@ export class Escena {
  private bicidicha: 'cerca' | 'montado' | null = null;
  /** Hay una bici a mano, o se va en ella. */
  alBici: ((x: 'cerca' | 'montado' | null) => void) | null = null;
+ /** Lo que marca el velocímetro (km/h), o null si no se va en una de BiciMAD; avisa al cambiar. */
+ velocidad: number | null = null;
+ alVelocidad: ((kmh: number | null) => void) | null = null;
+ /** La pizza que suelta la de reparto cuando te atropellan. */
+ private pizza: Pizza | null = null;
+ private dibujoPizza: DibujoPizza | null = null;
  /** La gente de alrededor, con su figura por número. */
  private transeuntes: Transeuntes | null = null;
  private peatones = new Map<number, Peaton>();
@@ -452,6 +460,8 @@ export class Escena {
   this.mochila = new Mochila(mochila, this.muneco, f.cosas);
   this.dibujoLatas = new DibujoLatas(f.cosas);
   this.escena.add(this.dibujoLatas.malla);
+  this.dibujoPizza = new DibujoPizza(f.cosas);
+  this.escena.add(this.dibujoPizza.grupo);
   this.muneco.grupo.visible = false;
   this.escena.add(this.muneco.grupo);
  }
@@ -637,7 +647,7 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []),
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []), ...(this.dibujoPizza ? [this.dibujoPizza.grupo] : []),
    ...[this.coche, this.policias[0], this.motos[0], this.dibujoBicis, ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   this.materiales.blanco.color.copy(this.blanco);
@@ -737,6 +747,7 @@ export class Escena {
   this.estaban.clear();
   this.trafico?.vaciar();
   this.latasCalle?.vaciar();
+  this.pizza?.vaciar();
   this.brazo = new Brazo();
   this.muneco?.poner(poseReposo(0));
   this.muneco?.colocar([pose.p[0], this.jugador.y, pose.p[1]], pose.rumbo);
@@ -841,8 +852,8 @@ export class Escena {
   const gente = this.avanzarGente(dt), ronda = this.avanzarPatrulla(dt) || gente, vigila = this.avanzarVigilantes(dt);
   this.avanzarReaparicion(dt);
   this.ponerBicis();
-  const ruedan = this.avanzarLatasCalle(dt);
-  return ronda || ruedan || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  const ruedan = this.avanzarLatasCalle(dt), pizza = this.avanzarPizza(dt);
+  return ronda || ruedan || pizza || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || !!this.trafico || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- el tráfico y los atropellos ----------
@@ -975,8 +986,9 @@ export class Escena {
  private atropellar(c: EnMarcha & { id: number }, kmh: number, muere: boolean) {
   this.dejarDePegar();
   this.crear(null);
+  const reparto = !!this.bici && this.bicis[this.bici.cual].clase === 'reparto', j = this.jugador;
   this.dejarBici(true);
-  const j = this.jugador;
+  if (reparto) this.soltarPizza([Math.sin(c.rumbo) * c.velocidad, Math.cos(c.rumbo) * c.velocidad]);
   this.muneco!.opacidad(1);
   this.atropello = { trapo: new Trapo(this.muneco!.puntos(), [j.v[0], j.estado === 'aire' ? j.vy : 0, j.v[1]]), muere, t: 0, kmh, levanta: null, acabado: false, vista: { meta: { rumbo: this.calleActual.rumbo, cabeceo: -0.35 }, puesta: { ...this.calleActual }, antes: null, va: [0, 0, 0], falta: 0, turno: 0, suya: false } };
   this.cojera = 0;
@@ -1451,6 +1463,20 @@ export class Escena {
   return this.sobra || x.latas.some(l => l.cae);
  }
 
+ /** La caja de la mochila de reparto sale volando; `golpe`, la velocidad del coche. */
+ private soltarPizza(golpe: Punto): void {
+  if (!this.pizza) { this.pizza = new Pizza(this.mundo(), Math.random); this.pizza.alSuelo = () => this.alSonido?.('suela', 0.7, 0); }
+  this.pizza.soltar(this.jugador.p, this.jugador.rumbo, golpe, sinMovimiento());
+ }
+
+ /** Devuelve si la pizza se mueve todavía. */
+ private avanzarPizza(dt: number): boolean {
+  if (!this.pizza || !this.dibujoPizza) return false;
+  const sigue = this.pizza.avanzar(dt, this.jugador.p);
+  this.dibujoPizza.poner(this.pizza);
+  return sigue;
+ }
+
  /** Iba con la mochila hasta arriba, y corriendo o saltando se le ha salido una. */
  private perderLata(): void {
   const j = this.jugador;
@@ -1616,7 +1642,10 @@ export class Escena {
   b.p = tirada ? alLado(this.mundo(), p, rumbo, 0.8) : [p[0], p[1]];
   b.rumbo = rumbo; b.tirada = tirada;
   this.bici = null;
+  this.marcar(null);
  }
+
+ private marcar(velocidad: number | null) { if (velocidad !== this.velocidad) this.alVelocidad?.(this.velocidad = velocidad); }
 
  private avanzarPaso(x: { de: Punto; a: Punto; t: number }, dt: number) {
   x.t = Math.min(1, x.t + dt / 0.28);
@@ -1649,6 +1678,7 @@ export class Escena {
   d.poner(this.bicis, j.p, this.alto, x && !this.paso ? { cual: x.cual, ladeo: x.balanceo.ladeo, cuesta: x.balanceo.cuesta, vueltas: x.balanceo.vueltas, pedal: x.pedal } : null);
   const dice = x ? 'montado' : biciCerca(this.bicis, j.p) !== null ? 'cerca' : null;
   if (dice !== this.bicidicha) this.alBici?.(this.bicidicha = dice);
+  this.marcar(x && this.bicis[x.cual].clase === 'bicimad' ? kmh(j.v) : null);
  }
 
  private avanzarTrepada(x: Trepada, dt: number) {
@@ -1897,6 +1927,7 @@ export class Escena {
    for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.grupo.visible = false;
    if (this.flota) this.flota.grupo.visible = false;
    if (this.dibujoLatas) this.dibujoLatas.malla.visible = false;
+   if (this.dibujoPizza) this.dibujoPizza.grupo.visible = false;
    this.atropello = null;
    this.frases.vaciar();
    this.escupitajos.vaciar();
@@ -2111,6 +2142,7 @@ export class Escena {
   this.lata?.dispose();
   this.mochila?.dispose();
   this.dibujoLatas?.dispose();
+  this.dibujoPizza?.dispose();
   this.proyectil?.dispose();
   ((this.muneco?.grupo.getObjectByName('mochila') as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose(); // la forma es de todos (Figuras)
   if (this.muneco) figurasDe(this.muneco).dispose();
