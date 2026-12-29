@@ -63,7 +63,7 @@ import type { Visto } from './red/reproductor.ts';
 import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
 import { Estacion as Estacion3D } from './estacion.ts';
-import { aLaCalle, crearNoviciado, entraEn, hondo, type Noviciado, saleDe } from './noviciado.ts';
+import { aLaCalle, crearNoviciado, entraEn, haciaFuera, hondo, type Noviciado, saleDe } from './noviciado.ts';
 import { BOCAS, type Estacion, ESTACIONES, estacionCerca, llegadaA, type NoViaja, obstaculosBocas, porQueNo } from './metro.ts';
 import type { SitioMonumento, AMedias, EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
@@ -554,19 +554,33 @@ export class Escena {
  private get enLoHondo(): boolean { return this.abajo && hondo(this.noviciado!, this.jugador.p); }
 
  /** Pasa de la calle a la estación al pisar el primer peldaño, y al revés: ahí los dos suelos coinciden. `antes`: de dónde venía. */
- private cambiarDeSuelo(antes: Jugador) {
+ private cambiarDeSuelo(antes: Punto, dt: number) {
   const n = this.noviciado, j = this.jugador;
-  if (!n || this.bici || this.paso || this.atropello || this.reaparicion || this.creacion || this.pegando) return;
-  const huye = !!this.patrulla?.alerta || this.perseguido;
+  if (!n || this.bici || this.paso || this.atropello || this.caida > 0 || this.reaparicion || this.creacion || this.pegando) return;
+  const no: NoViaja | null = this.patrulla?.alerta ? 'alerta' : this.perseguido ? 'vigilante' : null, avisa = () => { if (!this.avisado) this.alMetroCerrado?.(no!); this.avisado = true; };
   if (!this.abajo) {
    // Con la policía detrás, la escalera está tan cerrada como para los demás.
-   if (entraEn(j.p)) { if (!huye) this.abajo = true; else if (!this.avisado) this.alMetroCerrado?.(); this.avisado = huye; } else this.avisado = false;
+   if (entraEn(j.p)) { if (no) avisa(); else this.abajo = true; } else this.avisado = false;
   } else if (saleDe(j.p)) this.abajo = false;
-  else if (huye && hondo(n, j.p) && !hondo(n, antes.p)) this.jugador = { ...antes, v: [0, 0] };
+  else if (no && !hondo(n, antes)) {
+   // Ni vale esperar en la escalera a que se vayan: te echan a la acera.
+   avisa();
+   const p = haciaFuera(n.mundo, antes, dt), y = alturaSuelo(n.mundo, p);
+   this.jugador = { ...j, p, y: Math.max(y, j.estado === 'suelo' ? y : j.y), v: [0, 0] };
+  } else if (hondo(n, j.p) && !hondo(n, antes)) this.callarCalle();
+ }
+ /** Lo que había a la vista o avisando arriba no se queda puesto mientras la calle está parada. */
+ private callarCalle() {
+  this.frases.vaciar();
+  this.escupitajos.vaciar();
+  this.alTestigo?.(null, []);
+  this.aQuien.dicho = null;
+  this.alBlanco?.(null);
+  this.alOjo?.(null);
  }
  private avisado = false;
  /** Quiere bajar al metro con la policía detrás. */
- alMetroCerrado: (() => void) | null = null;
+ alMetroCerrado: ((no: NoViaja) => void) | null = null;
 
  /** Lo que lleva puesto el muñeco propio; vacío, nada. */
  ponerAspecto(texto: string): void {
@@ -928,7 +942,7 @@ export class Escena {
   else if (this.paso) this.avanzarPaso(this.paso, dt);
   else if (this.bici) this.pedalear(this.bici, o, dt);
   else if (!this.atropello) this.jugador = pasoJugador(m, this.jugador, o, dt);
-  this.cambiarDeSuelo(antesDe);
+  this.cambiarDeSuelo(antesDe.p, dt);
   const hondo = this.enLoHondo;
   if (!hondo) { this.toparGente(venia); this.avanzarTrafico(dt); }
   const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt) || this.avanzarPegatina(dt), j = this.jugador;
@@ -952,7 +966,7 @@ export class Escena {
   if (this.mochila) {
    const golpe = this.mochila.avanzar({ v: j.v, vy: j.estado === 'aire' ? j.vy : 0, rumbo: j.rumbo, velocidad, aire: j.estado === 'aire', pisada: pisada && dePie, cuantas: enMochila(this.latas, lata), sobra: this.sobra, quieto: sinMovimiento() }, dt);
    this.sobra = false;
-   if (this.mochila.salta) this.perderLata();
+   if (this.mochila.salta && !this.abajo) this.perderLata(); // abajo no hay quien la recoja: caería en la calle
    // El trote que lo lleva solo hasta la pared no es una carrera.
    if (golpe && dePie && !this.creacion?.entra && !this.pegado && !this.pegada) this.alSonido?.('asienta', golpe, this.pisadas);
   }
@@ -1980,7 +1994,7 @@ export class Escena {
   this.dejarDePegar();
   this.crear(null);
   const en = encuadreSuelo(this.camara.aspect), c = this.calleActual;
-  const r = rumboDespejado(this.mundo(), this.pies(), c.rumbo, puestos, en, en.cabeceo);
+  const r = rumboDespejado(this.aqui(), this.pies(), c.rumbo, puestos, en, en.cabeceo);
   this.encuadrar(en, 600);
   this.giro = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: r - c.rumbo, cabeceo: en.cabeceo - c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : 0.6 };
  }
@@ -2521,7 +2535,7 @@ export class Escena {
     if (this.despierta) this.pedirDibujo();
    }
    if (this.posteres.animar(ahora)) this.pedirDibujo();
-   if (this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
+   if (!(this.modo === 'calle' && this.enLoHondo) && this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
   }
   if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();

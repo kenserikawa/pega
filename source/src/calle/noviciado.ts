@@ -4,7 +4,7 @@
 // no constan: son los que hacen falta para que quepa todo.
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { type Boca, enBoca, ESTACIONES, REBORDE } from './metro.ts';
-import { crearMundo, type Mundo, type Obstaculo, ponerObstaculos, ponerParedes } from './mundo.ts';
+import { crearMundo, moverCuerpo, type Mundo, type Obstaculo, ponerObstaculos, ponerParedes } from './mundo.ts';
 import type { Terreno } from './terreno.ts';
 
 type Altura = (p: Punto) => number;
@@ -30,6 +30,7 @@ export const REJA = { x: 64, z0: 101, z1: 104 };
 const MURO = 0.3, DINTEL = 0.2;             // como en bocas.ts: el grueso del murete, y lo que baja el techo de la acera
 const HONDO = { norte: 4.2, sur: 3.6 }, CUESTA = { norte: 0.17 / 0.3, sur: 0.19 / 0.3 }; // m bajo la calle, y m que baja cada metro
 const BAJA_ANDEN = 4.6, BAJO_VIA = 1.1, BAJA_PASILLO = 3.4, HUELLA = 0.17;
+const MURETE = 0.52, SALTA_TORNO = 0.8;
 const SALE = 0.7, ENTRA = 0.5;              // m del primer peldaño: distintos, para no ir y venir en la línea
 
 const borde = (b: Boca) => b.largo / 2 - REBORDE, hueco = (b: Boca) => b.ancho / 2 - MURO;
@@ -46,6 +47,7 @@ export const entraEn = (p: Punto): boolean => BOCAS_NOVICIADO.some(b => { const 
 /** ¿Ha salido ya a la acera? */
 export const saleDe = (p: Punto): boolean => BOCAS_NOVICIADO.some(b => { const [x, z] = aBoca(b, p); return Math.abs(x) < b.ancho && z < b.largo && z > borde(b) && (z > borde(b) + SALE || Math.abs(x) > b.ancho / 2 - 0.05); });
 
+const juntoABoca = (p: Punto) => BOCAS_NOVICIADO.some(b => { const [x, z] = aBoca(b, p); return Math.abs(x) < 9 && z > -b.largo / 2 && z < 12; });
 const caja = (x0: number, z0: number, x1: number, z1: number): Punto[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 
 /** ¿Está p en la planta convexa, o a `pelo` de su borde? */
@@ -134,11 +136,13 @@ export function crearNoviciado(t: Terreno): Noviciado {
  const nada: Zona = { version: 1, id: 'noviciado', nombre: 'Noviciado', origen: { este: 0, norte: 0 } as unknown as Zona['origen'], limite: caja(50, -40, 110, 130), edificios: [], calles: [], pegables: [], aceras: [], peatonales: [], cruces: [] } as unknown as Zona;
  const mundo: Mundo = {
   ...crearMundo(nada, tornos.map(q => [q.a, q.b])),
-  terreno: { llano: false, cota: (px, pz) => pieza([px, pz])?.suelo([px, pz]) ?? y.via - 5, base: () => 0 },
+  // Fuera de las piezas, junto a una boca está la acera, que para la cámara; en lo demás no hay nada.
+  terreno: { llano: false, cota: (px, pz) => pieza([px, pz])?.suelo([px, pz]) ?? (juntoABoca([px, pz]) ? t.cota(px, pz) : y.via - 5), base: () => 0 },
+  sube: SALTA_TORNO,
   techo: p => pieza(p)?.techo(p) ?? Infinity,
   dentro: p => !!pieza(p) && !tornos.some(q => enPlanta(q.macizo, p)),
  };
- ponerParedes(mundo, [...muros.map(({ a, b }) => ({ a, b, alto: Infinity })), ...filos, ...macizos]);
+ ponerParedes(mundo, [...muros.map(({ a, b, pieza }) => ({ a, b, alto: pieza.clase === 'boca' ? Math.max(t.cota(...a), t.cota(...b)) + MURETE : Infinity })), ...filos, ...macizos]);
  ponerObstaculos(mundo, bancos.flatMap(({ p }): Obstaculo[] => [-0.7, 0, 0.7].map(k => ({ p: [p[0], p[1] + k], r: 0.35 }))));
  return { mundo, piezas, muros, tornos, bancos, bocas: BOCAS_NOVICIADO, y };
 }
@@ -149,3 +153,10 @@ export const piezaEn = (n: Noviciado, p: Punto): Pieza | null => n.piezas.find(q
 export const hondo = (n: Noviciado, p: Punto): boolean => { const c = piezaEn(n, p); return !!c && !/^(calle|boca|bajada)-/.test(c.id); };
 /** Metros en planta hasta el primer peldaño más cercano. */
 export const aLaCalle = (p: Punto): number => Math.min(...BOCAS_NOVICIADO.map(b => { const q = enBoca(b, [0, borde(b)]); return Math.hypot(p[0] - q[0], p[1] - q[1]); }));
+
+const ECHA = 4; // m/s
+/** Un paso escalera arriba, hacia la boca que tiene más cerca: con la policía detrás no se puede esperar ahí. */
+export function haciaFuera(m: Mundo, p: Punto, dt: number): Punto {
+ const b = [...BOCAS_NOVICIADO].sort((x, y) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) - Math.hypot(y.p[0] - p[0], y.p[1] - p[1]))[0];
+ return moverCuerpo(m, p, [Math.sin(b.rumbo) * ECHA * dt, Math.cos(b.rumbo) * ECHA * dt]);
+}

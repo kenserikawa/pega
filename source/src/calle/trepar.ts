@@ -45,5 +45,5 @@ export function pasoTrepar(m: Mundo, x: Trepada, dt: number): { p: Punto; y: num
  if (k >= 1 - 1e-9) return { p: x.a, y: alturaSuelo(m, x.a), acaba: true };
  const arrima = suave(k / 0.14), pasa = suave((k - 0.46) / 0.26), entre = (a: Punto, b: Punto, t: number): Punto => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
  const y0 = alturaSuelo(m, x.de), y1 = alturaSuelo(m, x.a), c = Math.max(0, Math.min(1, (k - 0.64) / 0.26));
- return { p: entre(entre(x.desde, x.de, arrima), x.a, pasa), y: y0 + (y1 - y0) * pasa + SUBE * suave((k - 0.1) / 0.42) * (1 - c * c), acaba: false };
+ return { p: entre(entre(x.desde, x.de, arrima), x.a, pasa), y: y0 + (y1 - y0) * pasa + (m.sube ?? SUBE) * suave((k - 0.1) / 0.42) * (1 - c * c), acaba: false };
 }

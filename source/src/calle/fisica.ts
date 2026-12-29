@@ -11,6 +11,7 @@ const IMPULSO = 0.1;                  // s agachado antes de saltar en parado
 const BUFER = 0.1;                    // s que se recuerda haber pulsado saltar antes de aterrizar
 const GIRAR = 10;                     // rad/s: lo que tarda el cuerpo en volverse
 const PASO = 1 / 120, DT_MAX = 0.1;   // pasos fijos; un fotograma largo (pestaña congelada) no lleva lejos
+const CUERPO = 1.8;                   // m de los pies a la coronilla, con un poco de aire
 const DESPACIO = 1;                   // m/s: por debajo, se salta como en parado
 
 /** Lo que pide el visitante en un fotograma: hacia dónde (unitario, o [0, 0]), si corre y si acaba de pulsar saltar. `velocidad`: otra que la de andar o correr (el sprint, los policías). */
@@ -60,7 +61,10 @@ function avanzar(m: Mundo, r: Jugador, o: Orden, dt: number) {
  if (r.estado === 'aire') {
   r.y += r.vy * dt - (GRAVEDAD * dt * dt) / 2;
   r.vy -= GRAVEDAD * dt;
-  if (r.vy <= 0 && r.y <= suelo) { r.y = suelo; r.vy = 0; r.estado = 'suelo'; r.t = 0; }
+  // Bajo techo el salto va con la escalera: bajando no se despega de ella más de lo que salta.
+  if (m.techo) r.y = Math.min(r.y, suelo + ALTURA_SALTO, Math.max(suelo, m.techo(r.p) - CUERPO));
+  // Escaleras arriba el suelo puede alcanzarlo mientras aún sube.
+  if (r.y <= suelo) { r.y = suelo; r.vy = 0; r.estado = 'suelo'; r.t = 0; }
  } else r.y = suelo;
 
  if (r.estado === 'suelo' && r.bufer > 0) {

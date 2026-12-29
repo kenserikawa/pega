@@ -393,7 +393,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
    e.alOjo = v => dibujarOjo(ojo.current, v);
    e.alValla = setValla;
-   e.alMetroCerrado = () => setNota(NO_VIAJA.alerta);
+   e.alMetroCerrado = no => setNota(NO_VIAJA[no]);
    e.alBici = setBici;
    e.alMetro = setMetro;
    e.alAgacharse = setAgachado;

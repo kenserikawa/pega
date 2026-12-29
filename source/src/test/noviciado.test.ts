@@ -5,7 +5,7 @@ import { camaraDetras, DETRAS } from '../calle/camara.ts';
 import { crearJugador, type Jugador, pasoJugador } from '../calle/fisica.ts';
 import { enBoca, obstaculosBocas, REBORDE } from '../calle/metro.ts';
 import { alturaSuelo, crearMundo, libre, moverCuerpo, ponerObstaculos } from '../calle/mundo.ts';
-import { ALTO, BOCAS_NOVICIADO, crearNoviciado, enPlanta, entraEn, hondo, NAVE, piezaEn, saleDe } from '../calle/noviciado.ts';
+import { ALTO, BOCAS_NOVICIADO, crearNoviciado, enPlanta, entraEn, haciaFuera, hondo, NAVE, piezaEn, saleDe } from '../calle/noviciado.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { pasoTrepar, type Trepada, vallaDelante } from '../calle/trepar.ts';
 import { zonaReal } from './zonaReal.ts';
@@ -108,3 +108,43 @@ test('la cámara no se mete en el techo ni en el suelo', () => {
  }
 });
 test('la nave tiene su bóveda', () => assert.ok(ALTO > 2 && Math.abs(piezaEn(N, [NAVE.x, 50])!.techo([NAVE.x, 50]) - N.y.anden - 5) < 1e-9));
+
+/** La cámara de detrás, con el jugador en `j`, no asoma por el techo. */
+const bajoTecho = (j: Jugador, rumbo: number) => { const { posicion: [x, y, z] } = camaraDetras(M, [j.p[0], j.y, j.p[1]], rumbo, 0, DETRAS); return y <= M.techo!([x, z]) - 0.2; };
+
+test('al saltar un torno ni la cabeza ni la cámara dan con el techo', () => {
+ for (const [p, r] of [[[78.5, -12.45], 0], [[78.5, -11.55], Math.PI], [[88, 104.85], 0]] as [Punto, number][]) {
+  const x = vallaDelante(M, p, r)!;
+  for (let a = { ...crearJugador(M, p, r), acaba: false }; !a.acaba;) { a = { ...a, ...pasoTrepar(M, x, DT) }; assert.ok(a.y + 1.75 < M.techo!(a.p), `cabeza a ${a.y}`); assert.ok(bajoTecho(a, r), `cámara con los pies a ${a.y}`); }
+ }
+});
+test('saltando a la carrera por las escaleras no se asoma por el techo ni se hunde en los peldaños', () => {
+ const tramos: [Punto, Punto][] = [[NORTE_FUERA, [78.5, -15.6]], [SUR_FUERA, [88.1, 109]], [[77, -8.3], [77, 6]], [[87, 100.3], [87, 91]]];
+ for (const [a, b] of tramos.flatMap(([a, b]) => [[a, b], [b, a]] as [Punto, Punto][])) for (const velocidad of [2, 6, 8]) for (let cuando = 0; cuando < 1; cuando += 0.1) {
+  const l = lejos(a, b), dir: Punto = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], r = Math.atan2(dir[0], dir[1]);
+  let j = crearJugador(M, a, r), t = 0;
+  for (; lejos(j.p, b) > 0.5 && t < 9; t += DT) {
+   const y = j.y;
+   j = pasoJugador(M, j, { dir, corre: true, saltar: Math.abs(t - (cuando * l) / velocidad) < DT / 2, velocidad }, DT);
+   const suelo = alturaSuelo(M, j.p), donde = `${a} a ${velocidad} m/s, z ${j.p[1].toFixed(1)}`;
+   assert.ok(j.y >= suelo - 0.02, `hundido ${suelo - j.y} en ${donde}`);
+   assert.ok(j.y + 1.75 < M.techo!(j.p), `cabeza fuera en ${donde}`);
+   assert.ok(Math.abs(j.y - y) < 0.2, `salto de ${j.y - y} en ${donde}`);
+   assert.ok(bajoTecho(j, r), `cámara fuera en ${donde}`);
+  }
+  assert.ok(t < 9);
+ }
+});
+test('en la boca, la cámara no se mete debajo de la acera', () => {
+ for (const b of BOCAS_NOVICIADO) for (const x of [-0.5, 0, 0.5]) for (const d of [-1.5, -0.6, 0, 0.5]) for (let k = 0; k < 24; k++) for (const cabeceo of [0, 0.4, 0.9]) for (const e of [DETRAS, { distancia: 4, lado: 0.2, altura: 1.5 }]) {
+  const p = enBoca(b, [x, b.largo / 2 - REBORDE + d]), { posicion: [cx, cy, cz] } = camaraDetras(M, [p[0], alturaSuelo(M, p), p[1]], (k * Math.PI) / 12, cabeceo, e);
+  assert.ok(piezaEn(N, [cx, cz]) || cy > T.cota(cx, cz) + 0.1, `${p} rumbo ${k * 15} cabeceo ${cabeceo}: ${T.cota(cx, cz) - cy} m por debajo`);
+ }
+});
+test('perseguido en la escalera, te echan a la acera', () => {
+ for (const b of BOCAS_NOVICIADO) for (const x of [-0.7, 0, 0.7]) {
+  let p = enBoca(b, [x * (b.ancho / 2 - 0.7), b.largo / 2 - REBORDE - 5]), t = 0;
+  for (; !saleDe(p) && t < 4; t += DT) p = haciaFuera(M, p, DT);
+  assert.ok(t < 3, `${t} s`);
+ }
+});

@@ -513,6 +513,7 @@ export class Controles {
  }
 
  private toque(x: number, y: number) {
+  if (this.escena.modo === 'calle' && this.escena.bajoTierra) { this.interaccion(); return; } // lo de la calle no se toca desde debajo
   const i = this.impacto(x, y); // null: el cielo
   if (this.escena.modo === 'aire') {
    // Una boca de metro no es del suelo, que ahí está abierto: se baja a su entrada.

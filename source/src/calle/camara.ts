@@ -61,7 +61,7 @@ function recorrido(m: Mundo, de: Vec, d: Vec, max: number, rapido: boolean): num
  */
 export function camaraDetras(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre, maximo = Infinity, rapido = false): { posicion: Vec; distancia: number } {
  const s = Math.sin(rumbo), c = Math.cos(rumbo), signo = Math.sign(e.lado) || 1;
- const cabeza: Vec = [pies[0], pies[1] + e.altura, pies[2]], derecha: Vec = [-c * signo, 0, s * signo];
+ const cabeza: Vec = [pies[0], Math.min(pies[1] + e.altura, (m.techo?.([pies[0], pies[2]]) ?? Infinity) - MARGEN - 1e-3), pies[2]], derecha: Vec = [-c * signo, 0, s * signo];
  const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado), rapido);
  const hombro: Vec = [cabeza[0] + derecha[0] * lado, cabeza[1], cabeza[2] + derecha[2] * lado];
  const atras: Vec = [-s * Math.cos(cabeceo), -Math.sin(cabeceo), -c * Math.cos(cabeceo)];
