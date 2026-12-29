@@ -63,6 +63,8 @@ export class Grabador {
  private avisar = false;
  /** Hasta cuándo se sigue deprisa tras frenar: `null`, no se sigue; `Infinity`, desde la próxima muestra. */
  private cola: number | null = null;
+ /** Se va deprisa sin esperar a que lo diga el servidor, mientras haya policía o hasta que diga otra cosa. */
+ private prisa = false;
  /** Desde lo último que se mandó o, si se está quieto, solo la de ahora. */
  private hechas: Muestra[] = [];
  private polis: Pistas<Hace> = new Map();
@@ -74,12 +76,16 @@ export class Grabador {
  private contada = false;
 
  ritmo(cada: number): void {
+  if (this.prisa) { this.prisa = false; if (this.cada) this.cada = DEPRISA; }
   if (!this.cada && cada) this.avisar = true;
   if (!cada) { this.olvidar(); this.contada = false; }
   if (!cada || cada === DEPRISA) this.cola = null;
   else if (this.cada === DEPRISA) this.cola = Infinity;
   this.cada = cada;
  }
+
+ /** Te acaban de echar un policía: que los demás lo vean cuanto antes. */
+ deprisa(): void { this.prisa = this.cada > 0; }
 
  private olvidar() {
   this.hechas = [];
@@ -107,6 +113,7 @@ export class Grabador {
    seguir(this.polis, foto.polis, m.t);
    seguir(this.vehiculos, foto.vehiculos, m.t);
   }
+  else if (this.prisa) { this.prisa = false; this.cola = Infinity; }
   if (this.avisar) {
    this.avisar = false;
    this.hechas = [m];
@@ -118,11 +125,11 @@ export class Grabador {
    return null;
   }
   this.hechas.push(m);
-  return cambia || m.t - this.hechas[0].t >= (this.cola === null ? this.cada : DEPRISA) * 1000 ? this.mandar(m, foto) : null;
+  return cambia || m.t - this.hechas[0].t >= (this.cola === null && !this.prisa ? this.cada : DEPRISA) * 1000 ? this.mandar(m, foto) : null;
  }
 
  private mandar(m: Muestra, foto: Foto | null): Recorrido {
-  const r: Recorrido = { tramo: escribirRuta(lasJustas(this.hechas)), cada: this.cada };
+  const r: Recorrido = { tramo: escribirRuta(lasJustas(this.hechas)), cada: this.prisa ? DEPRISA : this.cada };
   if (foto) r.policia = escribirPolicia({
    fase: this.fase, secreta: this.secreta,
    // si entre dos mensajes se van unos y llegan otros, los últimos: no caben más

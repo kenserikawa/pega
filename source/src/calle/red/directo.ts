@@ -6,7 +6,7 @@ import type { Foto } from './fotoPolicia.ts';
 import { Grabador } from './grabador.ts';
 import { Reproductor, retrasoDe, type Visto } from './reproductor.ts';
 
-export type DeDirecto = Extract<DelServidor, { t: 'ritmo' | 'ruta' | 'sefue' | 'lata' }>;
+export type DeDirecto = Extract<DelServidor, { t: 'ritmo' | 'ruta' | 'sefue' | 'lata' | 'coger' | 'dado' }>;
 
 export class Directo {
  private grabador = new Grabador();
@@ -16,6 +16,13 @@ export class Directo {
  private ahora: () => number;
  /** `de` le ha tirado una lata a tu policía `poli`. */
  alLata: ((de: number, poli: number) => void) | null = null;
+ /** `de` pide tu policía `poli`. Devuelve si se le da, y eso se le contesta. */
+ alPedir: ((de: number, poli: number) => boolean) | null = null;
+ /** Lo que ha contestado `de` a lo que se le pidió. */
+ alContestar: ((de: number, poli: number, si: boolean) => void) | null = null;
+
+ /** Se ha cortado la conexión: lo que estuviera a medias con otro, se queda así. */
+ alCortar: (() => void) | null = null;
 
  constructor(enviar: (m: DelNavegador) => unknown, ahora: () => number = () => performance.now()) {
   this.enviar = enviar;
@@ -27,9 +34,12 @@ export class Directo {
   if (!m) {
    this.ritmo(0);
    this.reproductor.vaciar();
+   this.alCortar?.();
   } else if (m.t === 'ritmo') this.ritmo(m.cada);
   else if (m.t === 'sefue') this.reproductor.sefue(m.quien);
   else if (m.t === 'lata') this.alLata?.(m.de, m.poli);
+  else if (m.t === 'coger') this.enviar({ t: 'dado', a: m.de, poli: m.poli, si: this.alPedir?.(m.de, m.poli) ?? false });
+  else if (m.t === 'dado') this.alContestar?.(m.de, m.poli, m.si);
   else this.reproductor.recibir(m.quien, leerRuta(m.tramo) ?? [], this.ahora(), { cada: m.cada, policia: leerPolicia(m.policia) });
  }
 
@@ -51,6 +61,11 @@ export class Directo {
 
  /** Le has tirado una lata al policía `poli` de los que persiguen a `a`. */
  tirar(a: number, poli: number): void { this.enviar({ t: 'lata', a, poli }); }
+
+ /** Te ve pintar el policía `poli` de los que persiguen a `a`: que te lo dé. */
+ pedir(a: number, poli: number): void { this.enviar({ t: 'coger', a, poli }); }
+ /** Tienes un policía que era de otro: que se vea cuanto antes. */
+ deprisa(): void { this.grabador.deprisa(); }
 
  /** Cuánto por detrás se ve a uno (ms). */
  retrasoDe(quien: number): number { return this.reproductor.retrasoDe(quien); }

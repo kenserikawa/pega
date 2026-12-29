@@ -7,7 +7,10 @@ import { Barrio, type Conexion as DelBarrio, type Ficha, type Sql } from '../../
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { type Almacen, almacenEnMemoria, conRespaldo, nombreDeBase, type Pendiente, sobrantes } from '../calle/red/almacen.ts';
 import { crearMundo } from '../calle/mundo.ts';
+import { Cebo, quienMeVe } from '../calle/cebo.ts';
+import { crearJugador } from '../calle/fisica.ts';
 import { Patrulla } from '../calle/patrulla.ts';
+import { Relevo } from '../calle/relevo.ts';
 import { crearRed, rutaHasta } from '../calle/red.ts';
 import { fotoPolicia } from '../calle/red/fotoPolicia.ts';
 import { alFotograma, Compartido, type Vista } from '../calle/red/compartido.ts';
@@ -1314,4 +1317,96 @@ test('a quien persiguen se le ve con su policía, y la lata de otro la para en l
  assert.equal(visto.gesto, 'aturdido');
  assert.ok(Math.hypot(visto.x - suyo.p[0], visto.z - suyo.p[1]) < 0.5);
  assert.ok(tarda, 'se le ve parado');
+});
+
+// ---------- el cebo ----------
+/** A, perseguido y en el suelo (no lo detienen), y los demás a unos metros, con su patrulla cada uno. */
+async function conCebo(...otros: number[]) {
+ const Z = zonaReal(), M = crearMundo(Z), RED = crearRed(Z), PARED: Punto = [81.7, 225.3], s = new Servidor();
+ const jugador = async (dz: number) => {
+  const { n, d } = await conMuneco(s), p: Punto = [PARED[0] - (dz && 2), PARED[1] + dz], patrulla = new Patrulla(M, q => rutaHasta(RED, M, q), () => 0), cebo = new Cebo(), relevo = new Relevo();
+  const j = { n, d, p, patrulla, cebo, relevo, pinta: false, vistos: d.en(), contestan: [] as (string | null)[], da: [] as boolean[], quien: 0 };
+  d.alPedir = (de, poli) => {
+   const a = patrulla.ceder(poli);
+   if (a) relevo.cedido(de, poli, { id: poli, x: a.p[0], y: a.y, z: a.p[1], rumbo: a.rumbo, gesto: 'corre', velocidad: 7 });
+   j.da.push(!!a);
+   return !!a;
+  };
+  d.alContestar = (de, poli, si) => {
+   const r = cebo.contesta(de, poli, si), v = j.vistos.flatMap(x => x.policia?.polis ?? []).find(x => x.id === poli);
+   j.contestan.push(r);
+   if (r === 'mio' && v && patrulla.prestar(crearJugador(M, [v.x, v.z], v.rumbo), poli, p)) d.deprisa();
+  };
+  return j;
+ };
+ const a = await jugador(0), resto = [];
+ for (const dz of otros) resto.push(await jugador(dz));
+ const todos = [a, ...resto];
+ for (let i = 0; i < 3000 && a.patrulla.estado.fase !== 'persecucion'; i++) a.patrulla.avanzar(1 / 60, { p: a.p, v: [0, 0], creando: true, caido: true });
+ const pasar = async (ms: number, cada = () => {}) => {
+  for (let t = 0; t < ms; t += 100) {
+   for (const j of todos) {
+    j.patrulla.esperandoPrestado = j.cebo.esperando;
+    j.patrulla.avanzar(0.1, { p: j.p, v: [0, 0], creando: j === a, caido: true });
+    j.d.apuntar({ x: j.p[0], y: 0, z: j.p[1], rumbo: 0, gesto: 'pie' }, fotoPolicia(j.patrulla.estado, () => 0));
+    j.vistos = j.relevo.unir(j.d.en(), j.patrulla.estado.agentes.map(x => x.poli!), 0.1, () => true);
+    const pide = j.cebo.avanzar(0.1, j.pinta && j.patrulla.libreDelTodo, () => quienMeVe(j.p, j.vistos, () => true, q => j.d.retrasoDe(q), q => j.cebo.vetado(q)));
+    if (pide) j.d.pedir(pide.quien, pide.poli);
+   }
+   cada();
+   await s.reloj.avanza(100);
+  }
+ };
+ await pasar(8000);
+ return { s, a, resto, pasar };
+}
+const polisDe = (j: { vistos: ReturnType<Directo['en']> }) => j.vistos.flatMap(x => x.policia?.polis.map(p => p.id) ?? []).sort();
+
+test('uno pinta delante y se lleva a uno: cada cual con el suyo, y un tercero ve siempre a los dos', async () => {
+ const { a, resto: [b, c], pasar } = await conCebo(9, -9), dos = [...a.patrulla.estado.polis].sort();
+ assert.deepEqual([polisDe(b), polisDe(c)], [dos, dos]);
+ b.pinta = true;
+ let tarda = 0, t = 0;
+ await pasar(10_000, () => {
+  t += 100;
+  assert.deepEqual(polisDe(c), dos, `C, a los ${t} ms`);
+  assert.deepEqual([...polisDe(a), ...a.patrulla.estado.agentes.map(x => x.poli!)].sort(), dos, `A, a los ${t} ms`);
+  assert.deepEqual([...polisDe(b), ...b.patrulla.estado.agentes.map(x => x.poli!)].sort(), dos, `B, a los ${t} ms`);
+  if (b.patrulla.estado.agentes.length && !tarda) tarda = t;
+ });
+ assert.ok(tarda && tarda <= 1000, `${tarda} ms`);
+ assert.deepEqual([a.patrulla.estado.agentes.length, b.patrulla.estado.agentes.length, a.da, b.contestan], [1, 1, [true], ['mio']]);
+ assert.equal(a.patrulla.estado.fase, 'persecucion');
+});
+
+test('dos lo piden a la vez: uno se lo lleva y el otro no', async () => {
+ const { a, resto: [b, c], pasar } = await conCebo(9, 9.5);
+ b.pinta = c.pinta = true;
+ await pasar(4000);
+ assert.equal(a.da.filter(Boolean).length, 1);
+ assert.ok(a.da.length >= 2);
+ assert.deepEqual([a.patrulla.estado.agentes.length, b.patrulla.estado.agentes.length + c.patrulla.estado.agentes.length], [1, 1]);
+});
+
+test('si el perseguido se cae antes de contestar, se le deja de esperar', async () => {
+ const { s, a, resto: [b], pasar } = await conCebo(9);
+ s.traga = m => m.t === 'coger';
+ b.pinta = true;
+ await pasar(300);
+ a.n.cierra();
+ assert.equal(b.cebo.esperando, true);
+ b.pinta = false;
+ await pasar(5200);
+ assert.deepEqual([b.cebo.esperando, b.patrulla.libreDelTodo], [false, true]);
+});
+
+test('si el cebo se cae con el policía, el otro sigue con uno y los demás dejan de ver al que se fue', async () => {
+ const { a, resto: [b, c], pasar } = await conCebo(9, -9);
+ b.pinta = true;
+ await pasar(3000);
+ assert.equal(b.patrulla.estado.agentes.length, 1);
+ b.n.cierra();
+ b.d.apuntar = () => {};
+ await pasar(8000);
+ assert.deepEqual([a.patrulla.estado.agentes.length, polisDe(a), polisDe(c)], [1, [], a.patrulla.estado.agentes.map(x => x.poli!)]);
 });

@@ -164,3 +164,21 @@ test('si entre dos mensajes cambian los dos policías, se cuentan los últimos',
  const g = nuevo(10), r = conPolicia(g, 0, 11_000, recta, t => foto(...(t < 5000 ? [poli(1, 1), poli(2, 2)] : [poli(3, 3), poli(4, 4)])));
  assert.deepEqual(r.at(-1)!.p!.polis.map(p => p.id), [3, 4]);
 });
+
+test('con prisa, aunque el servidor no lo pida: el primero con policía ya anuncia medio segundo, y al irse vuelve a lo suyo', () => {
+ const g = nuevo(2);
+ conPolicia(g, 0, 5000, quieto, () => null);
+ g.deprisa();
+ const r = conPolicia(g, 5100, 9000, quieto, t => foto(poli(1, t * 0.005)));
+ assert.deepEqual([r[0].t, r[0].cada], [5100, 0.5]);
+ for (const [i, x] of r.entries()) { assert.equal(x.cada, 0.5); if (i) assert.equal(x.t - r[i - 1].t, 500); }
+ const luego = conPolicia(g, 9100, 30_000, recta, () => null);
+ assert.ok(luego.every(x => x.cada === 2));
+ assert.equal(luego.at(-1)!.t - luego.at(-2)!.t, 2000);
+ g.deprisa();
+ g.ritmo(4);
+ assert.equal(conPolicia(g, 30_100, 40_000, recta, t => foto(poli(1, t * 0.005)))[0].cada, 4, 'lo que diga el servidor después, manda');
+ g.ritmo(0);
+ g.deprisa();
+ assert.deepEqual(conPolicia(g, 40_100, 45_000, recta, t => foto(poli(1, t))), []);
+});

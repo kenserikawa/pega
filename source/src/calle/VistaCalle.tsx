@@ -136,6 +136,7 @@ const crearCastigo = () => new Castigo(almacenLocal(), claveLocal(location.pathn
 const EN_ALERTA = 'Espera a que pase la patrulla.', SIN_LATAS = 'No te quedan latas. Busca una por la acera.';
 /** Con ?sede=comisaria u hospital, siempre se sale de una de esas (para probarlo). */
 const SEDE = (['comisaria', 'hospital'] as const).find(t => t === new URLSearchParams(location.search).get('sede')) ?? null;
+const DE_AYUDA = { persiguen: '¡Persiguen a alguien! Tírale una lata a la policía o píntales delante', 'te-ayudan': '¡Te han echado una mano!', 'se-va': 'Uno se va a por otro', 'te-han-visto': '¡Te han visto pintar!' };
 /** Con ?testigo=pasa, llama o secreta, todo el que te vea hace eso (para probarlo). */
 const SUERTE_TESTIGO = ({ pasa: 0.5, llama: 0.9, secreta: 0.999 } as Record<string, number>)[new URLSearchParams(location.search).get('testigo') ?? ''] ?? null;
 /** Con ?opinion=bien, normal o mal, todos opinan eso y se para todo el que pasa junto a una pintada (para probarlo). */
@@ -251,7 +252,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   e.alTirarA = directo ? (q, poli) => directo.tirar(q, poli) : null;
   if (!directo) return;
   directo.alLata = (de, poli) => e.recibirLata(de, poli);
-  return () => { directo.alLata = null; };
+  e.alPedirPoli = (q, poli) => directo.pedir(q, poli);
+  directo.alPedir = (de, poli) => e.darPoli(de, poli);
+  directo.alContestar = (de, poli, si) => { if (e.recibirPoli(de, poli, si)) directo.deprisa(); };
+  directo.alCortar = () => e.sinLosDemas();
+  return () => { directo.alLata = directo.alPedir = directo.alContestar = directo.alCortar = e.alPedirPoli = null; e.sinLosDemas(); };
  }, [directo, estado.tipo]);
  useEffect(() => { if (red) red.alAvisar = setNota; }, [red]);
  useEffect(() => { if (controles.current) controles.current.porMarcas = !!red; }, [red, estado.tipo]);
@@ -335,7 +340,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
    e.alLatas = setLatas;
    e.alBlanco = setBlanco;
-   e.alAyuda = que => setNota(que === 'persiguen' ? '¡Persiguen a alguien! Tírale una lata a la policía' : '¡Te han echado una mano!');
+   e.alAyuda = que => { if (que === 'te-han-visto') { setFase('nada'); setElegido(null); } setNota(DE_AYUDA[que]); };
   e.alGolpe = (que, con, olvida, policia) => {
    if (policia) setNota(`¡Policía al suelo! Tarda ${Math.round(AJUSTES.topar.inconsciente + AJUSTES.topar.levanta)} s en levantarse.`);
    else if (olvida) setNota('Se le ha olvidado lo que ha visto: ya no llama a nadie.');
@@ -715,7 +720,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? x.coche?.p ?? x.origen;
   const nueva: Alerta | null = x.fase !== 'calma' && viene ? {
    segundos: x.fase === 'aviso' ? Math.max(1, Math.ceil(x.cuenta)) : null, cerca: Math.round(x.cerca ?? 0), perdido: Math.round(x.perdido * 20) / 20,
-   flecha: flechaA(viene), detenido: x.fase === 'detenido', secreta: x.secreta,
+   flecha: flechaA(viene), detenido: x.fase === 'detenido', secreta: x.secreta, uno: x.agentes.length === 1,
   } : null;
   setAlerta(a => (JSON.stringify(a) === JSON.stringify(nueva) ? a : nueva));
   setVigilada(x.vigilada && lejos(x.vigilada.p) <= AJUSTES.radioVigilada ? Math.ceil(x.vigilada.cuenta) : 0);
