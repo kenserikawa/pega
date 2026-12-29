@@ -36,7 +36,7 @@ import { type Mando, Teclas } from './Teclas.tsx';
 import { esFalloDeWebgl } from './webgl.ts';
 import { idFirma, idMarca, type MarcaPegatina, type MarcaPoster, marcasDeTrazo } from '../comun/marcas.ts';
 import { AvisoPrevio, Indicador } from './red/Aviso.tsx';
-import { idDeMarca } from './red/compartido.ts';
+import { idDeMarca } from './red/mostrado.ts';
 import { deQuien, paraQuitar, trasPreparar } from './red/decidir.ts';
 import { recordarFoco } from './red/foco.ts';
 import { useCompartido } from './red/useCompartido.ts';
