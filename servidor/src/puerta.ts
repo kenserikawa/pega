@@ -5,6 +5,11 @@ export type Ajustes = {
  ABIERTO?: string;
  /** Desde qué webs se puede entrar, separadas por comas. */
  ORIGENES?: string;
+ /** Con las dos, solo se entra con cuenta (cuenta.ts) y la clave deja de pedirse. La segunda es la clave publicable, que es pública. */
+ SUPABASE_URL?: string;
+ SUPABASE_CLAVE?: string;
+ /** Correos que pueden entrar con su cuenta, separados por comas; sin ella, cualquiera que la tenga. */
+ INVITADOS?: string;
 };
 
 export const ZONA = 'malasana';

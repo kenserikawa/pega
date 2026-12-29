@@ -1,19 +1,20 @@
 // Lo que se dicen el navegador y el servidor, en JSON. Cada lado comprueba lo que le llega: lo que no se entiende es null.
 import { esObjeto, propia } from '../calle/guardado.ts';
 import type { ConN, Cuadro, Novedad } from './cuadros.ts';
+import { leerAspecto } from './aspecto.ts';
 import { leerMarca, type Marca } from './marcas.ts';
 import { esNumero, leerPolicia, type PoliciaViaja } from './policia.ts';
 import { leerRuta, type Tramo } from './recorrido.ts';
 
-/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. */
-export const VERSION = 2;
+/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. */
+export const VERSION = 3;
 
 /** Lo que puede acompañar a un recorrido. `cada`: cada cuántos segundos se manda. `policia`: la que tiene encima. */
 export type Mas = { cada?: number; policia?: PoliciaViaja };
 
 export type DelNavegador =
- /** `secreto`: 128 bits en base64url. */
- | { t: 'hola'; version: number; secreto: string; clave: string }
+ /** `secreto`: 128 bits en base64url. `token`: el de la cuenta, o vacío; con él sobran el secreto y la clave. */
+ | { t: 'hola'; version: number; secreto: string; clave: string; token?: string }
  /** La última n que se tiene de cada cuadro. Sustituye a los de antes. */
  | { t: 'ver'; cuadros: Record<string, number> }
  | { t: 'firmas'; ids: string[] }
@@ -35,7 +36,8 @@ export type DelNavegador =
 export type DelServidor =
  /** `servidor`: cuál es, sorteado al crearse su base; si cambia, lo que se tenía guardado ya no vale. */
  | { t: 'hola'; servidor: string }
- | { t: 'fuera'; motivo: 'clave' | 'version' | 'lleno' | 'prisa' }
+ /** `cuenta`: el token no vale, o le falta el apodo. `invitado`: la cuenta vale, pero todavía no puede entrar. */
+ | { t: 'fuera'; motivo: Motivo }
  /** `completo` sustituye a lo que se tenía, y ya está en `n`; si es null, a lo que se tenía se le aplican las novedades y queda en `n`. */
  | { t: 'cuadro'; cuadro: string; n: number; completo: Cuadro | null; novedades: Novedad[] }
  | { t: 'novedad'; cuadro: string; novedad: Novedad }
@@ -49,7 +51,8 @@ export type DelServidor =
  /** Cada cuántos segundos hay que mandar el recorrido propio; 0, nunca: no hay nadie cerca. */
  | { t: 'ritmo'; cada: number }
  /** `quien`: un número al azar por conexión, que no dice nada de su autor. */
- | { t: 'ruta'; quien: number; tramo: Tramo } & Mas
+ /** `aspecto`: lo que lleva puesto (comun/aspecto.ts); lo pone el servidor, que es quien lo sabe. */
+ | { t: 'ruta'; quien: number; tramo: Tramo; aspecto?: string } & Mas
  /** `de` te ayuda: le ha tirado una lata a tu policía `poli`. */
  | { t: 'lata'; de: number; poli: number }
  | { t: 'coger'; de: number; poli: number }
@@ -59,7 +62,9 @@ export type DelServidor =
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
 const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, BITS_128 = /^[\w-]{22}$/;
 const RITMOS = [0, 0.5, 2, 4, 10];
-const MOTIVOS = ['clave', 'version', 'lleno', 'prisa'];
+const MOTIVOS = ['clave', 'version', 'lleno', 'prisa', 'cuenta', 'invitado'] as const;
+export type Motivo = typeof MOTIVOS[number];
+const MAX_TOKEN = 8192;
 
 const esTexto = (x: unknown): x is string => typeof x === 'string';
 const esId = (x: unknown): x is string => esTexto(x) && x.length >= 1 && x.length <= MAX_ID;
@@ -92,9 +97,9 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
   case 'dado': return esNumero(x.a) && esNumero(x.poli) && typeof x.si === 'boolean' ? { t: 'dado', a: x.a, poli: x.poli, si: x.si } : null;
   case 'hola':
    // de otra versión no se sabe qué más trae, pero hay que poder decirle que no vale
-   if (esCuenta(x.version) && x.version !== VERSION) return { t: 'hola', version: x.version, secreto: '', clave: '' };
-   return x.version === VERSION && esTexto(x.secreto) && BITS_128.test(x.secreto) && esTexto(x.clave)
-    ? { t: 'hola', version: VERSION, secreto: x.secreto, clave: x.clave } : null;
+   if (esCuenta(x.version) && x.version !== VERSION) return { t: 'hola', version: x.version, secreto: '', clave: '', token: '' };
+   return x.version === VERSION && esTexto(x.secreto) && BITS_128.test(x.secreto) && esTexto(x.clave) && (x.token === undefined || esTexto(x.token) && x.token.length <= MAX_TOKEN)
+    ? { t: 'hola', version: VERSION, secreto: x.secreto, clave: x.clave, token: x.token ?? '' } : null;
   case 'ver': {
    if (!esObjeto(x.cuadros)) return null;
    const pares = Object.entries(x.cuadros);
@@ -141,7 +146,7 @@ export function leerDelServidor(texto: string): DelServidor | null {
  if (!x) return null;
  switch (x.t) {
   case 'hola': return esTexto(x.servidor) && BITS_128.test(x.servidor) ? { t: 'hola', servidor: x.servidor } : null;
-  case 'fuera': return MOTIVOS.includes(x.motivo as string) ? { t: 'fuera', motivo: x.motivo as 'clave' } : null;
+  case 'fuera': return MOTIVOS.includes(x.motivo as Motivo) ? { t: 'fuera', motivo: x.motivo as Motivo } : null;
   case 'cuadro': {
    if (!esCuadro(x.cuadro) || !esCuenta(x.n) || !Array.isArray(x.novedades)) return null;
    const completo = x.completo === null ? null : leerCuadro(x.completo);
@@ -158,7 +163,7 @@ export function leerDelServidor(texto: string): DelServidor | null {
   case 'no': return esId(x.id) && esTexto(x.motivo) ? { t: 'no', id: x.id, motivo: x.motivo } : null;
   case 'gente': return esCuenta(x.cuantos) ? { t: 'gente', cuantos: x.cuantos } : null;
   case 'ritmo': return RITMOS.includes(x.cada as number) ? { t: 'ritmo', cada: x.cada as number } : null;
-  case 'ruta': return esCuenta(x.quien) && leerRuta(x.tramo) ? { t: 'ruta', quien: x.quien, tramo: x.tramo as Tramo, ...leerMas(x) } : null;
+  case 'ruta': return esCuenta(x.quien) && leerRuta(x.tramo) ? { t: 'ruta', quien: x.quien, tramo: x.tramo as Tramo, ...leerMas(x), ...(leerAspecto(x.aspecto) && x.aspecto !== '' && { aspecto: x.aspecto as string }) } : null;
   case 'lata': case 'coger': return esNumero(x.de) && esNumero(x.poli) ? { t: x.t, de: x.de, poli: x.poli } : null;
   case 'dado': return esNumero(x.de) && esNumero(x.poli) && typeof x.si === 'boolean' ? { t: 'dado', de: x.de, poli: x.poli, si: x.si } : null;
   case 'sefue': return esCuenta(x.quien) ? { t: 'sefue', quien: x.quien } : null;

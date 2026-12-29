@@ -4,17 +4,22 @@ import { aplicar, copia, type Cuadro, cuadroDe, type Novedad, vacio } from '../.
 import { idFirma, idMarca, ladoImagen, LIMITES, type Marca, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
 import { type DelNavegador, type DelServidor, idDePeticion, leerDelNavegador, VERSION } from '../../source/src/comun/protocolo.ts';
 import { type Indice, posicionDe } from '../../source/src/comun/sitio.ts';
+import type { Entrada } from './cuenta.ts';
 import { coger, dado, type Envio, lata, mover, type Presente, repartir } from './vecinos.ts';
 
 /** Una sentencia por llamada. `transaccion` lo deshace todo si `f` lanza. */
 export interface Sql { exec(sql: string, ...valores: (string | number | Uint8Array | null)[]): Record<string, unknown>[]; transaccion<T>(f: () => T): T }
 /** Lo que sobrevive a que el objeto se duerma. */
 export type Ficha = { autor: string | null; cuadros: string[]; ip: string;
+ /** Lo que lleva puesto, si entró con cuenta. */
+ aspecto?: string;
  /** Si se le ve por la calle: null hasta que dice dónde está, o si ya hay demasiada gente. */
  presente: Presente | null };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
 type Opciones = { clave: string | null; ahora: () => number; conexiones: () => Conexion[];
+ /** Con cuentas: quién es el del token. Entonces la clave no se pide, y sin token bueno no se entra. Si lanza, que vuelva a conectar. */
+ cuentas?: (token: string) => Promise<Entrada>;
  /** Otro tope para un cuadro y otro azar (de 0 a 1), en las pruebas. */
  maxCuadro?: number; azar?: () => number };
 
@@ -163,7 +168,7 @@ export class Barrio {
  }
 
  /** La cierra y no la atiende más. Sin `motivo` no se le dice nada: que vuelva a conectar. */
- private echar(c: Conexion, motivo?: 'clave' | 'version' | 'prisa') {
+ private echar(c: Conexion, motivo?: 'clave' | 'version' | 'prisa' | 'cuenta' | 'invitado') {
   const e = this.estado(c);
   if (e.expulsada) return;
   e.expulsada = true;
@@ -214,7 +219,7 @@ export class Barrio {
   const { ficha } = c;
   if (ficha.presente) ficha.presente.cuadros = ficha.cuadros;
   else if (this.dentro().filter(x => x.ficha.presente).length < MAX_PRESENTES) {
-   ficha.presente = { quien: crypto.getRandomValues(new Uint32Array(1))[0], cuadros: ficha.cuadros, donde: null, cada: 0, ve: [] };
+   ficha.presente = { quien: crypto.getRandomValues(new Uint32Array(1))[0], cuadros: ficha.cuadros, donde: null, cada: 0, ve: [], ...(ficha.aspecto && { aspecto: ficha.aspecto }) };
   }
   c.guardarFicha();
   if (ficha.presente) this.animar(repartir);
@@ -247,10 +252,19 @@ export class Barrio {
  }
 
  private async entrar(c: Conexion, m: Extract<DelNavegador, { t: 'hola' }>) {
-  const { clave } = this.opciones;
+  const { clave, cuentas } = this.opciones;
   if (m.version !== VERSION) return this.echar(c, 'version');
-  if (clave !== null && (!clave || m.clave !== clave)) return this.echar(c, 'clave');
-  const autor = await hash(m.secreto), servidor = this.quienSoy(); // si falla la base, que vuelva a conectar
+  let autor: string;
+  if (cuentas) {
+   const quien = await cuentas(m.token ?? '');
+   if (!quien.si) return this.echar(c, quien.motivo);
+   autor = await hash(quien.autor); // como el del secreto: en la base no queda de qué cuenta es
+   if (quien.aspecto) c.ficha.aspecto = quien.aspecto;
+  } else {
+   if (clave !== null && (!clave || m.clave !== clave)) return this.echar(c, 'clave');
+   autor = await hash(m.secreto);
+  }
+  const servidor = this.quienSoy(); // si falla la base, que vuelva a conectar
   if (this.estado(c).expulsada) return;
   c.ficha.autor = autor;
   c.guardarFicha();
