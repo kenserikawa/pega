@@ -1,5 +1,6 @@
 // Ayudar a otro jugador al que persiguen: a qué policía va la lata, cuándo se recuperan las tiradas y cuándo se avisa. Cuentas puras, sin escena.
 import type { Punto } from '../../datos/lib/tipos.ts';
+import { fueraDeSi } from '../comun/policia.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Visto } from './red/reproductor.ts';
 
@@ -13,7 +14,7 @@ export function blancoAjeno(yo: Punto, vistos: readonly Visto[], ve: (p: Punto) 
  let r: Blanco | null = null, cerca: number = AJUSTES.latas.alcance;
  for (const { quien, policia } of vistos) if (policia?.fase === 'persecucion') for (const x of policia.polis) {
   const p: Punto = [x.x, x.z], d = lejos(yo, p);
-  if (d > cerca || x.gesto === 'aturdido' || x.gesto === 'tirado' || mareado(x.id) || !ve(p)) continue;
+  if (d > cerca || fueraDeSi(x.gesto) || mareado(x.id) || !ve(p)) continue;
   r = { quien, poli: x.id, p, y: x.y };
   cerca = d;
  }
@@ -43,7 +44,7 @@ export class Ayuda {
     const nueva = !polis.some(x => this.avisadas.has(x.id)) && polis.some(x => lejos(yo, [x.x, x.z]) <= aviso && ve([x.x, x.z]));
     if (nueva) { avisa = true; for (const x of polis) this.avisadas.add(x.id); }
    }
-   for (const x of polis) if (x.gesto === 'aturdido' || x.gesto === 'tirado') this.mareos.delete(x.id);
+   for (const x of polis) if (fueraDeSi(x.gesto)) this.mareos.delete(x.id);
   }
   for (const [k, s] of this.mareos) if (s > dt) this.mareos.set(k, s - dt); else this.mareos.delete(k);
   if (this.falta > 0) this.falta = cerca ? rellena : Math.max(0, this.falta - dt);

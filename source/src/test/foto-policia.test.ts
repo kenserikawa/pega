@@ -73,6 +73,16 @@ test('el secreta va solo y sin vehículo', () => {
  assert.deepEqual([f.fase, f.secreta, ids(f), f.vehiculos], ['persecucion', true, [1], []]);
 });
 
+test('quien se levanta tras un golpe lo cuenta', () => {
+ const x = nueva();
+ hasta(x, 'persecucion');
+ assert.ok(x.tumbar(0, [3, 0]));
+ assert.equal(foto(x)!.polis[0].gesto, 'tirado');
+ const a = x.estado.agentes[0];
+ a.levanta = 0.2;
+ assert.equal(foto(x)!.polis[0].gesto, 'levanta');
+});
+
 test('una lata para un policía por su número: solo a ese, una vez y si persigue', () => {
  const x = nueva();
  hasta(x, 'aviso');

@@ -27,7 +27,7 @@ test('lo que no cuadra se rechaza entero', () => {
  for (const mal of [
   { p: [[1, tramo], [2, tramo], [3, tramo]] }, { v: [[0, 0, tramo], [1, 0, tramo], [0, 1, tramo]] }, { v: [[0, 1, [0, 0, 0, 0, 0, 0]], [0, 1, [0, 0, 0, 0, 0, 0]]] },
   { f: 4 }, { f: -1 }, { f: '1' }, { s: 2 }, { p: [[1, tramo], [1, tramo]] }, { p: [[-1, tramo]] }, { p: [[1.5, tramo]] }, { p: [[2 ** 32, tramo]] },
-  { p: [[1, []]] }, { p: [[1, largo]] }, { p: [[1, [0, 0, 0, 0, 0, 7]]] }, { v: [[2, 0, [0, 0, 0, 0, 0, 0]]] }, { v: [[0, 2, [0, 0, 0, 0, 0, 0]]] }, { v: [[0, 0, [0, 0, 0, 0, 0, 2]]] },
+  { p: [[1, []]] }, { p: [[1, largo]] }, { p: [[1, [0, 0, 0, 0, 0, 8]]] }, { v: [[2, 0, [0, 0, 0, 0, 0, 0]]] }, { v: [[0, 2, [0, 0, 0, 0, 0, 0]]] }, { v: [[0, 0, [0, 0, 0, 0, 0, 2]]] },
   { p: null }, { v: {} }, { p: [null] },
  ]) assert.equal(leerPolicia({ ...bien(), ...mal }), null, JSON.stringify(mal).slice(0, 80));
  for (const x of [null, undefined, 'hola', [], {}]) assert.equal(leerPolicia(x), null);

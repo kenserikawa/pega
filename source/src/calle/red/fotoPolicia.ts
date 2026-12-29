@@ -9,7 +9,7 @@ export type Quieta<N extends string> = { id: number; x: number; y: number; z: nu
 export type Foto = { fase: Fase; secreta: boolean; polis: Quieta<Hace>[]; vehiculos: (Quieta<Ocupa> & { clase: 'coche' | 'moto' })[] };
 
 function hace(a: Agente, detenido: boolean): Hace {
- if (a.tirado) return 'tirado';
+ if (a.tirado) return a.levanta === undefined ? 'tirado' : 'levanta';
  if (a.aturdido) return 'aturdido';
  if (a.trepa !== undefined) return 'trepa';
  if (a.moto?.montada) return 'moto';

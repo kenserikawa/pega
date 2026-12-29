@@ -5,9 +5,11 @@ import { type Con, escribirMuestras, leerMuestras, type Tramo } from './recorrid
 /** `aviso`: viene. `vuelta`: lo dejan y se van. */
 export const FASES = ['aviso', 'persecucion', 'detenido', 'vuelta'] as const;
 export type Fase = typeof FASES[number];
-/** Lo que hace un policía. */
-export const HACE = ['corre', 'porra', 'golpea', 'aturdido', 'tirado', 'trepa', 'moto'] as const;
+/** Lo que hace un policía. `tirado`: inconsciente en el suelo; `levanta`: poniéndose en pie. */
+export const HACE = ['corre', 'porra', 'golpea', 'aturdido', 'tirado', 'trepa', 'moto', 'levanta'] as const;
 export type Hace = typeof HACE[number];
+/** Ni corre, ni ve, ni coge a nadie. */
+export const fueraDeSi = (h: Hace): boolean => h === 'aturdido' || h === 'tirado' || h === 'levanta';
 /** Un vehículo, con sus policías dentro (o encima) o vacío. */
 export const OCUPA = ['con', 'sin'] as const;
 export type Ocupa = typeof OCUPA[number];

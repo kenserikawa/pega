@@ -47,7 +47,9 @@ import { golpeDe, pasoDe, type Sonido } from './sonido.ts';
 import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
 import { Peaton } from './peaton.ts';
-import { Ajenos } from './ajenos.ts';
+import { Ajenos, type Mirada } from './ajenos.ts';
+import { Ayuda } from './ayuda.ts';
+import { PoliciaAjena } from './policiaAjena.ts';
 import type { Visto } from './red/reproductor.ts';
 import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
@@ -281,6 +283,8 @@ export class Escena {
  /** Dónde están ahora los demás jugadores; null sin calle compartida. */
  losDemas: (() => readonly Visto[]) | null = null;
  private ajenos: Ajenos | null = null;
+ private policiaAjena: PoliciaAjena | null = null;
+ private ayuda = new Ayuda();
  private peatones = new Map<number, Peaton>();
  /** Figuras de gente que ya se ha ido, para la próxima que venga: hacer una cuesta varios milisegundos, y nunca hay más de unas pocas. */
  private libres: Peaton[] = [];
@@ -1233,12 +1237,16 @@ export class Escena {
   if (!this.muneco || (!this.ajenos && !vistos.length)) return;
   if (!this.ajenos) this.escena.add((this.ajenos = new Ajenos(this.muneco, this.materiales.muneco)).grupo);
   // En el visor los transeúntes van por su número: los demás jugadores, por debajo de cero.
-  this.ajenos.poner(vistos, this.jugador.p, dt, {
+  const mirada: Mirada = {
    ve: (quien, a) => this.visor.ve(this.mundo(), -1 - quien, a, dt),
    // Todos empiezan en el mismo cruce y nadie choca: quien está dentro de ti no se dibuja.
    opaco: a => Math.min(this.opacidadEn(a), Math.max(0, Math.min(1, (Math.hypot(a.p[0] - this.jugador.p[0], a.p[1] - this.jugador.p[1]) - 0.4) / 0.4))),
    olvidar: quien => this.visor.olvidar(-1 - quien),
-  });
+  };
+  this.ajenos.poner(vistos, this.jugador.p, dt, mirada);
+  if (!this.policiaAjena && !vistos.some(v => v.policia)) return;
+  if (!this.policiaAjena) this.escena.add((this.policiaAjena = new PoliciaAjena(this.muneco, this.alto, () => new Coche(this.grafico.terreno, this.hondo))).grupo);
+  this.policiaAjena.poner(vistos, this.jugador.p, dt, this.reloj, mirada, poli => this.ayuda.mareado(poli), this.camara, !sinMovimiento());
  }
 
  /** Lo que ven de ti los demás jugadores; null si no estás en la calle. */
@@ -1927,6 +1935,7 @@ export class Escena {
    for (const x of [...this.motos, this.dibujoBicis]) if (x) x.grupo.visible = false;
    for (const x of [...this.policias, ...this.peatones.values(), ...this.vigilantes.map(v => v.figura)]) x.grupo.visible = false;
    this.ajenos?.esconder();
+   this.policiaAjena?.esconder();
    if (this.flota) this.flota.grupo.visible = false;
    if (this.dibujoLatas) this.dibujoLatas.malla.visible = false;
    this.atropello = null;
@@ -2109,7 +2118,7 @@ export class Escena {
   if (!this.muneco) return;
   const e = this.escaparates ??= medido('escaparates', () => new Escaparates(this.trazos().flatMap(t => t.fachadas), REFLEJO.pared));
   const yo = this.calleActual.p, { distancia, desvanece, opacidad } = REFLEJO;
-  for (const m of [this.muneco, ...this.policias.map(x => x.muneco), ...[...this.peatones.values()].map(x => x.muneco), ...(this.ajenos?.munecos ?? [])]) {
+  for (const m of [this.muneco, ...this.policias.map(x => x.muneco), ...[...this.peatones.values()].map(x => x.muneco), ...(this.ajenos?.munecos ?? []), ...(this.policiaAjena?.munecos ?? [])]) {
    if (!m.grupo.visible) continue;
    const p: Punto = [m.grupo.position.x, m.grupo.position.z];
    const o = opacidad * Math.min(1, Math.max(0, (distancia - Math.hypot(p[0] - yo[0], p[1] - yo[1])) / desvanece));
@@ -2140,6 +2149,7 @@ export class Escena {
   this.dibujoBicis?.dispose();
   for (const x of [...this.policias, ...this.peatones.values(), ...this.libres, ...this.vigilantes.map(v => v.figura)]) x.dispose();
   this.ajenos?.dispose();
+  this.policiaAjena?.dispose();
   this.flota?.dispose();
   this.lata?.dispose();
   this.mochila?.dispose();

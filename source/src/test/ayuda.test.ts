@@ -25,7 +25,7 @@ test('la lata va al policía más cercano que se ve, a tiro y persiguiendo', () 
 });
 
 test('al que ya está fuera de juego no se le tira', () => {
- assert.equal(blancoAjeno(YO, [huye(1, [[6, 3, 'tirado'], [7, 4, 'aturdido'], [8, 9]])], SI)?.poli, 8);
+ assert.equal(blancoAjeno(YO, [huye(1, [[6, 3, 'tirado'], [7, 4, 'aturdido'], [5, 4, 'levanta'], [8, 9]])], SI)?.poli, 8);
  assert.equal(blancoAjeno(YO, [huye(1, [[7, 4], [8, 9]])], SI, k => k === 7)?.poli, 8);
 });
 
