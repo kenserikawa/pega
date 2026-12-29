@@ -41,6 +41,19 @@ export function encendidas(pulsadas: Iterable<string>, momento: Momento): Set<st
  return r;
 }
 
+const RATON: Record<Momento, string> = { aire: 'Girar', calle: 'Mirar', apuntar: 'Elegir sitio', crear: 'Pintar' };
+
+/** Lo que se está haciendo con el ratón según lo pulsado; en reposo, lo que hace el botón izquierdo. */
+export function nombreRaton(pulsadas: ReadonlySet<string>, momento: Momento): string {
+ if (momento === 'aire') {
+  if (pulsadas.has('central')) return 'Mover';
+  if (pulsadas.has('acerca')) return 'Acercar';
+  if (pulsadas.has('aleja')) return 'Alejar';
+ }
+ if (momento === 'crear' && (pulsadas.has('acerca') || pulsadas.has('aleja'))) return 'Grosor';
+ return RATON[momento];
+}
+
 const VELOCIDAD = 800;      // mm/s; con Mayúsculas, el doble
 const HACIA: Record<string, [number, number]> = {
  w: [0, 1], ArrowUp: [0, 1], s: [0, -1], ArrowDown: [0, -1], a: [-1, 0], ArrowLeft: [-1, 0], d: [1, 0], ArrowRight: [1, 0],

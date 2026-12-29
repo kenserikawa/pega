@@ -54,6 +54,7 @@ button.calle-tecla{pointer-events:auto;cursor:pointer}
 .calle-cap-w{grid-column:2}.calle-cap-a{grid-column:1}
 .calle-cap-mayus{min-width:92px;font-size:12px}
 .calle-cap-espacio{min-width:130px;font-size:12px}
+.calle-tecla-raton{min-width:56px}
 .calle-raton{display:block;overflow:visible;fill:none;stroke:currentColor;stroke-width:2}
 .calle-tecla-principal .calle-cap{border-width:3px}
 @media (hover:hover){button.calle-tecla:hover:not(:disabled,[aria-disabled=true]) .calle-cap{background:color-mix(in srgb,var(--tinta) 16%,#fff)}}

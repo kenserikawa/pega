@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { tramos } from '../calle/pared.ts';
 import { aZona, deZona } from '../calle/piezas.ts';
-import { accionDe, AEREA_DESDE_LA_CALLE, encendidas, Pincel } from '../calle/teclado.ts';
+import { accionDe, AEREA_DESDE_LA_CALLE, encendidas, nombreRaton, Pincel } from '../calle/teclado.ts';
 
 test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y saltar', () => {
  assert.deepEqual(['e', 'f', 'Delete', 'r', '1'].map(k => accionDe(k, 'calle')), ['pegar', 'pintar', 'quitar', null, null]);
@@ -65,3 +65,10 @@ test('deZona es la vuelta de aZona, en las cuatro paredes', () => {
  }
 });
 test('teclado: C agacha en la calle y en ningún otro momento', () => assert.deepEqual((['calle', 'aire', 'apuntar', 'crear'] as const).map(m => accionDe('c', m)), ['agacharse', null, null, null]));
+
+test('un solo ratón: su nombre dice lo que se está haciendo con él', () => {
+ const di = (momento: Parameters<typeof nombreRaton>[1], ...k: string[]) => nombreRaton(new Set(k), momento);
+ assert.deepEqual([di('aire'), di('aire', 'clic'), di('aire', 'central'), di('aire', 'acerca'), di('aire', 'aleja')], ['Girar', 'Girar', 'Mover', 'Acercar', 'Alejar']);
+ assert.deepEqual([di('calle', 'central'), di('calle', 'acerca'), di('apuntar', 'clic')], ['Mirar', 'Mirar', 'Elegir sitio']); // ahí la rueda y su botón no hacen nada
+ assert.deepEqual([di('crear', 'clic'), di('crear', 'acerca')], ['Pintar', 'Grosor']);
+});
