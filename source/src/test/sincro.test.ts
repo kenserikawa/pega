@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cambiarHoja, type Cuaderno, CUADERNO_NUEVO, type Hoja } from '../calle/cuaderno.ts';
-import { alPintar, cerrar, conPendiente, type Pendiente, type Pendientes, SIN_PENDIENTES } from '../calle/pendientes.ts';
+import { alPintar, alRetomar, cerrar, conPendiente, guardarPendientes, type Pendiente, type Pendientes, SIN_PENDIENTES } from '../calle/pendientes.ts';
 import type { Trazo } from '../calle/graffiti.ts';
+import { deCuenta } from '../cuenta/base.ts';
 import { BocetosDeCuenta } from '../cuenta/bocetos.ts';
 import { Sincro } from '../cuenta/sincro.ts';
 
@@ -39,13 +40,17 @@ class RelojFalso {
 }
 const asentar = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
 
+/** El guardado del navegador, de verdad: al juntar se pasa por él, como en el juego. */
+function almacen(): Storage { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } } as unknown as Storage; }
+
 function aparato(base: Base, cuenta = 'ana') {
+ const disco = almacen(), guarda = (x: Pendientes, pintada: string | null = null) => guardarPendientes(disco, 'p', x, pintada).datos;
  const a = {
   cuaderno: CUADERNO_NUEVO as Cuaderno, pendientes: SIN_PENDIENTES as Pendientes, reloj: new RelojFalso(), s: null as unknown as Sincro,
-  cambia(f: (x: Pendientes) => Pendientes) { const antes = a.pendientes; a.pendientes = f(antes); a.s.alCambiar(antes, a.pendientes); },
+  cambia(f: (x: Pendientes) => Pendientes, pintada: string | null = null) { const antes = a.pendientes; a.pendientes = guarda(f(antes), pintada); a.s.alCambiar(antes, a.pendientes); },
   dibuja(n: number, trazos: Trazo[], cuando: number) { a.cuaderno = cambiarHoja(null, '', a.cuaderno, n, trazos, cuando).datos; a.s.alDibujar(); },
  };
- a.s = new Sincro(cuenta, new BocetosDeCuenta(base.entorno), { cuaderno: () => a.cuaderno, ponerCuaderno: c => { a.cuaderno = c; }, pendientes: () => a.pendientes, juntar: f => { a.pendientes = f(a.pendientes); } }, a.reloj);
+ a.s = new Sincro(cuenta, new BocetosDeCuenta(base.entorno), { cuaderno: () => a.cuaderno, ponerCuaderno: c => { a.cuaderno = c; }, pendientes: () => a.pendientes, juntar: f => { a.pendientes = guarda(f(a.pendientes)); } }, a.reloj);
  return a;
 }
 
@@ -110,4 +115,51 @@ test('sincro: al salir de la cuenta, lo que venga de camino no toca nada; y en l
  assert.equal(await va, false); assert.equal(a.cuaderno, CUADERNO_NUEVO);
  const b = aparato(base); b.cambia(x => conPendiente(x, P('a', 5))); await b.reloj.avanza(5000);
  assert.equal(base.filas.size, 0);
+});
+test('sincro: retomada en el móvil, en casa no caduca aunque allí se le acabara el tiempo', async () => {
+ const base = new Base(), movil = aparato(base), casa = aparato(base), en = (cuando: number, t: string) => ({ cuando, trazos: [t], pieza: EN('a') });
+ movil.s.encender(true); casa.s.encender(true); await asentar();
+ casa.cambia(x => alPintar(conPendiente(x, P('a', 5)), EN('a'), 0.3, en(6, 't1'))); await casa.reloj.avanza(5000); await movil.s.traerPendientes();
+ movil.cambia(x => alPintar(x, EN('a'), 0.7, en(90, 't2'))); await movil.reloj.avanza(5000);
+ casa.cambia(x => ({ ...x, lista: x.lista.map(p => ({ ...p, queda: 0 })) }));
+ assert.equal(await casa.s.traerPendientes(), true);
+ const p = casa.pendientes.lista[0];
+ assert.deepEqual([p.queda, p.valor, p.mios], [600, 0.7, ['t1', 't2']]);
+});
+test('sincro: pintada en dos aparatos sin saber uno del otro, no se pierde de quién es ningún trazo', async () => {
+ const base = new Base(), movil = aparato(base), casa = aparato(base), en = (cuando: number, t: string, pieza = EN('a')) => ({ cuando, trazos: [t], pieza });
+ movil.s.encender(true); casa.s.encender(true); await asentar();
+ casa.cambia(x => conPendiente(x, P('a', 5))); await casa.reloj.avanza(5000); await movil.s.traerPendientes();
+ movil.cambia(x => alPintar(x, EN('a'), 0.5, en(50, 't1', EN('c')))); await movil.reloj.avanza(5000);
+ casa.cambia(x => alPintar(x, EN('a'), 0.4, en(60, 't2'))); await casa.reloj.avanza(5000);
+ await movil.s.traerPendientes(); await asentar(); await casa.s.traerPendientes();
+ for (const a of [movil, casa]) assert.deepEqual([[...a.pendientes.lista[0].mios!].sort(), a.pendientes.lista[0].capas], [['t1', 't2'], [EN('c')]]);
+});
+test('sincro: pintando sin parar también se sube, y al retomarla se sabe ya', async () => {
+ const base = new Base(), a = aparato(base);
+ a.s.encender(true); await asentar();
+ a.cambia(x => conPendiente(x, P('a', 5)));
+ for (let k = 0; k < 14; k++) { await a.reloj.avanza(3000); a.cambia(x => alPintar(x, EN('a'), 0.5, { cuando: 10 + k, trazos: ['t' + k], pieza: EN('a') })); }
+ const subidas = base.pedidas.filter(f => f === 'intento_guardar').length;
+ assert.ok(subidas >= 1 && subidas <= 3, `${subidas} subidas en 42 s`);
+ a.cambia(x => ({ ...x, lista: x.lista.map(p => ({ ...p, queda: 3 })) }));
+ await a.reloj.avanza(40_000);
+ a.cambia(x => alRetomar(x, EN('a'), 500)); await a.s.traerPendientes(); await asentar();
+ const fila = base.filas.get(EN('a'))!;
+ assert.deepEqual([fila.pintada, JSON.parse(fila.datos!).queda], [500, 600]);
+});
+test('sincro: lo que esperaba turno al salir de la cuenta no se manda', async () => {
+ const base = new Base(), a = aparato(base);
+ a.dibuja(1, [T], 10);
+ const va = a.s.llevarCuaderno(), otra = a.s.llevarCuaderno(); a.s.soltar();
+ await Promise.all([va, otra]);
+ assert.deepEqual(base.pedidas, []);
+});
+test('cuenta: si en otra pestaña ha entrado otra, no se manda nada con su token', async () => {
+ const base = new Base(); let quien: string | null = 'ana';
+ const b = new BocetosDeCuenta(deCuenta({ ...base.entorno, token: async () => 'tok-' + quien }, 'ana', () => quien));
+ assert.ok(await b.cuaderno([]));
+ quien = 'luis';
+ assert.equal(await b.cuaderno([]), null); assert.equal(await b.cerrar(EN('a')), null);
+ assert.equal(base.pedidas.length, 1);
 });

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Trazo } from '../calle/graffiti.ts';
-import { alPintar, apunto, cabeOtraCapa, cerrar, conPendiente, conPiezas, guardarPendientes, juntarConCuenta, laDe, leerPendiente, leerPendientes, pasar, type Pendiente, SIN_PENDIENTES } from '../calle/pendientes.ts';
+import { alPintar, apunto, cabeOtraCapa, cerrar, conPendiente, conPiezas, dondeVa, guardarPendientes, juntarConCuenta, laDe, leerPendiente, leerPendientes, pasar, type Pendiente, SIN_PENDIENTES } from '../calle/pendientes.ts';
 
 const CLAVE = 'estrato.v2:/pega/:pendientes';
 function falso(inicial: Record<string, string> = {}): Storage {
@@ -108,4 +108,15 @@ test('pendientes: juntar con la cuenta: lo cerrado gana, y de lo abierto vale lo
 test('pendientes: sin cerrar, las que caducan se quedan a cero hasta saber si valen', () => {
  const { x, caducan } = pasar(UNA, 700, null, false);
  assert.deepEqual([x.lista[0].queda, x.cerradas, caducan.length], [0, [], 1]);
+});
+test('pendientes: si otro abre una pieza encima mientras se pinta, el trazo va a una capa nueva y se ve', () => {
+ const pieza = (n: string, t: string) => ({ id: EN(n), edificio: 'e', tramo: 0, s: 2, y: 1, fecha: '', trazos: [{ ...T, id: t }] });
+ const mia = pieza('a', 'tuno'), otra = pieza('b', 'tajeno'), capa = pieza('c', 'tdos'), x = Q('a');
+ let pedidas = 0;
+ const nueva = () => { pedidas++; return EN('c'); };
+ assert.equal(dondeVa(x, EN('a'), [mia], undefined, nueva), EN('a')); assert.equal(pedidas, 0);
+ assert.equal(dondeVa(x, EN('a'), [mia, otra], undefined, nueva), EN('c'));
+ assert.equal(dondeVa({ ...x, capas: [EN('c')] }, EN('c'), [mia, otra, capa], undefined, nueva), EN('c'));
+ assert.equal(dondeVa(x, EN('a'), [mia, otra], undefined, () => null), EN('a'), 'sin sitio para otra, sigue en la suya');
+ assert.equal(dondeVa(undefined, EN('a'), [otra], undefined, nueva), EN('a'), 'aún sin ningún trazo');
 });

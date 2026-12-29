@@ -29,7 +29,7 @@ import { Cuaderno } from './Cuaderno.tsx';
 import { hojaParaPintar, usables } from './cuaderno.ts';
 import { quePintar, siguienteQue, trasTrazo } from './intento.ts';
 import { calleEn } from './minimapa.ts';
-import { alPintar, cabeOtraCapa, cerrar, conPendiente, conTrazos, type EnCalle, laDe, pasar, type Pendiente } from './pendientes.ts';
+import { alPintar, alRetomar, cabeOtraCapa, cerrar, conPendiente, conTrazos, dondeVa, type EnCalle, laDe, pasar, type Pendiente } from './pendientes.ts';
 import { deFrente, loQueSeVe, suyas } from './pisado.ts';
 import { useBocetos } from './useBocetos.ts';
 import { conTam, nombreTamano, siguienteTamano, type Tam } from './tamano.ts';
@@ -490,7 +490,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const x = pintando.current;
   if (!x?.boceto || !x.empezada || pendientesActual.current.lista.some(p => p.id === x.intento)) return;
   x.boceto = null;
-  setNota('Esta pieza ya no está a medias: la has cerrado en otro sitio.');
+  setNota('Esta pieza ya no está a medias: se ha cerrado, o ya no está en la pared.');
   setVueltaPintar(n => n + 1);
  }, [idsPendientes]);
  // Al pasar de local a online, o al revés, no se queda a medias de pintar en la otra calle.
@@ -507,7 +507,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (red) alRepasar(red);
    const cuenta = red ? sincro.current : null, { x, caducan } = pasar(pendientesActual.current, dt, pintando.current?.intento ?? null, false);
    sinGuardar += dt;
-   if (caducan.length || sinGuardar >= 10) { cambiarPendientes(() => x); sinGuardar = 0; } else alPasar(x);
+   // Las que esperan a la cuenta para limpiarse siguen a cero: no hay nada nuevo que guardar.
+   const queda = new Map<string, number>(pendientesActual.current.lista.map(p => [p.id, p.queda]));
+   if (caducan.some(p => queda.get(p.id)! > 0) || sinGuardar >= 10) { cambiarPendientes(() => x); sinGuardar = 0; } else alPasar(x);
    if (caducan.length && !cuenta) limpiar(caducan);
    // Se le puede haber pintado algo hace nada en otro aparato: antes de limpiarla se pregunta. Sin red, espera.
    else if (caducan.length && cuenta && ahora >= mirarCuenta.current) {
@@ -798,6 +800,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    else if (hoja !== null) setNota(SIN_SITIO_BOCETO);
   }
   escena.current!.crear(q.sitio);
+  // Que los otros aparatos lo sepan ya, y saber lo que se haya pintado en ellos.
+  if (suya && red) { cambiarPendientes(l => alRetomar(l, suya.id, Date.now()), suya.id); void sincro.current?.traerPendientes(); }
   setPista(x => ({ ...x, calle: false }));
   setFase('crear');
  };
@@ -846,6 +850,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const x = pintando.current;
   if (!x) return;
   if (red) {
+   if (x.boceto) x.id = dondeVa(laDe(pendientesActual.current.lista, x.intento), x.id, lasPiezas(), enSuPared, () => idNuevo(x.sitio));
    const marcas = marcasDeTrazo(idDeMarca(x.id), sitioDePieza(x.sitio), t);
    for (const m of marcas) void red.marcar(m);
    ponerPiezas(); // ya: el trazo provisional se quita al volver de aquí

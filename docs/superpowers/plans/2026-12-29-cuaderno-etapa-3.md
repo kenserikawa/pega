@@ -42,3 +42,12 @@ Jugado en Chrome contra un servidor, un Postgres y un PostgREST locales, con dos
 - Viene la policía con un trazo sin soltar: el cuaderno se cierra y el trazo se guarda. Con un atropello, también se cierra.
 - Caduca sin conexión con la cuenta: no se toca. Al volver la conexión, se limpia para todos.
 - Fallo encontrado y arreglado: un aparato que ya estaba abierto no se enteraba de lo empezado después en otro. Ahora se pregunta al bajar a la calle.
+
+La revisión independiente encontró tres fallos importantes y tres menores, todos corregidos (los del cuaderno y las piezas, con un test que falla sin el arreglo):
+
+- Lo que llegaba de la cuenta se perdía al guardarlo si aquí quedaba menos tiempo, y se podía limpiar una pieza recién pintada en otro aparato. Ahora vale la que se pintó más tarde, y se juntan los trazos propios de las dos.
+- Pintando sin parar no se subía nada. Ahora se sube cada 15 s como mucho, y al retomar una pieza se avisa enseguida a la cuenta.
+- Si alguien abría una pieza encima mientras se pintaba, los trazos quedaban debajo. Ahora el siguiente trazo va ya en una capa nueva.
+- El cuaderno de una cuenta no puede salir con el token de otra; una pieza caducada sin red no se guarda cada segundo; y el aviso de que ya no está a medias no dice algo que puede no ser verdad.
+
+Jugado otra vez en Chrome: retomada en el móvil con el tiempo agotado en el ordenador, no se limpia; y con otra persona pintando encima, se termina sin salir.

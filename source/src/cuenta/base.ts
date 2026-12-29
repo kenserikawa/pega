@@ -6,6 +6,9 @@ export type Base = {
  traer: (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 };
 
+/** La misma, solo mientras la sesión sea de `cuenta`: en otra pestaña puede haber entrado otra persona, y lo de una no va con el token de otra. */
+export const deCuenta = (b: Base, cuenta: string, quien: () => string | null): Base => ({ ...b, token: async () => { const t = await b.token(); return quien() === cuenta ? t : null; } });
+
 /** null si no hay sesión o no hay red. */
 export async function llamar(b: Base, method: string, ruta: string, cuerpo?: unknown) {
  try {

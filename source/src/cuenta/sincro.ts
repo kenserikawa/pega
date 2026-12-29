@@ -8,13 +8,15 @@ import type { BocetosDeCuenta } from './bocetos.ts';
 /** Lo del navegador. `juntar` cambia las pendientes sin volver a avisar aquí. */
 export type Local = { cuaderno(): Cuaderno; ponerCuaderno(c: Cuaderno): void; pendientes(): Pendientes; juntar(f: (x: Pendientes) => Pendientes): void };
 
-/** Se espera un poco tras cada cambio, para no subir trazo a trazo; y si falla, se vuelve a probar. */
-const ESPERA_MS = 4000, OTRA_VEZ_MS = 60_000;
+/** Se espera un poco tras cada cambio, para no subir trazo a trazo, pero sin dejar de subir si no se para; y si falla, se vuelve a probar. */
+const ESPERA_MS = 4000, COMO_MUCHO_MS = 15_000, OTRA_VEZ_MS = 60_000;
 
 export class Sincro {
  private vivo = true;
  private fila: Promise<unknown> = Promise.resolve();
  private esperas = new Map<string, unknown>();
+ /** Desde cuándo espera cada cosa. */
+ private desde = new Map<string, number>();
  private sucias = new Set<string>();
  private cierres = new Map<string, Promise<boolean | null>>();
  private conPendientes = false;
@@ -37,9 +39,10 @@ export class Sincro {
  deNuevo(): void { void this.llevarCuaderno(); if (this.conPendientes) void this.traerPendientes(); }
 
  // ---------- el cuaderno ----------
- alDibujar(): void { this.luego('cuaderno', ESPERA_MS, () => this.llevarCuaderno()); }
+ alDibujar(): void { this.pronto('cuaderno', () => this.llevarCuaderno()); }
  llevarCuaderno(): Promise<boolean> {
   return this.enFila(async () => {
+   if (!this.vivo) return false;
    const mandado = this.l.cuaderno(), r = await this.b.cuaderno(hojasPara(mandado, this.cuenta));
    if (!this.vivo) return false;
    if (!r) { this.luego('cuaderno', OTRA_VEZ_MS, () => this.llevarCuaderno()); return false; }
@@ -56,7 +59,7 @@ export class Sincro {
   const ya = new Set(antes.cerradas), era = new Map(antes.lista.map(p => [p.id, p.pintada]));
   for (const id of ahora.cerradas) if (!ya.has(id)) void this.cerrar(id);
   for (const p of ahora.lista) if (era.get(p.id) !== p.pintada || !era.has(p.id)) this.sucias.add(p.id);
-  if (this.sucias.size) this.luego('pendientes', ESPERA_MS, () => this.subir());
+  if (this.sucias.size) this.pronto('pendientes', () => this.subir());
  }
  /** true si la ha cerrado este aparato, y entonces cuenta; false si ya lo estaba; null si no se ha podido saber. */
  cerrar(id: string): Promise<boolean | null> {
@@ -72,6 +75,7 @@ export class Sincro {
  /** Sube ya lo que esperaba: al dejar de pintar. */
  subir(): Promise<void> {
   return this.enFila(async () => {
+   if (!this.vivo) return;
    for (const id of [...this.sucias]) {
     const p = this.l.pendientes().lista.find(q => q.id === id);
     this.sucias.delete(id);
@@ -86,6 +90,7 @@ export class Sincro {
  /** Junta las de aquí con las de la cuenta. false si no se ha podido. */
  traerPendientes(): Promise<boolean> {
   return this.enFila(async () => {
+   if (!this.vivo) return false;
    const r = await this.b.intentos();
    if (!this.vivo || !this.conPendientes) return false;
    if (!r) { this.luego('juntar', OTRA_VEZ_MS, () => this.traerPendientes()); return false; }
@@ -103,9 +108,14 @@ export class Sincro {
   this.fila = r.catch(() => {});
   return r;
  }
+ private pronto(cual: string, f: () => unknown) {
+  const ahora = this.reloj.ahora(), desde = this.desde.get(cual) ?? ahora;
+  this.luego(cual, Math.max(0, Math.min(ESPERA_MS, desde + COMO_MUCHO_MS - ahora)), f);
+  this.desde.set(cual, desde);
+ }
  private luego(cual: string, ms: number, f: () => unknown) {
   if (!this.vivo) return;
   this.reloj.quitar(this.esperas.get(cual));
-  this.esperas.set(cual, this.reloj.poner(() => { this.esperas.delete(cual); void f(); }, ms));
+  this.esperas.set(cual, this.reloj.poner(() => { this.esperas.delete(cual); this.desde.delete(cual); void f(); }, ms));
  }
 }
