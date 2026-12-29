@@ -2,6 +2,7 @@
 import { esObjeto, propia } from '../calle/guardado.ts';
 import type { ConN, Cuadro, Novedad } from './cuadros.ts';
 import { leerMarca, type Marca } from './marcas.ts';
+import { leerRuta, type Tramo } from './recorrido.ts';
 
 export const VERSION = 1;
 
@@ -16,6 +17,8 @@ export type DelNavegador =
  | { t: 'marca'; marca: Marca }
  /** `id`: el de la petición. `de`: el del póster, la pegatina o la pieza. */
  | { t: 'quitar'; id: string; de: string; cuadro: string }
+ /** Por dónde se ha ido desde el recorrido anterior. */
+ | { t: 'ruta'; tramo: Tramo }
  | { t: 'nada' };
 
 export type DelServidor =
@@ -31,10 +34,16 @@ export type DelServidor =
  /** `espera`: segundos hasta que merezca la pena volver a enviarlo, por cupo o porque ahora no se ha podido guardar. */
  | { t: 'cupo'; id: string; espera: number }
  | { t: 'no'; id: string; motivo: string }
- | { t: 'gente'; cuantos: number };
+ | { t: 'gente'; cuantos: number }
+ /** Cada cuántos segundos hay que mandar el recorrido propio; 0, nunca: no hay nadie cerca. */
+ | { t: 'ritmo'; cada: number }
+ /** `quien`: un número al azar por conexión, que no dice nada de su autor. */
+ | { t: 'ruta'; quien: number; tramo: Tramo }
+ | { t: 'sefue'; quien: number };
 
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
 const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, BITS_128 = /^[\w-]{22}$/;
+const RITMOS = [0, 2, 4, 10];
 const MOTIVOS = ['clave', 'version', 'lleno', 'prisa'];
 
 const esTexto = (x: unknown): x is string => typeof x === 'string';
@@ -55,6 +64,7 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
  if (!x) return null;
  switch (x.t) {
   case 'nada': return { t: 'nada' };
+  case 'ruta': return leerRuta(x.tramo) && { t: 'ruta', tramo: x.tramo as Tramo };
   case 'hola':
    // de otra versión no se sabe qué más trae, pero hay que poder decirle que no vale
    if (esCuenta(x.version) && x.version !== VERSION) return { t: 'hola', version: x.version, secreto: '', clave: '' };
@@ -122,6 +132,9 @@ export function leerDelServidor(texto: string): DelServidor | null {
   case 'cupo': return esId(x.id) && esCuenta(x.espera) ? { t: 'cupo', id: x.id, espera: x.espera } : null;
   case 'no': return esId(x.id) && esTexto(x.motivo) ? { t: 'no', id: x.id, motivo: x.motivo } : null;
   case 'gente': return esCuenta(x.cuantos) ? { t: 'gente', cuantos: x.cuantos } : null;
+  case 'ritmo': return RITMOS.includes(x.cada as number) ? { t: 'ritmo', cada: x.cada as number } : null;
+  case 'ruta': return esCuenta(x.quien) && leerRuta(x.tramo) ? { t: 'ruta', quien: x.quien, tramo: x.tramo as Tramo } : null;
+  case 'sefue': return esCuenta(x.quien) ? { t: 'sefue', quien: x.quien } : null;
   default: return null;
  }
 }
