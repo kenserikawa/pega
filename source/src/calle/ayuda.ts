@@ -32,8 +32,8 @@ export class Ayuda {
  /** A quién se le ha dado y aún no se le ve parado, con los segundos que se espera a verlo. */
  private mareos = new Map<number, number>();
 
- /** `ve`: si se ve ese punto. `avisa`: se acaba de ver que persiguen a alguien. */
- avanzar(dt: number, yo: Punto, vistos: readonly Visto[], ve: (p: Punto) => boolean): { avisa: boolean } {
+ /** `ve`: si se ve ese punto. `huyo`: a ti también te persiguen, y no se te avisa. `avisa`: se acaba de ver que persiguen a alguien. */
+ avanzar(dt: number, yo: Punto, vistos: readonly Visto[], ve: (p: Punto) => boolean, huyo = false): { avisa: boolean } {
   const { lejos: LEJOS, aviso, rellena } = AJUSTES.ayuda;
   let avisa = false, cerca = false;
   for (const { policia } of vistos) {
@@ -48,7 +48,7 @@ export class Ayuda {
   }
   for (const [k, s] of this.mareos) if (s > dt) this.mareos.set(k, s - dt); else this.mareos.delete(k);
   if (this.falta > 0) this.falta = cerca ? rellena : Math.max(0, this.falta - dt);
-  return { avisa };
+  return { avisa: avisa && !huyo };
  }
 
  /** Le has tirado una lata a la policía de otro. */

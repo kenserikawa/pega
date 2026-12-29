@@ -74,3 +74,10 @@ test('no vale la lata de quien está lejos o no se ve', () => {
  assert.equal(AJUSTES.ayuda.tirador, 40);
  assert.deepEqual([valeLata([39, 0], YO), valeLata([41, 0], YO), valeLata(null, YO)], [true, false, false]);
 });
+
+test('a quien ya persiguen no se le avisa de que persiguen a otro, ni entonces ni después', () => {
+ const a = new Ayuda(), v = [huye(1, [[7, 10]])];
+ assert.equal(a.avanzar(DT, YO, v, SI, true).avisa, false);
+ assert.equal(a.avanzar(DT, YO, v, SI, false).avisa, false);
+ assert.equal(a.avanzar(DT, YO, [huye(2, [[9, 10]])], SI).avisa, true);
+});

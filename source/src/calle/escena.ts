@@ -1338,7 +1338,7 @@ export class Escena {
   this.hacerDeCebo(dt);
   this.avanzarRegaladas(dt);
   const esperaba = !this.ayuda.rellena;
-  if (this.ayuda.avanzar(dt, this.jugador.p, vistos, p => seVe(this.mundo(), this.jugador.p, p, AJUSTES.ayuda.aviso)).avisa) this.alAyuda?.('persiguen');
+  if (this.ayuda.avanzar(dt, this.jugador.p, vistos, p => seVe(this.mundo(), this.jugador.p, p, AJUSTES.ayuda.aviso), !!x?.alerta).avisa) this.alAyuda?.('persiguen');
   // Quien ayuda sin haber pintado aún no tiene patrulla que se las devuelva.
   if (esperaba && this.ayuda.rellena && !this.patrulla) {
    const l = rellenarLatas(this.latas, this.castigado, 'calma', [], !!this.atropello?.muere);
