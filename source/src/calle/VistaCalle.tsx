@@ -299,6 +299,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const fallos = useRef<number[] | null>(null);
  const { cuaderno, cuadernoActual, dibujar, elegir, pendientes, pendientesActual, cambiarPendientes, alPasar, local, avisar } = useBocetos(almacenLocal, () => graffitiActual.current.piezas.map(p => p.id), red ? miCuenta.id ?? '' : null);
  const sincro = useSincro(miCuenta, !!red, { local, avisar });
+ // Al bajar a la calle, lo que se haya dibujado, empezado o cerrado mientras tanto en otro aparato.
+ useEffect(() => { if (modo === 'calle') sincro.current?.deNuevo(); }, [red, modo]);
  const idsPendientes = pendientes.lista.map(p => suyas(p).join('+')).join();
  /** Dónde está una pieza en su pared, vista de frente: para comparar las que se pisan. */
  const enSuPared = (p: Pieza): [number, number] => { const t = escena.current?.piezas.paredDe(p); return t ? deFrente(t, p.s, p.y) : [p.s, p.y]; };

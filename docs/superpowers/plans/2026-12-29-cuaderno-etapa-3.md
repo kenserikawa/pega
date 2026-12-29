@@ -31,3 +31,14 @@ Ni el servidor de Cloudflare ni la `VERSION` cambian. Sin dependencias nuevas.
 - Cambiar de cuenta, o salir, en el mismo navegador.
 - Otro pinta dentro de mi pieza o encima, mientras pinto o mientras no estoy.
 - Que me persigan con un trazo a medio dibujar en el cuaderno.
+
+## Resultado (29-12-2026)
+
+Hecho en la rama `cuaderno-online`. Para salir hay que aplicar antes `0002_bocetos.sql` en Supabase; el servidor no cambia.
+
+Jugado en Chrome contra un servidor, un Postgres y un PostgREST locales, con dos cuentas y tres navegadores (1280×720 y 390×844):
+
+- Ana pinta dos letras (72 %), Luis pinta encima y a Ana le baja al 27 %; en otro aparato, Ana la retoma, pinta en una capa nueva y la termina. Cuenta una vez en la racha y desaparece de las pendientes del primero.
+- Viene la policía con un trazo sin soltar: el cuaderno se cierra y el trazo se guarda. Con un atropello, también se cierra.
+- Caduca sin conexión con la cuenta: no se toca. Al volver la conexión, se limpia para todos.
+- Fallo encontrado y arreglado: un aparato que ya estaba abierto no se enteraba de lo empezado después en otro. Ahora se pregunta al bajar a la calle.
