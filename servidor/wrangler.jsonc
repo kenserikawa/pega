@@ -11,5 +11,6 @@
  "durable_objects": { "bindings": [{ "name": "ZONA", "class_name": "Zona" }] },
  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Zona"] }],
  // separados por comas; http://localhost vale siempre. CLAVE es secreta: en local, en .dev.vars
- "vars": { "ORIGENES": "https://kenserikawa.github.io" }
+ // con SUPABASE_URL y SUPABASE_CLAVE (la publicable, que es pública) solo se entra con cuenta; INVITADOS es secreta
+ "vars": { "ORIGENES": "https://kenserikawa.github.io", "SUPABASE_URL": "https://fcmefcaiiseyymcvdkqa.supabase.co", "SUPABASE_CLAVE": "sb_publishable_U14EYa5_fLL7Czi4w-le8g_yFMSIYF2" }
 }

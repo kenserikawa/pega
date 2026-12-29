@@ -68,7 +68,7 @@ Sin registrarse se juega solo en local. Con cuenta (se entra con Google, por Sup
 - **Las estéticas:** el catálogo, en `source/src/comun/aspecto.ts`; las formas, en `source/src/calle/atuendo.ts`. El aspecto de los demás lo reparte el servidor, que lo lee de la base: nadie puede ponerse lo que no ha pagado. No cambian cómo se juega.
 - **Pagar:** todavía no hay cobro. `pago` se pone a mano en la base (`update perfiles set pago = true where apodo = '…'`); desde la web no se puede.
 
-**Se enciende con dos variables**, las mismas en la web y en el servidor: `SUPABASE_URL` (`https://<proyecto>.supabase.co`) y `SUPABASE_CLAVE` (la clave *publicable*, que es pública). Sin ellas todo sigue como antes: no hay cuentas y el online va con `?online=1` y la clave.
+**Va con dos variables**, las mismas en la web y en el servidor: `SUPABASE_URL` (`https://<proyecto>.supabase.co`) y `SUPABASE_CLAVE` (la clave *publicable*, que es pública). Desde el 29-12-2026 llevan por defecto el proyecto de verdad (`source/build.mjs` y `servidor/wrangler.jsonc`). Vacías (`SUPABASE_URL= npm run build`, y sin ellas en `.dev.vars`) todo va como antes: no hay cuentas y el online entra con `?online=1` y la clave; así se prueba en local.
 
 ```bash
 cd source && SUPABASE_URL=… SUPABASE_CLAVE=… npm run build      # la web; con SERVIDOR= y SALIDA= como siempre
