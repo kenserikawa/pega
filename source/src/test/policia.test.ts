@@ -103,3 +103,49 @@ test('la figura de quien se fue sirve para cualquier otro: se viste de él y emp
   assert.deepEqual(visto(p), visto(nuevo), `la figura ${n}`);
  }
 });
+
+const ALREDEDOR = { suelo: () => 0, apartar: (_: unknown, q: [number, number]) => q };
+test('transeúnte inconsciente: cae con física, se queda en el suelo y se levanta sin saltos', () => {
+ const p = new Peaton(jugador, 3), camara = new THREE.PerspectiveCamera(), a = { ...crearJugador(M, [48, 48], 0), y: 0 };
+ const huesos = ['pelvis', 'cabeza', 'pieI', 'pieD', 'manoI', 'manoD'], ver = () => { p.grupo.updateMatrixWorld(true); return huesos.map(h => sitio(p.muneco.hueso(h))); };
+ let antes: THREE.Vector3[] | null = null, salto = 0;
+ const poner = (x: object, s: number) => { for (let t = 0; t < s; t += 1 / 60) { p.poner({ ...a, ...x }, 1 / 60, camara, true, ALREDEDOR); const h = ver(); if (antes) h.forEach((v, i) => { salto = Math.max(salto, v.distanceTo(antes![i])); }); antes = h; } };
+ poner({ animo: 'pasea' }, 0.3);
+ poner({ animo: 'caido', empujon: [0, 4] }, 5);
+ assert.ok(ver().every(v => v.y > -0.05 && v.y < 0.6), ver().map(v => v.y.toFixed(2)).join());
+ const d = p.cuerpo!;
+ assert.ok(d.p[1] > 48.3, 'lo lleva el golpe'); assert.equal(d.moviendose, false);
+ assert.equal(p.signo, 'mareo');
+ for (let k = 0; k < 1; k += 1 / 126) poner({ animo: 'caido', p: d.p, rumbo: d.rumbo, levanta: k }, 1 / 60);
+ poner({ animo: 'pasea', p: d.p, rumbo: d.rumbo }, 0.5);
+ assert.ok(ver()[1].y > 1.4 * p.figura.talla, 'de pie'); assert.equal(p.cuerpo, null);
+ assert.ok(salto < 0.3, `da un salto de ${salto.toFixed(2)} m`);
+});
+test('transeúnte inconsciente sin física: también acaba en el suelo y en pie', () => {
+ const p = new Peaton(jugador, 4), camara = new THREE.PerspectiveCamera(), a = { ...crearJugador(M, [48, 48], 0), y: 0 };
+ const poner = (x: object, n = 60) => { for (let i = 0; i < n; i++) p.poner({ ...a, ...x }, 1 / 60, camara); p.grupo.updateMatrixWorld(true); return sitio(p.muneco.hueso('cabeza')).y; };
+ assert.ok(poner({ animo: 'caido', empujon: [0, 4] }) < 0.5);
+ poner({ animo: 'caido', levanta: 0.5 }); assert.ok(poner({ animo: 'pasea' }) > 1.35);
+});
+test('transeúnte confuso: se tambalea con las manos en la cabeza, y lo dice su signo', () => {
+ const p = new Peaton(jugador, 5), a = crearJugador(M, [48, 48], 0), camara = new THREE.PerspectiveCamera();
+ const mano = (x: object) => { for (let i = 0; i < 40; i++) p.poner({ ...a, ...x }, 1 / 60, camara); p.grupo.updateMatrixWorld(true); return sitio(p.muneco.hueso('manoD')).y; };
+ const abajo = mano({ animo: 'pasea' });
+ assert.ok(mano({ animo: 'confuso', aturdido: 3 }) > abajo + 0.4); assert.equal(p.signo, 'mareo');
+ assert.ok(mano({ animo: 'pasea' }) < abajo + 0.05); assert.equal(p.signo, null);
+});
+test('policía tumbado: cae con física como cualquiera y se levanta', () => {
+ const p = new Policia(jugador), a = { ...crearJugador(M, [48, 48], 0), y: 0, porra: 0, golpe: 0 };
+ const cabeza = () => { p.grupo.updateMatrixWorld(true); return sitio(p.muneco.hueso('cabeza')).y; };
+ for (let i = 0; i < 20; i++) p.poner(a, 1 / 60);
+ for (let i = 0; i < 300; i++) p.poner({ ...a, aturdido: 9, tirado: true, empujon: [0, 4] }, 1 / 60, null, ALREDEDOR);
+ assert.ok(cabeza() < 0.5); assert.ok(p.cuerpo!.p[1] > 48.3);
+ for (let k = 0; k < 1; k += 1 / 126) p.poner({ ...a, aturdido: 1, tirado: true, levanta: k }, 1 / 60);
+ for (let i = 0; i < 30; i++) p.poner(a, 1 / 60);
+ assert.ok(cabeza() > 1.35); assert.equal(p.cuerpo, null);
+});
+test('el secreta también cae', () => {
+ const p = new Peaton(jugador, 6), a = { ...crearJugador(M, [48, 48], 0), y: 0, porra: 1, golpe: 0 }, camara = new THREE.PerspectiveCamera();
+ for (let i = 0; i < 300; i++) p.poner({ ...a, aturdido: 9, tirado: true, empujon: [0, 4] }, 1 / 60, camara, true, ALREDEDOR);
+ p.grupo.updateMatrixWorld(true); assert.ok(sitio(p.muneco.hueso('cabeza')).y < 0.5); assert.equal(p.signo, 'mareo');
+});

@@ -7,6 +7,8 @@ import type { Agente } from './persecucion.ts';
 import { ABIERTOS } from './cuerpo.ts';
 import { CRISTAL, TINTA } from './paleta.ts';
 import { figurasDe } from './figuras.ts';
+import type { Alrededor } from './trapo.ts';
+import { Tumbado } from './tumbado.ts';
 import { Animador, mezclarPoses, poseAturdido, poseMoto, posePorra, poseTrepar } from './poses.ts';
 
 const UNIFORME = '#9db0ec';
@@ -46,6 +48,7 @@ export class Policia {
  /** Lo aturdido que se le ve (de 0 a 1) y su reloj, para tambalearse. */
  private mareo = 0;
  private reloj = 0;
+ private caida = new Tumbado();
  private cosas: THREE.Object3D[] = [];
  private porra: THREE.Mesh;
  private gorra: THREE.Mesh;
@@ -74,14 +77,19 @@ export class Policia {
 
  get grupo(): THREE.Group { return this.muneco.grupo; }
 
- /** `moto`: lo que se tumba y lo que sube la suya, si va en ella. */
- poner(a: Agente, dt: number, moto: { ladeo: number; cuesta: number } | null = null): void {
+ /** Dónde está su cuerpo, si ha caído con física. */
+ get cuerpo(): Tumbado['cuerpo'] { return this.caida.cuerpo; }
+
+ /** `moto`: lo que se tumba y lo que sube la suya, si va en ella. `con`: lo que hay alrededor, si al caer lo hace con física. */
+ poner(a: Agente, dt: number, moto: { ladeo: number; cuesta: number } | null = null, con?: Alrededor): void {
   this.motorista = !!a.moto;
   this.monta = moto ? Math.min(1, this.monta + 5 * dt) : Math.max(0, this.monta - 5 * dt);
   const pose = this.animador.avanzar({ velocidad: moto ? 0 : Math.hypot(a.v[0], a.v[1]), vy: a.vy, estado: a.estado, t: a.t }, dt);
   this.mareo = a.aturdido ? Math.min(1, this.mareo + 5 * dt) : Math.max(0, this.mareo - 3 * dt);
   this.reloj += dt;
   const de = a.trepa !== undefined ? poseTrepar(pose, a.trepa) : posePorra(pose, a.porra, a.golpe);
+  if (a.tirado) { this.caida.poner(this.muneco, a, pose, dt, con); girarPorra(this.porra, 0); this.gorra.visible = !this.motorista; this.casco.visible = this.motorista; this.porra.visible = true; return; }
+  this.caida.soltar();
   this.muneco.poner(mezclarPoses(this.mareo > 0 ? mezclarPoses(de, poseAturdido(de, this.reloj), this.mareo) : de, A_LOMOS, this.monta));
   girarPorra(this.porra, a.golpe);
   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);

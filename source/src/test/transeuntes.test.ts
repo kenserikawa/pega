@@ -4,7 +4,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearJugador } from '../calle/fisica.ts';
 import { anchoCalle, crearMundo, libre, ponerObstaculos, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
-import { cuantosEn, decidir, type SucesoGente, Transeuntes } from '../calle/transeuntes.ts';
+import { blancoDe, cuantosEn, decidir, type SucesoGente, Transeuntes } from '../calle/transeuntes.ts';
 import { zonaReal } from './zonaReal.ts';
 import { ZONA_PRUEBA } from './zonaPrueba.ts';
 
@@ -69,7 +69,7 @@ test('gente: te ve pintar, se para y te mira, y casi siempre sigue su camino; un
  assert.deepEqual(r.map(k => k.s), ['pasa']);
 });
 test('gente: el que llama tarda un poco, con el móvil en la oreja, y entonces avisa', () => {
- const r = correr(uno(0.9), 8, quien(true)), en = (s: string) => r.find(k => k.s === s)!.t;
+ const r = correr(uno(0.9), 12, quien(true)), en = (s: string) => r.find(k => k.s === s)!.t;
  assert.deepEqual(r.map(k => k.s), ['visto', 'llama', 'avisa']);
  assert.ok(Math.abs(en('llama') - en('visto') - AJUSTES.gente.visto) < 0.1);
  assert.ok(Math.abs(en('avisa') - en('llama') - AJUSTES.gente.llamar) < 0.1);
@@ -134,5 +134,79 @@ test('gente: rodean un banco o un árbol en vez de quedarse andando contra él',
   const g = x.gente[0];
   assert.ok(g.p[0] > 101.5, `no pasa del obstáculo: se queda en ${g.p}`);
   assert.ok(parado < 1, `${parado.toFixed(1)} s sin avanzar`);
+ }
+});
+
+const LLAMA = 0.9, { gente: G } = AJUSTES;
+test('gente: da tiempo a reaccionar antes de que avisen', () => assert.ok(G.llamar >= 6));
+test('amnesia: con un golpe se corta la llamada, no avisa nunca y luego pasea como si nada', () => {
+ for (const que of ['confuso', 'caido'] as const) {
+  const x = uno(LLAMA);
+  correr(x, 4, quien(true));
+  assert.equal(x.gente[0].animo, 'llama');
+  assert.equal(x.golpear(0, que, [0, 0], 4), true, 'iba a contarlo');
+  assert.equal(x.gente[0].animo, que);
+  assert.equal(x.testigo(PARED), null);
+  const s = correr(x, 12, quien(false));
+  assert.deepEqual(s, []);
+  assert.equal(x.gente[0].animo, 'pasea'); assert.equal(x.gente[0].nota, 0); assert.equal(x.gente[0].aturdido, undefined);
+ }
+});
+test('confuso no te ve pintar; al recuperarse, sí', () => {
+ const x = uno(LLAMA);
+ assert.equal(x.golpear(0, 'confuso', [0, 0], 4), false, 'no sabía nada');
+ assert.deepEqual(correr(x, 3.8, quien(true)), []);
+ assert.ok(correr(x, 3, quien(true)).some(k => k.s === 'visto'));
+});
+test('la lata deja confuso, y a quien ya lo está, inconsciente; en el suelo ya no hace nada', () => {
+ const x = uno(LLAMA);
+ assert.deepEqual(x.lata(0, [0, 1]), { que: 'confuso', olvida: false });
+ assert.equal(x.gente[0].aturdido, AJUSTES.latas.aturde);
+ assert.deepEqual(x.lata(0, [0, 1]), { que: 'caido', olvida: false });
+ assert.equal(x.lata(0, [0, 1]), null);
+ assert.equal(x.lata(99, [0, 1]), null, 'ya no está');
+});
+test('el golpe lo desplaza un poco, sin meterlo en una pared, y no anda mientras tanto', () => {
+ const x = uno(LLAMA), de = x.gente[0].p;
+ x.golpear(0, 'confuso', [0, -2.5], 4);
+ correr(x, 3, quien(false));
+ const d = dist(de, x.gente[0].p);
+ assert.ok(d > 0.2 && d < 1, String(d)); assert.ok(libre(M, x.gente[0].p));
+});
+test('inconsciente se levanta poco a poco, donde haya quedado el cuerpo', () => {
+ const x = uno(LLAMA), q: Punto = [x.gente[0].p[0], x.gente[0].p[1] - 1];
+ x.golpear(0, 'caido', [0, 0], 4); x.yace(0, q, 1);
+ correr(x, 3.9, quien(false));
+ assert.equal(x.gente[0].levanta, undefined);
+ correr(x, 1, quien(false));
+ const k = x.gente[0].levanta!;
+ assert.ok(k > 0 && k < 1); assert.ok(dist(x.gente[0].p, q) < 0.3);
+});
+test('quien acaba en la calzada vuelve a la acera', () => {
+ let q: Punto | null = null;
+ for (let r = 1; r < 12 && !q; r += 0.5) for (let k = 0; k < 16 && !q; k++) { const p: Punto = [PARED[0] + r * Math.cos(k), PARED[1] + r * Math.sin(k)]; if (libre(M, p) && sobreCalzada(M, p)) q = p; }
+ const x = new Transeuntes(M, azar(3), 0);
+ x.meter(crearJugador(M, q!, 0));
+ correr(x, 10, quien(false, true, OCULTO));
+ assert.ok(!sobreCalzada(M, x.gente[0].p));
+});
+test('la lata va antes a quien llama, luego a quien te ha visto y luego al más cercano de delante', () => {
+ const g = (id: number, z: number, animo: string) => ({ id, p: [0, z] as Punto, animo }) as never, ve = () => true;
+ const elige = (...l: never[]) => blancoDe([0, 0], 0, l, ve)?.id;
+ assert.equal(elige(g(1, 2, 'pasea'), g(2, 5, 'visto'), g(3, 9, 'llama')), 3);
+ assert.equal(elige(g(1, 2, 'pasea'), g(2, -5, 'visto')), 2, 'aunque esté detrás');
+ assert.equal(elige(g(1, 4, 'pasea'), g(2, 3, 'pasa'), g(3, -1, 'pasea')), 2);
+ assert.equal(elige(g(1, -4, 'pasea')), undefined, 'a la espalda y sin saber nada, no');
+ assert.equal(elige(g(1, 3, 'caido')), undefined);
+ assert.equal(elige(g(1, 3, 'confuso'), g(2, 6, 'pasea')), 1, 'rematar a un confuso');
+ assert.equal(elige(g(1, 20, 'llama')), undefined, 'lejos');
+ assert.equal(blancoDe([0, 0], 0, [g(1, 3, 'llama')], () => false), null, 'tapado');
+});
+test('un fotograma de 0 ms no rompe la velocidad de nadie, ni paseando ni confuso', () => {
+ const x = uno(0.5);
+ for (const golpe of [false, true]) {
+  if (golpe) x.golpear(0, 'confuso', [0, 1], 4);
+  x.avanzar(DT, quien(false)); x.avanzar(0, quien(false));
+  assert.ok([...x.gente[0].v, ...x.gente[0].p].every(Number.isFinite), String(x.gente[0].v));
  }
 });

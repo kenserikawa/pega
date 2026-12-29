@@ -208,7 +208,6 @@ export class Patrulla {
   };
  }
 
- /** Viene o te persigue: ni se sube a la vista aérea ni se vuelve a pintar. */
  /** Una lata le da al agente `k` mientras te persiguen a pie: lo deja aturdido. Devuelve si le ha hecho efecto. */
  aturdir(k: number, s: number): boolean {
   if (this.fase !== 'persecucion' || !this.caza?.agentes[k] || this.caza.agentes[k].aturdido) return false;
@@ -216,6 +215,12 @@ export class Patrulla {
   return true;
  }
 
+ /** La bici tumba al agente `k` mientras te persiguen. Devuelve si le ha hecho efecto. */
+ tumbar(k: number, v: Punto): boolean { return this.fase === 'persecucion' && !!this.caza?.tumbar(k, v); }
+ empujar(k: number, d: Punto): void { this.caza?.empujar(k, d); }
+ yace(k: number, p: Punto, rumbo: number): void { this.caza?.yace(k, p, rumbo); }
+
+ /** Viene o te persigue: ni se sube a la vista aérea ni se vuelve a pintar. */
  get alerta(): boolean { return this.fase === 'aviso' || this.fase === 'detenido' || this.fase === 'persecucion'; }
 
  /** Te cogieron cerca de `p` hace poco: ahí no se pinta, y nadie más se mete. */
@@ -307,9 +312,9 @@ export class Patrulla {
   }
   // Te hayan pillado o no, los policías vuelven al coche, el coche se va y hasta entonces no viene otro.
   if (this.deCalle) {
-   // El secreta sale de donde se haya colado antes de volver a ser uno más.
+   // El secreta sale de donde se haya colado, y se le pasa el golpe, antes de volver a ser uno más.
    const a = this.caza?.agentes[0] ?? null;
-   if (a && (a.trepa !== undefined || recintoEn(this.m, a.p) !== null) && !this.caza!.volver(dt)) return;
+   if (a && (a.aturdido || a.trepa !== undefined || recintoEn(this.m, a.p) !== null) && !this.caza!.volver(dt)) return;
    this.libre = this.caza?.agentes[0] ?? a; this.caza = null; this.deCalle = false;
   }
   if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) { c.parada = null; this.darLaVuelta(c); } } }
