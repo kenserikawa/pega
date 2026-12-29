@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { expandirVida } from '../../datos/lib/vida.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { distanciaASegmento } from '../../datos/lib/plano.ts';
+import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
+import { BICIS } from '../calle/bicisMalasana.ts';
 import { obstaculosVida } from '../calle/mobiliario.ts';
 import { crearMundo, edificiosAlrededor, estorbo, libre, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { FUENTES } from '../calle/fuentes.ts';
@@ -25,12 +26,12 @@ ponerObstaculos(M, obstaculosMonumentos([...MONUMENTOS, ...FUENTES]));
 const azar = (x = 7) => () => (x = (x * 16807) % 2147483647) / 2147483647;
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-test('el sorteo: a medias entre comisaría y hospital, y salen los cuatro sitios', () => {
+test('el sorteo: a medias entre comisaría y hospital, y salen todos los sitios', () => {
  const f = azar(), n: Record<string, number> = {};
- for (let i = 0; i < 4000; i++) { const s = sortearSede([-400, 0], f); n[s.id] = (n[s.id] ?? 0) + 1; }
- const comisarias = (n.luna + n.tudescos) / 4000;
+ for (let i = 0; i < 4000; i++) { const s = sortearSede([-600, 300], f); n[s.id] = (n[s.id] ?? 0) + 1; }
+ const comisarias = SEDES.filter(s => s.tipo === 'comisaria').reduce((t, s) => t + (n[s.id] ?? 0), 0) / 4000;
  assert.ok(comisarias > 0.45 && comisarias < 0.55, `${comisarias}`);
- for (const s of SEDES) assert.ok(n[s.id] > 400, `${s.id}: ${n[s.id]}`);
+ for (const s of SEDES) assert.ok(n[s.id] > 280, `${s.id}: ${n[s.id]}`);
 });
 
 test('el sorteo: nunca el sitio de al lado, y el tipo se puede pedir', () => {
@@ -42,11 +43,29 @@ test('el sorteo: nunca el sitio de al lado, y el tipo se puede pedir', () => {
  }
 });
 
-test('el sorteo: con todos cerca, el más lejano, y no uno al azar', () => {
- const f = azar(), hospitales = SEDES.filter(s => s.tipo === 'hospital'), [a, b] = hospitales.map(s => s.p);
- const desde: Punto = [a[0] + (b[0] - a[0]) * 0.45, a[1] + (b[1] - a[1]) * 0.45];
- assert.ok(hospitales.every(s => lejos(s.p, desde) <= AJUSTES.sedes.lejos));
- for (let i = 0; i < 50; i++) assert.equal(sortearSede(desde, f, 'hospital').id, hospitales[1].id);
+test('el sorteo: entre los dos hospitales de la Palma, a ninguno de los dos', () => {
+ const f = azar(), [a, b] = ['palma', 'universidad'].map(id => SEDES.find(s => s.id === id)!.p);
+ const desde: Punto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+ for (let i = 0; i < 200; i++) assert.ok(lejos(sortearSede(desde, f, 'hospital').p, desde) > AJUSTES.sedes.lejos);
+});
+
+test('repartidas: en cada cuarto del barrio hay una, y ninguna calle queda a más de 450 m', () => {
+ for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) assert.ok(SEDES.some(s => s.p[0] * x > 0 && (s.p[1] + 100) * z > 0), `sin sede en ${x}, ${z}`);
+ let peor = 0;
+ for (const c of Z.calles) for (const p of c.eje) if (dentro(p, Z.limite)) peor = Math.max(peor, Math.min(...SEDES.map(s => lejos(s.p, p))));
+ assert.ok(peor < 450, `${peor} m`);
+ for (const tipo of ['comisaria', 'hospital']) { // Así siempre queda alguna fuera de la zona vigilada.
+  const l = SEDES.filter(s => s.tipo === tipo);
+  assert.ok(l.some(a => l.some(b => lejos(a.p, b.p) > 2 * AJUSTES.sedes.lejos)));
+ }
+});
+
+test('en el mapa, ninguna chapa queda encima de una bici ni de un monumento', () => {
+ for (const s of SEDES.filter(s => !['palma', 'universidad', 'luna', 'tudescos'].includes(s.id))) {
+  const p = puertaDe(M, s)!.sale;
+  for (const [x, z] of BICIS) assert.ok(lejos(p, [x, z]) > 20, `${s.id}: una bici a ${lejos(p, [x, z])} m`);
+  for (const m of [...MONUMENTOS, ...FUENTES]) assert.ok(lejos(p, m.p) > 20, `${s.id}: un monumento a ${lejos(p, m.p)} m`);
+ }
 });
 
 const FACHADAS = fachadasACalle(Z.edificios, Z.calles);

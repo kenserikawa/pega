@@ -1,5 +1,6 @@
-// Las comisarías y los hospitales: dónde están, a cuál vas cuando te pillan o te mata un coche, y lo que pierdes. Son sitios reales
-// de OpenStreetMap (como hospital hacen dos centros de salud), sin nombres ni escudos. Cuentas puras: el dibujo va en rotulosSedes.ts.
+// Las comisarías y los hospitales: dónde están, a cuál vas cuando te pillan o te mata un coche, y lo que pierdes. Repartidas por el barrio
+// y sin nombres ni escudos. Según OpenStreetMap solo hay dos comisarías (`luna` y `tudescos`): `marcenado` va en una oficina pública y
+// `tribunal`, en una fachada cualquiera. De hospital hacen centros de salud y clínicas. Cuentas puras: el dibujo va en rotulosSedes.ts.
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
@@ -11,8 +12,13 @@ export type Sede = { id: string; tipo: TipoSede; p: Punto };
 export const SEDES: readonly Sede[] = [
  { id: 'luna', tipo: 'comisaria', p: [124, 280] },
  { id: 'tudescos', tipo: 'comisaria', p: [241, 452] },
+ { id: 'marcenado', tipo: 'comisaria', p: [-174, -427] },
+ { id: 'tribunal', tipo: 'comisaria', p: [613, -50] },
  { id: 'palma', tipo: 'hospital', p: [90, -140] },
  { id: 'universidad', tipo: 'hospital', p: [192, -135] },
+ { id: 'liria', tipo: 'hospital', p: [-320, -74] },
+ { id: 'fuencarral', tipo: 'hospital', p: [583, 522] },
+ { id: 'carranza', tipo: 'hospital', p: [470, -399] },
 ];
 
 /** Su color y su dibujo, en blanco (cabe en un radio de 12): una estrella lisa y una cruz. Los usan los rótulos y los mapas. */
@@ -24,10 +30,9 @@ export const DIBUJO_SEDE: Record<TipoSede, string> = {
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-/** A dónde vas si te cogen en `desde`: primero, a medias, comisaría u hospital; luego, uno de los que no están en la zona vigilada, o el más lejano si lo están todos. */
+/** A dónde vas si te cogen en `desde`: primero, a medias, comisaría u hospital; luego, uno de los que no están en la zona vigilada (siempre queda alguno: hay un test). */
 export function sortearSede(desde: Punto, azar: () => number, tipo: TipoSede = azar() < 0.5 ? 'comisaria' : 'hospital'): Sede {
- const suyas = SEDES.filter(s => s.tipo === tipo), valen = suyas.filter(s => lejos(s.p, desde) > AJUSTES.sedes.lejos);
- const l = valen.length ? valen : [suyas.reduce((a, b) => (lejos(b.p, desde) > lejos(a.p, desde) ? b : a))];
+ const l = SEDES.filter(s => s.tipo === tipo && lejos(s.p, desde) > AJUSTES.sedes.lejos);
  return l[Math.min(l.length - 1, Math.floor(azar() * l.length))];
 }
 
