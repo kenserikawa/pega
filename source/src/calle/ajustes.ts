@@ -55,6 +55,12 @@ export const AJUSTES = {
   */
  ayuda: { lejos: 150, policias: 6, vehiculos: 3, aviso: 60, tirador: 40, rellena: 5, mareo: 1 },
  /**
+  * El cebo: a quien pinta a `ve` metros o menos de un policía que persigue a otro, y a su vista, se le echa encima. Solo si al otro se le ve con `retraso` ms o menos.
+  * Si le dicen que no, vuelve a pedirse a los `repite` segundos; sin respuesta en `espera`, a ese no se le pide en `descansa`. Al cedido se le dibuja aquí `puente` segundos como mucho,
+  * y pasa de un recorrido a otro en `ajuste`. Al acabar vuelve al coche si está a `casa` metros de camino o menos; si no, se va, y a los `seVa` segundos se quita.
+  */
+ cebo: { ve: 35, retraso: 1000, repite: 2, espera: 5, descansa: 30, puente: 3, ajuste: 0.5, casa: 150, seVa: 30 },
+ /**
   * El público de un graffiti: quien te ha visto y no llama, y `curiosos` (tanto por uno) de los que pasan a `cerca` metros de uno ya hecho. Como mucho `aLaVez`.
   * Se quedan `piensa` segundos parados antes de ir, andan hasta `camino` metros, miran `mira` segundos (o hasta `espera`, si sigues pintando) y opinan durante `dura`.
   * De los que escupen, `aLaPared` (tanto por uno) lo hace en la pared.

@@ -92,6 +92,25 @@ export class Persecucion {
   this.oculto = 0;
  }
 
+ /** Se lo lleva otro: deja de perseguirte. */
+ quitar(poli: number): Agente | null {
+  const k = this.dos.findIndex(x => x.a.poli === poli);
+  return k < 0 ? null : this.dos.splice(k, 1)[0].a;
+ }
+
+ /** Acaba lo que tenga a medias (una reja, un golpe) y se queda donde está. Devuelve si ya puede echar a andar. */
+ parar(dt: number): boolean {
+  let listo = true;
+  for (const x of this.dos) {
+   if (x.trepada) { this.trepar(x, dt); listo = false; }
+   else if (x.a.aturdido) { this.fueraDeSi(x, -1, dt); listo = false; }
+   else { x.a.porra = Math.max(0, x.a.porra - 4 * dt); x.a.golpe = Math.max(0, x.a.golpe - 4 * dt); this.correr(x, -1, null, 0, dt); }
+  }
+  return listo;
+ }
+ /** Al `volver`, en vez de por donde vino, por `camino` y hasta su final. */
+ irse(camino: readonly Punto[]): void { for (const x of this.dos) x.camino = camino.slice().reverse(); }
+
  /** Le han dado con una lata al agente `i`: `s` segundos fuera de juego. */
  aturdir(i: number, s: number): void { const x = this.dos[i]; if (x) { x.a = { ...x.a, aturdido: s }; x.ve = false; } }
 

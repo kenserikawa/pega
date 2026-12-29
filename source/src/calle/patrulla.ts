@@ -138,6 +138,9 @@ type Quien = { p: Punto; v: Punto; creando: boolean; caido?: boolean; bici?: boo
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
 const ANDANDO_MAX = 150; // m a pie del coche a donde pintabas, como mucho
+const FUERA = 45;        // m a los que se va el prestado que no tiene coche al que volver
+const BUSCA_S = 3;       // s que se busca como mucho el camino al coche
+const AL_COCHE_S = 60;   // s que tarda como mucho en llegar a él
 const TURNOS = 8;        // de búsqueda por fotograma: en los 4 s del aviso, unas 10.000 celdas a 30 por segundo
 const ANTES = 3;     // m antes de entrar en una peatonal ya va despacio
 const SITIO = 45;    // m que necesita el coche para llegar en marcha durante el aviso, y para irse sin esfumarse a la vista
@@ -177,6 +180,13 @@ export class Patrulla {
  private vigilada: { p: Punto; cuenta: number } | null = null;
  private libre: Agente | null = null;
  private bloqueado = 0;
+ /** El policía que te ha echado otro jugador, desde que deja de perseguirte: cuánto lleva, cómo busca por dónde irse, si va al coche y si ya `anda`. */
+ private seVa: { t: number; g: ReturnType<typeof buscarAndando> | null; alCoche: boolean; anda: boolean } | null = null;
+ private prestado = false;
+ /** Dónde está el coche al que vuelve el prestado, si se ve. */
+ casa: Punto | null = null;
+ /** Se le ha pedido un policía a otro jugador: hasta que conteste no viene nadie más. */
+ esperandoPrestado = false;
  /** Vienen en dos motos en vez de en coche, y cada cuánto (tanto por uno): 0, solo si vas en bici. */
  private enMotos = false;
  private enBici = false;
@@ -227,6 +237,25 @@ export class Patrulla {
   return k >= 0 && this.aturdir(k, s);
  }
 
+ /** No viene nadie, ni te persigue, ni se está yendo. */
+ get libreDelTodo(): boolean { return this.fase === 'calma' && !this.caza && !this.coche; }
+
+ /** Otro jugador se lleva al policía `poli`. null: no se le da, porque es el último o porque no está para correr. */
+ ceder(poli: number): Agente | null {
+  const a = this.fase === 'persecucion' && !this.deCalle && this.caza!.agentes.length > 1 ? this.caza!.agentes.find(x => x.poli === poli) : undefined;
+  return a && !a.aturdido && !a.tirado && a.trepa === undefined && !a.moto ? this.caza!.quitar(poli) : null;
+ }
+
+ /** El policía `poli` deja a otro jugador y va a por ti, que estás en `p`, desde `j`. Devuelve si se le recibe. */
+ prestar(j: Jugador, poli: number, p: Punto): boolean {
+  if (!this.libreDelTodo) return false;
+  this.jugador = p;
+  this.soloUno(j, poli);
+  this.prestado = true;
+  this.llamada = this.casa = null;
+  return true;
+ }
+
  /** La bici tumba al agente `k` mientras te persiguen. Devuelve si le ha hecho efecto. */
  tumbar(k: number, v: Punto): boolean { return this.fase === 'persecucion' && !!this.caza?.tumbar(k, v); }
  empujar(k: number, d: Punto): void { this.caza?.empujar(k, d); }
@@ -260,14 +289,18 @@ export class Patrulla {
   return true;
  }
 
- /** Un transeúnte resulta ser policía y va a por ti, sin coche ni aviso. */
- secreta(j: Jugador, p: Punto): void {
-  if (this.fase !== 'calma' || this.caza || this.coche) return;
-  this.caza = new Persecucion(this.m, p);
-  this.polis = [this.numero()];
-  this.caza.desde(j, this.polis[0]);
+ /** Un transeúnte resulta ser policía y va a por ti, sin coche ni aviso. Devuelve si va. */
+ secreta(j: Jugador, p: Punto): boolean {
+  if (!this.libreDelTodo || this.esperandoPrestado) return false;
   this.jugador = p;
-  this.deCalle = true;
+  this.soloUno(j, this.numero());
+  return this.deCalle = true;
+ }
+
+ private soloUno(j: Jugador, poli: number) {
+  this.caza = new Persecucion(this.m, this.jugador);
+  this.polis = [poli];
+  this.caza.desde(j, poli);
   this.fase = 'persecucion';
  }
 
@@ -324,6 +357,7 @@ export class Patrulla {
    return;
   }
   // Te hayan pillado o no, los policías vuelven al coche, el coche se va y hasta entonces no viene otro.
+  if (this.prestado) { this.despedir(dt, j.p); return; }
   if (this.deCalle) {
    // El secreta sale de donde se haya colado, y se le pasa el golpe, antes de volver a ser uno más.
    const a = this.caza?.agentes[0] ?? null;
@@ -332,11 +366,37 @@ export class Patrulla {
   }
   if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) { c.parada = null; this.darLaVuelta(c); } } }
   else if (c) { this.mover(c, dt); if (c.atras ? c.d <= 0 : c.d >= c.r.largo) { this.coche = null; this.enMotos = false; this.polis = []; } }
-  if (c) return;
+  if (c || this.esperandoPrestado) return;
   if (this.llamada) { const p = this.llamada; this.llamada = null; if (this.salir(p)) sucesos.push('aviso'); return; }
   if (!j.creando) return;
   this.espera -= dt;
   if (this.espera <= 0) { if (this.salir(j.p)) sucesos.push('aviso'); else this.calmar(); }
+ }
+
+ /** El prestado te ha dejado: busca por dónde irse, se va y se quita. */
+ private despedir(dt: number, jugador: Punto) {
+  const caza = this.caza!, q = this.seVa ??= { t: 0, g: null, alCoche: !!this.casa, anda: false }, a = caza.agentes[0];
+  const acaba = () => { this.caza = this.seVa = null; this.prestado = false; this.polis = []; };
+  if (!q.anda) {
+   if (!caza.parar(dt)) return;
+   q.t += dt;
+   const de = a.p, casa = this.casa, trepa = recintoEn(this.m, de) !== null, pasa = (p: Punto) => libre(this.m, p, !trepa);
+   if (q.alCoche && (!casa || q.t > BUSCA_S)) { q.alCoche = false; q.g = null; }
+   q.g ??= q.alCoche ? buscarAndando(this.m, de, AJUSTES.cebo.casa, p => lejos(p, casa!) < CELDA, p => Math.max(0, lejos(p, casa!) - CELDA), pasa)
+    : buscarAndando(this.m, de, 3 * FUERA, p => lejos(p, jugador) >= FUERA, p => Math.max(0, FUERA - lejos(p, jugador)), pasa);
+   for (let k = 0; k < TURNOS; k++) {
+    const r = q.g.next();
+    if (!r.done) continue;
+    if (!r.value && q.alCoche) { q.alCoche = false; q.g = null; return; }
+    caza.irse(r.value?.camino.filter(p => libre(this.m, p)) ?? []);
+    q.anda = true;
+    return;
+   }
+   if (q.t >= AJUSTES.cebo.seVa) acaba();
+   return;
+  }
+  q.t += dt;
+  if (caza.volver(dt) || q.t >= (q.alCoche ? AL_COCHE_S : AJUSTES.cebo.seVa) || (!q.alCoche && !ve(this.m, jugador, a.p))) acaba();
  }
 
  /** Avanza la búsqueda `turnos` turnos y devuelve lo hallado, del coche a donde pintabas (vacío si aún no hay nada, o no hace falta). */
