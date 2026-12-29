@@ -7,8 +7,8 @@ import { pasoRodar, RODADAS } from './rodar.ts';
 import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
 
 /** `porra`: de 0 (abajo) a 1 (en alto, a punto de alcanzarte). `golpe`: de 0 (en alto) a 1 (abajo del todo). */
-/** `aturdido`: segundos que le quedan sin poder correr ni ver, tras darle una lata. `tirado`: está en el suelo, inconsciente, mientras le dure `aturdido`; `empujon`, la velocidad del golpe, y `levanta`, de 0 a 1, lo que lleva de ponerse en pie. `trepa`: de 0 a 1, lo que lleva de pasar una reja; sin él, no está en ninguna. `moto`: la suya, dónde está y si va en ella. */
-export type Agente = Jugador & { porra: number; golpe: number; aturdido?: number; tirado?: boolean; empujon?: Punto; levanta?: number; trepa?: number; moto?: { p: Punto; rumbo: number; montada: boolean } };
+/** `poli`: su número al azar, que lo distingue también en los demás navegadores; el vigilante no lleva. `aturdido`: segundos que le quedan sin poder correr ni ver, tras darle una lata. `tirado`: está en el suelo, inconsciente, mientras le dure `aturdido`; `empujon`, la velocidad del golpe, y `levanta`, de 0 a 1, lo que lleva de ponerse en pie. `trepa`: de 0 a 1, lo que lleva de pasar una reja; sin él, no está en ninguna. `moto`: la suya, dónde está y si va en ella. */
+export type Agente = Jugador & { porra: number; golpe: number; poli?: number; aturdido?: number; tirado?: boolean; empujon?: Punto; levanta?: number; trepa?: number; moto?: { p: Punto; rumbo: number; montada: boolean } };
 const GOLPE_S = 0.75;      // un porrazo de cada uno; van alternos
 const AL_LADO = 0.8;       // m de quien está en el suelo
 
@@ -68,14 +68,14 @@ export class Persecucion {
 
  /**
   * Se bajan los dos por el lado del coche que da a donde pintabas. `camino`: por dónde se va andando hasta ahí, si no se ve
-  * desde el coche; lo siguen como si fuera tu rastro. `motos`: si vienen en ellas, dónde están; empiezan ya montados.
+  * desde el coche; lo siguen como si fuera tu rastro. `motos`: si vienen en ellas, dónde están; empiezan ya montados. `polis`: el número de cada uno.
   */
- bajar(coche: { p: Punto; rumbo: number }, camino: Punto[] = [], motos: { p: Punto; rumbo: number }[] | null = null): void {
+ bajar(coche: { p: Punto; rumbo: number }, camino: Punto[] = [], motos: { p: Punto; rumbo: number }[] | null = null, polis: readonly number[] = []): void {
   const s = Math.sin(coche.rumbo), c = Math.cos(coche.rumbo), p0 = camino[0] ?? this.rastro[0];
   const lado = Math.sign(c * (p0[0] - coche.p[0]) - s * (p0[1] - coche.p[1])) || 1;
   this.dos = [0.8, -0.8].map((largo, k) => {
    const q = [1.4, -1.4].map(x => [coche.p[0] + c * lado * x + s * largo, coche.p[1] - s * lado * x + c * largo] as Punto).find(x => libre(this.m, x)) ?? coche.p;
-   const w = motos?.[k], a: Agente = { ...(w ? crearJugador(this.m, w.p, w.rumbo) : crearJugador(this.m, q, Math.atan2(p0[0] - q[0], p0[1] - q[1]))), porra: 0, golpe: 0, ...(w && { moto: { p: w.p, rumbo: w.rumbo, montada: true } }) };
+   const w = motos?.[k], a: Agente = { ...(w ? crearJugador(this.m, w.p, w.rumbo) : crearJugador(this.m, q, Math.atan2(p0[0] - q[0], p0[1] - q[1]))), porra: 0, golpe: 0, poli: polis[k], ...(w && { moto: { p: w.p, rumbo: w.rumbo, montada: true } }) };
    return { a, camino: [a.p], ve: false, mira: (k * MIRAR_S) / 2, meta: p0, atasco: 0, rodeo: 0, lado: k ? 1 : -1 };
   });
   this.pintaba = this.rastro[0];
@@ -86,8 +86,8 @@ export class Persecucion {
  }
 
  /** Uno solo, a pie desde donde está: tarda un instante en arrancar. */
- desde(j: Jugador): void {
-  this.dos = [{ a: { ...j, porra: 0, golpe: 0 }, camino: [j.p], ve: true, mira: 0, meta: this.rastro[0], atasco: 0, rodeo: 0, lado: 1 }];
+ desde(j: Jugador, poli?: number): void {
+  this.dos = [{ a: { ...j, porra: 0, golpe: 0, poli }, camino: [j.p], ve: true, mira: 0, meta: this.rastro[0], atasco: 0, rodeo: 0, lado: 1 }];
   this.t = -this.ritmo.reaccion;
   this.oculto = 0;
  }
