@@ -294,11 +294,14 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  castigo.current ??= crearCastigo();
  // La racha va en su clave. Se parte siempre de lo último guardado, también por otra pestaña.
  const claveRacha = claveLocal(location.pathname, 'racha');
- const [racha, setRacha] = useState(() => leerRacha(almacenLocal(), claveRacha) ?? rachaNueva(graffitiActual.current.piezas.map(p => p.id))), rachaActual = useRef(racha);
+ const [racha, setRacha] = useState(() => leerRacha(almacenLocal(), claveRacha) ?? rachaNueva(graffitiActual.current.piezas.map(p => p.id))), rachaActual = useRef(racha), rachaSinGuardar = useRef(false);
+ /** La que se ha perdido con el golpe, hasta que sale el cartel del hospital. */
+ const rachaPerdida = useRef<Racha | null>(null);
  const cambiarRacha = (f: (r: Racha) => Racha) => {
-  const antes = leerRacha(almacenLocal(), claveRacha) ?? rachaActual.current, r = f(antes);
+  // si lo último no cupo en el almacén, lo guardado es más viejo que lo que hay en memoria
+  const antes = (rachaSinGuardar.current ? null : leerRacha(almacenLocal(), claveRacha)) ?? rachaActual.current, r = f(antes);
   rachaActual.current = r; setRacha(r);
-  if (r !== antes) guardarRacha(almacenLocal(), claveRacha, r);
+  if (r !== antes || rachaSinGuardar.current) rachaSinGuardar.current = !guardarRacha(almacenLocal(), claveRacha, r);
   return antes;
  };
  /** El cartel de la comisaría o del hospital, y si ya se está en la puerta. */
@@ -345,7 +348,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (EN_MOTO) e.conMotos = 1;
    e.conTrafico = !SIN_TRAFICO;
    e.variante = MARCAS;
-   e.alAtropello = (x, kmh) => manejadores.current.alAtropello(x, kmh);
+   e.alAtropello = (x, kmh, mata) => manejadores.current.alAtropello(x, kmh, mata);
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
    e.alLatas = setLatas;
    e.alBlanco = setBlanco;
@@ -718,12 +721,15 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
  /** Te han cogido o te ha matado un coche: la racha se pierde ya, aunque se recargue antes de salir. */
  const alPerder = ({ tipo, latas }: Salida) => {
-  const antes = cambiarRacha(perderRacha);
+  const antes = rachaPerdida.current ?? cambiarRacha(perderRacha);
+  rachaPerdida.current = null;
   if (red && miCuenta.dentro) miCuenta.perdida();
   setSalida(x => ({ n: (x?.n ?? 0) + 1, tipo, ...lineasSalida({ tipo, latas, racha: antes.cuenta, record: antes.record }), fuera: false }));
  };
- const alAtropello = (x: SucesoAtropello, kmh: number) => {
+ const alAtropello = (x: SucesoAtropello, kmh: number, mata = false) => {
   const v = Math.round(kmh);
+  // ya con el golpe: recargar durante la caída no la salva
+  if (mata) rachaPerdida.current = cambiarRacha(perderRacha);
   if (x === 'cae') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); }
   if (x === 'cojo') setNota(`Atropellado a ${v} km/h: cojeas ${AJUSTES.atropello.cojera} s, sin correr ni saltar.`);
  };
@@ -938,6 +944,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    <ObraEnMenu numero={obra.numero} calles={callesObra} hechas={obra.hechas.length} racha={racha.cuenta} record={racha.record} alOtra={() => ponerObra(otraObra(obraActual.current))} />
   </Menu>}
   {enCalle && fase === 'nada' && !menu && tocaCalle && !alerta && !testigo && escena.current && zona && <ObraEnCalle escena={escena.current} calles={zona.calles} calle={tocaCalle} hechas={obra.hechas.length} total={callesObra.length} racha={racha.cuenta} />}
+  {enCalle && fase === 'nada' && !menu && !tocaCalle && !alerta && !testigo && racha.cuenta > 0 && <p className="calle-obra" aria-label={`Racha de ${racha.cuenta}`}><em aria-hidden="true">Racha {racha.cuenta}</em></p>}
   {enCalle && leccion && !menu && fase === 'nada' && <LeccionRejas />}
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2).</p>}
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}

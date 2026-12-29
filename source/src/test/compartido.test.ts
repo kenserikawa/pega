@@ -148,6 +148,7 @@ class Servidor {
     if (this.fallar?.test(texto) || (this.roto && valores[0] === this.roto && /FROM (cuadros|marcas)/.test(texto))) throw new Error('fallo de prueba');
     return this.db.prepare(texto).all(...valores) as Record<string, unknown>[];
    },
+   filas: () => ({ leidas: 0, escritas: 0 }),
    transaccion: f => {
     this.db.exec('BEGIN');
     try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
@@ -371,10 +372,16 @@ test('si el servidor dice que no, se retira y se avisa', async () => {
  assert.deepEqual([trazosDe(n.v).length, n.v.pendientes, n.avisos.length], [1, 0, 1]);
  assert.equal((await n.almacen.pendientes()).length, 0);
  n.avisos = [];
+ // lleno, sale lo más antiguo, y aquí también
  for (let i = 0; i < 3; i++) await n.red.marcar(trazo(idMarca('g'), { s: 20 + 5 * i }));
  await n.pasa();
- assert.ok(n.avisos.length >= 1);
- assert.ok(n.avisos.every(a => a === 'En esta zona ya no cabe nada más.'));
+ assert.deepEqual(n.avisos, []);
+ assert.ok(!n.v.piezas.some(x => x.id === pieza));
+ assert.equal(trazosDe(n.v).length, s.guardadas().length);
+ // lo que no cabría ni vacío
+ await n.red.marcar(trazo(idMarca('g'), { s: 40, puntos: Array(400).fill(-900) }));
+ await n.pasa();
+ assert.deepEqual(n.avisos, ['En esta zona ya no cabe nada más.']);
  assert.equal(trazosDe(n.v).length, s.guardadas().length);
 });
 

@@ -24,9 +24,10 @@ export const DIBUJO_SEDE: Record<TipoSede, string> = {
 
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-/** A dónde vas si te cogen en `desde`: primero, a medias, comisaría u hospital; luego, uno de los que no están en la zona vigilada. */
+/** A dónde vas si te cogen en `desde`: primero, a medias, comisaría u hospital; luego, uno de los que no están en la zona vigilada, o el más lejano si lo están todos. */
 export function sortearSede(desde: Punto, azar: () => number, tipo: TipoSede = azar() < 0.5 ? 'comisaria' : 'hospital'): Sede {
- const suyas = SEDES.filter(s => s.tipo === tipo), valen = suyas.filter(s => lejos(s.p, desde) > AJUSTES.sedes.lejos), l = valen.length ? valen : suyas;
+ const suyas = SEDES.filter(s => s.tipo === tipo), valen = suyas.filter(s => lejos(s.p, desde) > AJUSTES.sedes.lejos);
+ const l = valen.length ? valen : [suyas.reduce((a, b) => (lejos(b.p, desde) > lejos(a.p, desde) ? b : a))];
  return l[Math.min(l.length - 1, Math.floor(azar() * l.length))];
 }
 

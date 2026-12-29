@@ -378,7 +378,8 @@ export class Escena {
  /** Con el tiempo parado (el mapa ampliado), desde cuándo; y los ms que lleva parado en total. */
  private congeladaEn: number | null = null;
  private parado = 0;
- alAtropello: ((s: SucesoAtropello, kmh: number) => void) | null = null;
+ /** `mata`, en «cae»: de esa no se levanta. */
+ alAtropello: ((s: SucesoAtropello, kmh: number, mata?: boolean) => void) | null = null;
  private trafico: Trafico | null = null;
  /** Los coches del tráfico, todos en unas pocas mallas: se hace la primera vez que pasa alguno. */
  private flota: Flota | null = null;
@@ -1085,7 +1086,7 @@ export class Escena {
   if (c.id >= 0) this.trafico!.golpeado(c.id);
   if (muere) { this.patrulla?.abandonar(); this.dejarloLosVigilantes(); }
   this.encuadrar(encuadreCaida(this.camara.aspect), 500);
-  this.alAtropello?.('cae', kmh);
+  this.alAtropello?.('cae', kmh, muere);
  }
 
  /** Pone al muñeco donde va el cuerpo; ya quieto, se levanta o, si ha muerto, reaparece. */

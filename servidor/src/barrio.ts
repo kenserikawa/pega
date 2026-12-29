@@ -8,20 +8,30 @@ import type { Entrada } from './cuenta.ts';
 import { coger, dado, type Envio, lata, mover, type Presente, repartir } from './vecinos.ts';
 
 /** Una sentencia por llamada. `transaccion` lo deshace todo si `f` lanza. */
-export interface Sql { exec(sql: string, ...valores: (string | number | Uint8Array | null)[]): Record<string, unknown>[]; transaccion<T>(f: () => T): T }
+export interface Sql {
+ /** Las leídas y escritas desde que se creó. */
+ filas(): Filas;
+ exec(sql: string, ...valores: (string | number | Uint8Array | null)[]): Record<string, unknown>[];
+ transaccion<T>(f: () => T): T;
+}
+export type Filas = { leidas: number; escritas: number };
 /** Lo que sobrevive a que el objeto se duerma. */
 export type Ficha = { autor: string | null; cuadros: string[]; ip: string;
  /** Lo que lleva puesto, si entró con cuenta. */
  aspecto?: string;
  /** Si se le ve por la calle: null hasta que dice dónde está, o si ya hay demasiada gente. */
- presente: Presente | null };
+ presente: Presente | null;
+ /** Las filas que ha hecho leer en esa hora. */
+ leido?: { hora: number; filas: number } };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
 type Opciones = { clave: string | null; ahora: () => number; conexiones: () => Conexion[];
  /** Con cuentas: quién es el del token. Entonces la clave no se pide, y sin token bueno no se entra. Si lanza, que vuelva a conectar. */
  cuentas?: (token: string) => Promise<Entrada>;
  /** Otro tope para un cuadro y otro azar (de 0 a 1), en las pruebas. */
- maxCuadro?: number; azar?: () => number };
+ maxCuadro?: number; azar?: () => number;
+ /** Otros topes de filas, en las pruebas. */
+ tope?: Filas; maxLeidas?: number };
 
 const TABLAS = [
  'marcas (cuadro TEXT, n INTEGER, tipo TEXT, id TEXT, autor TEXT, fecha INTEGER, datos TEXT, PRIMARY KEY (cuadro, n))',
@@ -39,6 +49,12 @@ const SOBRE = 100;                     // lo que ocupan, en el cuadro hecho, la 
 const PESO_VACIO = 500;                // lo que se cuenta por un cuadro sin nada
 const BLOQUE = 100;                    // cuántas n se reservan de una vez
 const APUNTE = 50;                     // de cuántos en cuántos se apuntan los mensajes del día
+const APUNTE_FILAS: Filas = { leidas: 1000, escritas: 50 }; // y las filas: apuntar también escribe
+const TOPE: Filas = { leidas: 4_000_000, escritas: 80_000 }; // al día: el 80 % de lo que da el plan gratuito
+const MAX_LEIDAS = 5000;               // filas por conexión y hora; entrar de cero en lo más lleno son unas 600
+const HUECO = 0.02;                    // lo que se vacía de un cuadro lleno, para no tener que hacerlo con cada marca
+const LIMPIEZA = 7;                    // días entre repasos de las firmas sin uso
+const MAX_BORRAR = 5000;               // firmas por repaso
 const PRISA = { mensajes: 60, ms: 10_000 };
 const MAX_PRESENTES = 50;               // los que se ven unos a otros; los demás solo comparten marcas
 const REINTENTO = 60;                  // segundos, si no se ha podido guardar
@@ -57,11 +73,15 @@ type Abierto = {
  peso: number; texto: number;
 };
 type Puesta = { autor: string; n: number; marca: Marca };
+/** Lo gastado hoy, y qué día se repasaron las firmas. */
+type Gasto = { dia: number; mensajes: number; leidas: number; escritas: number; limpia?: number };
 type Estado = { cola: Promise<void>; tiempos: number[]; expulsada: boolean; cerrada: boolean };
 /** Lo gastado en esa hora y en ese día, contados desde 1970 (UTC). */
 type Cupo = { hora: number; pegar: number; trazos: number; dia: number; firmas: number };
 /** Lo que se contesta y, si algo ha cambiado, lo que se reparte. */
-type Resultado = { respuesta: DelServidor; reparto?: { cuadro: string; novedad: Novedad } };
+type Resultado = { respuesta: DelServidor; reparto?: { cuadro: string; novedad: Novedad;
+ /** Lo que ha salido antes para hacerle sitio. */
+ antes?: Novedad } };
 
 const todas = (c: Cuadro): Marca[] => [...c.posters, ...c.pegatinas, ...c.trazos];
 /** Lo que hay que quitar para quitarla: su pieza o ella misma. */
@@ -95,12 +115,14 @@ export class Barrio {
  private tope = 0;
  /** Se lee como mucho una vez cada vez que despierta, y al presentarse alguien: para lo demás no hace falta. */
  private quien: string | null = null;
- private gasto: { dia: number; mensajes: number } | null = null;
+ private gasto: Gasto | null = null;
+ private contadas: Filas;
 
  constructor(sql: Sql, zona: Indice, opciones: Opciones) {
   this.sql = sql;
   this.zona = zona;
   this.opciones = opciones;
+  this.contadas = { ...sql.filas() };
   for (const t of TABLAS) sql.exec(`CREATE TABLE IF NOT EXISTS ${t} WITHOUT ROWID`);
  }
 
@@ -108,14 +130,44 @@ export class Barrio {
   * Mensajes que han llegado hoy (el día acaba a las 00:00 UTC, como el cupo de Cloudflare), más o menos: hacia los 80.000 se
   * equivoca en unos 2.000. Se lee de la base una vez cada vez que despierta; después, está en memoria.
   */
- get gastado(): number {
+ get gastado(): number { return this.hoy().mensajes; }
+
+ private hoy(): Gasto {
   const dia = Math.floor(this.opciones.ahora() / DIA);
   if (!this.gasto) {
    const [fila] = this.sql.exec("SELECT valor FROM ajustes WHERE clave = 'gasto'");
-   this.gasto = fila ? JSON.parse(String(fila.valor)) as { dia: number; mensajes: number } : { dia, mensajes: 0 };
+   this.gasto = fila ? { leidas: 0, escritas: 0, ...JSON.parse(String(fila.valor)) as Omit<Gasto, keyof Filas> } : { dia, mensajes: 0, leidas: 0, escritas: 0 };
   }
-  if (this.gasto.dia !== dia) this.gasto = { dia, mensajes: 0 };
-  return this.gasto.mensajes;
+  if (this.gasto.dia !== dia) this.gasto = { ...this.gasto, dia, mensajes: 0, leidas: 0, escritas: 0 };
+  return this.gasto;
+ }
+
+ private guardarGasto() {
+  this.sql.exec("INSERT INTO ajustes (clave, valor) VALUES ('gasto', ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor", JSON.stringify(this.gasto));
+ }
+
+ /** Las filas gastadas desde la última vez, redondeadas al azar a un múltiplo de lo que se apunta: a la larga acierta. No lanza nunca. */
+ private contarFilas() {
+  const ahora = this.sql.filas(), redondo = (que: keyof Filas) => {
+   const paso = APUNTE_FILAS[que], van = (ahora[que] - this.contadas[que]) / paso, enteras = Math.floor(van);
+   return (enteras + ((this.opciones.azar ?? Math.random)() < van - enteras ? 1 : 0)) * paso;
+  };
+  const leidas = redondo('leidas'), escritas = redondo('escritas');
+  this.contadas = { ...ahora };
+  if (!leidas && !escritas) return;
+  try {
+   const g = this.hoy();
+   g.leidas += leidas;
+   g.escritas += escritas;
+   this.guardarGasto();
+  } catch { /* como en `contar` */ }
+ }
+
+ /** Los segundos que faltan para que haya filas otra vez, o 0 si quedan. */
+ private agotadas(que: keyof Filas): number {
+  if (this.hoy()[que] < (this.opciones.tope ?? TOPE)[que]) return 0;
+  const ahora = this.opciones.ahora();
+  return Math.ceil(((Math.floor(ahora / DIA) + 1) * DIA - ahora) / 1000);
  }
 
  /**
@@ -125,9 +177,8 @@ export class Barrio {
  contar(): void {
   if ((this.opciones.azar ?? Math.random)() >= 1 / APUNTE) return;
   try {
-   const mensajes = this.gastado + APUNTE;
-   this.gasto!.mensajes = mensajes;
-   this.sql.exec("INSERT INTO ajustes (clave, valor) VALUES ('gasto', ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor", JSON.stringify(this.gasto));
+   this.hoy().mensajes += APUNTE;
+   this.guardarGasto();
   } catch { /* sin base no hay cuenta, pero lo demás sigue */ }
  }
 
@@ -137,11 +188,11 @@ export class Barrio {
   const e = this.estado(c);
   if (e.expulsada) return Promise.resolve();
   const m = leerDelNavegador(texto);
-  if (m?.t !== 'nada' && this.conPrisa(e)) {
+  if (this.conPrisa(e)) {
    this.echar(c, 'prisa');
    return Promise.resolve();
   }
-  return e.cola = e.cola.then(() => (e.expulsada ? undefined : this.atender(c, m, texto))).catch(error => this.fallo(c, texto, error));
+  return e.cola = e.cola.then(() => (e.expulsada ? undefined : this.atender(c, m, texto))).catch(error => this.fallo(c, texto, error)).then(() => this.contarFilas());
  }
 
  /** Vale llamarlo más de una vez, y con la conexión todavía en la lista o ya no. */
@@ -152,6 +203,7 @@ export class Barrio {
   if (!c.ficha.autor) return;
   this.contarGente();
   if (c.ficha.presente) this.animar(repartir);
+  if (!this.dentro().length) this.limpiar();
  }
 
  private estado(c: Conexion): Estado {
@@ -168,7 +220,7 @@ export class Barrio {
  }
 
  /** La cierra y no la atiende más. Sin `motivo` no se le dice nada: que vuelva a conectar. */
- private echar(c: Conexion, motivo?: 'clave' | 'version' | 'prisa' | 'cuenta' | 'invitado') {
+ private echar(c: Conexion, motivo?: 'clave' | 'version' | 'prisa' | 'lleno' | 'cuenta' | 'invitado') {
   const e = this.estado(c);
   if (e.expulsada) return;
   e.expulsada = true;
@@ -229,7 +281,7 @@ export class Barrio {
   const { autor } = c.ficha;
   if (!autor) return m?.t === 'hola' ? this.entrar(c, m) : this.echar(c, 'clave');
   switch (m?.t) {
-   case 'ver': return this.ver(c, m.cuadros);
+   case 'ver': return this.leyendo(c, () => this.ver(c, m.cuadros));
    case 'ruta': {
     const { presente } = c.ficha, { t: _, tramo, ...mas } = m;
     if (presente) this.animar((todos, gastado) => mover(todos, presente, tramo, gastado, mas));
@@ -240,7 +292,7 @@ export class Barrio {
     if (presente) this.animar(todos => (m.t === 'dado' ? dado(todos, presente, m.a, m.poli, m.si) : (m.t === 'lata' ? lata : coger)(todos, presente, m.a, m.poli)));
     return;
    }
-   case 'firmas': return this.mandarFirmas(c, m.ids);
+   case 'firmas': return this.leyendo(c, () => this.mandarFirmas(c, m.ids));
    case 'firma': return this.enviar(c, await this.guardarFirma(autor, m.id, m.imagen));
    case 'marca': return this.contestar(c, this.marcar(autor, m.marca));
    case 'quitar': return this.contestar(c, this.quitar(autor, m.id, m.de, m.cuadro));
@@ -251,17 +303,31 @@ export class Barrio {
   }
  }
 
+ /** Lo que más lee: a quien pasa de su tope en una hora se le echa. Va en la ficha, para que dormirse no lo ponga a cero. */
+ private leyendo(c: Conexion, f: () => void) {
+  const hora = Math.floor(this.opciones.ahora() / HORA), antes = this.sql.filas().leidas;
+  const van = c.ficha.leido?.hora === hora ? c.ficha.leido.filas : 0;
+  if (van >= (this.opciones.maxLeidas ?? MAX_LEIDAS)) return this.echar(c, 'prisa');
+  f();
+  const filas = this.sql.filas().leidas - antes;
+  if (!filas) return;
+  c.ficha.leido = { hora, filas: van + filas };
+  if (!this.estado(c).expulsada) c.guardarFicha();
+ }
+
  private async entrar(c: Conexion, m: Extract<DelNavegador, { t: 'hola' }>) {
   const { clave, cuentas } = this.opciones;
   if (m.version !== VERSION) return this.echar(c, 'version');
   let autor: string;
   if (cuentas) {
+   if (this.agotadas('leidas')) return this.echar(c, 'lleno');
    const quien = await cuentas(m.token ?? '');
    if (!quien.si) return this.echar(c, quien.motivo);
    autor = await hash(quien.autor); // como el del secreto: en la base no queda de qué cuenta es
    if (quien.aspecto) c.ficha.aspecto = quien.aspecto;
   } else {
    if (clave !== null && (!clave || m.clave !== clave)) return this.echar(c, 'clave');
+   if (this.agotadas('leidas')) return this.echar(c, 'lleno');
    autor = await hash(m.secreto);
   }
   const servidor = this.quienSoy(); // si falla la base, que vuelva a conectar
@@ -321,7 +387,7 @@ export class Barrio {
   if (await idFirma(bytes) !== id) return no('id');
   return this.escribir(null, () => {
    if (!this.hayFirma(id)) {
-    const espera = this.gastar(autor, 'firmas');
+    const espera = this.agotadas('escritas') || this.gastar(autor, 'firmas');
     if (espera) return { t: 'cupo', id, espera };
     this.sql.exec('INSERT INTO firmas (id, imagen) VALUES (?, ?)', id, bytes);
    }
@@ -336,11 +402,14 @@ export class Barrio {
  /** Contesta a quien lo pidió y reparte la novedad a los demás que miran ese cuadro. Sin ningún await desde que se escribió: así a todos les llegan por orden de n. */
  private contestar(c: Conexion, { respuesta, reparto }: Resultado) {
   // si no sigue el cuadro no se le manda la novedad: creería tener las que hay entre medias
+  const { antes, ...ultima } = reparto ?? {};
+  if (reparto && antes)
+   for (const una of this.dentro()) if (una.ficha.cuadros.includes(reparto.cuadro)) this.enviar(una, { t: 'novedad', cuadro: reparto.cuadro, novedad: antes });
   if (respuesta.t === 'hecho' && reparto && c.ficha.cuadros.includes(reparto.cuadro)) this.enviar(c, { ...respuesta, novedad: reparto.novedad });
   else this.enviar(c, respuesta);
   if (!reparto) return;
   for (const otra of this.dentro())
-   if (otra !== c && otra.ficha.cuadros.includes(reparto.cuadro)) this.enviar(otra, { t: 'novedad', ...reparto });
+   if (otra !== c && otra.ficha.cuadros.includes(reparto.cuadro)) this.enviar(otra, { t: 'novedad', ...ultima as { cuadro: string; novedad: Novedad } });
  }
 
  private marcar(autor: string, marca: Marca): Resultado {
@@ -356,15 +425,35 @@ export class Barrio {
     if (otro && !mismoSitio(otro, marca)) return no('pieza');
    } else if (!this.hayFirma(marca.firma)) return no('firma');
    const datos = JSON.stringify(marca);
-   if (a.texto + datos.length + SOBRE > (this.opciones.maxCuadro ?? MAX_CUADRO)) return no('lleno');
-   const espera = this.gastar(autor, marca.tipo === 'trazo' ? 'trazos' : 'pegar');
+   const max = this.opciones.maxCuadro ?? MAX_CUADRO, ocupa = datos.length + SOBRE;
+   if (ocupa > max * (1 - HUECO)) return no('lleno');
+   const espera = this.agotadas('escritas') || this.gastar(autor, marca.tipo === 'trazo' ? 'trazos' : 'pegar');
    if (espera) return { respuesta: { t: 'cupo', id, espera } };
+   const antes = a.texto + ocupa > max ? this.hacerSitio(cuadro, a, max * (1 - HUECO) - ocupa) : undefined;
    const novedad = { n: this.siguiente(), marca };
    this.apuntar(cuadro, novedad.n, marca.tipo, id, autor, datos);
    this.poner(a, novedad, autor, datos.length);
    if (a.sueltas.length >= SUELTAS) this.rehacer(cuadro, a);
-   return { respuesta: hecho, reparto: { cuadro, novedad } };
+   return { respuesta: hecho, reparto: { cuadro, novedad, antes } };
   });
+ }
+
+ /** Quita lo más antiguo hasta que el cuadro ocupe `hasta` como mucho, y sus filas de la base. */
+ private hacerSitio(cuadro: string, a: Abierto, hasta: number): Novedad {
+  const quita: string[] = [];
+  for (const m of todas(a.vivo).map(m => a.deQuien.get(m.id)!).sort((x, y) => x.n - y.n)) {
+   if (a.texto <= hasta) break;
+   a.texto -= JSON.stringify(m.marca).length + SOBRE;
+   a.tapadas.push(m);
+   quita.push(m.marca.id);
+  }
+  const novedad = { n: this.siguiente(), quita };
+  this.apuntar(cuadro, novedad.n, 'quita', '', '', JSON.stringify({ quita }));
+  for (const id of quita) a.deQuien.delete(id);
+  aplicar(a.vivo, novedad);
+  a.n = novedad.n;
+  this.rehacer(cuadro, a);
+  return novedad;
  }
 
  private quitar(autor: string, id: string, de: string, cuadro: string): Resultado {
@@ -498,6 +587,42 @@ export class Barrio {
   a.tapadas = [];
   a.peso = PESO_VACIO + texto.length;
   a.texto = texto.length;
+ }
+
+ /**
+  * Cada semana, al irse el último: borra las firmas que no usaba ninguna marca en el repaso anterior y siguen sin usarse. Las de
+  * ahora quedan apuntadas para el siguiente, así que ninguna se borra recién subida. No lanza nunca.
+  */
+ private limpiar() {
+  try {
+   const g = this.hoy();
+   if (g.limpia !== undefined && g.dia - g.limpia < LIMPIEZA) return;
+   if (this.agotadas('leidas') || this.agotadas('escritas')) return;
+   this.sql.transaccion(() => {
+    const usadas = new Set<string>(), apuntar = (texto: string) => { for (const [, id] of texto.matchAll(/"firma":"([^"]+)"/g)) usadas.add(id); };
+    for (let k = ''; ;) {
+     const [fila] = this.sql.exec('SELECT cuadro FROM marcas WHERE cuadro > ? ORDER BY cuadro LIMIT 1', k);
+     if (!fila) break;
+     k = String(fila.cuadro);
+     const partes = this.sql.exec('SELECT hasta, datos FROM cuadros WHERE cuadro = ? ORDER BY parte', k);
+     apuntar(partes.map(p => p.datos).join(''));
+     for (const f of this.sql.exec('SELECT datos FROM marcas WHERE cuadro = ? AND n > ? AND datos IS NOT NULL', k, Number(partes[0]?.hasta ?? 0))) apuntar(String(f.datos));
+    }
+    const [antes] = this.sql.exec("SELECT valor FROM ajustes WHERE clave = 'sobran'"), sobraban = new Set<string>(antes ? JSON.parse(String(antes.valor)) as string[] : []);
+    const sobran: string[] = [];
+    for (const { id } of this.sql.exec('SELECT id FROM firmas')) {
+     if (usadas.has(String(id))) continue;
+     if (sobraban.has(String(id))) this.sql.exec('DELETE FROM firmas WHERE id = ?', String(id));
+     else if (sobran.length < MAX_BORRAR) sobran.push(String(id));
+    }
+    this.sql.exec("INSERT INTO ajustes (clave, valor) VALUES ('sobran', ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor", JSON.stringify(sobran));
+    this.sql.exec("INSERT INTO ajustes (clave, valor) VALUES ('gasto', ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor", JSON.stringify({ ...g, limpia: g.dia }));
+   });
+   g.limpia = g.dia;
+   this.contarFilas();
+  } catch (error) {
+   console.error('No se han podido repasar las firmas:', error instanceof Error ? error.message : 'error desconocido');
+  }
  }
 
  /** Si lo leído pasa de lo que cabe, se suelta lo que hace más que no se usa; el último se queda siempre. */
