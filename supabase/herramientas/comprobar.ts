@@ -5,6 +5,7 @@
 // Antes de empezar, las dos cuentas tienen que estar sin apodo, sin pago y sin racha (lo deja así al acabar, salvo el apodo).
 import assert from 'node:assert/strict';
 import { Cuentas } from '../../servidor/src/cuenta.ts';
+import { comprobarBocetos } from './bocetos.ts';
 
 const { SUPABASE_URL: URL_ = '', SUPABASE_CLAVE: CLAVE = '', CUENTA_A = '', CUENTA_B = '' } = process.env;
 if (!URL_ || !CLAVE || !CUENTA_A || !CUENTA_B) throw new Error('Faltan SUPABASE_URL, SUPABASE_CLAVE, CUENTA_A o CUENTA_B');
@@ -76,4 +77,6 @@ paso('la racha sube de una en una y con espera, al perderla queda el récord, y 
 
 assert.deepEqual(await cuentas.entrar(a.token), { si: true, autor: 'u:' + a.id, aspecto: '' });
 paso('con apodo, el servidor deja entrar');
+
+await comprobarBocetos((quien, ruta, init) => base(quien && { a, b }[quien], ruta, init), a.id, paso);
 console.log("\nTodo bien.");

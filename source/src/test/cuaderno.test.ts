@@ -1,7 +1,7 @@
 // Las hojas del cuaderno y su guardado.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cambiarHoja, CREW, CUADERNO_NUEVO, elegirHoja, hojaParaPintar, leerCuaderno, usables } from '../calle/cuaderno.ts';
+import { cambiarHoja, conLaCuenta, CREW, type Cuaderno, CUADERNO_NUEVO, elegirHoja, guardarCuaderno, hojaParaPintar, hojasPara, leerCuaderno, usables } from '../calle/cuaderno.ts';
 import type { Trazo } from '../calle/graffiti.ts';
 
 const CLAVE = 'estrato.v2:/pega/:cuaderno';
@@ -60,4 +60,30 @@ test('cuaderno: se pinta con la última hoja usada; si no hay, con la primera qu
  const dos = elegirHoja(cambiarHoja(a, CLAVE, una, 3, [T], 2).datos, 1);
  assert.equal(hojaParaPintar(elegirHoja(dos, 3)), 3);
  assert.equal(hojaParaPintar(cambiarHoja(a, CLAVE, dos, 1, [], 3).datos), 3);
+});
+
+// ---------- el de la cuenta ----------
+const con = (...h: [number, Trazo[], number][]): Cuaderno => ({ ...CUADERNO_NUEVO, hojas: CUADERNO_NUEVO.hojas.map((x, n) => { const y = h.find(z => z[0] === n); return y ? { trazos: y[1], cambiada: y[2] } : x; }) });
+const DOS: Trazo[] = [T, T];
+test('cuaderno: con la cuenta, de cada hoja vale lo que contesta, y lo dibujado mientras tanto sigue', () => {
+ const mandado = con([1, [T], 5], [2, [T], 9e15]), contesta = con([1, DOS, 8], [2, [T], 20], [3, [T], 7]).hojas;
+ const c = conLaCuenta({ ...mandado, ultima: 1 }, mandado, 'ana', contesta);
+ assert.deepEqual([c.hojas.map(h => h.cambiada), c.cuenta, c.ultima], [[0, 8, 20, 7], 'ana', 1]);
+ const dibujado = cambiarHoja(null, CLAVE, mandado, 3, DOS, 30).datos;
+ assert.deepEqual(conLaCuenta(dibujado, mandado, 'ana', contesta).hojas[3], { trazos: DOS, cambiada: 30 });
+ assert.equal(conLaCuenta(c, c, 'ana', null), c, 'si no contesta un cuaderno, nada cambia');
+ assert.deepEqual(conLaCuenta(mandado, mandado, 'ana', [1, { trazos: 'x' }]).hojas.map(h => h.trazos.length), [0, 0, 0, 0], 'lo roto, en blanco');
+});
+test('cuaderno: si es de otra cuenta, manda el de la que entra, y el ajeno no se le sube', () => {
+ const deAna: Cuaderno = { ...con([1, [T], 50]), cuenta: 'ana' };
+ assert.deepEqual(hojasPara(deAna, 'luis'), []); assert.equal(hojasPara(deAna, 'ana'), deAna.hojas);
+ assert.equal(hojasPara(con([1, [T], 5]), 'luis').length, 4, 'el que se dibujó sin sesión, sí');
+ const c = conLaCuenta(deAna, deAna, 'luis', con([2, [T], 1]).hojas);
+ assert.deepEqual([c.cuenta, c.hojas.map(h => h.trazos.length)], ['luis', [0, 0, 1, 0]]);
+ const a = falso(); guardarCuaderno(a, CLAVE, c);
+ assert.deepEqual(leerCuaderno(a, CLAVE), c);
+ assert.equal(cambiarHoja(a, CLAVE, c, 1, [T], 3).datos.cuenta, 'luis', 'dibujar no lo suelta');
+});
+test('cuaderno: aunque el reloj vaya hacia atrás, lo último que se dibuja es lo que queda', () => {
+ assert.equal(cambiarHoja(falso(), CLAVE, con([1, [T], 100]), 1, DOS, 40).datos.hojas[1].cambiada, 101);
 });

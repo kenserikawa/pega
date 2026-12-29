@@ -5,6 +5,7 @@ import { acierto, type Rejilla, rejillaDe, terminada } from './boceto.ts';
 import type { Pieza, Trazo } from './graffiti.ts';
 import type { Mundo } from './mundo.ts';
 import type { Medidas, Sitio } from './pared.ts';
+import type { TrazoVisto } from './pisado.ts';
 import { type NoPintar, zonaParaBoceto, zonaParaPintar } from './zonas.ts';
 
 /** `retomar`: una de las que están a medias. `boceto`: una pieza nueva, encima de lo que haya. `mano`: a mano alzada, en `pieza` si ya hay una. */
@@ -24,12 +25,12 @@ export function quePintar(m: Mundo, desde: { p: Punto; rumbo?: number }, piezas:
 /** El boceto no cambia mientras se pinta: su rejilla se hace una vez. */
 const rejillas = new WeakMap<Trazo[], Rejilla>();
 
-/** `gastada`: no le quedan trazos y no ha llegado. */
-export function trasTrazo(boceto: Trazo[], pintados: Trazo[]): { valor: number; fuera: number[]; pasa: 'sigue' | 'terminada' | 'gastada' } {
+/** `gastada`: no le quedan trazos y no ha llegado; sin `gasta` (en la calle compartida, que suelta los más antiguos), nunca. `mio`: ver `acierto`. */
+export function trasTrazo(boceto: Trazo[], pintados: TrazoVisto[], mio: Trazo[] = pintados, gasta = true): { valor: number; fuera: number[]; pasa: 'sigue' | 'terminada' | 'gastada' } {
  let suya = rejillas.get(boceto);
  if (!suya) rejillas.set(boceto, suya = rejillaDe(boceto));
- const a = acierto(suya, rejillaDe(pintados));
- return { valor: a.valor, fuera: a.fuera, pasa: terminada(a) ? 'terminada' : pintados.length >= AJUSTES.maxTrazos ? 'gastada' : 'sigue' };
+ const visto = rejillaDe(pintados), a = acierto(suya, visto, mio === pintados ? visto : rejillaDe(mio));
+ return { valor: a.valor, fuera: a.fuera, pasa: terminada(a) ? 'terminada' : gasta && pintados.length >= AJUSTES.maxTrazos ? 'gastada' : 'sigue' };
 }
 
 /** La opción que va después de `actual`, dando la vuelta y saltándose las que no valen (`probar` da null); null si no hay otra. */

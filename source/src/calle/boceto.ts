@@ -13,12 +13,12 @@ export type Acierto = { valor: number; cubierto: number; fuera: number[]; total:
 /** El centro de un cuadradito, en mm desde el de la hoja: x a la derecha, y hacia arriba. */
 export const centroDeCelda = (i: number): [number, number] => [((i % W) - (W - 1) / 2) * CELDA, ((H - 1) / 2 - Math.floor(i / W)) * CELDA];
 
-/** Las motas y los chorretones no cuentan: solo por donde pasa la boquilla. */
-export function rejillaDe(trazos: Trazo[]): Rejilla {
+/** Las motas y los chorretones no cuentan: solo por donde pasa la boquilla. `ajeno`: lo ha pintado otro, y solo tapa. */
+export function rejillaDe(trazos: (Trazo & { ajeno?: true })[]): Rejilla {
  const colores: string[] = [], celdas = new Uint8Array(W * H);
- for (const { color, grosor, puntos } of trazos) {
-  let k = colores.indexOf(color) + 1;
-  if (!k) { if (colores.length === 255) continue; k = colores.push(color); }
+ for (const { color, grosor, puntos, ajeno } of trazos) {
+  let k = ajeno ? 0 : colores.indexOf(color) + 1;
+  if (!k && !ajeno) { if (colores.length === 255) continue; k = colores.push(color); }
   const r = Math.max(grosor, CELDA) / 2, r2 = r * r;
   for (let i = 0; i + 1 < puntos.length; i += 2) {
    if (i + 3 >= puntos.length && i) break; // el último punto ya es el final de un tramo
@@ -48,16 +48,17 @@ function cerca({ celdas }: Rejilla, i: number, vale: (v: number) => boolean): bo
  return false;
 }
 
-export function acierto(boceto: Rejilla, pintado: Rejilla): Acierto {
+/** `mio`: lo pintado sin lo que otros le han puesto encima. Con ello se mide lo que se sale: tapar lo que sobra no puede subir el acierto. */
+export function acierto(boceto: Rejilla, pintado: Rejilla, mio: Rejilla = pintado): Acierto {
  const { perdon, resta } = AJUSTES.boceto, fuera: number[] = [];
  // el número que tiene en la otra rejilla cada color; -1, ninguno
  const pasa = (de: Rejilla, a: Rejilla) => [0, ...de.colores.map(c => a.colores.indexOf(c) + 1 || -1)];
- const enPintado = pasa(boceto, pintado), enBoceto = pasa(pintado, boceto);
+ const enPintado = pasa(boceto, pintado), enBoceto = pasa(mio, boceto);
  let total = 0, cubierto = 0, libres = 0, manchados = 0;
  for (let i = 0; i < W * H; i++) {
-  const b = boceto.celdas[i], p = pintado.celdas[i];
+  const b = boceto.celdas[i], p = mio.celdas[i];
   if (b) { total++; if (cerca(pintado, i, v => v === enPintado[b])) cubierto++; }
-  else if (!cerca(boceto, i, v => v > 0)) { libres++; if (cerca(pintado, i, v => v > 0)) manchados++; }
+  else if (!cerca(boceto, i, v => v > 0)) { libres++; if (cerca(mio, i, v => v > 0)) manchados++; }
   if (p && !cerca(boceto, i, v => v === enBoceto[p])) fuera.push(i);
  }
  if (!total) return { valor: 0, cubierto, fuera, total };

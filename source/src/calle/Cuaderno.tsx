@@ -68,6 +68,14 @@ export function Cuaderno({ sentado = false, cuaderno, alCambiar, alCerrar }: { c
   if (faltaEnHoja(l) === 'larga') { setAviso(FALTA.larga); return; }
   guardar(l);
  };
+ // Si se cierra solo (en la calle compartida, porque vienen a por uno), el trazo a medias también se guarda.
+ const aMedias = useRef<() => void>(() => {});
+ aMedias.current = () => {
+  const t: Trazo | null = curso.current && { color, grosor, puntos: simplificarTrazo(curso.current.puntos) };
+  curso.current = null;
+  if (t && esTrazo(t) && faltaEnHoja([...trazos, t]) !== 'larga') alCambiar(n, [...trazos, t]);
+ };
+ useEffect(() => () => aMedias.current(), []);
  const cerrar = () => { if (curso.current) soltar(); alCerrar(n); };
  const alCerrarse = useRef(cerrar);
  alCerrarse.current = cerrar;

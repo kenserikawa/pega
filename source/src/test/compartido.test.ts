@@ -1417,3 +1417,25 @@ test('si el cebo se cae con el policía, el otro sigue con uno y los demás deja
  await pasar(8000);
  assert.deepEqual([a.patrulla.estado.agentes.length, polisDe(a), polisDe(c)], [1, [], a.patrulla.estado.agentes.map(x => x.poli!)]);
 });
+
+test('una pieza a medias propia se puede quitar desde lejos, y desde otro aparato con la misma cuenta', async () => {
+ const s = new Servidor(), pieza = idMarca('g'), id = idEnCalle(A, pieza), mio = trazo(pieza), ajeno = trazo(pieza);
+ const movil = await new Navegador(s).entra(), otro = await new Navegador(s).entra();
+ await movil.red.marcar(mio); await otro.red.marcar(ajeno); await movil.pasa();
+ const casa = await new Navegador(s, { secreto: movil.secreto }).entra(EN_C);
+ assert.equal(casa.red.sabeDe(id), false);
+ await casa.red.quitar(id);
+ assert.equal(casa.de('quitar').length, 0, 'sin decírselo, lo que no se ve no se pide');
+ await casa.red.quitar(id, true); await casa.pasa();
+ assert.deepEqual(trazosDe(movil.v), [ajeno.id], 'solo lo mío');
+});
+test('lo pintado con la misma cuenta en otro aparato se reconoce, y entonces es mío', async () => {
+ const s = new Servidor(), pieza = idMarca('g'), id = idEnCalle(A, pieza), mio = trazo(pieza), ajeno = trazo(pieza);
+ const movil = await new Navegador(s).entra(), otro = await new Navegador(s).entra();
+ await movil.red.marcar(mio); await otro.red.marcar(ajeno); await movil.pasa();
+ const casa = await new Navegador(s, { secreto: movil.secreto }).entra();
+ assert.equal(casa.red.sabeDe(id), true); assert.equal(casa.red.esMia(id), false);
+ casa.red.reconocer(id, t => t === mio.id); await casa.pasa();
+ assert.deepEqual(casa.red.misTrazos(id).map(t => t.id), [mio.id]); assert.equal(casa.red.todaMia(id), false);
+ assert.ok((await casa.almacen.mias()).has(idEnCalle(A, mio.id)), 'y sigue siéndolo al recargar');
+});
