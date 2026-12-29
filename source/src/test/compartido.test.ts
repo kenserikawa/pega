@@ -6,6 +6,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { Barrio, type Conexion as DelBarrio, type Ficha, type Sql } from '../../../servidor/src/barrio.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { type Almacen, almacenEnMemoria, conRespaldo, nombreDeBase, type Pendiente, sobrantes } from '../calle/red/almacen.ts';
+import { crearMundo } from '../calle/mundo.ts';
+import { Patrulla } from '../calle/patrulla.ts';
+import { crearRed, rutaHasta } from '../calle/red.ts';
+import { fotoPolicia } from '../calle/red/fotoPolicia.ts';
 import { alFotograma, Compartido, type Vista } from '../calle/red/compartido.ts';
 import { urlDeFirma } from '../calle/red/firmas.ts';
 import { idDeMarca, idEnCalle } from '../calle/red/mostrado.ts';
@@ -16,6 +20,7 @@ import { idFirma, idMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type M
 import type { DelNavegador, DelServidor } from '../comun/protocolo.ts';
 import { indiceDe } from '../comun/sitio.ts';
 import { caja4, edificio, farola } from './zonaPrueba.ts';
+import { zonaReal } from './zonaReal.ts';
 
 const ZONA = indiceDe({
  edificios: [edificio('a', caja4(10, 10, 110, 110)), edificio('b', caja4(410, 10, 510, 110)), edificio('c', caja4(1010, 10, 1110, 110))],
@@ -1280,4 +1285,33 @@ test('la marca de otro espera a su muñeco; la propia sale ya, y no hace perder 
  assert.deepEqual(trazosDe(b.n.v), [propia.id]);
  await s.reloj.avanza(500);
  assert.deepEqual(trazosDe(b.n.v).sort(), [ajena.id, propia.id].sort());
+});
+
+test('a quien persiguen se le ve con su policía, y la lata de otro la para en los dos sitios', async () => {
+ const Z = zonaReal(), M = crearMundo(Z), RED = crearRed(Z), PARED: Punto = [81.7, 225.3];
+ const patrulla = new Patrulla(M, p => rutaHasta(RED, M, p), () => 0);
+ const huir = (dt: number) => patrulla.avanzar(dt, { p: PARED, v: [0, 0], creando: true, caido: true }); // en el suelo no lo detienen
+ for (let i = 0; i < 3000 && patrulla.estado.fase !== 'persecucion'; i++) huir(1 / 60);
+ assert.equal(patrulla.estado.fase, 'persecucion');
+ const s = new Servidor(), a = await conMuneco(s), b = await conMuneco(s), c = await conMuneco(s, EN_C), latas: [number, number][] = [];
+ a.d.alLata = (de, poli) => { latas.push([de, poli]); patrulla.aturdirA(poli, 10); };
+ const en = (dx: number): Yo => ({ x: PARED[0] + dx, y: 0, z: PARED[1], rumbo: 0, gesto: 'pie' });
+ const pasar = async (ms: number, cada = () => {}) => { for (let t = 0; t < ms; t += 100) { huir(0.1); a.d.apuntar(en(0), fotoPolicia(patrulla.estado, () => 0)); b.d.apuntar(en(8)); await s.reloj.avanza(100); cada(); } };
+ let vistos = b.d.en();
+ await pasar(3000, () => { vistos = b.d.en(); });
+ const [ella] = vistos, poli = ella.policia!.polis[0].id;
+ assert.deepEqual([ella.policia!.fase, ella.policia!.polis.map(p => p.id).sort()], ['persecucion', [...patrulla.estado.polis].sort()]);
+ assert.ok(b.d.retrasoDe(ella.quien) < 2300, 'ya se le acorta el retraso');
+ c.d.tirar(ella.quien, poli);
+ await pasar(300);
+ assert.deepEqual(latas, []);
+ b.d.tirar(ella.quien, poli);
+ let tarda = 0;
+ await pasar(4000, () => { const x = b.d.en()[0].policia!.polis.find(p => p.id === poli)!; if (x.gesto !== 'aturdido' && !tarda) return; tarda ||= s.reloj.ms; });
+ assert.equal(latas.length, 1);
+ assert.equal(latas[0][1], poli);
+ const suyo = patrulla.estado.agentes.find(x => x.poli === poli)!, visto = b.d.en()[0].policia!.polis.find(p => p.id === poli)!;
+ assert.equal(visto.gesto, 'aturdido');
+ assert.ok(Math.hypot(visto.x - suyo.p[0], visto.z - suyo.p[1]) < 0.5);
+ assert.ok(tarda, 'se le ve parado');
 });

@@ -235,8 +235,17 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [prueba, setPrueba] = useState<ReturnType<typeof pegatinasDePrueba> | null>(null);
  const [multitud, setMultitud] = useState<ReturnType<typeof marcasDePrueba> | null>(null);
  /** La calle de todos; null si todo se queda en este navegador. */
- const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null, () => escena.current?.deMi ?? null), red = compartida?.red, directo = compartida?.directo, otra = !!compartida?.otra;
- useEffect(() => { if (escena.current) escena.current.losDemas = directo ? () => directo.en() : null; }, [directo, estado.tipo]);
+ const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null, () => escena.current?.deMi ?? null, () => escena.current?.miPolicia ?? null), red = compartida?.red, directo = compartida?.directo, otra = !!compartida?.otra;
+ useEffect(() => {
+  const e = escena.current;
+  if (!e) return;
+  e.losDemas = directo ? () => directo.en() : null;
+  e.retrasoDe = directo ? q => directo.retrasoDe(q) : null;
+  e.alTirarA = directo ? (q, poli) => directo.tirar(q, poli) : null;
+  if (!directo) return;
+  directo.alLata = (de, poli) => e.recibirLata(de, poli);
+  return () => { directo.alLata = null; };
+ }, [directo, estado.tipo]);
  useEffect(() => { if (red) red.alAvisar = setNota; }, [red]);
  useEffect(() => { if (controles.current) controles.current.porMarcas = !!red; }, [red, estado.tipo]);
  const avisado = useRef<boolean | null>(null), trasAviso = useRef(() => {}), devolverFoco = useRef(() => {});
@@ -257,8 +266,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [aMano, setAMano] = useState(false);
  const [testigo, setTestigo] = useState<Testigo | null>(null);
  const [alerta, setAlerta] = useState<Alerta | null>(null), [vigilada, setVigilada] = useState(0);
- /** Si hay a quién tirarle una lata sin que te persigan: alguien que te ha visto, o cualquiera. */
- const [blanco, setBlanco] = useState<'testigo' | 'gente' | null>(null);
+ /** Si hay a quién tirarle una lata sin que te persigan: la policía que persigue a otro, alguien que te ha visto, o cualquiera. */
+ const [blanco, setBlanco] = useState<'testigo' | 'gente' | 'ajeno' | null>(null);
  const [pillado, setPillado] = useState(0), [latas, setLatas] = useState(AJUSTES.latas.lleva);
  const castigo = useRef<Castigo | null>(null), enAlerta = useRef(false), quedaban = useRef<number | null>(null);
  castigo.current ??= crearCastigo();
@@ -298,6 +307,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
    e.alLatas = setLatas;
    e.alBlanco = setBlanco;
+   e.alAyuda = que => setNota(que === 'persiguen' ? '¡Persiguen a alguien! Tírale una lata a la policía' : '¡Te han echado una mano!');
   e.alGolpe = (que, con, olvida, policia) => {
    if (policia) setNota(`¡Policía al suelo! Tarda ${Math.round(AJUSTES.topar.inconsciente + AJUSTES.topar.levanta)} s en levantarse.`);
    else if (olvida) setNota('Se le ha olvidado lo que ha visto: ya no llama a nadie.');
@@ -817,7 +827,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   ],
   calle: () => [
    // Si te persiguen a pie o hay alguien a tiro. Resalta cuando corre prisa: un policía, o un testigo que puede llamar.
-   ...((alerta && alerta.segundos === null && !alerta.detenido) || (blanco && !alerta?.detenido) ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: !!alerta || blanco === 'testigo', apagado: latas <= 0 }] : []),
+   ...((alerta && alerta.segundos === null && !alerta.detenido) || (blanco && !alerta?.detenido) ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: !!alerta || blanco === 'testigo' || blanco === 'ajeno', apagado: latas <= 0 }] : []),
    ...(bici ? [{ tecla: 'b', rotulo: 'B', nombre: bici === 'cerca' ? 'Coger bici' : 'Dejar bici', al: usarBici, principal: bici === 'cerca' }] : []),
    ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta }]),
    ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse, inactivo: bici === 'montado' }, ...(AEREA_DESDE_LA_CALLE ? aerea : [{ tecla: 'm', rotulo: 'M', nombre: 'Mapa', al: abrirMapa }])]),

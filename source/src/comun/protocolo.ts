@@ -60,10 +60,12 @@ const esCuadro = (x: unknown): x is string => esTexto(x) && CUADRO.test(x);
 const esCuenta = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
 
 /** Lo que no se entienda se quita: el recorrido vale sin ello. */
-const leerMas = (x: Record<string, unknown>): Mas => ({
- ...(x.cada && RITMOS.includes(x.cada as number) && { cada: x.cada as number }),
- ...(leerPolicia(x.policia) && { policia: x.policia as PoliciaViaja }),
-});
+function leerMas({ cada, policia }: Record<string, unknown>): Mas {
+ const r: Mas = {};
+ if (cada !== 0 && RITMOS.includes(cada as number)) r.cada = cada as number;
+ if (leerPolicia(policia)) r.policia = policia as PoliciaViaja;
+ return r;
+}
 
 /** El objeto de un texto JSON, o null. */
 function leerObjeto(texto: string): Record<string, unknown> | null {
