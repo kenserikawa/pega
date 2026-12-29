@@ -26,6 +26,9 @@ export const ESTACIONES: readonly Estacion[] = [
  { id: 'santodomingo', nombre: 'Santo Domingo', bocas: [SANTO_DOMINGO] },
 ];
 
+/** Todas, para los mapas. */
+export const BOCAS: readonly Punto[] = ESTACIONES.flatMap(e => e.bocas);
+
 /** Las bocas movidas no vienen en el fichero del barrio: se añaden a las suyas, y así se dibujan y se choca con ellas igual. */
 export const conBocasNuevas = (d: DatosVida): DatosVida => ({ ...d, metros: [...d.metros, ...BOCAS_NUEVAS] });
 
@@ -58,3 +61,18 @@ export function llegadaA(m: Mundo, e: Estacion): { p: Punto; rumbo: number } | n
 /** Por qué ahora no se puede viajar. `ocupado`: a medio hacer otra cosa; no hace falta decirlo. */
 export type NoViaja = 'alerta' | 'vigilante' | 'ocupado';
 export const porQueNo = (x: Record<NoViaja, boolean>): NoViaja | null => (x.alerta ? 'alerta' : x.vigilante ? 'vigilante' : x.ocupado ? 'ocupado' : null);
+
+const ABANICO = Math.cos(Math.PI / 3); // 60° a cada lado de la flecha
+
+/** A cuál se pasa con una flecha desde `desde`: la más cercana hacia `hacia` (en el mapa, x a la derecha y z hacia abajo). */
+export function vecina(desde: Punto, hacia: Punto, lista: readonly { id: string; p: Punto }[]): string | null {
+ let r: string | null = null, cerca = Infinity;
+ for (const { id, p } of lista) {
+  const d = lejos(desde, p), avance = (p[0] - desde[0]) * hacia[0] + (p[1] - desde[1]) * hacia[1];
+  if (d > 0 && d < cerca && avance >= d * ABANICO - 1e-9) { cerca = d; r = id; }
+ }
+ return r;
+}
+
+/** Lo que se dice si no se puede viajar. */
+export const NO_VIAJA: Record<NoViaja, string> = { alerta: 'Con la policía detrás no puedes coger el metro.', vigilante: 'Con el vigilante detrás no puedes coger el metro.', ocupado: '' };

@@ -76,3 +76,9 @@ test('teclado: H cambia de hoja solo al pintar; X deja una pieza a medias solo e
  assert.deepEqual((['crear', 'calle', 'aire', 'apuntar'] as const).map(m => accionDe('h', m)), ['hoja', null, null, null]);
  assert.deepEqual((['crear', 'calle', 'aire', 'apuntar'] as const).map(m => accionDe('x', m)), ['grueso', 'dejar', null, null]);
 });
+
+test('la T: en la calle, el metro; apuntando, el tamaño', () => {
+ assert.equal(accionDe('T', 'calle'), 'metro');
+ assert.equal(accionDe('t', 'apuntar'), 'tamano');
+ assert.equal(accionDe('t', 'crear'), null);
+});

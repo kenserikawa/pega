@@ -20,7 +20,7 @@ export type EnSuSitio = { p: Punto; tipo: TipoSede };
 export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[]; aMedias: AMedias[] };
 /** Una pieza empezada: lo que lleva, de 0 a 1, y los segundos que le quedan. */
 export type AMedias = { p: Punto; valor: number; queda: number };
-export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[] };
+export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[]; metros: readonly Punto[] };
 /** `fuente`: lleva el dibujo de una fuente y no el de un busto. */
 export type SitioMonumento = { p: Punto; fuente: boolean };
 
@@ -161,6 +161,17 @@ function chapaMonumento(g: CanvasRenderingContext2D, q: Punto, fuente: boolean, 
  g.restore();
 }
 
+/** El rombo del metro y su banda, centrados en el origen. Caben en RADIO_BICI. */
+export const DIBUJO_METRO = 'M0 -11L11 0L0 11L-11 0Z', BANDA_METRO = 'M-12 -3.2H12V3.2H-12Z', COLOR_METRO = { rombo: ROJO, banda: AZUL };
+function chapaMetro(g: CanvasRenderingContext2D, q: Punto, radio: number, u: number) {
+ const e = (radio * u) / RADIO_BICI;
+ g.save();
+ g.translate(q[0], q[1]); g.scale(e, e);
+ g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = BLANCO;
+ for (const [d, color] of [[DIBUJO_METRO, COLOR_METRO.rombo], [BANDA_METRO, COLOR_METRO.banda]]) { const x = new Path2D(d); g.stroke(x); g.fillStyle = color; g.fill(x); }
+ g.restore();
+}
+
 /** Tú: la flecha amarilla, girada `giro` desde arriba. */
 function flecha(g: CanvasRenderingContext2D, q: Punto, giro: number, u: number) {
  g.save();
@@ -215,6 +226,7 @@ export class Minimapa {
 
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
   for (const m of this.plano.monumentos) { const q = en(m.p); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, m.fuente, 9.5, u); }
+  for (const p of this.plano.metros) { const q = en(p); if (Math.hypot(q[0], q[1]) < R) chapaMetro(g, q, 9.5, u); }
   for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
   for (const b of x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
 
@@ -289,6 +301,12 @@ export class MapaGrande {
 
  arrastrar(dx: number, dy: number) { if (this.k) this.centro = [this.centro[0] - dx / this.k, this.centro[1] - dy / this.k]; }
 
+ /** Dónde cae `q`, en px de interfaz desde la esquina del lienzo. */
+ enPantalla(q: Punto): Punto { return [this.lienzo.clientWidth / 2 + (q[0] - this.centro[0]) * this.k, this.lienzo.clientHeight / 2 + (q[1] - this.centro[1]) * this.k]; }
+
+ /** Lleva la vista a `p`; se ve al volver a dibujar. */
+ mostrar(p: Punto) { this.centro = [p[0], p[1]]; }
+
  private pintarFondo(k: number, densidad: number) {
   const { x0, z0, x1, z1 } = this.caja, e = Math.min(k * densidad, LADO_MAX / Math.max(x1 - x0, z1 - z0)), g = this.fondo.getContext('2d')!, u = e / k;
   this.k = k; this.pintado = e;
@@ -314,11 +332,12 @@ export class MapaGrande {
   this.centro = [centrar(this.centro[0], x0, x1, w / k), centrar(this.centro[1], z0, z1, h / k)];
   const g = this.lienzo.getContext('2d')!, pw = Math.round(w * u), ph = Math.round(h * u);
   if (this.lienzo.width !== pw || this.lienzo.height !== ph) { this.lienzo.width = pw; this.lienzo.height = ph; }
-  const en = (q: Punto): Punto => [(w / 2 + (q[0] - this.centro[0]) * k) * u, (h / 2 + (q[1] - this.centro[1]) * k) * u];
+  const en = (q: Punto): Punto => { const [a, b] = this.enPantalla(q); return [a * u, b * u]; };
   g.fillStyle = CANTO; g.fillRect(0, 0, pw, ph);
   const escala = (k * u) / this.pintado;
   g.drawImage(this.fondo, ...en([x0, z0]), this.fondo.width * escala, this.fondo.height * escala);
   for (const m of this.plano.monumentos) chapaMonumento(g, en(m.p), m.fuente, 14, u);
+  for (const p of this.plano.metros) chapaMetro(g, en(p), 14, u);
   for (const s of x.sedes) chapaSede(g, en(s.p), s.tipo, 16, u);
   for (const b of x.bicis) chapaBici(g, en(b.p), b.clase, 16, u);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `800 ${12 * u}px system-ui,sans-serif`;

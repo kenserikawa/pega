@@ -3,12 +3,16 @@ import React, { useEffect, useRef } from 'react';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from './escena.ts';
 import { calleEn, DIBUJO_AGUA, DIBUJO_BICI, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, DIBUJO_PILON, DIBUJO_PINCEL, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
+import { BOCAS } from './metro.ts';
+import { type Viaje, Rombo, ViajeMetro } from './ViajeMetro.tsx';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
+
+const bocasDe = (e: Escena) => (e.zona.id === 'malasana' ? BOCAS : []);
 
 export function MinimapaCalle({ escena, visible, alAbrir }: { escena: Escena; visible: boolean; alAbrir: () => void }) {
  const lienzo = useRef<HTMLCanvasElement>(null), rotulo = useRef<HTMLSpanElement>(null);
  useEffect(() => {
-  const { edificios, limite, calles } = escena.zona, mapa = new Minimapa(lienzo.current!, { edificios, limite, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos });
+  const { edificios, limite, calles } = escena.zona, mapa = new Minimapa(lienzo.current!, { edificios, limite, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena) });
   const quieto = matchMedia('(prefers-reduced-motion: reduce)');
   let mirado: Punto | null = null, calle: string | null = null;
   escena.alMapa = x => {
@@ -32,13 +36,14 @@ const Bici = ({ mochila }: { mochila?: boolean }) => <svg viewBox={`${-RADIO_BIC
 
 const Sede = ({ tipo }: { tipo: TipoSede }) => <svg viewBox="-15 -15 30 30" aria-hidden="true"><circle r="14" fill={COLOR_SEDE[tipo]} /><path d={DIBUJO_SEDE[tipo]} fill="#fff" stroke="none" /></svg>;
 
-/** El barrio a pantalla completa. Se arrastra si no cabe entero. */
-export function MapaAmpliado({ escena, enPausa, alCerrar }: { escena: Escena; enPausa: boolean; alCerrar: () => void }) {
+/** El barrio a pantalla completa. Se arrastra si no cabe entero. `viaje`: abierto desde una boca de metro, para elegir a cuál se va. */
+export function MapaAmpliado({ escena, enPausa, alCerrar, viaje }: { escena: Escena; enPausa: boolean; alCerrar: () => void; viaje?: Viaje }) {
  const lienzo = useRef<HTMLCanvasElement>(null), cerrar = useRef<HTMLButtonElement>(null), mapa = useRef<MapaGrande | null>(null);
- const dibujar = () => mapa.current?.dibujar(escena.enMapa, enPausa || matchMedia('(prefers-reduced-motion: reduce)').matches ? null : performance.now() / 1000);
+ const colocar = useRef<(() => void) | null>(null);
+ const dibujar = () => { mapa.current?.dibujar(escena.enMapa, enPausa || matchMedia('(prefers-reduced-motion: reduce)').matches ? null : performance.now() / 1000); colocar.current?.(); };
  useEffect(() => {
   const { edificios, limite, calles } = escena.zona;
-  mapa.current = new MapaGrande(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos }, escena.enMapa.p);
+  mapa.current = new MapaGrande(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena) }, escena.enMapa.p);
   cerrar.current?.focus({ preventScroll: true });
   const o = new ResizeObserver(dibujar); // dibuja también al empezar
   o.observe(lienzo.current!);
@@ -48,15 +53,16 @@ export function MapaAmpliado({ escena, enPausa, alCerrar }: { escena: Escena; en
  }, [escena, enPausa]);
  const dedo = useRef<{ id: number; x: number; y: number } | null>(null);
  const suelta = (e: React.PointerEvent) => { if (e.pointerId === dedo.current?.id) dedo.current = null; };
- return <div className="calle-plano" role="dialog" aria-modal="true" aria-label="Mapa de Malasaña">
+ return <div className="calle-plano" role="dialog" aria-modal="true" aria-label={viaje ? 'Metro: ¿a qué estación?' : 'Mapa de Malasaña'}>
   <canvas ref={lienzo} aria-hidden="true"
    onPointerDown={e => { if (dedo.current) return; dedo.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* puntero ya suelto */ } }}
    onPointerMove={e => { const d = dedo.current; if (e.pointerId !== d?.id) return; mapa.current?.arrastrar(e.clientX - d.x, e.clientY - d.y); d.x = e.clientX; d.y = e.clientY; dibujar(); }}
    onPointerUp={suelta} onPointerCancel={suelta} />
+  {viaje && <ViajeMetro {...viaje} aqui={escena.enMapa.p} mapa={mapa} colocar={colocar} dibujar={dibujar} />}
   <div className="calle-plano-barra">
-   {enPausa && <strong>En pausa</strong>}
+   {viaje ? <strong>¿A qué estación?</strong> : enPausa && <strong>En pausa</strong>}
    <button ref={cerrar} className="calle-boton" type="button" onClick={alCerrar}>Cerrar</button>
   </div>
-  <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_PINCEL} fill="#16151c" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>Pieza a medias</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_PILON} fill="#1f3fae" stroke="none" /><path d={DIBUJO_AGUA} fill="none" style={{ stroke: '#1f3fae' }} strokeWidth="2" strokeLinecap="round" /></svg>Fuentes</span><span><Sede tipo="comisaria" />Comisaría</span><span><Sede tipo="hospital" />Hospital</span></p>
+  {!viaje && <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_PINCEL} fill="#16151c" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>Pieza a medias</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_PILON} fill="#1f3fae" stroke="none" /><path d={DIBUJO_AGUA} fill="none" style={{ stroke: '#1f3fae' }} strokeWidth="2" strokeLinecap="round" /></svg>Fuentes</span><span><Sede tipo="comisaria" />Comisaría</span><span><Sede tipo="hospital" />Hospital</span><span><Rombo />Metro</span></p>}
  </div>;
 }

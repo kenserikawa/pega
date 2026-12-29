@@ -6,7 +6,7 @@ import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { expandirVida } from '../../datos/lib/vida.ts';
 import { FUENTES } from '../calle/fuentes.ts';
-import { BOCAS_NUEVAS, conBocasNuevas, ESTACIONES, estacionCerca, llegadaA, porQueNo } from '../calle/metro.ts';
+import { BOCAS_NUEVAS, conBocasNuevas, ESTACIONES, estacionCerca, llegadaA, porQueNo, vecina } from '../calle/metro.ts';
 import { obstaculosVida } from '../calle/mobiliario.ts';
 import { MONUMENTOS, obstaculosMonumentos } from '../calle/monumentos.ts';
 import { crearMundo, estorbo, libre, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
@@ -64,4 +64,19 @@ test('no se viaja con la policía o un vigilante detrás, ni a medio hacer otra 
  for (const k of ['alerta', 'vigilante', 'ocupado'] as const) assert.equal(porQueNo({ ...nada, [k]: true }), k);
  assert.equal(porQueNo({ alerta: true, vigilante: true, ocupado: true }), 'alerta');
  assert.equal(porQueNo({ alerta: false, vigilante: true, ocupado: true }), 'vigilante');
+});
+
+test('con las flechas se pasa a la más cercana de ese lado, y si no hay ninguna no se mueve', () => {
+ const cruz: { id: string; p: Punto }[] = [{ id: 'n', p: [0, -10] }, { id: 's', p: [2, 10] }, { id: 'e', p: [10, 3] }, { id: 'o', p: [-10, 0] }, { id: 'lejos', p: [0, -30] }];
+ assert.deepEqual(([[0, -1], [0, 1], [1, 0], [-1, 0]] as Punto[]).map(h => vecina([0, 0], h, cruz)), ['n', 's', 'e', 'o']);
+ assert.equal(vecina([0, 0], [1, 0], cruz.filter(x => x.id !== 'e')), null);
+});
+
+test('a todas las estaciones se llega con las flechas, desde cualquiera', () => {
+ const lista = ESTACIONES.map(e => ({ id: e.id, p: e.bocas[0] })), flechas: Punto[] = [[0, -1], [0, 1], [1, 0], [-1, 0]];
+ for (const origen of lista) {
+  const resto = lista.filter(x => x.id !== origen.id), vistas = new Set([origen.id]), cola = [origen];
+  for (let x = cola.pop(); x; x = cola.pop()) for (const h of flechas) { const id = vecina(x.p, h, resto); if (id && !vistas.has(id)) { vistas.add(id); cola.push(lista.find(y => y.id === id)!); } }
+  assert.equal(vistas.size, 10, `desde ${origen.id}: ${[...vistas]}`);
+ }
 });
