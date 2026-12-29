@@ -8,7 +8,7 @@ import type { PistaVista, Visto } from './red/reproductor.ts';
 type Pista = PistaVista<Hace>;
 const { puente: PUENTE, ajuste: AJUSTE } = AJUSTES.cebo;
 const HUECO = 0.4, PARA = 2; // s que se le espera entre un recorrido y otro; m del otro jugador a los que se para el cedido
-const { velocidad: CORRE } = AJUSTES.policia;
+const { velocidad: CORRE, reaccion: ARRANCA } = AJUSTES.policia;
 const corto = (g: number) => Math.atan2(Math.sin(g), Math.cos(g));
 
 /** `duenos`: a quiénes ha perseguido, el último el de ahora. `aparte`: lo que se le dibuja lejos de donde dice su recorrido, que se quita en `queda` segundos. `falta`: los que lleva sin salir. */
@@ -39,7 +39,7 @@ export class Relevo {
     continue;
    }
    salen.delete(id);
-   const dx = meta.x - x.en.x, dz = meta.z - x.en.z, d = Math.hypot(dx, dz), k = Math.min(CORRE * dt, d - PARA) / (d || 1), q: Punto = [x.en.x + dx * k, x.en.z + dz * k], anda = d > PARA && pisable(q);
+   const dx = meta.x - x.en.x, dz = meta.z - x.en.z, d = Math.hypot(dx, dz), k = Math.min(CORRE * dt, d - PARA) / (d || 1), q: Punto = [x.en.x + dx * k, x.en.z + dz * k], anda = x.t > ARRANCA && d > PARA && pisable(q); // en su pantalla también tarda en arrancar
    x.en = { ...x.en, ...(anda && { x: q[0], z: q[1] }), rumbo: Math.atan2(dx, dz), gesto: 'corre', velocidad: anda ? CORRE : 0 };
    poner(x.quien, x.en);
   }

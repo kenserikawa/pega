@@ -68,8 +68,12 @@ test('el que cedo corre hacia el otro hasta que se le ve en su recorrido', () =>
  const r = new Relevo();
  r.cedido(2, 7, pista(7, 0, { gesto: 'porra' }));
  let antes = 0;
+ // se gira y tarda en arrancar lo mismo que en la pantalla del otro
+ for (let i = 0; i < 42; i++) { const p = unir(r, [alguien(2, 20)], [8]).get(7)!; assert.deepEqual([p.x, p.velocidad], [0, 0]); assert.ok(Math.abs(p.rumbo - Math.PI / 2) < 1e-9); }
+ for (let i = 0; i < 6; i++) unir(r, [alguien(2, 20)], [8]);
+ antes = unir(r, [alguien(2, 20)], [8]).get(7)!.x;
  for (let i = 0; i < 60; i++) { const p = unir(r, [alguien(2, 20)], [8]).get(7)!; assert.ok(p.x > antes && p.x - antes < 0.2); assert.ok(Math.abs(p.rumbo - Math.PI / 2) < 1e-9); antes = p.x; }
- assert.ok(Math.abs(antes - 7.2) < 0.2);
+ assert.ok(Math.abs(antes - 7.3) < 0.3, `${antes}`);
  for (let i = 0; i < 40; i++) { const p = unir(r, [alguien(2, 20, pista(7, 3))], [8]).get(7)!; assert.ok(Math.abs(p.x - antes) < 0.4); antes = p.x; }
  assert.equal(antes, 3);
 });
@@ -77,11 +81,11 @@ test('el que cedo corre hacia el otro hasta que se le ve en su recorrido', () =>
 test('el cedido no cruza paredes, no pasa de 2 m del otro, y se quita si no llega o si el otro se va', () => {
  const r = new Relevo();
  r.cedido(2, 7, pista(7, 0));
- for (let i = 0; i < 60; i++) assert.ok(unir(r, [alguien(2, 20)], [], p => p[0] < 1).get(7)!.x <= 1);
- for (let i = 0; i < 125; i++) unir(r, [alguien(2, 20)]);
+ for (let i = 0; i < 90; i++) assert.ok(unir(r, [alguien(2, 20)], [], p => p[0] < 1).get(7)!.x <= 1);
+ for (let i = 0; i < 95; i++) unir(r, [alguien(2, 20)]);
  assert.equal(unir(r, [alguien(2, 20)]).has(7), false, 'pasados 3 s');
  r.cedido(2, 7, pista(7, 0));
- for (let i = 0; i < 100; i++) assert.ok(unir(r, [alguien(2, 6)]).get(7)!.x <= 4.01);
+ for (let i = 0; i < 150; i++) assert.ok(unir(r, [alguien(2, 6)]).get(7)!.x <= 4.01);
  assert.equal(unir(r, []).size, 0);
  assert.equal(unir(r, [alguien(2, 6)]).size, 0);
 });

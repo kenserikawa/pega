@@ -59,7 +59,7 @@ El formato exacto queda para quien lo construya, con un tope de tamaño que comp
 | Lo demás | como hasta ahora: 2, 4, 10 o nada |
 
 - Se entra a 50 m y se sale a 70, para que no esté cambiando (mío).
-- Solo el perseguido va a 0,5 s. Lo decide el servidor por la fase que trae su `ruta`. Empieza ya en el aviso, para que el retraso se haya acortado cuando bajen del coche, y acaba al terminar la persecución: la vuelta al coche va al ritmo normal (mío).
+- Solo el perseguido va a 0,5 s. Lo decide el servidor por la fase que trae su `ruta`. Empieza ya en el aviso; el retraso baja poco a poco, de 2,3 a 0,8 s en unos 6 s, así que al bajar del coche casi ha acabado, y acaba al terminar la persecución: la vuelta al coche va al ritmo normal (mío).
 - Con 0,5 s el retraso es de unos 0,8 s: un policía a 7,2 m/s va unos 6 m por delante de donde se ve, en vez de unos 16.
 - **El retraso pasa a ser de cada jugador ajeno**, no uno para todos. Los policías llevan el de su dueño. Cambia poco a poco, como hoy, salvo con quien está quieto: a ese se le cambia de golpe, porque no se nota (mío).
 - Al volver a un ritmo lento, quien huía sigue unos 6 s mandando cada 0,5 s pero ya anuncia el lento: da tiempo a alargar el retraso y no se ve a nadie pararse (mío).
@@ -79,7 +79,7 @@ El formato exacto queda para quien lo construya, con un tope de tamaño que comp
 - El botón y la tecla Q salen también con un policía ajeno a tiro: 14 m, a la vista y persiguiendo a alguien. Apunta sola, por este orden: los policías que te persiguen a ti, los ajenos y la gente.
 - Al lanzar se manda `lata` con el perseguido y el `poli`. Cuesta un mensaje. El servidor la pasa solo a ese jugador, y solo si quien la manda lo está viendo; no guarda nada.
 - **En la pantalla de quien ayuda:** la lata vuela, acierta y sale «¡Le has dado!». El policía se tambalea sin dejar su camino hasta que su recorrido lo enseña parado. Si 1 s después de cuando tocaba no lo está (otro le había dado antes), se le pasa.
-- **En la pantalla de quien huye:** la lata sale del muñeco de quien ayuda, llega al policía, lo aturde los 10 s de siempre y sale «¡Te han echado una mano!». Si ese policía ya estaba aturdido, no está o ya no te persigue, la lata llega y no hace nada.
+- **En la pantalla de quien huye:** la lata sale del muñeco de quien ayuda, llega al policía, lo aturde los 10 s de siempre y sale «¡Te han echado una mano!». Si ese policía ya estaba aturdido, no está o ya no te persigue, no hace nada, y la lata no se dibuja.
 - Quien huye descarta una lata si el muñeco de quien la tira está a más de 40 m del policía (mío): los 14 m más lo que se han podido mover los dos.
 - Los demás no ven la lata, solo el efecto (mío).
 
@@ -96,7 +96,7 @@ Lo mira el navegador de quien pinta, con lo que se ve en su pantalla. Tiene que 
 - un policía ajeno que persigue a alguien te tiene a 35 m o menos sin un edificio en medio, en cualquier dirección, como ya ven los tuyos;
 - ese policía va a pie, sin moto aparcada, y no está aturdido, en el suelo ni trepando. Los motoristas y el secreta no se separan (mío);
 - a su dueño le quedan dos policías;
-- su dueño manda cada 0,5 s. Con medio cupo gastado no se separan (mío): el salto sería de 16 m.
+- a su dueño ya se le ve con 1 s de retraso o menos: manda cada 0,5 s y el retraso ha acabado de bajar. Con medio cupo gastado no se separan (mío): el salto sería de 16 m.
 
 Si valen los dos, va el más cercano.
 
@@ -116,7 +116,7 @@ quien pinta (B)          servidor          quien huye (A)
 - Si llega el sí y B ya no puede ser perseguido (atropellado, detenido por un vigilante o en la vista aérea), el policía es suyo igualmente, pero lo deja al momento y se va como en §5.3. Si llega pasados los 5 s, el policía desaparece con un fundido: es el único caso en que se pierde.
 - **B** empieza una persecución de un solo policía, desde donde lo ve en ese momento: como la del secreta, con su medio segundo largo para arrancar (0,8 s), pero de uniforme. Sale «¡Te han visto pintar!» y se deja de pintar como hoy cuando te persiguen. No hay cuenta atrás.
 - **B manda su recorrido al momento**, sin esperar a su ritmo ni al servidor, con el policía dentro y ya a 0,5 s. Como estaba quieto pintando, los demás le acortan el retraso de golpe a 0,8 s.
-- **A** deja de tenerlo al momento: ya no lo puede coger. Mientras no toca enseñar el recorrido de B, alrededor de 1 s, su navegador lo dibuja dándose la vuelta y corriendo hacia B, y luego lo lleva en medio segundo a donde diga B. Sale «Uno se va a por otro».
+- **A** deja de tenerlo al momento: ya no lo puede coger. Mientras no toca enseñar el recorrido de B, alrededor de 1 s, su navegador lo dibuja dándose la vuelta y, a los mismos 0,8 s que tarda en arrancar en la de B, corriendo hacia él, y luego lo lleva en medio segundo a donde diga B. Sale «Uno se va a por otro».
 - Los demás ven al mismo `poli` pasar de un recorrido a otro, con el mismo ajuste de medio segundo.
 - Son dos mensajes por cambio.
 - **A quien solo le queda un policía no se lo quitan.** Así ninguno rebota entre dos personas.
@@ -133,7 +133,7 @@ quien pinta (B)          servidor          quien huye (A)
 
 - `ruta` se reparte con sus campos nuevos. La ficha de cada conexión guarda además si huye, para calcular los ritmos al despertar.
 - `lata`, `coger` y `dado` se pasan solo a su destinatario, y solo si está entre los que ve quien lo manda. Ni temporizadores ni escrituras en la base. Todos cuentan para el cupo.
-- `VERSION` sigue en 1: quien no conoce los mensajes o los campos nuevos los ignora, y a quien no manda `policia` nunca se le pone a 0,5 s. Primero se despliega el servidor y después la web.
+- El cebo no cambia `VERSION` (la subieron a 2 los tamaños de las pegatinas): quien no conoce los mensajes o los campos nuevos los ignora, y a quien no manda `policia` nunca se le pone a 0,5 s. Primero se despliega el servidor y después la web.
 
 ## 7. Se da por bueno cuando
 
