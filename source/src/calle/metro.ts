@@ -1,0 +1,56 @@
+// El metro: las estaciones y sus bocas, cuál se tiene a mano y dónde se aparece al llegar. Cuentas puras, sin escena.
+// Las bocas están donde dice OpenStreetMap. Las de San Bernardo, Bilbao y Santo Domingo caen fuera del límite del barrio, y aquí
+// van en la acera más cercana de dentro.
+import type { Punto } from '../../datos/lib/tipos.ts';
+import type { DatosVida } from '../../datos/lib/vida.ts';
+import { estorbo, libre, type Mundo, recintoEn, sobreCalzada, vistaLibre } from './mundo.ts';
+
+/** `bocas`: a la primera se llega; desde cualquiera se sale. */
+export type Estacion = { id: string; nombre: string; bocas: readonly Punto[] };
+
+/** Las movidas al borde: a 28, 22 y 16 m de la de verdad. */
+const SAN_BERNARDO: Punto = [208, -480], BILBAO: Punto = [521, -384], SANTO_DOMINGO: Punto = [52, 425];
+export const BOCAS_NUEVAS: readonly Punto[] = [SAN_BERNARDO, BILBAO, SANTO_DOMINGO];
+
+export const ESTACIONES: readonly Estacion[] = [
+ { id: 'arguelles', nombre: 'Argüelles', bocas: [[-636.8, -569.3]] },
+ { id: 'ventura', nombre: 'Ventura Rodríguez', bocas: [[-436.3, -207.8], [-426.2, -188.5]] },
+ { id: 'espana', nombre: 'Plaza de España', bocas: [[-200.1, 183.3], [-215.6, 181.8], [-186.8, 214.3]] },
+ // La de (−73, 77) no lleva nombre en OpenStreetMap: se le da el de la estación más cercana.
+ { id: 'noviciado', nombre: 'Noviciado', bocas: [[80.4, -19.2], [77, 116.5], [-73, 77.2]] },
+ { id: 'sanbernardo', nombre: 'San Bernardo', bocas: [SAN_BERNARDO] },
+ { id: 'bilbao', nombre: 'Bilbao', bocas: [BILBAO] },
+ { id: 'tribunal', nombre: 'Tribunal', bocas: [[619.2, -33.9]] },
+ { id: 'granvia', nombre: 'Gran Vía', bocas: [[543.1, 575.6]] },
+ { id: 'callao', nombre: 'Callao', bocas: [[194.9, 537.2], [191.2, 534.3]] },
+ { id: 'santodomingo', nombre: 'Santo Domingo', bocas: [SANTO_DOMINGO] },
+];
+
+/** Las bocas movidas no vienen en el fichero del barrio: se añaden a las suyas, y así se dibujan y se choca con ellas igual. */
+export const conBocasNuevas = (d: DatosVida): DatosVida => ({ ...d, metros: [...d.metros, ...BOCAS_NUEVAS] });
+
+const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+export const CERCA = 3; // m hasta la boca para poder entrar
+
+/** La estación de la boca que se tiene a mano. */
+export function estacionCerca(p: Punto): Estacion | null {
+ let r: Estacion | null = null, d = CERCA;
+ for (const e of ESTACIONES) for (const b of e.bocas) if (lejos(p, b) <= d) { d = lejos(p, b); r = e; }
+ return r;
+}
+
+const FUERA = [1.5, 2, 1.2, 2.5], RUMBOS = 24, VISTA = 12; // m de la boca al sitio; hacia cuántos lados se prueba, y m a la vista que bastan
+
+/** Dónde se aparece: en la acera junto a su primera boca, de espaldas a ella y hacia donde más calle hay. null si no cabe nadie. */
+export function llegadaA(m: Mundo, e: Estacion): { p: Punto; rumbo: number } | null {
+ const [x, z] = e.bocas[0];
+ let r: { p: Punto; rumbo: number } | null = null, mejor = -1;
+ for (const d of FUERA) for (let k = 0; k < RUMBOS; k++) {
+  const rumbo = (k / RUMBOS) * 2 * Math.PI, u: Punto = [Math.sin(rumbo), Math.cos(rumbo)], p: Punto = [x + u[0] * d, z + u[1] * d];
+  if (!libre(m, p) || estorbo(m, p, 0.4) || sobreCalzada(m, p) || recintoEn(m, p) !== null) continue;
+  const v = vistaLibre(m, p, [p[0] + u[0], p[1] + u[1]], VISTA);
+  if (v > mejor) { mejor = v; r = { p, rumbo }; }
+ }
+ return r;
+}
