@@ -4,7 +4,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { GRAVEDAD } from './fisica.ts';
 import { ALTO_LATA, formaLata, RADIO_LATA } from './mochila.ts';
-import { alturaSuelo, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, sobreCalzada, vistaLibre } from './mundo.ts';
+import { alturaSuelo, estorbo, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, sobreCalzada, vistaLibre } from './mundo.ts';
 import { AMARILLO, NEGRO } from './paleta.ts';
 
 const { latasCalle: C, latas: { caben: CABEN } } = AJUSTES;
@@ -91,7 +91,7 @@ export class LatasCalle {
   const [min, max] = AJUSTES.sedes.lata;
   for (let k = 0; k <= 12; k++) for (const lado of k ? [1, -1] : [1]) for (let d = min + 0.5; d < max; d += 0.5) {
    const a = rumbo + (lado * k * Math.PI) / 12, q: Punto = [p[0] + Math.sin(a) * d, p[1] + Math.cos(a) * d];
-   if (!libre(this.m, q) || sobreCalzada(this.m, q) || recintoEn(this.m, q) !== null || vistaLibre(this.m, p, q) < d) continue;
+   if (!libre(this.m, q) || estorbo(this.m, q, 0.4) || sobreCalzada(this.m, q) || recintoEn(this.m, q) !== null || vistaLibre(this.m, p, q) < d) continue;
    this.poner(q);
    return true;
   }

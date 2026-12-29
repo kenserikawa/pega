@@ -3,7 +3,7 @@
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import { edificiosAlrededor, libre, type Mundo, recintoEn, sobreCalzada, vistaLibre } from './mundo.ts';
+import { edificiosAlrededor, estorbo, libre, type Mundo, recintoEn, sobreCalzada, vistaLibre } from './mundo.ts';
 import { aLaVista, enMundo, MARGEN, SEPARACION, tramos } from './pared.ts';
 
 export type TipoSede = 'comisaria' | 'hospital';
@@ -50,7 +50,7 @@ export function puertaDe(m: Mundo, sede: Sede): Puerta | null {
    if (!vista || vista[1] - vista[0] < 2 * hueco - 0.05) continue;
    const pared: Punto = [t.a[0] + ux * s, t.a[1] + uz * s], a = (d: number): Punto => [pared[0] + t.normal[0] * d, pared[1] + t.normal[1] * d];
    // La vista se mide cada medio metro.
-   const sale = FUERA.map(a).find(q => libre(m, q) && !sobreCalzada(m, q) && recintoEn(m, q) === null && vistaLibre(m, q, pared) > lejos(q, pared) - 0.55);
+   const sale = FUERA.map(a).find(q => libre(m, q) && !estorbo(m, q, 0.4) && !sobreCalzada(m, q) && recintoEn(m, q) === null && vistaLibre(m, q, pared) > lejos(q, pared) - 0.55);
    if (sale) return { sede, ...enMundo(t, s, y, SEPARACION + 0.02), sale, rumbo: Math.atan2(t.normal[0], t.normal[1]) };
   }
  }

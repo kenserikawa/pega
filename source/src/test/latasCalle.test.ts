@@ -5,7 +5,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { expandirZona } from '../../datos/lib/compacto.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { alLlegar, LatasCalle } from '../calle/latasCalle.ts';
-import { alturaSuelo, crearMundo, libre, puntoDeAcera, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { alturaSuelo, crearMundo, estorbo, libre, ponerObstaculos, puntoDeAcera, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { puertaDe, SEDES } from '../calle/sedes.ts';
 
@@ -104,5 +104,8 @@ test('al salir de comisaría espera una en la acera, a la vista y delante, y se 
   assert.ok(((l.p[0] - sale[0]) * Math.sin(rumbo) + (l.p[1] - sale[1]) * Math.cos(rumbo)) / d > 0.5, 'delante');
   assert.equal(l.y, alturaSuelo(m, l.p));
   assert.equal(x.avanzar(DT, l.p, true, () => true), 1);
+  ponerObstaculos(m, [{ p: l.p, r: 0.5 }]);
+  assert.equal(x.dejar(sale, rumbo), true);
+  assert.ok(!estorbo(m, x.latas[0].p, 0.3), 'dentro de un estorbo');
  }
 });

@@ -17,7 +17,7 @@ const ROJO = '#d3122c', AZUL = '#1a3fd6';
 export type EnSuSitio = { p: Punto; tipo: TipoSede };
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
 export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[] };
-export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[] };
+export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: Punto[] };
 
 /** La calle en la que se está: la del eje más cercano, sin cambiar de `antes` por poco. */
 export function calleEn(calles: Calle[], p: Punto, antes: string | null = null): string | null {
@@ -113,6 +113,18 @@ function chapaSede(g: CanvasRenderingContext2D, q: Punto, tipo: TipoSede, radio:
  g.restore();
 }
 
+/** Un busto en su pedestal, centrado en el origen. Cabe en RADIO_BICI. */
+export const DIBUJO_MONUMENTO = 'M-2.6 -4.8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM-5 2.2C-5 -1.2 -2.6 -1.9 0 -1.9S5 -1.2 5 2.2ZM-3.2 3.4H3.2V5.6H5V7.8H-5V5.6H-3.2Z';
+/** La chapa de un monumento: blanca, que el amarillo es de lo que se usa. */
+function chapaMonumento(g: CanvasRenderingContext2D, q: Punto, radio: number, u: number) {
+ punto(g, q, radio, BLANCO, NEGRO, u);
+ const e = (radio * u) / RADIO_BICI;
+ g.save();
+ g.translate(q[0], q[1]); g.scale(e, e);
+ g.fillStyle = TINTA; g.fill(new Path2D(DIBUJO_MONUMENTO));
+ g.restore();
+}
+
 /** Tú: la flecha amarilla, girada `giro` desde arriba. */
 function flecha(g: CanvasRenderingContext2D, q: Punto, giro: number, u: number) {
  g.save();
@@ -166,6 +178,7 @@ export class Minimapa {
   g.restore();
 
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
+  for (const m of this.plano.monumentos) { const q = en(m); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, 9.5, u); }
   for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
   for (const b of x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
 
@@ -266,6 +279,7 @@ export class MapaGrande {
   g.fillStyle = CANTO; g.fillRect(0, 0, pw, ph);
   const escala = (k * u) / this.pintado;
   g.drawImage(this.fondo, ...en([x0, z0]), this.fondo.width * escala, this.fondo.height * escala);
+  for (const m of this.plano.monumentos) chapaMonumento(g, en(m), 14, u);
   for (const s of x.sedes) chapaSede(g, en(s.p), s.tipo, 16, u);
   for (const b of x.bicis) chapaBici(g, en(b.p), b.clase, 16, u);
   x.policias.forEach((q, i) => punto(g, en(q), 7, i % 2 ? AZUL : ROJO, BLANCO, u));

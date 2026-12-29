@@ -7,7 +7,9 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { obstaculosVida } from '../calle/mobiliario.ts';
-import { crearMundo, edificiosAlrededor, libre, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { crearMundo, edificiosAlrededor, estorbo, libre, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { FUENTES } from '../calle/fuentes.ts';
+import { MONUMENTOS, obstaculosMonumentos } from '../calle/monumentos.ts';
 import { tramos } from '../calle/pared.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { sitiosCarteles } from '../calle/rotulos.ts';
@@ -17,6 +19,7 @@ import { zonaReal } from './zonaReal.ts';
 const Z = zonaReal(), M = crearMundo(Z, VALLAS, RECINTOS);
 const VIDA = expandirVida(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana-vida.json', import.meta.url), 'utf8')));
 ponerObstaculos(M, obstaculosVida(VIDA));
+ponerObstaculos(M, obstaculosMonumentos([...MONUMENTOS, ...FUENTES]));
 const azar = (x = 7) => () => (x = (x * 16807) % 2147483647) / 2147483647;
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -43,6 +46,7 @@ for (const sede of SEDES) test(`la puerta de ${sede.id}: en una fachada a la vis
  assert.ok(x);
  const pared: Punto = [x.centro[0], x.centro[2]], d = lejos(pared, x.sale);
  assert.ok(libre(M, x.sale) && !sobreCalzada(M, x.sale) && recintoEn(M, x.sale) === null);
+ assert.ok(!estorbo(M, x.sale, 0.35), 'encima de un árbol, un banco o una fuente');
  assert.ok(d >= 0.9 && d <= 4, `a ${d} m de la pared`);
  assert.ok(lejos(x.sale, sede.p) < 15, `a ${lejos(x.sale, sede.p)} m de su sitio`);
  assert.ok(vistaLibre(M, x.sale, pared) > d - 0.5); // la vista se mide cada medio metro
@@ -52,6 +56,13 @@ for (const sede of SEDES) test(`la puerta de ${sede.id}: en una fachada a la vis
  assert.ok(t && Math.min(lejos(pared, t.a), lejos(pared, t.b)) >= rotulo.ancho / 2);
  for (const c of CARTELES) assert.ok(lejos(pared, [c.centro[0], c.centro[2]]) > 2, `encima del cartel de ${c.nombre}`);
  for (const l of VIDA.locales) assert.ok(lejos(pared, l.p) > 2.5, `encima de un local (${l.tipo})`);
+});
+
+test('con un estorbo delante de la puerta se sale por otro lado', () => {
+ const m = crearMundo(Z, VALLAS, RECINTOS), antes = puertaDe(m, SEDES[0])!;
+ ponerObstaculos(m, [{ p: antes.sale, r: 0.5 }]);
+ const x = puertaDe(m, SEDES[0])!;
+ assert.ok(x && !estorbo(m, x.sale, 0.35));
 });
 
 test('las latas quitadas no vuelven solas: hasta juntar tres o escapar', () => {
