@@ -75,6 +75,7 @@ export class Zona extends DurableObject<Env> {
  }
 
  async fetch(peticion: Request): Promise<Response> {
+  this.barrio.contar(); // conectar también es una petición
   const ip = peticion.headers.get(CABECERA_IP) ?? '';
   const ficha: Ficha = { autor: null, cuadros: [], ip: await huella(this.sal, ip) };
   const { 0: cliente, 1: ws } = new WebSocketPair();

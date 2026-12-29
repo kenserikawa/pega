@@ -142,7 +142,7 @@ class Servidor {
     try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
    },
   };
-  this.abrir = () => new Barrio(sql, ZONA, { clave: opciones.clave ?? null, maxCuadro: opciones.maxCuadro, ahora: () => reloj.ms, conexiones: () => this.dentro });
+  this.abrir = () => new Barrio(sql, ZONA, { clave: opciones.clave ?? null, maxCuadro: opciones.maxCuadro, ahora: () => reloj.ms, conexiones: () => this.dentro, azar: () => 1 });
   this.barrio = this.abrir();
  }
  /** El objeto se cae, con todas sus conexiones: queda la base de datos. */
@@ -739,6 +739,12 @@ test('con otra clave o versión no se insiste; si está lleno, se espera lo máx
  assert.deepEqual([m.v.estado, m.enchufes.length], ['sin-conexion', 1]);
  await m.pasa(16_500);
  assert.deepEqual([m.v.estado, m.enchufes.length], ['conectada', 2]);
+ m.enchufes[1].llega('{"t":"fuera","motivo":"version"}');
+ await m.pasa(200_000);
+ m.conexion.apagar();
+ m.conexion.encender();
+ await m.pasa(200_000);
+ assert.deepEqual([m.v.estado, m.enchufes.length], ['vieja', 2], 'hasta que se recargue');
 });
 
 test('una respuesta ilegible no rompe nada', async () => {

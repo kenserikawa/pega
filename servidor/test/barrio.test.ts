@@ -132,9 +132,11 @@ class Mundo {
  readonly clave: string | null;
  /** Lo que admite un cuadro, si no es lo normal. */
  maxCuadro: number | undefined;
+ /** Con 1, la cuenta del día no apunta nada; con 0, en cada mensaje. */
+ azar: () => number = () => 1;
  constructor(clave: string | null = 'abc') { this.clave = clave; this.barrio = this.abrir(); }
  private abrir() {
-  return new Barrio(this.base, ZONA, { clave: this.clave, ahora: () => this.ahora, conexiones: () => this.conexiones, maxCuadro: this.maxCuadro });
+  return new Barrio(this.base, ZONA, { clave: this.clave, ahora: () => this.ahora, conexiones: () => this.conexiones, maxCuadro: this.maxCuadro, azar: () => this.azar() });
  }
  /** El objeto se cae: queda la base de datos y nadie conectado. */
  reiniciar() { this.conexiones = []; this.barrio = this.abrir(); }
@@ -877,4 +879,48 @@ test('los cuadros que se piden juntos se leen y se mandan de uno en uno', async 
  c.enviar = x => { if (x.t === 'cuadro') pasos.push('manda ' + x.cuadro); enviar(x); };
  await c.manda({ t: 'ver', cuadros: { [A]: 1, [B]: 1 } }); // una n que no es la última: hay que leerlos
  assert.deepEqual(pasos, ['lee ' + A, 'manda ' + A, 'lee ' + B, 'manda ' + B]);
+});
+
+test('la cuenta de mensajes del día sobrevive a dormirse y empieza de cero a las 00:00 UTC', async () => {
+ const m = new Mundo();
+ assert.equal(m.barrio.gastado, 0);
+ m.azar = () => 0;
+ const c = await m.cliente().entra(A); // hola y ver
+ await c.manda({ t: 'nada' });
+ await c.manda('esto no se entiende');
+ assert.equal(m.barrio.gastado, 200, 'cuentan todos');
+ m.barrio.contar();
+ assert.equal(m.barrio.gastado, 250);
+ m.despertar();
+ assert.equal(m.barrio.gastado, 250);
+ const { leidas } = m.base;
+ for (let i = 0; i < 5; i++) assert.equal(m.barrio.gastado, 250);
+ assert.equal(m.base.leidas, leidas, 'ya está en memoria');
+ m.ahora = Date.UTC(2026, 11, 28, 23, 59, 59);
+ assert.equal(m.barrio.gastado, 250);
+ m.ahora = Date.UTC(2026, 11, 29);
+ assert.equal(m.barrio.gastado, 0);
+ m.barrio.contar();
+ m.despertar();
+ assert.equal(m.barrio.gastado, 50);
+});
+
+test('la cuenta del día acierta aunque se duerma a menudo, y casi no escribe', () => {
+ const m = new Mundo();
+ let x = 7;
+ m.azar = () => (x = (x * 48271) % 2147483647) / 2147483647;
+ const antes = m.base.escritas();
+ for (let i = 0; i < 80_000; i++) {
+  if (i % 40 === 0) m.despertar();
+  m.barrio.contar();
+ }
+ assert.ok(Math.abs(m.barrio.gastado - 80_000) < 6000, `${m.barrio.gastado}`);
+ assert.ok(m.base.escritas() - antes < 1800, `${m.base.escritas() - antes}`);
+});
+
+test('si la cuenta del día no se puede apuntar, lo demás sigue', async () => {
+ const m = new Mundo(), c = await m.cliente().entra(A);
+ m.azar = () => 0;
+ m.base.fallar = /gasto/;
+ assert.equal((await c.marca(trazo(idMarca('g'))))?.t, 'hecho');
 });
