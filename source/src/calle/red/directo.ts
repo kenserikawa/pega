@@ -42,8 +42,8 @@ export class Directo {
 
  /** Se llama cada 100 ms, también con la escena parada. `yo`: null si no se está en la calle. */
  apuntar(yo: Omit<Muestra, 't'> | null): void {
-  const tramo = yo && this.grabador.apuntar({ ...yo, t: Math.round(this.ahora()) });
-  if (tramo) this.enviar({ t: 'ruta', tramo });
+  const r = yo && this.grabador.apuntar({ ...yo, t: Math.round(this.ahora()) });
+  if (r) this.enviar({ t: 'ruta', ...r });
  }
 
  /** Dónde se ve ahora a cada cual. */

@@ -20,7 +20,8 @@ export type Policia = { fase: Fase; secreta: boolean; polis: Pista<Hace>[]; vehi
 /** `f`: la fase; `s`: si es secreta; `p`: los policías; `v`: de cada vehículo, su id, su clase (0, coche; 1, moto) y su tramo. */
 export type PoliciaViaja = { f: number; s: 0 | 1; p: [number, Tramo][]; v: [number, 0 | 1, Tramo][] };
 
-const MAXIMO = 2; // policías, y vehículos
+/** Los policías que caben, y los vehículos. */
+export const MAX_POLIS = 2;
 
 /** Los números al azar que dicen quién es cada cual. */
 export const esNumero = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 2 ** 32;
@@ -35,7 +36,7 @@ export const escribirPolicia = (p: Policia): PoliciaViaja => ({
 export function leerPolicia(x: unknown): Policia | null {
  if (typeof x !== 'object' || !x) return null;
  const { f, s, p, v } = x as Record<string, unknown>;
- if (!Number.isInteger(f) || !((f as number) in FASES) || (s !== 0 && s !== 1) || !Array.isArray(p) || !Array.isArray(v) || p.length > MAXIMO || v.length > MAXIMO) return null;
+ if (!Number.isInteger(f) || !((f as number) in FASES) || (s !== 0 && s !== 1) || !Array.isArray(p) || !Array.isArray(v) || p.length > MAX_POLIS || v.length > MAX_POLIS) return null;
  const polis: Pista<Hace>[] = [], vehiculos: Vehiculo[] = [];
  for (const y of p) {
   const muestras = Array.isArray(y) ? leerMuestras(y[1], HACE) : null;

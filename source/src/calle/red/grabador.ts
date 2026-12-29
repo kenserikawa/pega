@@ -1,16 +1,21 @@
-// Lo que se cuenta a los demás del recorrido propio: se graba entero y se manda de tarde en tarde, en un solo mensaje.
-import { escribirRuta, MAX_MUESTRAS, type Muestra, type Tramo } from '../../comun/recorrido.ts';
+// Lo que se cuenta a los demás del recorrido propio, y de la policía que se tiene encima: se graba entero y se manda de tarde en
+// tarde, en un solo mensaje.
+import { escribirPolicia, MAX_POLIS, type Fase, type Hace, type Ocupa, type PoliciaViaja } from '../../comun/policia.ts';
+import { type Con, escribirRuta, MAX_MUESTRAS, type Muestra, type Tramo } from '../../comun/recorrido.ts';
+import type { Foto } from './fotoPolicia.ts';
 
 const ERROR = 0.05, ERROR_RUMBO = 0.1; // m y rad que se pueden perder al quitar muestras
 const MOVERSE = 0.01, GIRARSE = 0.02;  // por debajo, se está quieto
 const CORTE_MS = 1000;                 // sin apuntar nada este rato (pestaña congelada), lo de en medio no se sabe
+/** El ritmo de quien huye, en segundos, y lo que lo conserva al frenar (ms): así da tiempo a que los demás lo vean más por detrás. */
+export const DEPRISA = 0.5, COLA_MS = 6000;
 
 const giro = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
 const igual = (a: Muestra, b: Muestra) =>
  a.gesto === b.gesto && giro(a.rumbo, b.rumbo) < GIRARSE && Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < MOVERSE;
 
 /** Quita las muestras que se adivinan por las de al lado, con `k` veces el error permitido. */
-function resumir(m: readonly Muestra[], k: number): Muestra[] {
+function resumir<N extends string>(m: readonly Con<N>[], k: number): Con<N>[] {
  const quedan = new Set([0, m.length - 1]), porVer: [number, number][] = [[0, m.length - 1]];
  for (let par = porVer.pop(); par; par = porVer.pop()) {
   const [i, j] = par, a = m[i], b = m[j];
@@ -28,44 +33,107 @@ function resumir(m: readonly Muestra[], k: number): Muestra[] {
  return m.filter((_, i) => quedan.has(i));
 }
 
+/** Las que hay que mandar: las justas y, si aún son demasiadas, con más error. */
+function lasJustas<N extends string>(m: readonly Con<N>[]): Con<N>[] {
+ let r = resumir(m, 1);
+ for (let k = 2; r.length > MAX_MUESTRAS && k < 1000; k *= 2) r = resumir(m, k);
+ return r.length > MAX_MUESTRAS ? r.slice(-MAX_MUESTRAS) : r;
+}
+
+/** Un mensaje: `cada`, el ritmo al que se va a seguir. */
+export type Recorrido = { tramo: Tramo; cada: number; policia?: PoliciaViaja };
+type Pistas<N extends string> = Map<number, Con<N>[]>;
+
+/** Añade a cada pista dónde está ahora. */
+function seguir<N extends string>(pistas: Pistas<N>, ahora: readonly (Omit<Con<N>, 't'> & { id: number })[], t: number): void {
+ for (const { id, x, y, z, rumbo, gesto } of ahora) {
+  const l = pistas.get(id), q = { t, x, y, z, rumbo, gesto };
+  if (l) l.push(q); else pistas.set(id, [q]);
+ }
+}
+/** Tras mandarlas: de las que siguen queda la última muestra, y las demás se olvidan. */
+function cortar<N extends string>(pistas: Pistas<N>, t: number): void {
+ for (const [id, l] of pistas) if (l[l.length - 1].t === t) pistas.set(id, l.slice(-1)); else pistas.delete(id);
+}
+
 export class Grabador {
  /** Cada cuántos segundos se manda; 0, nunca. */
  private cada = 0;
  /** Hay que decir ya dónde se está, aunque se esté quieto. */
  private avisar = false;
+ /** Hasta cuándo se sigue deprisa tras frenar: `null`, no se sigue; `Infinity`, desde la próxima muestra. */
+ private cola: number | null = null;
  /** Desde lo último que se mandó o, si se está quieto, solo la de ahora. */
  private hechas: Muestra[] = [];
+ private polis: Pistas<Hace> = new Map();
+ private vehiculos: Pistas<Ocupa> = new Map();
+ private clases = new Map<number, 'coche' | 'moto'>();
+ private fase: Fase = 'vuelta';
+ private secreta = false;
+ /** Los demás creen que hay policía. */
+ private contada = false;
 
  ritmo(cada: number): void {
   if (!this.cada && cada) this.avisar = true;
-  if (!cada) this.hechas = [];
+  if (!cada) { this.olvidar(); this.contada = false; }
+  if (!cada || cada === DEPRISA) this.cola = null;
+  else if (this.cada === DEPRISA) this.cola = Infinity;
   this.cada = cada;
  }
 
- /** Se llama cada 100 ms. Devuelve lo que hay que mandar ya, o null. */
- apuntar(m: Muestra): Tramo | null {
+ private olvidar() {
+  this.hechas = [];
+  this.polis.clear();
+  this.vehiculos.clear();
+ }
+
+ /** Se llama cada 100 ms. `foto`: la policía que se tiene encima. Devuelve lo que hay que mandar ya, o null. */
+ apuntar(m: Muestra, foto: Foto | null = null): Recorrido | null {
   if (!this.cada) return null;
   const antes = this.hechas.at(-1);
   if (antes && m.t <= antes.t) return null;
   if (antes && m.t - antes.t > CORTE_MS) {
    this.avisar ||= this.hechas.length > 1 || !igual(antes, m);
-   this.hechas = [];
+   this.olvidar();
+  }
+  if (this.cola === Infinity) this.cola = m.t + COLA_MS;
+  else if (this.cola !== null && m.t > this.cola) this.cola = null;
+  // Aparece o desaparece la policía: se dice ya.
+  const cambia = !!foto !== this.contada;
+  if (foto) {
+   this.fase = foto.fase;
+   this.secreta = foto.secreta;
+   for (const v of foto.vehiculos) this.clases.set(v.id, v.clase);
+   seguir(this.polis, foto.polis, m.t);
+   seguir(this.vehiculos, foto.vehiculos, m.t);
   }
   if (this.avisar) {
    this.avisar = false;
    this.hechas = [m];
-   return escribirRuta([m]);
+   return this.mandar(m, foto);
   }
-  if (this.hechas.length <= 1 && (!antes || igual(antes, m))) {
+  if (!foto && !cambia && this.hechas.length <= 1 && (!antes || igual(antes, m))) {
    // la posición se queda la de antes: así, moviéndose muy despacio, acaba notándose
    this.hechas = [antes ? { ...antes, t: m.t } : m];
    return null;
   }
   this.hechas.push(m);
-  if (m.t - this.hechas[0].t < this.cada * 1000) return null;
-  let r = resumir(this.hechas, 1);
-  for (let k = 2; r.length > MAX_MUESTRAS && k < 1000; k *= 2) r = resumir(this.hechas, k);
+  return cambia || m.t - this.hechas[0].t >= (this.cola === null ? this.cada : DEPRISA) * 1000 ? this.mandar(m, foto) : null;
+ }
+
+ private mandar(m: Muestra, foto: Foto | null): Recorrido {
+  const r: Recorrido = { tramo: escribirRuta(lasJustas(this.hechas)), cada: this.cada };
+  if (foto) r.policia = escribirPolicia({
+   fase: this.fase, secreta: this.secreta,
+   // si entre dos mensajes se van unos y llegan otros, los últimos: no caben más
+   polis: [...this.polis].slice(-MAX_POLIS).map(([id, l]) => ({ id, muestras: lasJustas(l) })),
+   vehiculos: [...this.vehiculos].map(([id, l]) => ({ id, clase: this.clases.get(id)!, muestras: lasJustas(l) })),
+  });
+  else if (this.contada) r.policia = escribirPolicia({ fase: 'vuelta', secreta: false, polis: [], vehiculos: [] });
+  this.contada = !!foto;
   this.hechas = [m];
-  return escribirRuta(r.length > MAX_MUESTRAS ? r.slice(-MAX_MUESTRAS) : r);
+  cortar(this.polis, m.t);
+  cortar(this.vehiculos, m.t);
+  return r;
  }
 }
