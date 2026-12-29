@@ -4,7 +4,8 @@
 // 28 y 19 m; la segunda de Noviciado, en la de enfrente: en la suya no cabe. De Ventura Rodríguez no consta el giro: va a lo largo de la acera.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { DatosVida } from '../../datos/lib/vida.ts';
-import type { Obstaculo } from './mundo.ts';
+import { dentro } from '../../datos/lib/plano.ts';
+import { estorbo, libre, type Mundo, type Obstaculo, recintoEn, sobreCalzada, vistaLibre } from './mundo.ts';
 
 /** Una boca: su centro, hacia dónde se sale (radianes; 0 es +z), y lo que ocupa. En sus medidas, +z es la salida. */
 export type Boca = { p: Punto; rumbo: number; ancho: number; largo: number };
@@ -68,10 +69,13 @@ export function estacionCerca(p: Punto): Estacion | null {
  return r;
 }
 
-const SALE = 1; // m delante de la entrada
+const SALE = [2.8, 2.2, 1.6, 1]; // m delante de la entrada: lo más que se pueda, para que la cámara de detrás pase el arco y no se quede con la placa delante
 
-/** Dónde se aparece: como quien acaba de subir por su primera boca. */
-export const llegadaA = ({ bocas: [b] }: Estacion): { p: Punto; rumbo: number } => ({ p: enBoca(b, [0, b.largo / 2 + SALE]), rumbo: b.rumbo });
+/** Dónde se aparece: como quien acaba de subir por esa boca. */
+export function llegadaA(m: Mundo, b: Boca): { p: Punto; rumbo: number } {
+ const en = (d: number) => enBoca(b, [0, b.largo / 2 + d]), cabe = (p: Punto) => libre(m, p) && !estorbo(m, p, 0.4) && !sobreCalzada(m, p) && recintoEn(m, p) === null && dentro(p, m.limite) && vistaLibre(m, p, [p[0] + Math.sin(b.rumbo), p[1] + Math.cos(b.rumbo)], 4) >= 4;
+ return { p: SALE.map(en).find(cabe) ?? en(SALE[SALE.length - 1]), rumbo: b.rumbo };
+}
 
 /** Por qué ahora no se puede viajar. `ocupado`: a medio hacer otra cosa; no hace falta decirlo. */
 export type NoViaja = 'alerta' | 'vigilante' | 'ocupado';

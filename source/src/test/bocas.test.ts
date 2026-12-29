@@ -86,11 +86,15 @@ test('la obra no se sale de su sitio y tapa el borde del hueco, también en cues
 
 test('una malla por boca, ligera: la reja solo de cerca, y lo demás siempre', () => {
  const x = new BocasMetro(ESTACIONES, T, new THREE.Texture());
+ assert.equal([...x.pasos()].length, 13);
  assert.equal(x.raiz.children.length, 13);
  const rejas = () => x.raiz.children.filter(b => b.getObjectByName('reja')!.visible).length;
  x.ver(null); assert.equal(rejas(), 0);
  x.ver(ESTACIONES[0].bocas[0].p); assert.equal(rejas(), 1);
  assert.ok(x.raiz.children.every(b => b.visible));
+ // Desde el aire se puede tocar: el rayo dice qué boca es, también por el hueco.
+ for (const b of BOCAS) { const r = new THREE.Raycaster(new THREE.Vector3(b.p[0], 200, b.p[1]), new THREE.Vector3(0, -1, 0)); assert.equal(x.tocada(r)?.boca, b); }
+ assert.equal(x.tocada(new THREE.Raycaster(new THREE.Vector3(0, 200, 0), new THREE.Vector3(0, -1, 0))), null);
  let n = 0;
  x.raiz.traverse(o => { const g = (o as THREE.Mesh).geometry; if (g) n += (g.index ? g.index.count : g.getAttribute('position').count) / 3; });
  assert.ok(n / 13 < 4500, `${Math.round(n / 13)} triángulos por boca`);

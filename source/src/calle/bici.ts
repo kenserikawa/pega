@@ -4,7 +4,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { dosTonos } from './estilo.ts';
 import { unirColor } from './figuras.ts';
-import { libre, type Mundo } from './mundo.ts';
+import { estorbo, libre, type Mundo } from './mundo.ts';
 import { AMARILLO, NEGRO } from './paleta.ts';
 import { BICI } from './poses.ts';
 
@@ -197,8 +197,8 @@ export function biciCerca(bicis: readonly Bici[], p: Punto): number | null {
 export function alLado(m: Mundo, p: Punto, rumbo: number, metros = 0.6): Punto {
  for (const s of [1, -1]) {
   const q = (d: number): Punto => [p[0] + Math.cos(rumbo) * s * d, p[1] - Math.sin(rumbo) * s * d];
-  // También a medio camino: que no quede al otro lado de una reja.
-  if (libre(m, q(metros)) && libre(m, q(metros / 2))) return q(metros);
+  // También a medio camino: que no quede al otro lado de una reja. Y sin nada ahí: ni un árbol ni una boca de metro.
+  if (libre(m, q(metros)) && libre(m, q(metros / 2)) && !estorbo(m, q(metros), 0.3)) return q(metros);
  }
  return [p[0], p[1]];
 }

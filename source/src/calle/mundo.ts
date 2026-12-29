@@ -294,7 +294,7 @@ function juntoACalle(m: Mundo, p: Punto): boolean {
 
 /**
  * El punto de acera más cercano a p desde el que se puede llegar a una calle: libre, fuera de la calzada,
- * a 1 m o más de un poste y junto a una calle.
+ * a 1 m o más de un poste, sin nada encima y junto a una calle.
  * Busca en anillos de 0,5 m hasta 40 m. Si no hay ninguno (un patio cerrado, muy fuera de la zona), null: ahí no se baja.
  */
 export function puntoDeAcera(m: Mundo, p: Punto): Punto | null {
@@ -304,7 +304,7 @@ export function puntoDeAcera(m: Mundo, p: Punto): Punto | null {
 
 /** Los puntos de acera como los de puntoDeAcera hasta `maximo` metros, del más cercano al más lejano. */
 export function* puntosDeAcera(m: Mundo, p: Punto, maximo: number): Generator<Punto> {
- const vale = (q: Punto) => libre(m, q) && !sobreCalzada(m, q) && !pegadoAPoste(m, q, JUNTO_A_POSTE) && juntoACalle(m, q) && recintoEn(m, q) === null;
+ const vale = (q: Punto) => libre(m, q) && !sobreCalzada(m, q) && !pegadoAPoste(m, q, JUNTO_A_POSTE) && juntoACalle(m, q) && recintoEn(m, q) === null && !estorbo(m, q, 0.3);
  if (vale(p)) yield [p[0], p[1]];
  for (let r = ACERA.anillo; r <= maximo + 1e-9; r += ACERA.anillo)
   for (let k = 0; k < ACERA.angulos; k++) {

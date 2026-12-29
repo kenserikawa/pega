@@ -234,7 +234,7 @@ export class Escena {
  /** Los nombres de las calles en las fachadas; se buscan sus sitios a ratos, en segundo plano. */
  private carteles: Carteles | null = null;
  private rotulosSedes: RotulosSedes | null = null;
- private bocas: BocasMetro | null = null;
+ bocas: BocasMetro | null = null;
  private bocetos: Proyecciones;
  private proyectada: string | null = null;
  private sedes: { p: Punto; tipo: TipoSede }[] = [];
@@ -512,7 +512,8 @@ export class Escena {
   * Los objetos, los trazos, el mundo y los programas de la calle se preparan después, en segundo plano.
   */
  async montar(): Promise<void> {
-  const pasos = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null, this.bocas ? BOCAS.map(huecoDe) : []);
+  const ciudad = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null, this.bocas ? BOCAS.map(huecoDe) : []);
+  const bocas = this.bocas, pasos = (function* () { yield* ciudad; if (bocas) yield* bocas.pasos(); })();
   const t = performance.now();
   for (let hecho = false; !hecho;) {
    await ceder();
@@ -1291,7 +1292,7 @@ export class Escena {
 
  /** A la entrada de otra estación: se funde la pantalla y se aparece allí. Dice por qué no, si no se puede. */
  viajar(id: string): NoViaja | null {
-  const no = this.noViaja, e = ESTACIONES.find(x => x.id === id), llega = !no && e && llegadaA(e);
+  const no = this.noViaja, e = ESTACIONES.find(x => x.id === id), llega = !no && e && llegadaA(this.mundo(), e.bocas[0]);
   if (no || !llega) return no ?? 'ocupado';
   this.dejarBici(); // aquí: al llegar, se quedaría en el destino
   this.ponerAgachado(false);

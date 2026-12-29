@@ -181,13 +181,22 @@ export class BocasMetro {
  private readonly material = new THREE.MeshToonMaterial({ gradientMap: dosTonos(), vertexColors: true });
  private readonly tinta = new THREE.MeshBasicMaterial({ color: NEGRO });
  private readonly letras: THREE.MeshBasicMaterial;
- private readonly rejas: { p: Punto; malla: THREE.Mesh }[] = [];
+ private readonly hechas: { boca: Boca; obra: THREE.Mesh; reja: THREE.Mesh }[] = [];
+ private readonly estaciones: readonly Estacion[];
+ private readonly cota: Cota;
+ private desde: Punto | null = null;
 
  constructor(estaciones: readonly Estacion[], terreno: Terreno, textura: THREE.Texture) {
   this.raiz.name = 'bocas';
   this.letras = new THREE.MeshBasicMaterial({ map: textura }) // sin sombra: que se lean siempre;
-  const cota: Cota = (x, z) => terreno.cota(x, z);
-  estaciones.forEach((e, k) => e.bocas.forEach(b => {
+  this.estaciones = estaciones;
+  this.cota = (x, z) => terreno.cota(x, z);
+ }
+
+ /** Las levanta de una en una, cediendo entre medias. */
+ *pasos(): Generator<void, void, void> {
+  const { cota } = this;
+  for (const [k, e] of this.estaciones.entries()) for (const b of e.bocas) {
    const { obra, reja } = geometriaBoca(b, cota), g = new THREE.Group();
    const pon = (nombre: string, x: THREE.BufferGeometry, m: THREE.Material, sombra: boolean) => {
     x.computeBoundingSphere();
@@ -196,18 +205,29 @@ export class BocasMetro {
     g.add(malla);
     return malla;
    };
-   pon('obra', obra, this.material, true);
+   const piedra = pon('obra', obra, this.material, true);
    pon('rotulos', geometriaRotulos(b, k, cota), this.letras, false);
    // Los barrotes, sin el contorno de cómic, que los empastaría: como las rejas de los recintos.
-   this.rejas.push({ p: b.p, malla: pon('reja', reja, this.tinta, false) });
-   this.rejas.at(-1)!.malla.layers.set(CAPA_TRAZOS);
+   const barrotes = pon('reja', reja, this.tinta, false);
+   barrotes.layers.set(CAPA_TRAZOS);
+   this.hechas.push({ boca: b, obra: piedra, reja: barrotes });
    this.raiz.add(g);
-  }));
-  this.ver(null);
+   this.ver(this.desde);
+   yield;
+  }
  }
 
  /** Desde dónde se mira; null, desde el aire: sin barrotes. */
- ver(p: Punto | null): void { for (const r of this.rejas) r.malla.visible = !!p && Math.hypot(r.p[0] - p[0], r.p[1] - p[1]) < VISTA; }
+ ver(p: Punto | null): void {
+  this.desde = p;
+  for (const { boca, reja } of this.hechas) reja.visible = !!p && Math.hypot(boca.p[0] - p[0], boca.p[1] - p[1]) < VISTA;
+ }
+
+ /** La boca en la que da el rayo, y a cuántos metros. */
+ tocada(rayo: THREE.Raycaster): { boca: Boca; distancia: number } | null {
+  const [i] = rayo.intersectObjects(this.hechas.map(x => x.obra), false);
+  return i ? { boca: this.hechas.find(x => x.obra === i.object)!.boca, distancia: i.distance } : null;
+ }
 
  dispose(): void {
   this.raiz.removeFromParent();

@@ -9,6 +9,7 @@ import { CABECEO } from './camara.ts';
 import { Entrada, queHaceElClic } from './entrada.ts';
 import { QUIETO } from './fisica.ts';
 import { Mirada } from './mirada.ts';
+import { llegadaA } from './metro.ts';
 import { bajadaHacia } from './mundo.ts';
 import { Corte } from '../comun/marcas.ts';
 import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
@@ -513,6 +514,11 @@ export class Controles {
 
  private toque(x: number, y: number) {
   const i = this.impacto(x, y); // null: el cielo
+  if (this.escena.modo === 'aire') {
+   // Una boca de metro no es del suelo, que ahí está abierto: se baja a su entrada.
+   const b = this.escena.bocas?.tocada(this.rayo);
+   if (b && b.distancia < (i?.distance ?? Infinity)) { this.interaccion(); this.escena.bajarA(llegadaA(this.escena.mundo(), b.boca)); return; }
+  }
   if (!i && this.escena.modo === 'aire') return;
   this.interaccion();
   if (i && this.escena.modo === 'aire') {

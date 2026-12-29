@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { expandirVida } from '../../datos/lib/vida.ts';
+import { alLado } from '../calle/bici.ts';
 import { FUENTES } from '../calle/fuentes.ts';
 import { type Boca, BOCAS, enBoca, ESTACIONES, estacionCerca, llegadaA, obstaculosBocas, porQueNo, REBORDE, sinBocas, vecina } from '../calle/metro.ts';
 import { filtrarVida, obstaculosVida } from '../calle/mobiliario.ts';
 import { MONUMENTOS, obstaculosMonumentos, pisaMonumento } from '../calle/monumentos.ts';
-import { crearMundo, estorbo, libre, moverCuerpo, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
+import { bajadaALaCalle, crearMundo, estorbo, libre, moverCuerpo, ponerObstaculos, recintoEn, sobreCalzada, vistaLibre } from '../calle/mundo.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { puertaDe, SEDES } from '../calle/sedes.ts';
 import { zonaReal } from './zonaReal.ts';
@@ -58,15 +59,18 @@ const enRectangulo = (b: Boca, p: Punto, mas: number) => {
 };
 
 test('a cada estación se llega como quien acaba de subir: delante de su entrada, de espaldas a ella y con calle delante', () => {
+ let bien = 0; // las que dejan sitio para que la cámara pase el arco
  const m = mundo(sinBocas(VIDA));
  ponerObstaculos(m, obstaculosBocas());
  for (const e of ESTACIONES) {
-  const { p, rumbo } = llegadaA(e), b = e.bocas[0];
-  assert.ok(Math.abs(lejos(p, b.p) - b.largo / 2 - 1) < 1e-6 && rumbo === b.rumbo, e.nombre);
+  const { p, rumbo } = llegadaA(m, e.bocas[0]), b = e.bocas[0], d = lejos(p, b.p) - b.largo / 2;
+  assert.ok(d > 0.99 && d < 2.81 && rumbo === b.rumbo, e.nombre);
+  if (d > 2.79) bien++;
   assert.ok(dentro(p, Z.limite) && libre(m, p) && !estorbo(m, p, 0.4) && !sobreCalzada(m, p) && recintoEn(m, p) === null, e.nombre);
   assert.ok(vistaLibre(m, p, [p[0] + Math.sin(rumbo), p[1] + Math.cos(rumbo)], 4) >= 4, `${e.nombre}: pared delante`);
   assert.equal(estacionCerca(p)?.id, e.id);
  }
+ assert.equal(bien, 9); // en San Bernardo, a 2 m empieza la calzada
 });
 
 test('el metro se coge por delante, no por detrás ni desde el costado de la barandilla', () => {
@@ -91,6 +95,19 @@ test('al hueco no se entra andando, desde ningún lado', () => {
    p = moverCuerpo(m, p, [((b.p[0] - p[0]) / d) * 0.1, ((b.p[1] - p[1]) / d) * 0.1]);
    const dx = p[0] - b.p[0], dz = p[1] - b.p[1], x = dx * Math.cos(b.rumbo) - dz * Math.sin(b.rumbo), z = dx * Math.sin(b.rumbo) + dz * Math.cos(b.rumbo);
    assert.ok(Math.abs(x) > b.ancho / 2 || z < -b.largo / 2 || z > b.largo / 2 - REBORDE, `${b.p}: dentro, en ${x}, ${z}`);
+  }
+ }
+});
+
+test('nadie aparece dentro: ni al bajar del aire encima de una boca ni al bajarse de la bici contra su murete', () => {
+ const m = mundo(sinBocas(VIDA));
+ ponerObstaculos(m, obstaculosBocas());
+ for (const b of BOCAS) {
+  const fuera = (p: Punto) => { const dx = p[0] - b.p[0], dz = p[1] - b.p[1], x = dx * Math.cos(b.rumbo) - dz * Math.sin(b.rumbo), z = dx * Math.sin(b.rumbo) + dz * Math.cos(b.rumbo); return Math.abs(x) > b.ancho / 2 || z < -b.largo / 2 || z > b.largo / 2 - REBORDE; };
+  for (const p of rejilla(b, -b.ancho / 2, b.ancho / 2, -b.largo / 2, b.largo / 2)) { const q = bajadaALaCalle(m, p, 0); assert.ok(q && fuera(q.p), `${b.p}: baja dentro, en ${q?.p}`); }
+  for (const s of [-1, 1]) for (let z = -b.largo / 2; z < b.largo / 2 - REBORDE; z += 0.4) for (const giro of [0, Math.PI]) {
+   const p = enBoca(b, [s * (b.ancho / 2 + 0.3), z]);
+   if (libre(m, p)) assert.ok(fuera(alLado(m, p, b.rumbo + giro)), `${b.p}: se baja de la bici dentro`);
   }
  }
 });

@@ -71,7 +71,8 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
  const hay = zona.aceras.length > 0, t = terrenoDe(zona);
  const suelo = function* (partes: THREE.BufferGeometry[], material: THREE.Material, y = 0) {
-  for (const x of yield* trocear(huecos.length ? partes.map(p => perforar(p, huecos)) : partes, LADO_SUELO)) { poner(malla(x, material, { recibe: true, y })); yield; }
+  for (let k = 0; huecos.length && k < partes.length; k++) { partes[k] = perforar(partes[k], huecos); yield; }
+  for (const x of yield* trocear(partes, LADO_SUELO)) { poner(malla(x, material, { recibe: true, y })); yield; }
  };
  yield* suelo([yield* pasosSuelo(zona.limite, t)], hay ? m.calzada : m.suelo, hay ? -BORDILLO : 0);
  if (hay) {
