@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { ANDAR, crearJugador, type Jugador, pasoJugador, QUIETO } from './fisica.ts';
-import { alturaSuelo, cruzaValla, libre, moverCuerpo, type Mundo, sitioDePie, vistaLibre } from './mundo.ts';
+import { alturaSuelo, cruzaValla, estorbo, libre, moverCuerpo, type Mundo, sitioDePie, vistaLibre } from './mundo.ts';
 import { pasoRodar, RODADAS } from './rodar.ts';
 import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
 
@@ -16,7 +16,9 @@ const MIGA = 0.5;          // m entre dos puntos apuntados del camino
 const MIRAR_S = 0.1;       // cada cuánto mira cada uno si te ve
 const LLEGAR = 0.6;        // m a los que se da por pisado un punto
 const ATASCO_S = 0.35;     // sin avanzar: se rodea lo que haya
-const RODEO_S = 0.5;
+const RODEO_S = 0.5;        // el primero; si sigue atascado en lo mismo, el doble cada vez, a un lado y al otro
+const MISMO = { m: 8, veces: 4 }; // a cuántos metros de donde se atascó sigue siendo lo mismo, y cuántas veces se dobla
+const largoRodeo = (van: number) => RODEO_S * 2 ** Math.min(van, MISMO.veces);
 const LLEGAN = 2.5;        // m a los que ya han mirado bien donde pintabas
 const REJA = 2;            // m por delante en que una reja le corta el paso: la trepa
 const HUECO_REJA = 0.7;    // m entre dos que trepan a la vez
@@ -28,7 +30,7 @@ const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? */
 export const seVe = (m: Mundo, a: Punto, b: Punto, max: number) => { const d = lejos(a, b); return d <= max && (d < 0.5 || vistaLibre(m, a, b, d) >= d - 0.5); };
 
-type Interno = { delante?: boolean; a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Punto; atasco: number; rodeo: number; lado: number; trepada?: Trepada | null; hecho?: boolean };
+type Interno = { delante?: boolean; a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Punto; atasco: number; rodeo: number; lado: number; atascos?: { en: Punto; van: number }; trepada?: Trepada | null; hecho?: boolean };
 
 export class Persecucion {
  private m: Mundo;
@@ -250,13 +252,25 @@ export class Persecucion {
   // El segundo se aparta para no ir metido dentro del primero.
   const otro = i === 1 ? this.dos[0].a.p : null, hueco = otro ? lejos(otro, a.p) : 9;
   if (otro && hueco < 1 && hueco > 0) { dx += ((a.p[0] - otro[0]) / hueco) * (1 - hueco); dz += ((a.p[1] - otro[1]) / hueco) * (1 - hueco); }
+  // Un rodeo largo se acaba en cuanto se le abre el paso.
+  if (x.rodeo > 0 && x.atascos?.van && x.rodeo < largoRodeo(x.atascos.van) - RODEO_S && this.despejado(a.p, [dx, dz], l)) x.rodeo = 0;
   if (x.rodeo > 0) { x.rodeo -= dt; [dx, dz] = [dx * 0.3 + dz * x.lado, dz * 0.3 - dx * x.lado]; }
   const n = Math.hypot(dx, dz) || 1;
   if (a.moto?.montada) this.conducir(x, [dx / n, dz / n], velocidad, dt);
   else x.a = { ...a, ...pasoJugador(this.m, a, { dir: [dx / n, dz / n], corre: true, saltar: false, velocidad }, dt) };
   x.atasco = lejos(x.a.p, antes) < velocidad * dt * 0.25 ? x.atasco + dt : Math.max(0, x.atasco - dt);
-  if (x.rodeo <= 0 && x.atasco > ATASCO_S && i >= 0) { x.rodeo = RODEO_S; x.lado = -x.lado; x.atasco = 0; }
+  if (x.rodeo <= 0 && x.atasco > ATASCO_S && i >= 0) {
+   const van = x.atascos && lejos(x.atascos.en, x.a.p) < MISMO.m ? x.atascos.van + 1 : 0;
+   x.atascos = { en: van ? x.atascos!.en : [x.a.p[0], x.a.p[1]], van };
+   x.rodeo = largoRodeo(van); x.lado = -x.lado; x.atasco = 0;
+  }
   if (i >= 0 && lejos(x.camino[x.camino.length - 1], x.a.p) >= MIGA) x.camino.push([x.a.p[0], x.a.p[1]]);
+ }
+
+ /** ¿Puede ir derecho hacia `dir` los próximos metros (`l`, los que le quedan)? */
+ private despejado(p: Punto, dir: Punto, l: number): boolean {
+  for (let d = 0.4; d < Math.min(l, 3); d += 0.4) { const q: Punto = [p[0] + dir[0] * d, p[1] + dir[1] * d]; if (!libre(this.m, q) || estorbo(this.m, q, 0.3)) return false; }
+  return true;
  }
 
  /** Se baja si te tiene al lado y no vas deprisa, si hay una reja en medio o si se ha atascado; se vuelve a subir si te alejas y la tiene a mano. */

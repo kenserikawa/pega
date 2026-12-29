@@ -91,7 +91,7 @@ test('geometriaVida: todos los colores son de la paleta, las normales miden 1 y 
 });
 
 test('geometriaVida: cada mueble cuesta pocos triángulos', () => {
- const topes: [Partial<DatosVida>, number][] = [[{ bancos: TODO.bancos }, 44], [{ papeleras: TODO.papeleras }, 28], [{ metros: TODO.metros }, 36], [{ buses: TODO.buses }, 24], [{ bicis: TODO.bicis }, 56], [{ fuentes: TODO.fuentes }, 32]];
+ const topes: [Partial<DatosVida>, number][] = [[{ bancos: TODO.bancos }, 44], [{ papeleras: TODO.papeleras }, 28], [{ buses: TODO.buses }, 24], [{ bicis: TODO.bicis }, 56], [{ fuentes: TODO.fuentes }, 32]];
  for (const [d, tope] of topes) {
   const n = triangulos(geometriaVida(con(d), LLANO));
   assert.ok(n >= 12 && n <= tope, `${Object.keys(d)}: ${n} triángulos`);
@@ -100,7 +100,7 @@ test('geometriaVida: cada mueble cuesta pocos triángulos', () => {
 
 test('geometriaVida: con relieve, cada cosa apoya en el suelo de su sitio', () => {
  const cuesta: Terreno = { llano: false, cota: (x, z) => 3 + 0.06 * x - 0.02 * z, base: () => 0 };
- const cosas: Partial<DatosVida>[] = [{ arboles: [[40, 20]], tallas: [1] }, { bancos: [{ p: [40, 20], rumbo: ESTE }] }, { papeleras: [[40, 20]] }, { metros: [[40, 20]] }, { buses: [[40, 20]] }, { bicis: [{ p: [40, 20], rumbo: 0 }] }, { fuentes: [[40, 20]] }];
+ const cosas: Partial<DatosVida>[] = [{ arboles: [[40, 20]], tallas: [1] }, { bancos: [{ p: [40, 20], rumbo: ESTE }] }, { papeleras: [[40, 20]] }, { buses: [[40, 20]] }, { bicis: [{ p: [40, 20], rumbo: 0 }] }, { fuentes: [[40, 20]] }];
  for (const d of cosas) {
   const c = caja(geometriaVida(con(d), cuesta)), suelo = cuesta.cota(40, 20);
   assert.ok(c.min.y <= suelo + 0.02 && c.min.y >= suelo - 0.3, `${Object.keys(d)}: de ${c.min.y} con el suelo a ${suelo}`);
@@ -132,15 +132,15 @@ test('geometriaVida: la misma entrada da los mismos bytes', () => {
 
 test('obstaculosVida: uno por tronco y por poste, tres en fila por banco y dos por aparcabicis', () => {
  const o = obstaculosVida(TODO);
- assert.equal(o.length, 3 + 3 + 1 + 1 + 1 + 2 + 1);
+ assert.equal(o.length, 3 + 3 + 1 + 1 + 2 + 1);
  assert.deepEqual(o.slice(0, 3), [{ p: [10, 10], r: 0.2 }, { p: [14, 30], r: 0.2 }, { p: [20, 52], r: 0.2 }]);
  const banco = o.slice(3, 6);
  // Mirando al este, el banco va de norte a sur: sus tres círculos, en fila a lo largo de z.
  assert.ok(banco.every(b => b.r === 0.35 && Math.abs(b.p[0] - 30) < 1e-9));
  assert.deepEqual(banco.map(b => Math.round((b.p[1] - 10) * 10) / 10).sort((a, b) => a - b), [-0.6, 0, 0.6]);
- assert.ok(o.slice(6, 9).every(x => x.r === 0.25));
- assert.ok(o.slice(9, 11).every(x => x.r === 0.3 && Math.abs(x.p[1] - 10) < 1e-9), 'el aparcabicis que mira al sur va de este a oeste');
- assert.equal(o[11].r, 0.25);
+ assert.ok(o.slice(6, 8).every(x => x.r === 0.25));
+ assert.ok(o.slice(8, 10).every(x => x.r === 0.3 && Math.abs(x.p[1] - 10) < 1e-9), 'el aparcabicis que mira al sur va de este a oeste');
+ assert.equal(o[10].r, 0.25);
  assert.deepEqual(obstaculosVida(vidaVacia()), []);
 });
 
@@ -276,9 +276,9 @@ test('geometriaVida: una mesa con sus dos sillas, a lo largo de la pared; de lej
 
 test('obstaculosVida: cada mesa, con sus sillas, tres círculos en fila a lo largo de la pared, detrás de todo lo demás', () => {
  const o = obstaculosVida({ ...TODO, mesas: [{ p: [100, 50], rumbo: 0 }] });
- assert.equal(o.length, 12 + 3);
- assert.deepEqual(o.slice(0, 12), obstaculosVida(TODO));
- assert.ok(o.slice(12).every(x => x.r === 0.35 && Math.abs(x.p[1] - 50) < 1e-9));
- assert.deepEqual(o.slice(12).map(x => Math.round((x.p[0] - 100) * 10) / 10).sort((a, b) => a - b), [-0.5, 0, 0.5]);
+ assert.equal(o.length, 11 + 3);
+ assert.deepEqual(o.slice(0, 11), obstaculosVida(TODO));
+ assert.ok(o.slice(11).every(x => x.r === 0.35 && Math.abs(x.p[1] - 50) < 1e-9));
+ assert.deepEqual(o.slice(11).map(x => Math.round((x.p[0] - 100) * 10) / 10).sort((a, b) => a - b), [-0.5, 0, 0.5]);
  assert.equal(obstaculosVida(con({ locales: [BAR] })).length, 0, 'un toldo no estorba: queda por encima');
 });

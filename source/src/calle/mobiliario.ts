@@ -1,4 +1,4 @@
-// Las formas de la vida de la calle —árboles, bancos, papeleras, bocas de metro, paradas, aparcabicis, fuentes, y los toldos,
+// Las formas de la vida de la calle —árboles, bancos, papeleras, paradas, aparcabicis, fuentes, y los toldos,
 // banderolas y mesas de los locales— unidas en una sola geometría, con el color en cada vértice: un material y un dibujo por pasada.
 // Sin WebGL (sirve en Node).
 import * as THREE from 'three';
@@ -233,14 +233,6 @@ function papelera(o: Obra, [x, z]: Punto, t: Terreno) {
  o.pieza(tapa(6), C.tinta, [0, 1, 0], [0.19, 1, 0.19]);
 }
 
-/** Una boca de metro: el poste con el rombo y su banda. */
-function metro(o: Obra, [x, z]: Punto, t: Terreno) {
- o.en(x, t.cota(x, z), z, suerte([x, z])() * Math.PI);
- o.poste(C.blanco, 0, 0, 0.09, -HUNDIDO, 2.5);
- o.pieza(caja(), C.tinta, [0, 2.85, 0], [0.62, 0.62, 0.07], 0, Math.PI / 4);
- o.pieza(caja(), C.blanco, [0, 2.85, 0], [0.78, 0.17, 0.1]);
-}
-
 /** Una parada de autobús: el poste con su bandera. */
 function parada(o: Obra, [x, z]: Punto, t: Terreno) {
  o.en(x, t.cota(x, z), z, suerte([x, z])() * Math.PI);
@@ -315,7 +307,6 @@ export function geometriaVida(d: DatosVida, t: Terreno, detalle = true): THREE.B
  if (!detalle) return o.geometria();
  for (const b of d.bancos) banco(o, b, t);
  for (const p of d.papeleras) papelera(o, p, t);
- for (const p of d.metros) metro(o, p, t);
  for (const p of d.buses) parada(o, p, t);
  for (const b of d.bicis) aparcabicis(o, b, t);
  for (const p of d.fuentes) fuente(o, p, t);
@@ -324,12 +315,12 @@ export function geometriaVida(d: DatosVida, t: Terreno, detalle = true): THREE.B
  return o.geometria();
 }
 
-/** Aquello con lo que choca el cuerpo, en el orden de las listas: troncos, bancos, papeleras, bocas de metro, paradas, aparcabicis, fuentes y mesas. */
+/** Aquello con lo que choca el cuerpo, en el orden de las listas: troncos, bancos, papeleras, paradas, aparcabicis, fuentes y mesas. */
 export function obstaculosVida(d: DatosVida): Obstaculo[] {
  // Lo largo va a lo ancho de hacia donde mira: en fila sobre su eje x, que con rumbo r es (cos r, −sin r).
  const fila = (o: Orientado, { r, en }: { r: number; en: number[] }) => en.map((x): Obstaculo => ({ p: [o.p[0] + x * Math.cos(o.rumbo), o.p[1] - x * Math.sin(o.rumbo) || 0], r }));
  const uno = (r: number) => (p: Punto): Obstaculo => ({ p, r });
- return [...d.arboles.map(uno(CHOQUE.tronco)), ...d.bancos.flatMap(b => fila(b, CHOQUE.banco)), ...d.papeleras.map(uno(CHOQUE.poste)), ...d.metros.map(uno(CHOQUE.poste)),
+ return [...d.arboles.map(uno(CHOQUE.tronco)), ...d.bancos.flatMap(b => fila(b, CHOQUE.banco)), ...d.papeleras.map(uno(CHOQUE.poste)),
   ...d.buses.map(uno(CHOQUE.poste)), ...d.bicis.flatMap(b => fila(b, CHOQUE.bicis)), ...d.fuentes.map(uno(CHOQUE.poste)), ...d.mesas.flatMap(m => fila(m, CHOQUE.mesa))];
 }
 
