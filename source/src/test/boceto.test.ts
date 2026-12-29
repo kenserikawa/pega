@@ -68,3 +68,9 @@ test('acierto: la hoja más cargada se compara en menos de 50 ms', () => {
  const t0 = performance.now(); mide(l, l);
  assert.ok(performance.now() - t0 < 50, `${performance.now() - t0} ms`);
 });
+test('acierto: con tres letras parecidas, sin una no se termina; con las tres y 3 cm de temblor, sí', () => {
+ const RUN = [t(R, 50, -800, -400, -800, 400, -350, 400, -350, 0, -800, 0, -350, -400), t(N, 50, 0, 400, 0, -400, 400, -400, 400, 400), t(V, 50, 600, -400, 600, 400, 900, -400, 900, 400)];
+ for (let i = 0; i < 3; i++) { const a = mide(RUN, RUN.filter((_, k) => k !== i)); assert.ok(!terminada(a), `sin la ${'RUN'[i]}: ${a.valor}`); }
+ const tiembla = RUN.map(x => { const p: number[] = []; for (let i = 0; i + 3 < x.puntos.length; i += 2) for (let k = 0; k <= 8; k++) for (const e of [0, 1]) p.push(Math.round(x.puntos[i + e] + (x.puntos[i + 2 + e] - x.puntos[i + e]) * k / 8 + 30 * (e ? Math.cos(p.length * 0.85) : Math.sin(p.length * 1.05)))); return { ...x, puntos: p }; });
+ const a = mide(RUN, tiembla); assert.ok(terminada(a), `con temblor: ${a.valor}`);
+});

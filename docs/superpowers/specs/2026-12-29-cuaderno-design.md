@@ -23,7 +23,7 @@ Pintar una pared no tiene hoy un final: «nadie sabe cuándo la pieza está comp
 2. **Dibujar.** Hoja apaisada de 4:3 que equivale a 2 × 1,5 m de pared, con los siete colores y las tres boquillas de «Pintar», para que todo boceto se pueda replicar. Deshacer y borrar todo. Se guarda sola a cada trazo.
 3. **Pintar.** «Pintar» entra como hoy, con la última hoja usada ya proyectada. Antes del primer trazo se puede cambiar de hoja o pasar a «Mano alzada». **(C)** No hay un paso más antes de pintar, porque la patrulla ya viene.
 4. **Mientras se pinta** se ve el porcentaje, que cambia al levantar el dedo.
-5. **Terminada.** Al llegar al 70 % sale «Pieza terminada», el boceto se desvanece y cuenta para la obra y la racha. Se puede seguir pintando.
+5. **Terminada.** Al llegar al 80 % sale «Pieza terminada», el boceto se desvanece y cuenta para la obra y la racha. Se puede seguir pintando.
 6. **A medias.** Al salir antes, la pieza queda pendiente: marcada en los mapas y con el boceto en la pared al acercarse. «Pintar» delante de ella dice «Seguir pintando» y la retoma con su boceto.
 
 ```
@@ -45,7 +45,7 @@ Pintar una pared no tiene hoy un final: «nadie sabe cuándo la pieza está comp
 - Cada vez que se empieza un boceto en una pared se abre un **intento**: una pieza nueva, con su identificador, encima de lo que hubiera. Solo suma lo que uno pinta desde entonces: ni lo que ya había en la pared ni lo que pinten otros. Así, repetir el mismo boceto encima de sí mismo obliga a pintarlo otra vez.
 - `cubierto`: cuadraditos del boceto en los que se ve pintura del intento, de su color, a 2 cuadraditos o menos. `fuera`: cuadraditos con pintura del intento a la vista y sin boceto de su color a 2 o menos. **(C)** Dos cuadraditos de margen son unos 9 píxeles en un móvil: menos sería frustrante con el dedo.
 - **(C)** Salirse se perdona en parte, porque en la pared no hay goma ni deshacer: el primer 10 % (sobre los cuadraditos del boceto) no resta y el resto, la mitad. Y nunca resta menos que la mitad de la parte del hueco libre que se ha manchado: sin eso, con un boceto grande de un color bastaría con rellenar la pared. Acierto = `cubierto` − lo mayor de esas dos restas, entre 0 y 100 %.
-- Terminada al 70 %. **(C)** Margen, tamaño, perdón y porcentaje van en `ajustes.ts`, para afinarlos jugando.
+- Terminada al 80 % (era el 70 %; Ken lo subió el 29-12 tras la primera prueba, para que no se salte una letra). **(C)** Margen, tamaño, perdón y porcentaje van en `ajustes.ts`, para afinarlos jugando.
 - Un color equivocado se arregla pintando encima el bueno.
 - En el online, lo que otros pinten encima tapa: a una pieza a medias le baja el porcentaje, y nunca se lo sube.
 - **Una pieza terminada lo es para siempre**, aunque la pisen. Nunca se pierde lo pintado ni lo que ya contó.

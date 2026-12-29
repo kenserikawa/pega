@@ -17,7 +17,7 @@ export const AJUSTES = {
   * Lo que se sale resta `resta` por cada parte, tras perdonar `perdon` de lo que ocupa el boceto. Está terminada desde `termina` (tanto por uno).
   * Una hoja vale con `metros` de trazo, si ocupa `ocupa` de los cuadraditos y no pasa de `trazos` ni de `bytes`.
   */
- boceto: { celda: 30, columnas: 67, filas: 50, margen: 2, perdon: 0.1, resta: 0.5, termina: 0.7, metros: 4, ocupa: 0.05, trazos: 120, bytes: 24_576 },
+ boceto: { celda: 30, columnas: 67, filas: 50, margen: 2, perdon: 0.1, resta: 0.5, termina: 0.8, metros: 4, ocupa: 0.05, trazos: 120, bytes: 24_576 },
  /** El cuaderno: cuántas hojas (la primera, reservada para la pieza de la crew) y si para el tiempo mientras se dibuja (solo en local). */
  cuaderno: { hojas: 4, paraElTiempo: true },
  /** Las piezas a medias: a los `caduca` segundos de juego sin tocarlas las limpian (algo más del doble de cruzar el barrio en bici); en los últimos `avisa` parpadean. `tope`: a la vez. `seVe`: a cuántos metros se ve su boceto. */

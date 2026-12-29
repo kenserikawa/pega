@@ -4,7 +4,7 @@
 
 ## Comprobado
 
-- Suite entera: 1.509 tests, todos bien.
+- Suite entera: 1.510 tests, todos bien.
 - Jugado en Chrome sin ventana, a 1280 × 720 con ratón y a 390 × 844 táctil, sin errores ni avisos en la consola: dibujar la hoja desde el menú, empezarla, salir, verla en los dos mapas, recargar, retomarla y terminarla; empezar otra encima y dejarla caducar; borrar una a medias; cambiar de hoja y a mano alzada; abrir el cuaderno en la acera y que no se abra en la calzada. También a 844 × 390, solo el aspecto.
 - Los testigos, la patrulla y el tráfico estaban parados en las pruebas, para que no cortaran el ciclo.
 
@@ -16,7 +16,7 @@
 | La R y la U, con el mismo temblor | terminada, sin pintar la N |
 | Rellenar la pared de coral con la boquilla ancha | 0 % |
 
-Que se termine sin la N es lo que da el 70 % acordado. Si jugando sabe a poco, se sube `boceto.termina` en `ajustes.ts`.
+Esa prueba se hizo con el 70 %. Ken lo subió al 80 % (`boceto.termina` en `ajustes.ts`) para que no se salte letras. Con «RUN» sin temblor, lo que se saca saltándose una: sin la R, 54,9 %; sin la U, 71,2 %; sin la N, 73,9 %. Una letra que ocupe menos de la quinta parte del boceto aún se podría saltar.
 
 Capturas en `capturas-cuaderno/`.
 

@@ -226,6 +226,6 @@ test('al pintar con boceto se ve cuánto se lleva, qué hoja es y, si ya está e
  assert.match(b, /<button[^>]*>[^<]*Mano alzada/); assert.doesNotMatch(b, /Dejarla| %/);
  assert.doesNotMatch(pintar('Crear', { ...PANEL, hoja: null }), /calle-crear-hoja/);
 });
-test('el porcentaje no dice 70 % antes de estar terminada', () => {
- assert.match(pintar('Crear', { ...PANEL, hoja: { nombre: 'Hoja 2', cambiar: null, valor: 0.699, dejar: null } }), /69 %/);
+test('el porcentaje no dice 80 % antes de estar terminada', () => {
+ assert.match(pintar('Crear', { ...PANEL, hoja: { nombre: 'Hoja 2', cambiar: null, valor: 0.799, dejar: null } }), /79 %/);
 });
