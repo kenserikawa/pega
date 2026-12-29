@@ -161,6 +161,7 @@ test('el indicador dice cuánta gente hay o qué pasa', () => {
  assert.deepEqual(letrero(vista('conectando'), cortada), cortada, 'mientras lo reintenta no parpadea');
  assert.equal(letrero(vista('conectando'), { tipo: 'gente', texto: '3 en la calle' }), null);
  assert.deepEqual(letrero(vista('rechazada'), null), { tipo: 'clave', texto: 'Clave incorrecta' });
+ assert.deepEqual(letrero(vista('vieja'), null), { tipo: 'vieja', texto: 'Hay una versión nueva: recarga la página', corto: 'Recarga la página' });
 });
 test('una lista que no cambia sigue siendo la misma', () => {
  const a = { id: 'a' }, antes = [a], f: Record<string, string> = { x: '1' };

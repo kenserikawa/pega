@@ -1,7 +1,8 @@
 // La conexión con el servidor: se abre, se presenta y, si se corta, vuelve a intentarlo cada vez más tarde. No sabe de marcas.
 import { type DelNavegador, type DelServidor, leerDelServidor } from '../../comun/protocolo.ts';
 
-export type EstadoRed = 'apagada' | 'conectando' | 'conectada' | 'sin-conexion' | 'rechazada';
+/** `rechazada`: por la clave. `vieja`: la página habla otra versión que el servidor. */
+export type EstadoRed = 'apagada' | 'conectando' | 'conectada' | 'sin-conexion' | 'rechazada' | 'vieja';
 export interface Reloj { ahora(): number; poner(f: () => void, ms: number): unknown; quitar(id: unknown): void }
 export const RELOJ: Reloj = { ahora: () => Date.now(), poner: (f, ms) => setTimeout(f, ms), quitar: id => clearTimeout(id as number) };
 
@@ -49,7 +50,7 @@ export class Conexion {
 
  /** Lo rechazado se queda rechazado: hasta recargar no va a cambiar. */
  apagar(): void {
-  if (this.estado === 'rechazada') return;
+  if (this.estado === 'rechazada' || this.estado === 'vieja') return;
   this.soltar();
   this.cambiar('apagada');
  }
@@ -116,7 +117,7 @@ export class Conexion {
   if (m.t === 'fuera') {
    if (m.motivo === 'clave' || m.motivo === 'version') {
     this.soltar();
-    return this.cambiar('rechazada');
+    return this.cambiar(m.motivo === 'version' ? 'vieja' : 'rechazada');
    }
    this.intentos = Math.ceil(Math.log2(ESPERA_MAX));
    return this.reintentar();

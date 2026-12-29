@@ -38,6 +38,7 @@ const DIBUJO: Record<Letrero['tipo'], React.ReactNode> = {
  gente: <><circle cx="8" cy="7" r="3.5" /><path d="M2 20v-3a6 6 0 0 1 12 0v3M15 4a3.5 3.5 0 0 1 0 6.5M17 13a6 6 0 0 1 5 5v2" /></>,
  espera: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>,
  corte: <path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 10a4 4 0 0 1 0 8zM3 3l18 18" />,
+ vieja: <path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" />,
  clave: <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2" />,
 };
 

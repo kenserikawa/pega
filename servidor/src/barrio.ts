@@ -12,8 +12,8 @@ export type Ficha = { autor: string | null; cuadros: string[]; ip: string };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
 type Opciones = { clave: string | null; ahora: () => number; conexiones: () => Conexion[];
- /** Otro tope para un cuadro, en las pruebas. */
- maxCuadro?: number };
+ /** Otro tope para un cuadro y otro azar (de 0 a 1), en las pruebas. */
+ maxCuadro?: number; azar?: () => number };
 
 const TABLAS = [
  'marcas (cuadro TEXT, n INTEGER, tipo TEXT, id TEXT, autor TEXT, fecha INTEGER, datos TEXT, PRIMARY KEY (cuadro, n))',
@@ -30,6 +30,7 @@ const MAX_CUADRO = 8 * 2 ** 20;        // de texto, en lo que se ve de un cuadro
 const SOBRE = 100;                     // lo que ocupan, en el cuadro hecho, la n y el autor de una marca
 const PESO_VACIO = 500;                // lo que se cuenta por un cuadro sin nada
 const BLOQUE = 100;                    // cuántas n se reservan de una vez
+const APUNTE = 50;                     // de cuántos en cuántos se apuntan los mensajes del día
 const PRISA = { mensajes: 60, ms: 10_000 };
 const REINTENTO = 60;                  // segundos, si no se ha podido guardar
 const HORA = 3_600_000, DIA = 24 * HORA;
@@ -85,6 +86,7 @@ export class Barrio {
  private tope = 0;
  /** Se lee como mucho una vez cada vez que despierta, y al presentarse alguien: para lo demás no hace falta. */
  private quien: string | null = null;
+ private gasto: { dia: number; mensajes: number } | null = null;
 
  constructor(sql: Sql, zona: Indice, opciones: Opciones) {
   this.sql = sql;
@@ -93,8 +95,36 @@ export class Barrio {
   for (const t of TABLAS) sql.exec(`CREATE TABLE IF NOT EXISTS ${t} WITHOUT ROWID`);
  }
 
+ /**
+  * Mensajes que han llegado hoy (el día acaba a las 00:00 UTC, como el cupo de Cloudflare), más o menos: hacia los 80.000 se
+  * equivoca en unos 2.000. Se lee de la base una vez cada vez que despierta; después, está en memoria.
+  */
+ get gastado(): number {
+  const dia = Math.floor(this.opciones.ahora() / DIA);
+  if (!this.gasto) {
+   const [fila] = this.sql.exec("SELECT valor FROM ajustes WHERE clave = 'gasto'");
+   this.gasto = fila ? JSON.parse(String(fila.valor)) as { dia: number; mensajes: number } : { dia, mensajes: 0 };
+  }
+  if (this.gasto.dia !== dia) this.gasto = { dia, mensajes: 0 };
+  return this.gasto.mensajes;
+ }
+
+ /**
+  * Un mensaje, o alguien que conecta. Se apuntan 50 de golpe una de cada 50 veces, al azar: escribir cada uno gastaría el cupo de
+  * filas, y lo que se llevara en memoria se perdería cada vez que el objeto se duerme. No lanza nunca.
+  */
+ contar(): void {
+  if ((this.opciones.azar ?? Math.random)() >= 1 / APUNTE) return;
+  try {
+   const mensajes = this.gastado + APUNTE;
+   this.gasto!.mensajes = mensajes;
+   this.sql.exec("INSERT INTO ajustes (clave, valor) VALUES ('gasto', ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor", JSON.stringify(this.gasto));
+  } catch { /* sin base no hay cuenta, pero lo demás sigue */ }
+ }
+
  /** Los de una conexión se atienden de uno en uno y en orden. No lanza nunca. */
  recibir(c: Conexion, texto: string): Promise<void> {
+  this.contar();
   const e = this.estado(c);
   if (e.expulsada) return Promise.resolve();
   const m = leerDelNavegador(texto);
