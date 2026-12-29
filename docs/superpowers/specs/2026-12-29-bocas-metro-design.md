@@ -25,20 +25,25 @@ Tamaño por fuera: 3,2 × 6 m; donde no cabe, 2,6 × 5 m.
 
 ## Dónde
 
-Medido sobre la acera del juego, con 0,2 m de margen por cada lado y 1,2 m de paso libre por un costado.
+Corregido al hacer el plan, con las escaleras de OpenStreetMap (consulta a Overpass del 29-12-2026). Tres de las que dábamos por bocas son **ascensores**: la segunda de Ventura Rodríguez, la segunda de Callao y la de (−73, 77), que contábamos como Noviciado. Se quitan: quedan **13 bocas**. El punto de OpenStreetMap es el pie de la escalera, así que la boca va hacia donde sube.
 
-| Boca | Sitio |
-|---|---|
-| Ventura Rodríguez (2), Plaza de España (3), Tribunal, Gran Vía, Noviciado (−73, 77) | donde está |
-| Callao | dos bocas a menos de 5 m: queda una |
-| Argüelles, Bilbao, Santo Domingo | se mueven unos 2 m |
-| Noviciado (80, −19), la principal | donde está, de 2,6 × 5 m |
-| Noviciado (77, 116) | su acera es muy estrecha: cruza a la de enfrente, a unos 14 m, cerca de (88, 108) |
-| San Bernardo | hoy está mal, en una isleta en mitad de la calzada: a unos 14 m, cerca de (211, −494) |
+| Boca | Centro | Rumbo de la salida | Frente a la real |
+|---|---|---|---|
+| Argüelles | −633,5, −567,1 | 27° | a 2,8 m |
+| Ventura Rodríguez | −436,3, −207,8 | a lo largo de Princesa | en su sitio; el giro no viene en OpenStreetMap |
+| Plaza de España, Reyes | −198,4, 180,8 | 123° | a 1,2 m |
+| Plaza de España, Princesa | −217,9, 179,9 | −129° | en su sitio |
+| Plaza de España, Coliseum | −184,5, 216,2 | 50° | en su sitio |
+| Noviciado (2,6 × 5 m) | 81, −21,6 | 166° | en su sitio |
+| Noviciado, Ministerio de Justicia | 87,7, 108,3 | −4° | a 15,6 m, en la acera de enfrente |
+| San Bernardo | 181,2, −468,5 | 102° | a 43 m: la primera acera ancha dentro del barrio |
+| Bilbao | 515,4, −372,2 | −64° | a 28 m, por lo mismo |
+| Tribunal | 618,3, −36,8 | −163° | en su sitio |
+| Gran Vía | 546,1, 575,9 | 85° | en su sitio |
+| Callao | 192,7, 535,1 | −134° | en su sitio |
+| Santo Domingo | 54,5, 424,4 | 50° | a 19 m, por lo mismo |
 
-Son 15 bocas. Los sitios y el giro quedan escritos en `metro.ts`, no se calculan jugando.
-
-**Hacia dónde mira cada una:** como en la realidad si OpenStreetMap trae la escalera; si no, a lo largo de la acera. En el resultado se dirá cuáles son de cada tipo.
+Rumbo: 0° mira a +z (sur) y 90° a +x (este). Medido con 0,2 m de margen, 1,6 m libres delante y 1,2 m de paso por un costado. Queda escrito en `metro.ts`; no se calcula jugando.
 
 ## Cómo se comporta
 
@@ -46,7 +51,7 @@ Son 15 bocas. Los sitios y el giro quedan escritos en `metro.ts`, no se calculan
 - Los coches no cambian: nada pisa la calzada.
 - T aparece al acercarse a la entrada, no por detrás de la barandilla.
 - Al llegar se sale por la entrada, de espaldas a ella y mirando a la calle, como quien acaba de subir. El arco no puede tapar al muñeco.
-- Una lata que caiga al hueco no se queda flotando.
+- Las latas y las pizzas tampoco entran: rebotan fuera, como en cualquier obstáculo.
 - En los mapas, el rombo va donde está la boca nueva.
 - No se puede pintar ni pegar en ellas, de momento.
 
@@ -64,11 +69,11 @@ Bajar la escalera y Noviciado por dentro. La boca principal de Noviciado queda p
 ## Decidido por Claude, a corregir por Ken
 
 - Las medidas, y que haya dos tamaños.
-- Una sola boca en Callao.
+- Quitar los tres ascensores, también de los mapas.
 - La segunda de Noviciado, en la acera de enfrente.
 - El rombo, rojo y azul como el de verdad, aunque en la calle casi todo sea azul y blanco.
 
 ## Comprobaciones
 
 - Con pruebas: cada boca cabe entera en la acera, sin calzada, casas, árboles ni bancos, y deja paso; se llega bien a las diez estaciones; no se atraviesan; el hueco no cambia dónde hay calzada.
-- Jugando, en escritorio y a tamaño móvil: las 15 por delante, por detrás, de lejos y desde el aire; en cuesta, sin rendijas entre el murete y el suelo; policía y gente rodeándolas.
+- Jugando, en escritorio y a tamaño móvil: las 13 por delante, por detrás, de lejos y desde el aire; en cuesta, sin rendijas entre el murete y el suelo; policía y gente rodeándolas.
