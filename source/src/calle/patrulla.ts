@@ -181,7 +181,7 @@ export class Patrulla {
  private libre: Agente | null = null;
  private bloqueado = 0;
  /** El policía que te ha echado otro jugador, desde que deja de perseguirte: cuánto lleva, cómo busca por dónde irse, si va al coche y si ya `anda`. */
- private seVa: { t: number; g: ReturnType<typeof buscarAndando> | null; alCoche: boolean; anda: boolean } | null = null;
+ private seVa: { t: number; g: ReturnType<typeof buscarAndando> | null; alCoche: boolean; anda: boolean; coche: Punto | null } | null = null;
  private prestado = false;
  /** Dónde está el coche al que vuelve el prestado, si se ve. */
  casa: Punto | null = null;
@@ -375,8 +375,10 @@ export class Patrulla {
 
  /** El prestado te ha dejado: busca por dónde irse, se va y se quita. */
  private despedir(dt: number, jugador: Punto) {
-  const caza = this.caza!, q = this.seVa ??= { t: 0, g: null, alCoche: !!this.casa, anda: false }, a = caza.agentes[0];
+  const caza = this.caza!, q = this.seVa ??= { t: 0, g: null, alCoche: !!this.casa, anda: false, coche: null }, a = caza.agentes[0];
   const acaba = () => { this.caza = this.seVa = null; this.prestado = false; this.polis = []; };
+  // El coche se ha ido sin él: a otra parte, con su tiempo entero.
+  if (q.anda && q.alCoche && (!this.casa || lejos(this.casa, q.coche!) > CELDA)) Object.assign(q, { t: 0, g: null, alCoche: false, anda: false });
   if (!q.anda) {
    if (!caza.parar(dt)) return;
    q.t += dt;
@@ -390,6 +392,7 @@ export class Patrulla {
     if (!r.value && q.alCoche) { q.alCoche = false; q.g = null; return; }
     caza.irse(r.value?.camino.filter(p => libre(this.m, p)) ?? []);
     q.anda = true;
+    q.coche = casa;
     return;
    }
    if (q.t >= AJUSTES.cebo.seVa) acaba();

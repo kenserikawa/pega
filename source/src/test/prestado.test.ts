@@ -131,3 +131,17 @@ test('recibirlo ya en el suelo: lo deja en el acto y se va', () => {
  assert.deepEqual(correr(x, 61, PARED, {}, () => x.libreDelTodo).nombres, []);
  assert.ok(x.libreDelTodo);
 });
+
+test('si el coche se va cuando ya iba hacia él, se aleja: no se quita delante de nadie', () => {
+ for (const luego of [null, LEJOS] as const) {
+  const x = prestada();
+  x.casa = [POLI[0], POLI[1]];
+  correr(x, 10, PARED, {}, () => x.estado.fase === 'calma');
+  correr(x, 1, PARED);
+  x.casa = luego && [luego[0], luego[1]];
+  let ultimo = x.estado.agentes[0].p;
+  const { t } = correr(x, 60, PARED, {}, () => { ultimo = x.estado.agentes[0]?.p ?? ultimo; return x.libreDelTodo; });
+  assert.ok(x.libreDelTodo && t <= AJUSTES.cebo.seVa + 0.1, `${t} s`);
+  assert.ok(lejos(ultimo, PARED) > 15, `se quita a ${lejos(ultimo, PARED)} m`);
+ }
+});

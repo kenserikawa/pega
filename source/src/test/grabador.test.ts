@@ -182,3 +182,12 @@ test('con prisa, aunque el servidor no lo pida: el primero con policía ya anunc
  g.deprisa();
  assert.deepEqual(conPolicia(g, 40_100, 45_000, recta, t => foto(poli(1, t))), []);
 });
+
+test('la prisa acaba con la persecución: mientras el policía se va, al ritmo del servidor', () => {
+ const g = nuevo(2);
+ g.deprisa();
+ conPolicia(g, 0, 5000, quieto, t => foto(poli(1, t * 0.005)));
+ const r = conPolicia(g, 5100, 30_000, quieto, t => ({ ...foto(poli(1, t * 0.001)), fase: 'vuelta' }));
+ assert.ok(r.every(x => x.cada === 2));
+ assert.equal(r.at(-1)!.t - r.at(-2)!.t, 2000);
+});

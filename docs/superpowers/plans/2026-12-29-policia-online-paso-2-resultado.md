@@ -30,3 +30,16 @@ Cada simulación paró a los 40 s, sin recorrer todas las paredes, y no son las 
 - Una patrulla de cada tres viene en moto, y esa no se separa.
 - El policía de quien pinta tarda hasta 60 s en volver al coche si está lejos (el diseño decía 30 s, que es lo que tarda en quitarse si no hay coche). Mientras, a quien pinta no le viene otra patrulla.
 - Si el camino al coche no aparece en 3 s de búsqueda, se aleja en vez de volver.
+
+## Lo que queda de la revisión final
+
+Se corrigieron dos fallos: el policía se esfumaba a la vista si el coche se iba cuando ya caminaba hacia él, y se seguía mandando cada 0,5 s mientras se iba. Quedan sin arreglar, por raros o leves:
+
+- Si quien pinta se está moviendo al dar el policía, un tercero deja de verlo hasta 0,8 s.
+- Si el otro dice que no, el testigo que estaba llamando a la policía ya no llama.
+- Si un vigilante te tumba justo en las décimas que tarda la respuesta, el policía prestado te puede detener además.
+- Si te atropellan en ese mismo momento, el policía se va andando en vez de volver al coche.
+- Si quien huye le tira una lata a un policía justo cuando se va a por otro, la lata se pierde.
+- Si se sube a la vista aérea durante la espera, el policía se pierde. Hoy no se puede: desde la calle no se sube.
+
+El regreso al coche de otro jugador solo está comprobado con pruebas, no visto en el navegador.

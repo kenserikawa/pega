@@ -1362,7 +1362,7 @@ export class Escena {
 
  /** Si te ve pintar un policía de los que persiguen a otro, se le pide. */
  private hacerDeCebo(dt: number) {
-  const x = this.patrulla, yo = this.jugador.p, coche = this.vistos.find(v => v.quien === this.deQuien)?.policia?.vehiculos.find(v => v.clase === 'coche');
+  const x = this.patrulla, yo = this.jugador.p, coche = this.vistos.find(v => v.quien === this.deQuien)?.policia?.vehiculos.find(v => v.clase === 'coche' && v.gesto === 'sin'); // con ellos dentro, ya se va
   const puedo = !!this.alPedirPoli && !!this.creacion?.entra && !this.atropello && !this.reaparicion && (!x || x.libreDelTodo);
   const pide = this.cebo.avanzar(dt, puedo, () => quienMeVe(yo, this.vistos, p => seVe(this.mundo(), yo, p, AJUSTES.cebo.ve), q => this.retrasoDe?.(q) ?? Infinity, q => this.cebo.vetado(q)));
   if (pide) this.alPedirPoli!(pide.quien, pide.poli);

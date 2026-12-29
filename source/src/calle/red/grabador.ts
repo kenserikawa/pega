@@ -113,7 +113,7 @@ export class Grabador {
    seguir(this.polis, foto.polis, m.t);
    seguir(this.vehiculos, foto.vehiculos, m.t);
   }
-  else if (this.prisa) { this.prisa = false; this.cola = Infinity; }
+  if (this.prisa && (!foto || foto.fase === 'vuelta')) { this.prisa = false; this.cola = Infinity; }
   if (this.avisar) {
    this.avisar = false;
    this.hechas = [m];
