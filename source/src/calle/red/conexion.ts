@@ -1,8 +1,11 @@
 // La conexión con el servidor: se abre, se presenta y, si se corta, vuelve a intentarlo cada vez más tarde. No sabe de marcas.
 import { type DelNavegador, type DelServidor, leerDelServidor } from '../../comun/protocolo.ts';
 
-/** `rechazada`: por la clave. `vieja`: la página habla otra versión que el servidor. */
-export type EstadoRed = 'apagada' | 'conectando' | 'conectada' | 'sin-conexion' | 'rechazada' | 'vieja';
+/** `rechazada`: por la clave. `vieja`: la página habla otra versión que el servidor. `sin-cuenta`: la sesión no vale. `no-invitada`: la cuenta aún no puede entrar. */
+export type EstadoRed = 'apagada' | 'conectando' | 'conectada' | 'sin-conexion' | 'rechazada' | 'vieja' | 'sin-cuenta' | 'no-invitada';
+/** Con los que ya no se reintenta: hasta recargar, o hasta entrar con otra cuenta, no va a cambiar. */
+const FINALES: EstadoRed[] = ['rechazada', 'vieja', 'sin-cuenta', 'no-invitada'];
+const POR_MOTIVO: Partial<Record<string, EstadoRed>> = { clave: 'rechazada', version: 'vieja', cuenta: 'sin-cuenta', invitado: 'no-invitada' };
 export interface Reloj { ahora(): number; poner(f: () => void, ms: number): unknown; quitar(id: unknown): void }
 export const RELOJ: Reloj = { ahora: () => Date.now(), poner: (f, ms) => setTimeout(f, ms), quitar: id => clearTimeout(id as number) };
 
@@ -19,7 +22,7 @@ export class Conexion {
  alEstado: (e: EstadoRed) => void = () => {};
  alRecibir: (m: DelServidor) => void = () => {};
  private url: string;
- private hola: () => DelNavegador;
+ private hola: () => DelNavegador | Promise<DelNavegador | null>;
  private crear: (url: string) => WebSocket;
  private reloj: Reloj;
  private azar: () => number;
@@ -35,7 +38,8 @@ export class Conexion {
  private faltan: boolean[] = [];
  private envios: number[] = [];
 
- constructor(url: string, hola: () => DelNavegador, { crear = u => new WebSocket(u), reloj = RELOJ, azar = Math.random }:
+ /** `hola`: con lo que se presenta. Si tarda (hay que renovar la sesión), se espera; null, no hay sesión; si lanza, se reintenta. */
+ constructor(url: string, hola: () => DelNavegador | Promise<DelNavegador | null>, { crear = u => new WebSocket(u), reloj = RELOJ, azar = Math.random }:
  { crear?: (url: string) => WebSocket; reloj?: Reloj; azar?: () => number } = {}) {
   this.url = url;
   this.hola = hola;
@@ -50,7 +54,7 @@ export class Conexion {
 
  /** Lo rechazado se queda rechazado: hasta recargar no va a cambiar. */
  apagar(): void {
-  if (this.estado === 'rechazada' || this.estado === 'vieja') return;
+  if (FINALES.includes(this.estado)) return;
   this.soltar();
   this.cambiar('apagada');
  }
@@ -87,8 +91,16 @@ export class Conexion {
   try {
    const ws = this.ws = this.crear(this.url);
    ws.onopen = () => {
-    this.mandar(this.hola());
-    this.vigilar();
+    const presentar = (m: DelNavegador | null) => {
+     if (this.ws !== ws) return;
+     if (!m) { this.soltar(); return this.cambiar('sin-cuenta'); }
+     this.mandar(m);
+     this.vigilar();
+    };
+    let hola;
+    try { hola = this.hola(); } catch { return this.reintentar(); }
+    if (hola instanceof Promise) hola.then(presentar, () => { if (this.ws === ws) this.reintentar(); });
+    else presentar(hola);
    };
    ws.onmessage = e => this.recibir(e.data);
    ws.onclose = () => this.reintentar();
@@ -115,9 +127,10 @@ export class Conexion {
   const m = typeof datos === 'string' ? leerDelServidor(datos) : null;
   if (!m) return;
   if (m.t === 'fuera') {
-   if (m.motivo === 'clave' || m.motivo === 'version') {
+   const final = POR_MOTIVO[m.motivo];
+   if (final) {
     this.soltar();
-    return this.cambiar(m.motivo === 'version' ? 'vieja' : 'rechazada');
+    return this.cambiar(final);
    }
    this.intentos = Math.ceil(Math.log2(ESPERA_MAX));
    return this.reintentar();

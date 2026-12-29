@@ -207,6 +207,8 @@ export class Muneco {
  private puesto: { m: THREE.Mesh; deja: () => number }[] = [];
  /** Algo que lleva encima y se desvanece con él (su material, que ha de ser solo suyo, tiene que ser transparente). `deja`: su propia opacidad, si no va siempre entero. */
  llevar(hueso: string, m: THREE.Mesh, deja = () => 1): void { this.hueso(hueso).add(m); this.puesto.push({ m, deja }); }
+ /** Deja de llevarlo. */
+ soltar(m: THREE.Mesh): void { m.removeFromParent(); this.puesto = this.puesto.filter(x => x.m !== m); }
 
  /** De 1 (entero) a 0 (no se dibuja). A medias va en la capa de los trazos, que no entra en la pasada de contornos; con `silueta`, el contorno se queda. */
  opacidad(o: number, silueta = false): void {

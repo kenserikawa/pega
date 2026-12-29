@@ -2,8 +2,9 @@
 // web y el servidor; cómo se dibuja cada cosa está en calle/atuendo.ts. El primero de cada lista es «nada».
 export const ATUENDO = {
  gorro: ['Nada', 'Gorra', 'Gorro de lana', 'Chistera', 'Cono de obra', 'Caja de pizza'],
- mochila: ['Nada', 'Mochila', 'Caja de reparto', 'Alas de cartón', 'Extintor'],
- extra: ['Nada', 'Gafas de sol', 'Nariz de payaso', 'Capa', 'Paloma al hombro'],
+ // encima de la mochila de las latas, que no cambia: lleva dentro las latas de verdad
+ mochila: ['Nada', 'Banderín', 'Alas de cartón', 'Capa'],
+ extra: ['Nada', 'Gafas de sol', 'Nariz de payaso', 'Paloma al hombro'],
 } as const;
 export type Parte = keyof typeof ATUENDO;
 export const PARTES = Object.keys(ATUENDO) as Parte[];

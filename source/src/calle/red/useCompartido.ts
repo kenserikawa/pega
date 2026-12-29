@@ -12,6 +12,7 @@ import { type DeQuien, Turno } from './turno.ts';
 import type { Muestra } from '../../comun/recorrido.ts';
 import { Conexion, RELOJ, type Reloj } from './conexion.ts';
 import { claveDeAcceso, enLinea, secretoPropio, SERVIDOR } from './servidor.ts';
+import { HAY_CUENTAS } from '../../cuenta/config.ts';
 
 const AIRE_MS = 30_000, OCULTA_MS = 60_000, MOVER_MS = 1000, APUNTAR_MS = 100;
 const NADA: Vista = { posters: [], pegatinas: [], piezas: [], firmas: {}, estado: 'apagada', gente: 0, pendientes: 0, esperandoCupo: false };
@@ -49,11 +50,15 @@ export class Presencia {
 
 /** `corto`: lo que se ve en una pantalla estrecha, donde el texto entero taparía otras cosas; quien no ve lo oye entero. */
 export type Letrero = { tipo: 'gente' | 'espera' | 'corte' | 'clave' | 'vieja'; texto: string; corto?: string };
+/** Quién entra, con cuentas: `id`, el de la cuenta (si cambia, se vuelve a conectar); `token`, el de la sesión, o null si ya no hay. */
+export type Acceso = { id: string; token: () => Promise<string | null> };
 
 /** Lo que dice el indicador; null si nada. `antes`: lo que decía. */
 export function letrero(v: Pick<Vista, 'estado' | 'gente' | 'esperandoCupo'>, antes: Letrero | null): Letrero | null {
  switch (v.estado) {
   case 'rechazada': return { tipo: 'clave', texto: 'Clave incorrecta' };
+  case 'sin-cuenta': return { tipo: 'clave', texto: 'La sesión ha caducado: vuelve a iniciarla en el menú', corto: 'Sesión caducada' };
+  case 'no-invitada': return { tipo: 'clave', texto: 'El online todavía no está abierto para tu cuenta', corto: 'Aún no está abierto' };
   case 'vieja': return { tipo: 'vieja', texto: 'Hay una versión nueva: recarga la página', corto: 'Recarga la página' };
   case 'sin-conexion': return { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego', corto: 'Sin conexión' };
   case 'conectando': return antes?.tipo === 'corte' ? antes : null; // lo está reintentando
@@ -83,12 +88,17 @@ const almacenLocal = (): Storage | null => { try { return localStorage; } catch 
 /** `otra`: juega otra pestaña; `jugarAqui` se lo quita. */
 export type Compartida = { vista: Vista; red: Compartido; directo: Directo; otra: boolean; jugarAqui: () => void };
 
-/** null sin servidor, sin ?online=1 o sin clave: todo se queda en este navegador. */
-export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null, miPolicia: () => Foto | null): Compartida | null {
+/**
+ * null si todo se queda en este navegador: sin servidor; con cuentas, sin `acceso` (no se ha elegido jugar online, o no hay sesión); sin
+ * cuentas, sin ?online=1 o sin clave.
+ */
+export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null, miPolicia: () => Foto | null, acceso: Acceso | null = null): Compartida | null {
  const [clave] = useState(() => {
   const clave = SERVIDOR ? claveDeAcceso() : ''; // se quita de la dirección aunque no se vaya a usar
-  return enLinea() ? clave : '';
+  return !HAY_CUENTAS && enLinea() ? clave : '';
  });
+ const cuenta = HAY_CUENTAS && SERVIDOR ? acceso?.id ?? '' : '', pide = useRef(acceso);
+ pide.current = acceso;
  const [partes, setPartes] = useState<{ red: Compartido; conexion: Conexion; directo: Directo } | null>(null);
  const [turno] = useState(() => new Turno()), [deQuien, setDeQuien] = useState<DeQuien>('libre');
  const [vista, setVista] = useState(NADA);
@@ -98,9 +108,11 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
  llevo.current = miPolicia;
 
  useEffect(() => {
-  if (!zona || !clave) return;
+  if (!zona || !(clave || cuenta)) return;
   const secreto = secretoPropio(almacenLocal());
-  const conexion = new Conexion(SERVIDOR, () => ({ t: 'hola', version: VERSION, secreto, clave }));
+  const conexion = new Conexion(SERVIDOR, cuenta
+   ? async () => { const token = await pide.current?.token(); return token ? { t: 'hola', version: VERSION, secreto, clave: '', token } : null; }
+   : () => ({ t: 'hola', version: VERSION, secreto, clave }));
   const red = new Compartido(almacenAlAbrirse(), conexion, indiceDe(zona));
   red.alCambiar = v => setVista(a => ({
    ...v, posters: igualQue(a.posters, v.posters), pegatinas: igualQue(a.pegatinas, v.pegatinas), piezas: igualQue(a.piezas, v.piezas), firmas: igualQue(a.firmas, v.firmas),
@@ -115,7 +127,7 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
    setPartes(null);
    setVista(NADA);
   };
- }, [zona, clave]);
+ }, [zona, clave, cuenta]);
 
  // En la calle juega una sola pestaña.
  useEffect(() => {

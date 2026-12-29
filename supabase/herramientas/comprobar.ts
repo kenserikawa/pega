@@ -1,0 +1,79 @@
+// Comprueba el proyecto de Supabase de verdad con dos cuentas de prueba (de correo y contraseña, que solo existen para esto): que
+// cada cual solo toca lo suyo, que sin pagar no hay aspecto, que la racha no se puede inflar y que el servidor acepta sus tokens.
+//   SUPABASE_URL=… SUPABASE_CLAVE=… CUENTA_A=correo:contraseña CUENTA_B=correo:contraseña \
+//     node --experimental-strip-types supabase/herramientas/comprobar.ts
+// Antes de empezar, las dos cuentas tienen que estar sin apodo, sin pago y sin racha (lo deja así al acabar, salvo el apodo).
+import assert from 'node:assert/strict';
+import { Cuentas } from '../../servidor/src/cuenta.ts';
+
+const { SUPABASE_URL: URL_ = '', SUPABASE_CLAVE: CLAVE = '', CUENTA_A = '', CUENTA_B = '' } = process.env;
+if (!URL_ || !CLAVE || !CUENTA_A || !CUENTA_B) throw new Error('Faltan SUPABASE_URL, SUPABASE_CLAVE, CUENTA_A o CUENTA_B');
+
+type Sesion = { token: string; id: string };
+async function entrar(cuenta: string): Promise<Sesion> {
+ const [email, ...resto] = cuenta.split(':');
+ const r = await fetch(`${URL_}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: CLAVE, 'content-type': 'application/json' }, body: JSON.stringify({ email, password: resto.join(':') }) });
+ const x = await r.json() as { access_token?: string; user?: { id: string } };
+ assert.ok(r.ok && x.access_token && x.user, `no se ha podido entrar con ${email}`);
+ return { token: x.access_token, id: x.user.id };
+}
+/** Una llamada a la base con el token de `s` (o sin sesión): el estado y lo que contesta. */
+async function base(s: Sesion | null, ruta: string, init: { method?: string; body?: unknown } = {}) {
+ const r = await fetch(`${URL_}/rest/v1/${ruta}`, { method: init.method ?? 'GET', body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  headers: { apikey: CLAVE, 'content-type': 'application/json', prefer: 'return=representation', ...(s && { authorization: `Bearer ${s.token}` }) } });
+ const texto = await r.text();
+ return { estado: r.status, datos: texto ? JSON.parse(texto) : null };
+}
+const paso = (texto: string) => console.log('✓', texto);
+
+const a = await entrar(CUENTA_A), b = await entrar(CUENTA_B), apodo = 'prueba_' + Math.floor(Math.random() * 1e6);
+const cuentas = new Cuentas({ url: URL_, clave: CLAVE });
+
+assert.deepEqual(await cuentas.comprobar(a.token).then(x => x?.id), a.id);
+assert.equal(await cuentas.comprobar(a.token.slice(0, -3) + 'abc'), null);
+paso('el servidor reconoce el token de verdad y rechaza uno retocado');
+
+let mio = await base(a, 'perfiles?select=*');
+assert.equal(mio.estado, 200);
+assert.equal(mio.datos.length, 1, 'cada cual solo ve su fila');
+assert.equal(mio.datos[0].id, a.id);
+assert.deepEqual(await cuentas.entrar(a.token), { si: false, motivo: 'cuenta' });
+paso('el perfil nace con la cuenta, solo se ve el propio y sin apodo no se entra');
+
+for (const malo of ['ab', 'con espacio', 'x'.repeat(17), 'ñandú', '<b>hola</b>'])
+ assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { apodo: malo } })).estado, 400, malo);
+assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { apodo } })).estado, 200);
+assert.equal((await base(b, `perfiles?id=eq.${b.id}`, { method: 'PATCH', body: { apodo: apodo.toUpperCase() } })).estado, 409, 'el mismo apodo con otras mayúsculas');
+assert.equal((await base(b, `perfiles?id=eq.${b.id}`, { method: 'PATCH', body: { apodo: apodo + 'b' } })).estado, 200);
+paso('el apodo: de 3 a 16 letras, números o _, y único sin mirar mayúsculas');
+
+assert.deepEqual((await base(b, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { apodo: 'robado' } })).datos, [], 'no cambia el de otro');
+assert.deepEqual((await base(b, `perfiles?id=eq.${a.id}&select=apodo`)).datos, [], 'ni lo lee');
+for (const campo of [{ pago: true }, { record: 999 }, { racha: 999 }, { id: b.id }])
+ assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: campo })).estado, 403, JSON.stringify(campo));
+assert.equal((await base(a, 'perfiles', { method: 'POST', body: { id: a.id } })).estado, 403);
+assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'DELETE' })).estado, 403);
+assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { aspecto: '120' } })).estado, 400, 'sin pagar no hay aspecto');
+paso('nadie toca lo de otro, ni su pago, ni su récord; sin pagar no se guarda un aspecto');
+
+for (const ruta of ['perfiles?select=apodo', 'rpc/marcador', 'rpc/racha_pieza', 'rpc/racha_perdida']) {
+ const r = await base(null, ruta, ruta.startsWith('rpc') ? { method: 'POST', body: {} } : {});
+ assert.ok(r.estado === 401 || r.estado === 403 || r.estado === 404, `${ruta} sin sesión: ${r.estado}`);
+}
+paso('sin sesión no se lee ni se llama nada');
+
+assert.deepEqual((await base(a, 'rpc/racha_pieza', { method: 'POST', body: {} })).datos, [{ racha: 1, record: 1 }]);
+assert.deepEqual((await base(a, 'rpc/racha_pieza', { method: 'POST', body: {} })).datos, [{ racha: 1, record: 1 }], 'la segunda, seguida, no cuenta');
+assert.equal((await base(a, 'rpc/racha_pieza', { method: 'POST', body: { n: 50 } })).estado, 404, 'no admite un número');
+const lista = (await base(b, 'rpc/marcador', { method: 'POST', body: {} })).datos as { puesto: number; apodo: string; record: number; yo: boolean }[];
+assert.deepEqual(lista.find(x => x.apodo === apodo), { puesto: lista.find(x => x.apodo === apodo)!.puesto, apodo, record: 1, yo: false });
+assert.deepEqual(Object.keys(lista[0]).sort(), ['apodo', 'puesto', 'record', 'yo'], 'ni correo ni id');
+assert.ok(!lista.some(x => x.yo), 'quien no tiene récord no sale');
+assert.equal((await base(a, 'rpc/racha_perdida', { method: 'POST', body: {} })).estado, 204);
+mio = await base(a, 'perfiles?select=racha,record');
+assert.deepEqual(mio.datos, [{ racha: 0, record: 1 }]);
+paso('la racha sube de una en una y con espera, al perderla queda el récord, y el marcador solo da apodo y récord');
+
+assert.deepEqual(await cuentas.entrar(a.token), { si: true, autor: 'u:' + a.id, aspecto: '' });
+paso('con apodo, el servidor deja entrar');
+console.log("\nTodo bien.");

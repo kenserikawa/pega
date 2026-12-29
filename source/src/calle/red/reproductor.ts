@@ -7,7 +7,8 @@ import type { Con, Gesto, Muestra } from '../../comun/recorrido.ts';
 export type PistaVista<N extends string> = Omit<Con<N>, 't'> & { id: number; velocidad: number };
 export type PoliciaVista = { fase: Fase; secreta: boolean; polis: PistaVista<Hace>[]; vehiculos: (PistaVista<Ocupa> & { clase: 'coche' | 'moto' })[] };
 /** Alguien en un momento. `velocidad`: m/s por el suelo. `policia`: la que tiene encima. */
-export type Visto = Muestra & { quien: number; velocidad: number; policia?: PoliciaVista };
+/** `aspecto`: lo que lleva puesto (comun/aspecto.ts). */
+export type Visto = Muestra & { quien: number; velocidad: number; policia?: PoliciaVista; aspecto?: string };
 /** `entra`: empieza un tramo que no sigue al anterior, así que hasta ahí no se camina. */
 type Guardada<N extends string> = Con<N> & { entra: boolean };
 /** `acaba`: su dueño ya no la cuenta, y se quita al llegar al final. */

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Bici } from './bici.ts';
+import { Puesto } from './atuendo.ts';
 import { COMPLEMENTOS, figurasDe } from './figuras.ts';
 import type { Muneco } from './muneco.ts';
 import { CANTO, TINTA } from './paleta.ts';
@@ -27,6 +28,7 @@ class Ajeno {
  private animador = new Animador();
  private spray: THREE.Mesh;
  private cosas: THREE.Mesh[] = [];
+ private puesto: Puesto;
  private fundido: THREE.MeshToonMaterial | null = null;
  private vestido = true;
  private antes: Visto | null = null;
@@ -47,6 +49,7 @@ class Ajeno {
    return m;
   };
   poner('pecho', f.complemento(MOCHILA)!.geometria);
+  this.puesto = new Puesto(this.muneco, f, f.cosas, false);
   this.spray = poner('manoD', f.suelta('spray', () => [
    [new THREE.CylinderGeometry(0.032, 0.032, 0.15, 12).translate(0, -0.07, 0), TINTA],
    [new THREE.CylinderGeometry(0.018, 0.024, 0.035, 10).translate(0, 0.02, 0), CANTO],
@@ -62,6 +65,7 @@ class Ajeno {
 
  poner(v: Visto, dt: number): void {
   const { antes, muneco } = this, bici = v.gesto === 'bici';
+  if (this.puesto.poner(v.aspecto ?? '')) this.vestido = true; // lo nuevo sale en la capa de siempre
   this.t = antes?.gesto === v.gesto ? this.t + dt : 0;
   const vy = antes && dt > 0 ? (v.y - antes.y) / dt : 0;
   this.antes = v;
@@ -89,7 +93,7 @@ class Ajeno {
   this.muneco.opacidad(o);
   if (this.vestido === o > 0.5) return;
   this.vestido = o > 0.5;
-  for (const x of this.cosas) x.layers.set(this.vestido ? 0 : 31);
+  for (const x of [...this.cosas, ...this.puesto.mallas]) x.layers.set(this.vestido ? 0 : 31);
  }
 
  dispose(): void {

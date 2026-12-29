@@ -42,6 +42,7 @@ import { type Foto, Muneco } from './muneco.ts';
 import { Animador, BICI, mezclarPoses, poseBici, poseEncogido, poseLata, poseLevantarse, poseReposo, poseTrepar } from './poses.ts';
 import { Lata } from './lata.ts';
 import { enMochila, Mochila } from './mochila.ts';
+import { Puesto } from './atuendo.ts';
 import { alLlegar, DibujoLatas, LatasCalle } from './latasCalle.ts';
 import { DibujoPizza, Pizza } from './pizza.ts';
 import { kmh } from './velocimetro.ts';
@@ -248,6 +249,9 @@ export class Escena {
  private pincel: THREE.Mesh | null = null;
  /** La lata con la que pinta, que sale de la mochila, y el color y la boquilla elegidos. */
  private lata: Lata | null = null;
+ /** Lo que lleva puesto quien ha pagado (comun/aspecto.ts), y dónde se dibuja. */
+ private aspecto = '';
+ private puesto: Puesto | null = null;
  /** Lo que hay dentro de la mochila. */
  private mochila: Mochila | null = null;
  private pinta = { color: '#ff5e57', grosor: AJUSTES.boquillas[1].grosor };
@@ -510,6 +514,12 @@ export class Escena {
   });
  }
 
+ /** Lo que lleva puesto el muñeco propio; vacío, nada. */
+ ponerAspecto(texto: string): void {
+  this.aspecto = texto;
+  if (this.puesto?.poner(texto)) this.pedirDibujo();
+ }
+
  /** Un tramo de la creación del muñeco (unos milisegundos). */
  private crearMuneco() {
   this.creandoMuneco ??= Muneco.crear(this.materiales.muneco);
@@ -527,6 +537,8 @@ export class Escena {
   void this.muneco.reflejo; // hecho ya: así su programa se compila al calentar la calle, con lo demás
   // Lo de dentro, después del reflejo: en los escaparates sale la mochila cerrada.
   this.mochila = new Mochila(mochila, this.muneco, f.cosas);
+  this.puesto = new Puesto(this.muneco, f, Object.assign(f.cosas.clone(), { transparent: true }), true);
+  this.puesto.poner(this.aspecto);
   this.dibujoLatas = new DibujoLatas(f.cosas);
   this.escena.add(this.dibujoLatas.malla);
   this.dibujoPizza = new DibujoPizza(f.cosas);
