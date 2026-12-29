@@ -12,6 +12,16 @@ export const AJUSTES = {
   * Una pieza cuenta si lleva `metros` de trazo como poco y su pared está a `cerca` m o menos del borde de la calle que toca.
   */
  obra: { primera: 4, calles: 6, metros: 4, cerca: 10 },
+ /**
+  * El boceto que se repasa en la pared. La hoja (2 × 1,5 m) se compara por cuadraditos de `celda` mm, `columnas` × `filas`: vale el color que está a `margen` cuadraditos o menos.
+  * Lo que se sale resta `resta` por cada parte, tras perdonar `perdon` de lo que ocupa el boceto. Está terminada desde `termina` (tanto por uno).
+  * Una hoja vale con `metros` de trazo, si ocupa `ocupa` de los cuadraditos y no pasa de `trazos` ni de `bytes`.
+  */
+ boceto: { celda: 30, columnas: 67, filas: 50, margen: 2, perdon: 0.1, resta: 0.5, termina: 0.7, metros: 4, ocupa: 0.05, trazos: 120, bytes: 24_576 },
+ /** El cuaderno: cuántas hojas (la primera, reservada para la pieza de la crew) y si para el tiempo mientras se dibuja (solo en local). */
+ cuaderno: { hojas: 4, paraElTiempo: true },
+ /** Las piezas a medias: a los `caduca` segundos de juego sin tocarlas las limpian (algo más del doble de cruzar el barrio en bici); en los últimos `avisa` parpadean. `tope`: a la vez. `seVe`: a cuántos metros se ve su boceto. */
+ pendientes: { caduca: 600, avisa: 120, tope: 20, seVe: 12 },
  /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
  zona: { ancho: 2, alto: 1.5, anchoMax: 3, altoMax: 1.9, abajo: 0.5 },
  /**
