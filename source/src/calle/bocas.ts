@@ -3,6 +3,7 @@
 // desde el aire: el suelo está abierto de verdad. Solo los barrotes, que de lejos no se distinguen, salen de cerca.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
+import { dentro } from '../../datos/lib/plano.ts';
 import { dosTonos } from './estilo.ts';
 import { type Boca, enBoca, type Estacion, REBORDE } from './metro.ts';
 import { BLANCO, CALZADA, CRISTAL, NEGRO, SOMBRA } from './paleta.ts';
@@ -71,9 +72,9 @@ function escalera(b: Boca) {
  return { z0, z1, n, hondo: (n + 1) * PELDANO.alto };
 }
 
-/** La `obra` (piedra, escalera, arco y pasamanos) y la `reja` (los barrotes de la barandilla). */
-export function geometriaBoca(b: Boca, cota: Cota): { obra: THREE.BufferGeometry; reja: THREE.BufferGeometry } {
- const o = new Montaje(), r = new Montaje(), w = b.ancho / 2, i = w - MURO, l = b.largo / 2, { z0, z1, n, hondo } = escalera(b), fondo = -hondo - 0.2;
+/** La `obra` (piedra, escalera, arco y pasamanos) y la `reja` (los barrotes de la barandilla). `abierta`: sin escalera ni reja al fondo, que las pone la estación. */
+export function geometriaBoca(b: Boca, cota: Cota, abierta = false): { obra: THREE.BufferGeometry; reja: THREE.BufferGeometry } {
+ const o = new Montaje(), r = new Montaje(), w = b.ancho / 2, i = w - MURO, l = b.largo / 2, { z0, z1, n, hondo } = escalera(b), fondo = -hondo - (abierta ? 0.8 : 0.2);
  // El escalón de la entrada: a ras de acera, con las esquinas redondeadas.
  const losa = new THREE.Shape();
  losa.moveTo(-w, 0); losa.lineTo(w, 0); losa.bezierCurveTo(w, REBORDE * 0.8, w * 0.75, REBORDE, w * 0.45, REBORDE); losa.lineTo(-w * 0.45, REBORDE); losa.bezierCurveTo(-w * 0.75, REBORDE, -w, REBORDE * 0.8, -w, 0);
@@ -85,6 +86,7 @@ export function geometriaBoca(b: Boca, cota: Cota): { obra: THREE.BufferGeometry
  }
  o.bloque(CALZADA, -i, i, -DINTEL, MURETE, -l, z0);
  o.bloque(SOMBRA, -i, i, MURETE, MURETE + 0.07, -l, z0 + 0.03);
+ if (!abierta) {
  // La escalera y el rellano.
  for (let k = 0; k < n; k++) {
   const y = -(k + 1) * PELDANO.alto, z = z1 - k * PELDANO.huella;
@@ -101,6 +103,7 @@ export function geometriaBoca(b: Boca, cota: Cota): { obra: THREE.BufferGeometry
   o.barra(NEGRO, 0.028, [x, 0.8, z1 + 0.02], [x, 0.8 - n * PELDANO.alto, z2], 6);
   o.barra(NEGRO, 0.028, [x, 0, z1 + 0.02], [x, 0.8, z1 + 0.02], 6);
   o.barra(NEGRO, 0.028, [x, -hondo, z2], [x, 0.8 - n * PELDANO.alto, z2], 6);
+ }
  }
  // El arco, con sus volutas y el farolillo.
  const za = z1 - ARCO.atras, xa = w - MURO / 2, a = ARCO.poste / 2;
@@ -197,7 +200,7 @@ export class BocasMetro {
  *pasos(): Generator<void, void, void> {
   const { cota } = this;
   for (const [k, e] of this.estaciones.entries()) for (const b of e.bocas) {
-   const { obra, reja } = geometriaBoca(b, cota), g = new THREE.Group();
+   const { obra, reja } = geometriaBoca(b, cota, e.id === 'noviciado'), g = new THREE.Group();
    const pon = (nombre: string, x: THREE.BufferGeometry, m: THREE.Material, sombra: boolean) => {
     x.computeBoundingSphere();
     const malla = new THREE.Mesh(x, m);
@@ -226,7 +229,14 @@ export class BocasMetro {
  /** La boca en la que da el rayo, y a cuántos metros. */
  tocada(rayo: THREE.Raycaster): { boca: Boca; distancia: number } | null {
   const [i] = rayo.intersectObjects(this.hechas.map(x => x.obra), false);
-  return i ? { boca: this.hechas.find(x => x.obra === i.object)!.boca, distancia: i.distance } : null;
+  if (i) return { boca: this.hechas.find(x => x.obra === i.object)!.boca, distancia: i.distance };
+  // Las abiertas no tienen fondo: vale con entrar por el hueco.
+  const { origin: o, direction: d } = rayo.ray;
+  for (const { boca } of this.hechas) {
+   const k = (this.cota(...boca.p) - o.y) / d.y;
+   if (k > 0 && dentro([o.x + d.x * k, o.z + d.z * k], huecoDe(boca))) return { boca, distancia: k };
+  }
+  return null;
  }
 
  dispose(): void {

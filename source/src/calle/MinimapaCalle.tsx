@@ -14,13 +14,14 @@ export function MinimapaCalle({ escena, visible, alAbrir }: { escena: Escena; vi
  useEffect(() => {
   const { edificios, limite, calles } = escena.zona, mapa = new Minimapa(lienzo.current!, { edificios, limite, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena) });
   const quieto = matchMedia('(prefers-reduced-motion: reduce)');
-  let mirado: Punto | null = null, calle: string | null = null;
+  let mirado: Punto | null = null, calle: string | null = null, abajo = false;
   escena.alMapa = x => {
    mapa.dibujar(x, quieto.matches ? null : performance.now() / 1000);
-   if (mirado && Math.hypot(x.p[0] - mirado[0], x.p[1] - mirado[1]) < 1) return;
+   if (!!x.planta === abajo && mirado && Math.hypot(x.p[0] - mirado[0], x.p[1] - mirado[1]) < 1) return;
+   abajo = !!x.planta;
    mirado = [x.p[0], x.p[1]];
    calle = calleEn(calles, x.p, calle);
-   if (rotulo.current) rotulo.current.textContent = calle ?? '';
+   if (rotulo.current) rotulo.current.textContent = abajo ? 'Metro Noviciado' : calle ?? '';
   };
   escena.pedirDibujo();
   return () => { escena.alMapa = null; };

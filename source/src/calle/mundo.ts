@@ -31,7 +31,8 @@ export type Obstaculo = { p: Punto; r: number };
 type Celda = { edificios: Edificio[]; cajas: number[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[]; vallas: Segmento[]; obstaculos?: Obstaculo[] };
 /** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de FRANJA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
-export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[] };
+/** `dentro` y `techo`, solo bajo tierra: fuera de ahí no hay suelo que pisar, y hasta qué altura cabe la cámara. */
+export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[]; dentro?: (p: Punto) => boolean; techo?: (p: Punto) => number };
 
 /** Un número y no un texto: se pregunta cientos de veces por fotograma. */
 export const clave = (i: number, j: number) => (i + 0x8000) * 0x10000 + j + 0x8000;
@@ -97,6 +98,11 @@ export function crearMundo(zona: Zona, vallas: Valla[] = [], recintos: Recinto[]
  return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras), terreno, recintos };
 }
 
+/** Paredes sueltas, sin edificio detrás. `alto`: por encima pasa la cámara. */
+export function ponerParedes(m: Mundo, l: readonly { a: Punto; b: Punto; alto: number }[]): void {
+ for (const { a, b, alto } of l) enCeldas(m.celdas, ...cajaSegmento(a, b, RADIO), c => c.paredes.push({ a, b, r: RADIO, alto }));
+}
+
 const celdaDe = (m: Mundo, p: Punto) => m.celdas.get(clave(Math.floor(p[0] / CELDA), Math.floor(p[1] / CELDA)));
 
 /** Los edificios de las celdas que tocan la caja de p ± 0,1 m, sin repetir (un punto en el borde de una celda mira las dos). */
@@ -119,6 +125,7 @@ export function cercaDelLimite(m: Mundo, p: Punto): boolean {
 
 /** Fuera de los edificios, a 0,4 m o más de toda pared y dentro del límite (o a menos de 25 m de él). Sin `rejas`, como si no las hubiera: para quien las trepa. */
 export function libre(m: Mundo, p: Punto, rejas = true): boolean {
+ if (m.dentro && !m.dentro(p)) return false;
  const c = celdaDe(m, p);
  if (c) {
   for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p)) return false;
@@ -170,6 +177,7 @@ export function alrededor(m: Mundo, p: Punto, radio: number): Mundo {
 
 /** ¿Cabe la cámara en p a la altura y? Fuera de todo edificio más alto que ella y a `margen` m o más de sus paredes. */
 export function cabeCamara(m: Mundo, p: Punto, y: number, margen: number): boolean {
+ if (m.techo && y > m.techo(p) - margen) return false;
  const c = celdaDe(m, p);
  if (!c) return true;
  for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p) && m.terreno.base(c.edificios[k]) + c.edificios[k].altura > y) return false;

@@ -162,7 +162,7 @@ const MARCAS = (['punto', 'silueta'] as const).find(v => v === new URLSearchPara
 const SIN_TRAFICO = new URLSearchParams(location.search).get('trafico') === 'no';
 const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) || 0;
 const EN_EL_SUELO = 'Espera a levantarte.';
-const TREPANDO = 'Espera a bajar de la reja.', TE_SIGUEN = 'Te persigue el vigilante.';
+const TREPANDO = 'Espera a bajar de la reja.', TE_SIGUEN = 'Te persigue el vigilante.', BAJO_TIERRA = 'Aquí abajo todavía no se puede pintar ni pegar.';
 const DEL_VIGILANTE: Partial<Record<SucesoVigilante, string>> = {
  descubre: '¡Te ha visto el vigilante! Sal por una reja.', pierde: 'El vigilante te ha perdido.',
  escapa: 'El vigilante no te sigue fuera.', echado: `El vigilante te ha echado: ${AJUSTES.vigilante.vigilado} s más atento.`,
@@ -393,6 +393,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
    e.alOjo = v => dibujarOjo(ojo.current, v);
    e.alValla = setValla;
+   e.alMetroCerrado = () => setNota(NO_VIAJA.alerta);
    e.alBici = setBici;
    e.alMetro = setMetro;
    e.alAgacharse = setAgachado;
@@ -567,8 +568,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (!e || !c || (antes && Math.hypot(c.p[0] - antes[0], c.p[1] - antes[1]) < 0.3 && Math.abs(c.rumbo - antes[2]) < 0.1)) return;
    antes = [c.p[0], c.p[1], c.rumbo];
    const q = dondePintar();
-   setParaPintar(typeof q === 'string' ? q : q.que === 'retomar' ? 'seguir' : 'nueva');
-   setAMano(!!posterAMano(e.mundo(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.mundo(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current));
+   setParaPintar(e.bajoTierra ? 'lejos' : typeof q === 'string' ? q : q.que === 'retomar' ? 'seguir' : 'nueva');
+   setAMano(!e.bajoTierra && (!!posterAMano(e.mundo(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.mundo(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current)));
   };
   mirar();
   const t = setInterval(mirar, 250);
@@ -615,7 +616,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     if (elegida.current) elegida.current = blanco;
     propuesta = blanco && { ...propuesta!, blanco };
    }
-   propuesta = proponer(e.mundo(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta, suTam);
+   propuesta = e.bajoTierra ? null : proponer(e.mundo(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta, suTam);
    const blanco = propuesta?.blanco ?? null, camino = propuesta?.camino ?? null;
    if (blanco !== elegida.current) elegida.current = null; // lo tocado ha quedado lejos o detrás de un edificio
    if (blanco !== antes) {
@@ -772,7 +773,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const dejarla = (id: string) => { const p = laDe(pendientesActual.current.lista, id); if (p) cambiarPendientes(x => cerrar(x, p.id)); };
  /** Trepando o con el vigilante detrás no se pinta ni se pega: lo dice y devuelve true. */
  const noSePuede = () => {
-  const e = escena.current, por = e?.trepando ? TREPANDO : e?.perseguido ? TE_SIGUEN : null;
+  const e = escena.current, por = e?.trepando ? TREPANDO : e?.perseguido ? TE_SIGUEN : e?.bajoTierra ? BAJO_TIERRA : null;
   if (por) setNota(por);
   return !!por;
  };
@@ -1039,7 +1040,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (modo === 'calle') {
    const p = e.calleActual.p;
    const no = e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO : e.perseguido ? TE_SIGUEN : alerta ? EN_ALERTA : bici === 'montado' ? 'Bájate de la bici para dibujar.' : !e.enSuelo ? 'Espera a tocar el suelo.'
-    : sobreCalzada(e.mundo(), [p[0], p[1]]) ? 'En la carretera no: súbete a la acera.' : null;
+    : sobreCalzada(e.aqui(), [p[0], p[1]]) ? 'En la carretera no: súbete a la acera.' : null;
    if (no !== null) { if (menu) cerrarMenu(); if (no) setNota(no); return; }
   }
   if (!menu) mirabaConRaton.current = capturado;
