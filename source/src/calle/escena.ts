@@ -1129,10 +1129,11 @@ export class Escena {
 
  /** Los demás jugadores: solo se dibujan. */
  private ponerAjenos(dt: number) {
-  if (!this.losDemas || !this.muneco) return;
+  const vistos = this.losDemas?.() ?? []; // sin conexión no hay nadie, y quien estuviera se va
+  if (!this.muneco || (!this.ajenos && !vistos.length)) return;
   if (!this.ajenos) this.escena.add((this.ajenos = new Ajenos(this.muneco, this.materiales.muneco)).grupo);
   // En el visor los transeúntes van por su número: los demás jugadores, por debajo de cero.
-  this.ajenos.poner(this.losDemas(), this.jugador.p, dt, {
+  this.ajenos.poner(vistos, this.jugador.p, dt, {
    ve: (quien, a) => this.visor.ve(this.mundo(), -1 - quien, a, dt),
    // Todos empiezan en el mismo cruce y nadie choca: quien está dentro de ti no se dibuja.
    opaco: a => Math.min(this.opacidadEn(a), Math.max(0, Math.min(1, (Math.hypot(a.p[0] - this.jugador.p[0], a.p[1] - this.jugador.p[1]) - 0.4) / 0.4))),
