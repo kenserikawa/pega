@@ -137,10 +137,10 @@ function palacioDeLiria(t: Taller, cota: Cota) {
 }
 
 export const FUENTES: readonly Monumento[] = [
- { id: 'ruiz-gimenez', nombre: 'Fuente de la glorieta de Ruiz Giménez', p: [217.6, -460.6], rumbo: -0.196, esculpir: ruizGimenez,
+ { id: 'ruiz-gimenez', nombre: 'Fuente de la glorieta de Ruiz Giménez', fuente: true, p: [217.6, -460.6], rumbo: -0.196, esculpir: ruizGimenez,
   choques: [...[-0.5, -0.33, -0.165, 0, 0.165, 0.33, 0.5].map((a): [number, number, number] => [...enAbanico(15.1, a), 2.75]), ...[-0.6, 0.6].map((a): [number, number, number] => [...enAbanico(17, a), 1])] },
- { id: 'torres-acosta', nombre: 'Fuente de Tudescos', p: [240.6, 402.5], rumbo: 0, choques: [], esculpir: torresAcosta },
- { id: 'palacio-bauer', nombre: 'Fuente del palacio Bauer', p: [134.8, 66.7], rumbo: 0, choques: [[0, 0, 2.3]], esculpir: palacioBauer },
- { id: 'san-vicente-ferrer', nombre: 'Fuente del jardín de San Vicente Ferrer', p: [184.8, -59], rumbo: 0, choques: [[0, 0, 1.36]], esculpir: sanVicenteFerrer },
- { id: 'palacio-de-liria', nombre: 'Fuente del palacio de Liria', p: [-319.9, -309.4], rumbo: -0.483, choques: [[-3.15, 0, 3.15], [0, 0, 3.6], [3.15, 0, 3.15], ...[-1, 1].flatMap(s => [-1, 1].map((u): [number, number, number] => [s * 2.4, u * 2.4, 1.2]))], esculpir: palacioDeLiria },
+ { id: 'torres-acosta', nombre: 'Fuente de Tudescos', fuente: true, p: [240.6, 402.5], rumbo: 0, choques: [], esculpir: torresAcosta },
+ { id: 'palacio-bauer', nombre: 'Fuente del palacio Bauer', fuente: true, p: [134.8, 66.7], rumbo: 0, choques: [[0, 0, 2.3]], esculpir: palacioBauer },
+ { id: 'san-vicente-ferrer', nombre: 'Fuente del jardín de San Vicente Ferrer', fuente: true, p: [184.8, -59], rumbo: 0, choques: [[0, 0, 1.36]], esculpir: sanVicenteFerrer },
+ { id: 'palacio-de-liria', nombre: 'Fuente del palacio de Liria', fuente: true, p: [-319.9, -309.4], rumbo: -0.483, choques: [[-3.15, 0, 3.15], [0, 0, 3.6], [3.15, 0, 3.15], ...[-1, 1].flatMap(s => [-1, 1].map((u): [number, number, number] => [s * 2.4, u * 2.4, 1.2]))], esculpir: palacioDeLiria },
 ];
