@@ -159,8 +159,8 @@ let reducir: MediaQueryList | null = null; // se pregunta varias veces por fotog
 const sinMovimiento = () => (reducir ??= matchMedia('(prefers-reduced-motion: reduce)')).matches;
 /** Un valor que se acerca a otro sin tirones: a los `s` segundos ha hecho casi dos tercios. */
 const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
-/** Lo que tarda en fundirse la pantalla cuando te pillan (s); a mitad se cambia de sitio. */
-export const FUNDIDO_S = 0.45;
+/** Lo que tarda en taparse la pantalla (s); ya tapada, se cambia de sitio. A la comisaría y al hospital, más despacio (los tiempos de `calle-salida-fondo`, en style.css, van con este). */
+export const FUNDIDO_S = 0.45, FUNDIDO_SEDE_S = 1.35;
 /** Avanza una búsqueda unos milisegundos por fotograma; al acabar, su resultado. */
 function aRatos<T>(g: Generator<void, T>): { valor: T } | null {
  const t0 = performance.now();
@@ -398,7 +398,7 @@ export class Escena {
  private caida = 0;
  private golpe = 0;
  /** `g`: busca dónde, si aún no se sabe. `llega`: se llega en metro, sin que haya pasado nada malo. */
- private reaparicion: { g?: Generator<void, Punto>; t: number; p: Punto | null; puerta?: Puerta | null; llega?: Pose } | null = null;
+ private reaparicion: { g?: Generator<void, Punto>; t: number; p: Punto | null; puerta?: Puerta | null; llega?: Pose; sede?: boolean } | null = null;
  /** Te han quitado las latas: no se rellenan solas. */
  private castigado = false;
  /** Fotogramas que faltan para decir que ya se está en la puerta. */
@@ -1529,7 +1529,7 @@ export class Escena {
   r.t += dt;
   if (r.g) r.p ??= aRatos(r.g)?.valor ?? null;
   // Se espera a que la pantalla se haya fundido, para que no se vea el salto.
-  if (!r.p || r.t < FUNDIDO_S) return;
+  if (!r.p || r.t < (r.sede ? FUNDIDO_SEDE_S : FUNDIDO_S)) return;
   this.reaparicion = null;
   if (r.llega) { this.llegarEnMetro(r.llega); return; }
   if (r.puerta) this.salirPor(r.puerta); else this.recolocar(r.p);
@@ -1543,7 +1543,7 @@ export class Escena {
   this.castigado = true;
   this.alLatas?.(this.latas);
   // Sin puerta donde salir, cerca de donde te cogieron, como cuando te echa el vigilante.
-  this.reaparicion = { g: pasosReaparicion(m, coche, desde), t: 0, p: puerta?.sale ?? null, puerta };
+  this.reaparicion = { g: pasosReaparicion(m, coche, desde), t: 0, p: puerta?.sale ?? null, puerta, sede: true };
   this.alPerder?.({ tipo: sede.tipo, latas: Math.max(0, antes - this.latas) });
  }
 
