@@ -1,12 +1,21 @@
-// El sonido del juego, hecho con Web Audio: nada se descarga. El paso (con las latas de la mochila, si lleva más de una), el roce de sacar y guardar
+// El sonido del juego, con Web Audio. Lo de la mochila, el spray y los trenes se sintetiza, y los golpes, las voces y la sirena son ficheros (assets/fx) que se
+// descargan al despertar; cuándo suenan lo dice efectos.ts. Todo sale por un limitador, para que nada se dispare al juntarse. Sintetizado: el paso (con las latas de la mochila, si lleva más de una), el roce de sacar y guardar
 // la lata, la bolita al agitarla, el clic del tapón y el siseo del spray. Hay un solo AudioContext, que no se crea hasta el primer toque
 // o la primera tecla; calla con la pestaña oculta y con el silencio puesto, que se recuerda.
 import { AJUSTES } from './ajustes.ts';
+import { type Altavoz, type Muestra, MUESTRAS } from './efectos.ts';
 
 export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda' | 'puertas' | 'pitido' | 'aire';
 /** Dónde se recuerda el silencio: aparte de lo pintado y lo pegado (estrato.v2:…), que no se toca. */
 export const CLAVE_SILENCIO = 'agua.silencio';
-const { sonido: S } = AJUSTES;
+const { sonido: S, efectos: E } = AJUSTES;
+/** El limitador: de TECHO dB no pasa casi nada. El navegador sube por su cuenta lo que sale de él ((techo a plena escala)^0,6): `COMPENSA` lo deja como entró. */
+const TECHO = -8, RAZON = 20, COMPENSA = Math.pow(10, (0.6 * TECHO * (1 - 1 / RAZON)) / 20);
+const traerDeLaWeb = async (m: Muestra): Promise<ArrayBuffer> => {
+ const r = await fetch(new URL(`assets/fx/${m}.mp3`, document.baseURI));
+ if (!r.ok) throw new Error(`${m}: ${r.status}`);
+ return r.arrayBuffer();
+};
 
 /** Cómo suena el spray con una boquilla de `grosor` mm: más agudo y estrecho la fina, más grave, ancho y fuerte la ancha. */
 export function siseoDe(grosor: number): { hz: number; q: number; fuerza: number } {
@@ -21,21 +30,32 @@ export const pasoDe = (latas: number): Sonido => (latas < 2 ? 'suela' : latas < 
 
 type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 
-export class Sonidos {
+export class Sonidos implements Altavoz {
  private ctx: AudioContext | null = null;
  private salida: GainNode | null = null;
  private ruido: AudioBuffer | null = null;
  private spray: { fuente: AudioBufferSourceNode; filtro: BiquadFilterNode; gana: GainNode } | null = null;
  private tren: Sonidos['spray'] = null;
  private rocia = 0;
+ /** Por cuánto se multiplica lo que suena en `sonar`. */
+ private sube = 1;
+ private muestras = new Map<Muestra, AudioBuffer>();
+ /** Cuándo se pidió cada una por última vez (s del reloj del sonido); Infinity, mientras llega. */
+ private pedidas = new Map<Muestra, number>();
+ /** Cuando están todas (o han fallado). */
+ cargadas: Promise<unknown> | null = null;
+ private traer: (m: Muestra) => Promise<ArrayBuffer>;
+ private hablando: { fuente: AudioBufferSourceNode; gana: GainNode } | null = null;
+ private ulula: { fuente: AudioBufferSourceNode; gana: GainNode } | null = null;
  private callado: boolean;
  private almacen: Almacen;
  private crear: () => AudioContext;
  private oculta: () => boolean;
  private enDiferido: boolean;
 
- /** `crear`, `almacen` y `oculta` se pueden dar desde fuera (las pruebas); si no, los del navegador. `enDiferido`: el contexto no suena en vivo, se graba (OfflineAudioContext). */
- constructor(o: { crear?: () => AudioContext; almacen?: Almacen; oculta?: () => boolean; enDiferido?: boolean } = {}) {
+ /** `crear`, `almacen` y `oculta` se pueden dar desde fuera (las pruebas); si no, los del navegador. `enDiferido`: el contexto no suena en vivo, se graba (OfflineAudioContext). `traer`: de dónde sale cada fichero. */
+ constructor(o: { crear?: () => AudioContext; almacen?: Almacen; oculta?: () => boolean; enDiferido?: boolean; traer?: (m: Muestra) => Promise<ArrayBuffer> } = {}) {
+  this.traer = o.traer ?? traerDeLaWeb;
   this.enDiferido = !!o.enDiferido;
   this.crear = o.crear ?? (() => new AudioContext());
   this.oculta = o.oculta ?? (() => document.hidden);
@@ -57,7 +77,11 @@ export class Sonidos {
    const c = this.ctx, n = c.sampleRate;
    this.salida = c.createGain();
    this.salida.gain.value = S.volumen;
-   this.salida.connect(c.destination);
+   const limite = c.createDynamicsCompressor(), compensa = c.createGain();
+   limite.threshold.value = TECHO; limite.knee.value = 0; limite.ratio.value = RAZON; limite.attack.value = 0.002; limite.release.value = 0.12;
+   compensa.gain.value = COMPENSA;
+   this.salida.connect(limite).connect(compensa).connect(c.destination);
+   this.cargadas = Promise.all(MUESTRAS.map(m => this.cargar(m)));
    // Un segundo de ruido blanco: de él salen el siseo, el roce y el golpe de cada cosa.
    this.ruido = c.createBuffer(1, n, n);
    const d = this.ruido.getChannelData(0);
@@ -72,7 +96,7 @@ export class Sonidos {
   const c = this.ctx;
   if (!c) return;
   if (this.enDiferido) return;
-  if (this.oculta() || this.callado) { this.cortar(); this.pararTren(); if (c.state === 'running') void c.suspend(); } else if (c.state === 'suspended') void c.resume();
+  if (this.oculta() || this.callado) { this.cortar(); this.pararTren(); this.sirena(0); if (this.callado) this.callarVoz(); if (c.state === 'running') void c.suspend(); } else if (c.state === 'suspended') void c.resume();
  }
 
  /** Pone o quita el silencio, y lo recuerda. */
@@ -90,7 +114,7 @@ export class Sonidos {
   f.buffer = this.ruido; f.loop = true;
   b.type = tipo; b.Q.value = q;
   b.frequency.setValueAtTime(de, t); b.frequency.exponentialRampToValueAtTime(a, t + dura);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(fuerza, t + sube); g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(fuerza * this.sube, t + sube); g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
   f.connect(b).connect(g).connect(this.salida!);
   f.start(t, (t * 7.3) % 0.8); f.stop(t + dura + 0.02);
  }
@@ -98,7 +122,7 @@ export class Sonidos {
  private tin(t: number, hz: number, dura: number, fuerza: number): void {
   const c = this.ctx!, o = c.createOscillator(), g = c.createGain();
   o.type = 'triangle'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * 0.985, t + dura);
-  g.gain.setValueAtTime(fuerza, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
+  g.gain.setValueAtTime(fuerza * this.sube, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
   o.connect(g).connect(this.salida!);
   o.start(t); o.stop(t + dura + 0.02);
  }
@@ -106,6 +130,7 @@ export class Sonidos {
  /** Un sonido suelto. `fuerza`, de 0 a 1 (los pasos: golpeDe). `n`: cuál de la serie, para que no suenen todos iguales. */
  sonar(s: Sonido, fuerza = 1, n = 0): void {
   if (!this.suena || fuerza <= 0) return;
+  this.sube = s === 'puertas' || s === 'pitido' ? 1 : S.gestos; // los trenes ya se oyen
   const t = this.ctx!.currentTime + 0.005, vario = 1 + 0.07 * Math.sin(n * 2.4);
   if (s === 'suela') this.soplo(t, S.suela.dura, S.suela.hz * vario, 0.7, S.suela.fuerza * fuerza, 'lowpass');
   else if (s === 'paso' || s === 'lleno' || s === 'asienta') {
@@ -205,5 +230,50 @@ export class Sonidos {
   s.fuente.stop(t + 0.1);
  }
 
- destruir(): void { this.cortar(); this.pararTren(); void this.ctx?.close(); this.ctx = null; }
+ // ---------- los ficheros ----------
+
+ /** La que no llega (sin cobertura, por ejemplo) no suena, y se vuelve a pedir cuando haga falta. */
+ private async cargar(m: Muestra): Promise<void> {
+  const c = this.ctx!;
+  this.pedidas.set(m, Infinity);
+  try { this.muestras.set(m, await c.decodeAudioData(await this.traer(m))); } catch { this.pedidas.set(m, c.currentTime); }
+ }
+ private lanzar(m: Muestra, fuerza: number, tono = 1, vuelta = false): { fuente: AudioBufferSourceNode; gana: GainNode } | null {
+  const b = this.muestras.get(m);
+  if (!this.suena || fuerza <= 0) return null;
+  if (!b) { if (this.ctx!.currentTime - this.pedidas.get(m)! > 10) void this.cargar(m); return null; }
+  const c = this.ctx!, fuente = c.createBufferSource(), gana = c.createGain();
+  fuente.buffer = b;
+  fuente.playbackRate.value = tono;
+  gana.gain.value = E.volumen[m] * fuerza;
+  // El fichero trae un trozo de más a cada lado: da la vuelta por dentro, donde no hay silencio.
+  if (vuelta) { fuente.loop = true; fuente.loopStart = 0.2; fuente.loopEnd = 0.2 + E.vuelta; }
+  fuente.connect(gana).connect(this.salida!);
+  fuente.start(c.currentTime, vuelta ? 0.2 : 0);
+  return { fuente, gana };
+ }
+ private apagar(x: { fuente: AudioBufferSourceNode; gana: GainNode } | null, s: number): void {
+  if (!x || !this.ctx) return;
+  const t = this.ctx.currentTime;
+  x.gana.gain.cancelScheduledValues(t); x.gana.gain.setTargetAtTime(0, t, s / 4);
+  x.fuente.stop(t + s);
+ }
+ /** Un golpe grabado. `tono`: más grave (menos de 1) o más agudo. */
+ efecto(m: Muestra, fuerza: number, tono = 1): void { this.lanzar(m, fuerza, tono); }
+ /** Una voz o una sintonía: la que sonara se calla. */
+ voz(m: Muestra, fuerza = 1): void {
+  this.callarVoz();
+  const x = this.hablando = this.lanzar(m, fuerza);
+  if (x) x.fuente.onended = () => { if (this.hablando === x) this.hablando = null; };
+ }
+ callarVoz(): void { this.apagar(this.hablando, 0.5); this.hablando = null; }
+ /** La sirena, de 0 (nada) a 1. Se puede llamar en cada fotograma. */
+ sirena(fuerza: number): void {
+  if (fuerza <= 0 || !this.suena) { this.apagar(this.ulula, 0.6); this.ulula = null; return; }
+  // Entra desde nada: no arranca de golpe.
+  if (!this.ulula) { this.ulula = this.lanzar('sirena', 0.01, 1, true); if (!this.ulula) return; }
+  this.ulula.gana.gain.setTargetAtTime(E.volumen.sirena * fuerza, this.ctx!.currentTime, 0.15);
+ }
+
+ destruir(): void { this.cortar(); this.pararTren(); this.sirena(0); this.callarVoz(); void this.ctx?.close(); this.ctx = null; }
 }

@@ -130,6 +130,22 @@ test('en marcha se le acorta poco a poco, sin dar marcha atrás', () => {
  assert.ok(listo > 8500 + 5000 && listo < 8500 + 7000, `${listo}`);
 });
 
+test('al acercarse y alejarse cambia el ritmo sin pararse ni saltar', () => {
+ for (const ritmos of [[2, 4, 10], [10, 4, 2], [2, 10, 2], [0.5, 4, 10], [2, 4, 2, 4, 2]]) {
+  const g = new Grabador(), r = new Reproductor();
+  let antes: number | null = null;
+  for (let t = 0; t <= ritmos.length * 60_000; t += 100) {
+   if (t % 60_000 === 0 && t / 60_000 < ritmos.length) g.ritmo(ritmos[t / 60_000]);
+   const m = g.apuntar(en(t, t * 0.002));
+   if (m) r.recibir(1, leerRuta(m.tramo)!, t, { cada: m.cada });
+   const v = r.en(t)[0];
+   if (t < 25_000 || !v) continue;
+   if (antes !== null) assert.ok(v.x - antes > 0 && v.x - antes < 0.8, `${ritmos}: ${(v.x - antes).toFixed(2)} m a los ${t}`);
+   antes = v.x;
+  }
+ }
+});
+
 test('al frenar el ritmo no se queda parado ni un momento', () => {
  const g = new Grabador(), r = new Reproductor();
  g.ritmo(0.5);

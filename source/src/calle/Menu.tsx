@@ -115,6 +115,7 @@ export function Menu({ pausa, parado, cuenta, online, porEnviar = 0, alJugar, al
    {alCuaderno && <button className="calle-boton" type="button" onClick={alCuaderno}>Cuaderno</button>}
    {cuenta && <Cuenta cuenta={cuenta} porEnviar={porEnviar} alEntrar={() => alJugar(true)} />}
    {children}
+   <p className="calle-menu-nota"><a className="calle-menu-enlace" href="./privacy/">Privacidad</a> · <a className="calle-menu-enlace" href="./service/">Condiciones del servicio</a></p>
   </div>
  </div>;
 }

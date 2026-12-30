@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "gasto": "node --disable-warning=ExperimentalWarning --experimental-strip-types herramientas/gasto.ts",
     "test": "node --test --disable-warning=ExperimentalWarning --experimental-strip-types \"test/*.test.ts\""
   },
   "devDependencies": {

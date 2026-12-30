@@ -210,3 +210,15 @@ test('un fotograma de 0 ms no rompe la velocidad de nadie, ni paseando ni confus
   assert.ok([...x.gente[0].v, ...x.gente[0].p].every(Number.isFinite), String(x.gente[0].v));
  }
 });
+test('gente: mientras se espera a saber si viene un policía de otro, quien te ha visto o llama se queda como está, y luego sigue', () => {
+ const espera = { ...quien(true), espera: true };
+ for (const [animo, luego] of [['visto', ['llama', 'avisa']], ['llama', ['avisa']]] as const) {
+  const y = uno(0.9);
+  for (let t = 0; t < 12 && y.gente[0].animo !== animo; t += DT) y.avanzar(DT, quien(true));
+  assert.deepEqual(correr(y, 5, espera), []);
+  assert.equal(y.gente[0].animo, animo);
+  assert.deepEqual(correr(y, 12, quien(true)).map(k => k.s), luego);
+ }
+ const z = uno(0.9);
+ assert.deepEqual(correr(z, 5, espera), [], 'y nadie más se da cuenta');
+});

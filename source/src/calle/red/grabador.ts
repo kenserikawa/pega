@@ -7,8 +7,10 @@ import type { Foto } from './fotoPolicia.ts';
 const ERROR = 0.05, ERROR_RUMBO = 0.1; // m y rad que se pueden perder al quitar muestras
 const MOVERSE = 0.01, GIRARSE = 0.02;  // por debajo, se está quieto
 const CORTE_MS = 1000;                 // sin apuntar nada este rato (pestaña congelada), lo de en medio no se sabe
-/** El ritmo de quien huye, en segundos, y lo que lo conserva al frenar (ms): así da tiempo a que los demás lo vean más por detrás. */
-export const DEPRISA = 0.5, COLA_MS = 6000;
+/** El ritmo de quien huye, en segundos. */
+export const DEPRISA = 0.5;
+/** Al frenar el ritmo, lo que se conserva el de antes por cada segundo de diferencia (ms): a los demás les da tiempo a verlo más por detrás. */
+const COLA_MS = 4000;
 
 const giro = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
 const igual = (a: Muestra, b: Muestra) =>
@@ -63,6 +65,8 @@ export class Grabador {
  private avisar = false;
  /** Hasta cuándo se sigue deprisa tras frenar: `null`, no se sigue; `Infinity`, desde la próxima muestra. */
  private cola: number | null = null;
+ /** El ritmo de esa cola. */
+ private deAntes = DEPRISA;
  /** Se va deprisa sin esperar a que lo diga el servidor, mientras haya policía o hasta que diga otra cosa. */
  private prisa = false;
  /** Desde lo último que se mandó o, si se está quieto, solo la de ahora. */
@@ -79,8 +83,9 @@ export class Grabador {
   if (this.prisa) { this.prisa = false; if (this.cada) this.cada = DEPRISA; }
   if (!this.cada && cada) this.avisar = true;
   if (!cada) { this.olvidar(); this.contada = false; }
-  if (!cada || cada === DEPRISA) this.cola = null;
-  else if (this.cada === DEPRISA) this.cola = Infinity;
+  const iba = this.cola === null ? this.cada : Math.min(this.cada, this.deAntes);
+  if (!cada || !iba || cada <= iba) this.cola = null;
+  else if (cada !== this.cada) { this.cola = Infinity; this.deAntes = iba; }
   this.cada = cada;
  }
 
@@ -102,7 +107,7 @@ export class Grabador {
    this.avisar ||= this.hechas.length > 1 || !igual(antes, m);
    this.olvidar();
   }
-  if (this.cola === Infinity) this.cola = m.t + COLA_MS;
+  if (this.cola === Infinity) this.cola = m.t + (this.cada - this.deAntes) * COLA_MS;
   else if (this.cola !== null && m.t > this.cola) this.cola = null;
   // Aparece o desaparece la policía: se dice ya.
   const cambia = !!foto !== this.contada;
@@ -113,7 +118,7 @@ export class Grabador {
    seguir(this.polis, foto.polis, m.t);
    seguir(this.vehiculos, foto.vehiculos, m.t);
   }
-  if (this.prisa && (!foto || foto.fase === 'vuelta')) { this.prisa = false; this.cola = Infinity; }
+  if (this.prisa && (!foto || foto.fase === 'vuelta')) { this.prisa = false; this.cola = Infinity; this.deAntes = DEPRISA; }
   if (this.avisar) {
    this.avisar = false;
    this.hechas = [m];
@@ -125,7 +130,7 @@ export class Grabador {
    return null;
   }
   this.hechas.push(m);
-  return cambia || m.t - this.hechas[0].t >= (this.cola === null && !this.prisa ? this.cada : DEPRISA) * 1000 ? this.mandar(m, foto) : null;
+  return cambia || m.t - this.hechas[0].t >= (this.prisa ? DEPRISA : this.cola === null ? this.cada : this.deAntes) * 1000 ? this.mandar(m, foto) : null;
  }
 
  private mandar(m: Muestra, foto: Foto | null): Recorrido {

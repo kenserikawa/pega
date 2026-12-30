@@ -41,8 +41,8 @@ export const MARGEN = 300;
 
 const distancia = (a: Con<string>, b: Con<string>) => Math.hypot(b.x - a.x, b.z - a.z);
 
-/** Lo que se le ve por detrás a quien manda cada `cada` segundos (ms). A quien va cada 10 no se le ve de lejos que está: da igual. */
-export const retrasoDe = (cada: number): number => (cada === 0.5 || cada === 4 ? cada : 2) * 1000 + MARGEN;
+/** Lo que se le ve por detrás a quien manda cada `cada` segundos (ms). */
+export const retrasoDe = (cada: number): number => (cada || 2) * 1000 + MARGEN;
 
 function meter<N extends string>(l: Guardada<N>[], m: readonly Con<N>[]): void {
  const antes = l.at(-1), entra = !!antes && distancia(antes, m[0]) > SEGUIDO;

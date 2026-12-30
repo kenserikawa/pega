@@ -4,7 +4,7 @@ import type { Punto, Zona } from '../../../datos/lib/tipos.ts';
 import { VERSION } from '../../comun/protocolo.ts';
 import { indiceDe } from '../../comun/sitio.ts';
 import type { Modo } from '../escena.ts';
-import { abrirAlmacen, type Almacen } from './almacen.ts';
+import { abrirAlmacen, type Almacen, sinEnviar } from './almacen.ts';
 import { Compartido, type Vista } from './compartido.ts';
 import { Directo } from './directo.ts';
 import type { Foto } from './fotoPolicia.ts';
@@ -85,7 +85,7 @@ function almacenAlAbrirse(): Almacen {
 }
 
 /** Lo pintado online que sigue guardado sin enviar, para saberlo también jugando en local. */
-export const guardadoSinEnviar = async (): Promise<number> => { try { return (await almacenAlAbrirse().pendientes()).length; } catch { return 0; } };
+export const guardadoSinEnviar = async (cuenta: string): Promise<number> => { try { return (await almacenAlAbrirse().pendientes()).filter(p => sinEnviar(p) && (p.cuenta ?? cuenta) === cuenta).length; } catch { return 0; } };
 
 const almacenLocal = (): Storage | null => { try { return localStorage; } catch { return null; } };
 
@@ -115,7 +115,7 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
   const conexion = new Conexion(SERVIDOR, cuenta
    ? async () => { const token = await pide.current?.token(); return token ? { t: 'hola', version: VERSION, secreto, clave: '', token } : null; }
    : () => ({ t: 'hola', version: VERSION, secreto, clave }));
-  const red = new Compartido(almacenAlAbrirse(), conexion, indiceDe(zona));
+  const red = new Compartido(almacenAlAbrirse(), conexion, indiceDe(zona), { cuenta: cuenta && pide.current!.id });
   red.alCambiar = v => setVista(a => ({
    ...v, posters: igualQue(a.posters, v.posters), pegatinas: igualQue(a.pegatinas, v.pegatinas), piezas: igualQue(a.piezas, v.piezas), firmas: igualQue(a.firmas, v.firmas),
   }));

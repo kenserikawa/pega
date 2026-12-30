@@ -33,13 +33,13 @@ Cada simulación paró a los 40 s, sin recorrer todas las paredes, y no son las 
 
 ## Lo que queda de la revisión final
 
-Se corrigieron dos fallos: el policía se esfumaba a la vista si el coche se iba cuando ya caminaba hacia él, y se seguía mandando cada 0,5 s mientras se iba. Quedan sin arreglar, por raros o leves:
+Se corrigieron dos fallos: el policía se esfumaba a la vista si el coche se iba cuando ya caminaba hacia él, y se seguía mandando cada 0,5 s mientras se iba. Los otros seis, raros o leves, se arreglaron el 30-12-2026:
 
-- Si quien pinta se está moviendo al dar el policía, un tercero deja de verlo hasta 0,8 s.
-- Si el otro dice que no, el testigo que estaba llamando a la policía ya no llama.
-- Si un vigilante te tumba justo en las décimas que tarda la respuesta, el policía prestado te puede detener además.
-- Si te atropellan en ese mismo momento, el policía se va andando en vez de volver al coche.
-- Si quien huye le tira una lata a un policía justo cuando se va a por otro, la lata se pierde.
-- Si se sube a la vista aérea durante la espera, el policía se pierde. Hoy no se puede: desde la calle no se sube.
+- Si quien pinta se estaba moviendo al dar el policía, un tercero dejaba de verlo hasta 0,8 s. Ahora lo ve esperar en su sitio, hasta 2 s, a que salga en el recorrido nuevo. Con tres navegadores, viendo a quien pinta 2,3 s por detrás, no falta más de 62 ms.
+- Si el otro decía que no, el testigo que estaba llamando a la policía ya no llamaba. Ahora se queda como está mientras se espera, y luego sigue.
+- Si un vigilante te tumbaba mientras llegaba la respuesta, el policía prestado te podía detener además. Ahora te deja y se va; también si te has metido en el metro.
+- Si te atropellaban en ese momento, el policía se iba andando. Ahora vuelve al coche, si se ve.
+- Si quien huye le había tirado una lata a un policía justo cuando se iba a por otro, la lata se perdía. Ahora no se da a quien le va una lata, y le acierta. La de un tercero que llegue cuando ya se ha dado sí se pierde.
+- Si se subía a la vista aérea durante la espera, el policía se perdía. Ahora no deja subir hasta saberlo. Hoy desde la calle no se sube, así que no se nota.
 
 El regreso al coche de otro jugador solo está comprobado con pruebas, no visto en el navegador.

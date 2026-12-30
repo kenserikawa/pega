@@ -34,7 +34,7 @@ const dir = mkdtempSync(join(tmpdir(), 'estrato-rendimiento-'));
 
 await build({
  entryPoints: [join(RAIZ, 'source/src/main.tsx')], bundle: true, minify: false, format: 'esm', splitting: true, outdir: join(dir, 'assets'),
- entryNames: 'estrato', chunkNames: 'estrato-[name]', define: { 'process.env.NODE_ENV': '"production"', 'process.env.SERVIDOR': '""' }, target: 'chrome120', logLevel: 'error',
+ entryNames: 'estrato', chunkNames: 'estrato-[name]', define: { 'process.env.NODE_ENV': '"production"', 'process.env.SERVIDOR': '""', 'process.env.SUPABASE_URL': '""', 'process.env.SUPABASE_CLAVE': '""' }, target: 'chrome120', logLevel: 'error',
  nodePaths: [join(AQUI, 'source/node_modules')],
  plugins: [{ name: 'a-mano', setup(b) {
   b.onLoad({ filter: /[\\/]calle[\\/]escena\.ts$/ }, a => {
@@ -170,7 +170,7 @@ async function abrir(guardado) {
  await evaluar(`localStorage.clear(); ${guardado ? Object.entries(guardado).map(([k, v]) => `localStorage.setItem('estrato.v2:/:${k}', ${JSON.stringify(JSON.stringify(v))})`).join(';') : ''}`);
  await cdp('Page.navigate', { url: 'about:blank' });
  await cdp('Page.navigate', { url: `http://127.0.0.1:${PUERTO}/index.html${PARAMETROS && `?${PARAMETROS}`}#/3d` });
- if (!await hasta(`[...document.querySelectorAll('button')].some(b => /Bajar a la calle|^Jugar$/.test(b.textContent)) && !!window.estrato`)) throw new Error('La portada no llega: ' + errores.join('\n'));
+ if (!await hasta(`[...document.querySelectorAll('button')].some(b => /Bajar a la calle|^Jugar/.test(b.textContent)) && !!window.estrato`)) throw new Error('La portada no llega: ' + errores.join('\n'));
  // el menú, fuera: tapa la maqueta y se queda con las teclas
  await evaluar(`document.querySelector('.calle-menu-cerrar')?.click()`);
  await evaluar('__m.preparar()');

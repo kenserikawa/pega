@@ -9,6 +9,7 @@ import { aLocal, caja, dentro, distanciaASegmento, lonLatAUtm, r1, simplificar }
 import { dentroDePoligono, recortarPolilinea } from './plano.ts';
 import { calcularAceras } from './aceras.ts';
 import { type Rejilla, calcularRelieve } from './relieve.ts';
+import { accesosDeGaraje, situarVados } from './vados.ts';
 import { colocarSemaforos, farolasEnColumna, senalesEnPostes } from './pegables.ts';
 
 const RELACION = 8815803;
@@ -52,7 +53,10 @@ export function montarZona(e: Entrada): Zona {
  const todas = callesOsm(e.osm, alPunto).filter(c => c.eje.some(cerca));
  const nodos = semaforosOsm(e.osm, todas, alPunto);
  const recorte = caja(limite, RECORTE_CALLES);
+ // La rampa de un garaje no es una calle: en su sitio sigue la acera, con un vado.
+ const accesos = accesosDeGaraje(e.osm, edificios, alPunto);
  const calles: Calle[] = todas
+  .filter(c => !accesos.vias.has(c.id))
   .flatMap(c => recortarPolilinea(simplificar(c.eje, TOL_CALLE), recorte).map((eje, i) => ({ ...c, id: i ? `${c.id}#${i + 1}` : c.id, eje })))
   .sort(porId);
 
@@ -65,12 +69,14 @@ export function montarZona(e: Entrada): Zona {
  ].sort(porId);
  const { aceras, peatonales, pegables } = calcularAceras({ limite, edificios, calles, pegables: colocados });
 
+ const vados = situarVados(accesos.salidas.filter(p => dentro(p, limite)), edificios, calles);
+
  const fuentes: Fuente[] = [
   { nombre: `Ayuntamiento de Madrid: Señalización vertical, Unidades luminosas (farolas)${e.terreno ? ', Cruces semaforizados y Modelo digital del terreno (MDT) 2019' : ' y Cruces semaforizados'}`, url: 'https://datos.madrid.es', licencia: 'CC BY 4.0', descargado: e.descargado },
   { nombre: '© colaboradores de OpenStreetMap (base de datos derivada, publicada bajo ODbL)', url: 'https://www.openstreetmap.org/copyright', licencia: 'ODbL 1.0', descargado: e.descargado },
   { nombre: 'Dirección General del Catastro', url: 'https://www.sedecatastro.gob.es', licencia: 'CC BY 4.0', descargado: e.descargado },
  ];
- return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, cruces: crucesZona, fuentes, aceras, peatonales,
+ return { version: 1, id: 'malasana', nombre: 'Malasaña', origen, limite, edificios, calles, pegables, cruces: crucesZona, fuentes, aceras, peatonales, vados,
   ...(e.terreno && { relieve: calcularRelieve(e.terreno, origen, limite, edificios) }) };
 }
 

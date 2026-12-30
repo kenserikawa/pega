@@ -10,9 +10,10 @@ import type { Calle, Punto } from '../../source/datos/lib/tipos.ts';
 import { indiceDe, type Indice } from '../../source/src/comun/sitio.ts';
 import { Barrio, type Conexion, type Ficha, type Sql } from './barrio.ts';
 import { correos, Cuentas } from './cuenta.ts';
+import { type AjustesMetricas, metricas, RUTA } from './metricas.ts';
 import { type Ajustes, claveDe, llenaPara, Llegadas, rechazo, redDe, ZONA } from './puerta.ts';
 
-interface Env extends Ajustes {
+interface Env extends Ajustes, AjustesMetricas {
  ZONA: DurableObjectNamespace<Zona>;
  DEPURAR?: string;
  /** «ninguna», solo en local: wrangler dev no sabe de jurisdicciones. */
@@ -25,6 +26,7 @@ const CABECERA_IP = 'x-ip';
 
 export default {
  async fetch(peticion: Request, env: Env): Promise<Response> {
+  if (new URL(peticion.url).pathname === RUTA) return metricas(peticion, env); // sin despertar al objeto
   const no = rechazo(peticion.url, peticion.headers, env);
   if (no) return new Response(no.texto, { status: no.status });
   const dentro = new Request(peticion);
@@ -84,6 +86,7 @@ export class Zona extends DurableObject<Env> {
    clave: claveDe(env),
    ...(cuentas && { cuentas: (token: string) => cuentas.entrar(token), calleDe: (p: Punto) => calleEn(zona.calles, p), vale: (crew: string) => crewActiva(crew) !== null }),
    ahora: () => Date.now(),
+   reloj: { poner: (f, ms) => setTimeout(f, ms), quitar: id => clearTimeout(id as number) },
    conexiones: () => this.abiertas(),
   });
   this.apuntar(`despierta con ${sockets.length} conexiones`);

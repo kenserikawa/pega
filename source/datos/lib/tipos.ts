@@ -18,6 +18,9 @@ export type Farola = { id: string; tipo: 'farola'; p: Punto; modelo: string; luz
 export type Semaforo = { id: string; tipo: 'semaforo'; p: Punto; coches: Rumbo | null; peatones: Rumbo | null; pulsador: boolean; cruce: number | null; posicion: 'aproximada' };
 export type Pegable = Senal | Farola | Semaforo;
 
+/** La salida de un garaje: `p`, en la fachada, el centro del vano del portón; `rumbo`, hacia la calle; `ancho`, el del vano. */
+export type Vado = { p: Punto; rumbo: Rumbo; ancho: number };
+
 export type Cruce = { id: number; nombre: string; p: Punto }; // cruce semaforizado del Ayuntamiento
 
 export type Fuente = { nombre: string; url: string; licencia: string; descargado: string };
@@ -26,5 +29,7 @@ export type Relieve = { x0: number; z0: number; paso: number; columnas: number; 
 export type Zona = { version: 1; id: string; nombre: string; origen: Utm; limite: Punto[]; edificios: Edificio[]; calles: Calle[]; pegables: Pegable[]; cruces: Cruce[]; fuentes: Fuente[];
  /** El suelo menos la calzada (islas incluidas), y las calles peatonales, que van a ras de acera. */
  aceras: Poligono[]; peatonales: Poligono[];
+ /** Los ficheros de antes no los traen. */
+ vados?: Vado[];
  /** Sin él (ficheros de antes), todo es llano. */
  relieve?: Relieve };

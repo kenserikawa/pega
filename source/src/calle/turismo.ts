@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { asentar, EN_CALZADA, type Hondo } from './coche.ts';
+import { despejable, ORDEN_DESPEJE } from './despeje.ts';
 import { dosTonos } from './estilo.ts';
 import { unirColor } from './figuras.ts';
 import { CANTO, CIELO, CRISTAL, TINTA } from './paleta.ts';
@@ -131,8 +132,8 @@ export class Flota {
  private terreno: Terreno;
  private max: number;
  private hondo: Hondo;
- private chapa = new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: dosTonos() });
- private plano = new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true });
+ private chapa = despejable(new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: dosTonos() }));
+ private plano = despejable(new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true }));
  private siluetas: { chapa: THREE.InstancedMesh; detalle: THREE.InstancedMesh; freno: THREE.InstancedMesh }[] = [];
  private ruedas: THREE.InstancedMesh;
  private marchas = new Map<number, Marcha>();
@@ -144,7 +145,7 @@ export class Flota {
   this.grupo.name = 'flota';
   const malla = (g: THREE.BufferGeometry, m: THREE.Material, n: number, sombra: boolean, nombre: string) => {
    const x = new THREE.InstancedMesh(g, m, n);
-   x.name = nombre; x.count = 0; x.castShadow = sombra;
+   x.name = nombre; x.count = 0; x.castShadow = sombra; x.renderOrder = ORDEN_DESPEJE;
    x.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
    // El contorno de todos sus coches se pone a mano en cada fotograma (poner): así se deja de dibujar cuando no hay ninguno a la vista.
    x.boundingSphere = new THREE.Sphere();

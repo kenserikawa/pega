@@ -11,3 +11,8 @@ JURISDICCION=ninguna
 # SUPABASE_CLAVE=sb_publishable_…
 # Correos que pueden entrar, separados por comas; sin ella, cualquiera con cuenta.
 # INVITADOS=
+# La página de gastos (README, «Gastos del online»): sin METRICAS_DUENO, que es el id de su cuenta en Supabase, no existe.
+# METRICAS_DUENO=
+# METRICAS_CUENTA=
+# METRICAS_CLOUDFLARE=
+# METRICAS_SUPABASE=

@@ -5,8 +5,11 @@ import type { Marca } from '../../comun/marcas.ts';
 import { claveLocal } from '../guardado.ts';
 import { SERVIDOR } from './servidor.ts';
 
-/** `enviada`: salió, y no se sabe si llegó. */
-export type Pendiente = { orden: number; id: string; enviada?: boolean } & ({ marca: Marca } | { quitar: string; cuadro: string });
+/** `enviada`: salió, y no se sabe si llegó. `hecha`: llegó, y es el `pronto` que dijo el servidor; falta que lo guarde. `cuenta`: de quién es, si hay cuentas. */
+export type Pendiente = { orden: number; id: string; enviada?: boolean; hecha?: number; cuenta?: string } & ({ marca: Marca } | { quitar: string; cuadro: string });
+
+/** Lo que el servidor todavía no ha aceptado. */
+export const sinEnviar = (p: Pendiente): boolean => !(p.enviada && p.hecha);
 
 /** Las imágenes, como data URL. */
 export interface Almacen {
@@ -27,8 +30,10 @@ export interface Almacen {
  /** Por orden. */
  pendientes(): Promise<Pendiente[]>;
  ponerPendiente(p: Pendiente): Promise<void>;
- /** Si sigue pendiente (otra pestaña puede haberlo enviado o borrado); de paso, apunta si ha salido. En un solo paso. */
- sigue(id: string, enviada?: boolean): Promise<boolean>;
+ /** Cómo estaba, si sigue pendiente (otra pestaña puede haberlo enviado o borrado); de paso, apunta si ha salido. En un solo paso. */
+ sigue(id: string, enviada?: boolean): Promise<Pendiente | null>;
+ /** El servidor la ha aceptado y aún no la ha guardado. */
+ hecha(id: string, n: number): Promise<void>;
  /** True si estaba y es seguro que no ha salido de ninguna pestaña. */
  quitarPendiente(id: string): Promise<boolean>;
  /** Ids de lo que es de uno: las marcas (las de `idEnCalle`) y las firmas que ya están en el servidor. */
@@ -100,7 +105,11 @@ class EnMemoria implements Almacen {
  async sigue(id: string, enviada?: boolean) {
   const p = this.porEnviar.get(id);
   if (p && enviada !== undefined) this.porEnviar.set(id, { ...p, enviada });
-  return !!p;
+  return p ?? null;
+ }
+ async hecha(id: string, n: number) {
+  const p = this.porEnviar.get(id);
+  if (p) this.porEnviar.set(id, { ...p, hecha: n });
  }
  async quitarPendiente(id: string) {
   const p = this.porEnviar.get(id);
@@ -157,10 +166,15 @@ export function conRespaldo(disco: Almacen): Almacen {
    else sinGuardar.add(p.id);
   },
   sigue: async (id, enviada) => {
-   if (sinBorrar.has(id)) return false;
-   const enDisco = sinGuardar.has(id) ? null : await disco.sigue(id, enviada).catch(() => null);
-   if (enDisco === false) await memoria.quitarPendiente(id);
-   return await memoria.sigue(id, enviada) || enDisco === true;
+   if (sinBorrar.has(id)) return null;
+   const enDisco = sinGuardar.has(id) ? undefined : await disco.sigue(id, enviada).catch(() => undefined);
+   if (enDisco === null) await memoria.quitarPendiente(id);
+   const enMemoria = await memoria.sigue(id, enviada);
+   return enDisco ?? enMemoria;
+  },
+  hecha: async (id, n) => {
+   await memoria.hecha(id, n);
+   if (!sinGuardar.has(id)) await cabe(() => disco.hecha(id, n));
   },
   quitarPendiente: async id => {
    const soloAqui = sinGuardar.delete(id), enMemoria = await memoria.quitarPendiente(id);
@@ -247,7 +261,13 @@ class EnDisco implements Almacen {
   return this.en(['pendientes'], 'readwrite', async t => {
    const p: Pendiente | undefined = await pedir(t('pendientes').get(id));
    if (p && enviada !== undefined) await pedir(t('pendientes').put({ ...p, enviada }));
-   return !!p;
+   return p ?? null;
+  });
+ }
+ hecha(id: string, n: number) {
+  return this.en(['pendientes'], 'readwrite', async t => {
+   const p: Pendiente | undefined = await pedir(t('pendientes').get(id));
+   if (p) await pedir(t('pendientes').put({ ...p, hecha: n }));
   });
  }
  quitarPendiente(id: string) {

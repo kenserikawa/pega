@@ -9,9 +9,12 @@ export type Presente = { quien: number; cuadros: string[]; donde: Tramo | null; 
 /** `a`: el `quien` de quien lo recibe. */
 export type Envio = { a: number; m: DelServidor };
 
-/** Mensajes de los 100.000 del día con los que se va más despacio y con los que se apagan los muñecos: lo demás es para las marcas. */
-export const DESPACIO = 50_000, APAGADO = 80_000;
-const CERCA_CM = 30_000;
+/** Mensajes de los 100.000 del día con los que se va cada vez más despacio (primero, de lejos), se apagan los muñecos y salen los trazos juntos. */
+export const DESPACIO = 50_000, MAS_DESPACIO = 65_000, APAGADO = 80_000, JUNTOS = 90_000;
+/** Más allá, con saber que está basta. */
+const LEJOS_CM = 30_000;
+/** A cuánto tiene que haber alguien para contar el recorrido con todo detalle, y a cuánto deja de hacerlo. */
+const CERCA_CM = 6000, DEJA_CERCA_CM = 8000;
 /** A cuánto tiene que haber alguien para que quien huye vaya deprisa, y a cuánto deja de hacerlo. */
 const AL_LADO_CM = 5000, SE_ALEJA_CM = 7000;
 /** Los segundos de quien huye con alguien al lado. */
@@ -23,7 +26,7 @@ const vecinos = (a: Presente, b: Presente) => a.quien !== b.quien && a.cuadros.l
 const distancia = (a: Presente, b: Presente) => (a.donde && b.donde ? Math.hypot(a.donde[1] - b.donde[1], a.donde[3] - b.donde[3]) : null);
 /** El recorrido de `de`, como lo reciben los demás. */
 const ruta = (de: Presente, tramo: Tramo, mas: Mas = {}): DelServidor => ({ t: 'ruta', quien: de.quien, tramo, ...mas, ...(de.aspecto && { aspecto: de.aspecto }) });
-const lejos = (a: Presente, b: Presente) => (distancia(a, b) ?? 0) > CERCA_CM;
+const lejos = (a: Presente, b: Presente) => (distancia(a, b) ?? 0) > LEJOS_CM;
 
 /** Cada cuántos segundos tiene que mandar `yo` su recorrido; 0, nunca. */
 export function ritmoDe(yo: Presente, otros: readonly Presente[], gastado: number): number {
@@ -32,7 +35,10 @@ export function ritmoDe(yo: Presente, otros: readonly Presente[], gastado: numbe
  if (v.every(o => lejos(yo, o))) return 10;
  // si se huye, que se vea casi en el sitio: así se puede ayudar
  if (yo.huye && v.some(o => (distancia(yo, o) ?? Infinity) <= (yo.cada === DEPRISA ? SE_ALEJA_CM : AL_LADO_CM))) return gastado < DESPACIO ? DEPRISA : 2;
- return gastado < DESPACIO ? 2 : 4;
+ const cerca = v.some(o => (distancia(yo, o) ?? 0) <= (yo.cada >= 4 ? CERCA_CM : DEJA_CERCA_CM));
+ // a quien huye se le empieza a ver bien antes de que llegue: el retraso baja poco a poco, y para ayudarle o hacer de cebo tiene que ser corto
+ if (cerca || yo.huye) return gastado < MAS_DESPACIO ? 2 : 4;
+ return gastado < DESPACIO ? 4 : 10;
 }
 
 /** Lo que falta por decir a cada cual tras cualquier cambio. Deja apuntado en cada uno lo que ya sabe. */

@@ -1464,7 +1464,7 @@ test('Patrulla: el secreta y el que te echa otro jugador también suben, y bajan
  const { w, arriba } = conVecino(), el = crearJugador(w, [55, 47], 0);
  for (const secreta of [true, false]) {
   const x = new Patrulla(w, () => null, () => 0);
-  assert.ok(secreta ? x.secreta(el, [55, 50.5], arriba) : x.prestar(el, 7, [55, 50.5], arriba));
+  assert.ok(secreta ? x.secreta(el, [55, 50.5], arriba) : x.prestar(el, 7, [55, 50.5], null, arriba));
   let subio = false, suelto = null;
   for (let t = 0; t < 10; t += 0.05) { x.avanzar(0.05, { p: [59, 59], y: arriba, v: [0, 0], creando: false }); subio ||= !!x.estado.agentes[0]?.sube; }
   assert.ok(subio);

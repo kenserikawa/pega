@@ -54,3 +54,5 @@ Medida con el código de `7cbc2f1` (el mismo que `702ddf5`). Copias en `vertical
 ```
 
 Las primeras órdenes no llevaban `--segundos 3000`. Sin él, la herramienta para a los 45 s de reloj y cuenta lo que le haya dado tiempo: `huir` hizo 65 paredes de 319 una vez y 63 otra, y la salida cambiaba sin que cambiara el juego. Ahora las hace todas (unos 5 minutos). `quieto` ya acababa antes del corte y da lo mismo que antes; lleva la opción para no depender de la máquina.
+
+Referencia rehecha con `main` `c2fa420` el 30-12 tras la fusión: sale igual, byte a byte (`cmp`), que la de `7cbc2f1`.

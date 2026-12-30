@@ -135,7 +135,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 /* Al salir de la comisaría o del hospital: el fondo tapa la calle hasta que se está en la puerta; la tarjeta queda un poco más */
 .calle-salida{position:absolute;inset:0;z-index:12;pointer-events:none}
 .calle-salida-fondo{position:absolute;inset:0;background:#fcfcfa;animation:calle-tapa .4s linear}
-.calle-salida-fuera .calle-salida-fondo{opacity:0;transition:opacity .5s linear}
+.calle-salida-fuera .calle-salida-fondo{opacity:0;animation:none;transition:opacity .5s linear}
 @keyframes calle-tapa{0%{opacity:0}100%{opacity:1}}
 .calle-salida-tarjeta{position:absolute;left:0;right:0;top:12%;margin:0 auto;width:max-content;max-width:calc(100% - 32px);box-sizing:border-box;padding:0 18px 14px;overflow:hidden;background:#fff;color:#16151c;border:2px solid #16151c;text-align:center;font-size:16px;line-height:1.5}
 .calle-salida-tarjeta b{display:block;margin:0 -18px 10px;padding:8px 18px;background:#2039b8;color:#fff;font:800 22px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.04em}
@@ -268,6 +268,10 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-carga{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;background:var(--tinta)}
 .calle-carga img{display:block;width:min(100%,720px);height:auto;border:2px solid #16151c}
 .calle-carga .calle-mensaje{position:static;transform:none;width:auto;padding:8px 14px}
+.calle-carga-que{max-width:720px;color:#fff;font-size:14px;line-height:1.5;text-align:center}
+.calle-carga-que h1{margin:0 0 6px;font-size:20px}
+.calle-carga-que p{margin:0 0 6px}
+.calle-carga-que a{color:#fff}
 .calle-menu{position:absolute;inset:0;z-index:14;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(31,63,174,.45)}
 .calle-menu-caja{position:relative;box-sizing:border-box;width:min(100%,340px);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:26px 22px 22px;background:#fcfcfa;border:3px solid #16151c;box-shadow:6px 6px 0 #16151c;color:#16151c}
 .calle-menu h1{margin:0 0 6px;font:800 34px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.02em;text-transform:uppercase;color:#d3122c}

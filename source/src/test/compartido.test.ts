@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { Barrio, type Conexion as DelBarrio, type Ficha, type Sql } from '../../../servidor/src/barrio.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { type Almacen, almacenEnMemoria, conRespaldo, nombreDeBase, type Pendiente, sobrantes } from '../calle/red/almacen.ts';
+import { type Almacen, almacenEnMemoria, conRespaldo, nombreDeBase, type Pendiente, sinEnviar, sobrantes } from '../calle/red/almacen.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import { Cebo, quienMeVe } from '../calle/cebo.ts';
 import { crearJugador } from '../calle/fisica.ts';
@@ -154,7 +154,7 @@ class Servidor {
     try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
    },
   };
-  this.abrir = () => new Barrio(sql, ZONA, { clave: opciones.clave ?? null, maxCuadro: opciones.maxCuadro, ahora: () => reloj.ms, conexiones: () => this.dentro, azar: () => 1 });
+  this.abrir = () => new Barrio(sql, ZONA, { clave: opciones.clave ?? null, maxCuadro: opciones.maxCuadro, ahora: () => reloj.ms, conexiones: () => this.dentro, azar: () => 1, reloj });
   this.barrio = this.abrir();
  }
  /** El objeto se cae, con todas sus conexiones: queda la base de datos. */
@@ -166,9 +166,26 @@ class Servidor {
   return e as unknown as WebSocket;
  };
  cortar() { for (const c of [...this.dentro]) c.cortar(); }
- /** Las marcas aceptadas, en orden. */
+ /** El objeto se cae sin tiempo de guardar nada. */
+ caer() {
+  const { barrio } = this;
+  barrio.guardar = () => {}; // el que tenía sus temporizadores ya no existe
+  this.reiniciar();
+ }
+ /** Las marcas aceptadas, en orden, guardadas o por guardar. */
  guardadas(): string[] {
-  return (this.db.prepare("SELECT id FROM marcas WHERE tipo NOT IN ('quita') ORDER BY n").all() as { id: string }[]).map(f => f.id);
+  this.barrio.guardar();
+  return this.enBase();
+ }
+ /** Las que están en la base. */
+ enBase(): string[] {
+  const lee = (sql: string) => this.db.prepare(sql).all() as Record<string, string>[], n = new Map<string, number>();
+  for (const f of lee("SELECT n, id FROM marcas WHERE tipo <> 'quita'")) n.set(f.id, Number(f.n));
+  for (const f of lee('SELECT datos FROM lotes')) for (const x of JSON.parse(f.datos) as { n: number; marca: { id: string } }[]) n.set(x.marca.id, x.n);
+  const cuadros = new Map<string, string>();
+  for (const f of lee('SELECT cuadro, datos FROM cuadros ORDER BY cuadro, parte')) cuadros.set(f.cuadro, (cuadros.get(f.cuadro) ?? '') + f.datos);
+  for (const texto of cuadros.values()) for (const t of (JSON.parse(texto) as { trazos: { id: string; n: number }[] }).trazos) n.set(t.id, t.n);
+  return [...n].sort((x, y) => x[1] - y[1]).map(([id]) => id);
  }
 }
 
@@ -182,14 +199,14 @@ class Navegador {
  avisos: string[] = [];
  estados: EstadoRed[] = [];
  enchufes: Enchufe[] = [];
- constructor(s: Servidor, { almacen = almacenEnMemoria(), secreto = idMarca('p').slice(1), clave = '' } = {}) {
+ constructor(s: Servidor, { almacen = almacenEnMemoria(), secreto = idMarca('p').slice(1), clave = '', cuenta = '' } = {}) {
   this.s = s;
   this.almacen = almacen;
   this.secreto = secreto;
   this.conexion = new Conexion('wss://prueba', () => ({ t: 'hola', version: VERSION, secreto, clave }), {
    crear: () => { const e = s.crear(); this.enchufes.push(e as unknown as Enchufe); return e; }, reloj: s.reloj, azar: azar(7),
   });
-  this.red = new Compartido(almacen, this.conexion, ZONA, { reloj: s.reloj, fotograma: f => { s.reloj.poner(f, 16); } });
+  this.red = new Compartido(almacen, this.conexion, ZONA, { reloj: s.reloj, fotograma: f => { s.reloj.poner(f, 16); }, cuenta });
   this.red.alCambiar = v => { this.vistas.push(v); if (v.estado !== this.estados.at(-1)) this.estados.push(v.estado); };
   this.red.alAvisar = t => this.avisos.push(t);
  }
@@ -309,8 +326,9 @@ test('lo pintado sin conexión se envía al volver, una sola vez y en orden', as
  await n.pasa(61_000);
  assert.deepEqual(s.guardadas().filter(id => id[0] === 't'), ids(marcas));
  assert.equal(s.guardadas().length, 5);
- assert.equal(n.de('marca').length, 5);
+ assert.deepEqual([n.de('marca').length, n.de('marcas').map(m => m.marcas.length)], [1, [4]]); // el póster, y los trazos juntos
  assert.deepEqual(trazosDe(n.v), ids(marcas));
+ await n.pasa(3000);
  assert.deepEqual([n.v.pendientes, (await n.almacen.pendientes()).length], [0, 0]);
  // primero, qué hay; después, lo pendiente
  assert.deepEqual(n.enviados.slice(0, 2).map(m => m.t), ['hola', 'ver']);
@@ -332,6 +350,201 @@ test('si se corta entre enviar y «hecho», no sale dos veces', async () => {
  assert.deepEqual(trazosDe(n.v), [t.id]);
  assert.ok(n.vistas.every(v => trazosDe(v).length === 1));
  assert.equal(n.v.pendientes, 0);
+});
+
+const pendientes = async (n: Navegador) => ids(await n.almacen.pendientes());
+
+test('lo que se pinta sin conexión sale junto, en orden y sin adelantar a su borrado', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), otro = await new Navegador(s).entra();
+ await n.pasa(11_000);
+ s.caido = true;
+ s.cortar();
+ await n.pasa();
+ const piezas = [0, 1, 2].map(() => idMarca('g')), t = Array.from({ length: 120 }, (_, i) => trazo(piezas[i % 3], { s: 5 + 5 * (i % 3) }));
+ for (const x of t) await n.red.marcar(x);
+ n.olvidar();
+ s.caido = false;
+ await n.pasa(70_000);
+ assert.deepEqual(n.de('marcas').map(m => m.marcas.length), [50, 50, 20]);
+ assert.equal(n.de('marca').length, 0);
+ assert.deepEqual([s.guardadas(), n.v.pendientes], [ids(t), 0]);
+ assert.equal(trazosDe(otro.v).length, 120);
+});
+
+test('con buena red cada trazo sale solo y al momento', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), pieza = idMarca('g');
+ for (let i = 0; i < 5; i++) { await n.red.marcar(trazo(pieza)); await n.pasa(500); }
+ assert.deepEqual([n.de('marca').length, n.de('marcas').length], [5, 0]);
+});
+
+test('lo que se pinta tras borrar una pieza sin contestar no adelanta al borrado', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), pieza = idMarca('g'), t = [trazo(pieza), trazo(pieza), trazo(pieza)];
+ await n.red.marcar(t[0]);
+ await n.pasa(1000);
+ n.olvidar();
+ const borrado = n.red.quitar(idEnCalle(A, pieza));
+ void n.red.marcar(t[1]);
+ void n.red.marcar(t[2]);
+ await borrado;
+ await n.pasa(1000);
+ assert.deepEqual(n.enviados.map(m => m.t), ['quitar', 'marcas']);
+ assert.deepEqual([s.guardadas().filter(id => id !== t[0].id), trazosDe(n.v)], [ids(t.slice(1)), ids(t.slice(1))]);
+});
+
+test('con poco cupo los trazos salen juntos cada 10 s, y luego vuelven a salir solos', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), pieza = idMarca('g');
+ s.dentro[0].enviar({ t: 'ahorro', segundos: 10 });
+ await n.pasa();
+ for (let i = 0; i < 20; i++) { await n.red.marcar(trazo(pieza)); await n.pasa(1000); }
+ await n.pasa(10_000);
+ assert.ok(n.de('marca').length + n.de('marcas').length <= 4);
+ assert.deepEqual([trazosDe(n.v).length, s.guardadas().length], [20, 20]);
+ await n.red.marcar(trazo(pieza));
+ await n.pasa(500);
+ await n.red.marcar(trazo(pieza));
+ s.dentro[0].enviar({ t: 'ahorro', segundos: 0 });
+ await n.pasa(500);
+ assert.equal(s.guardadas().length, 22);
+});
+
+test('un trazo hecho sigue en el almacén hasta que el servidor lo guarda, y no cuenta como pendiente', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ await n.red.marcar(t);
+ await n.pasa(10_000);
+ assert.deepEqual([s.enBase(), await pendientes(n), n.v.pendientes], [[], [t.id], 0]);
+ await n.pasa(23_000);
+ assert.deepEqual([s.enBase(), await pendientes(n)], [[t.id], []]);
+ assert.equal(n.de('marca').length, 1);
+});
+
+test('si el servidor se cae antes de guardar, se reenvía, y nadie lo ve dos veces ni deja de verlo su autor', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), otro = await new Navegador(s).entra(), pieza = idMarca('g'), t = [trazo(pieza), trazo(pieza)];
+ await n.red.marcar(t[0]);
+ await n.pasa(35_000);
+ await n.red.marcar(t[1]);
+ await n.pasa(1000);
+ assert.deepEqual(trazosDe(otro.v), ids(t));
+ n.olvidar();
+ s.caer();
+ assert.deepEqual(s.enBase(), [t[0].id]);
+ await n.pasa(10_000);
+ assert.deepEqual(n.de('marca').map(m => m.marca.id), [t[1].id]);
+ assert.ok(n.vistas.every(v => trazosDe(v).length === 2));
+ assert.deepEqual([trazosDe(otro.v), s.guardadas()], [ids(t), ids(t)]);
+ await n.pasa(5000);
+ assert.deepEqual([await pendientes(n), n.v.pendientes], [[], 0]);
+});
+
+test('recargar antes de que se guarde no lo pierde, aunque el servidor también se caiga', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ await n.red.marcar(t);
+ await n.pasa(3000);
+ const otra = n.recarga();
+ s.caer();
+ await otra.entra();
+ await otra.pasa(40_000);
+ assert.deepEqual([s.enBase(), trazosDe(otra.v), await pendientes(otra)], [[t.id], [t.id], []]);
+});
+
+test('si se corta entre guardar y avisar, no se duplica', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ await n.red.marcar(t);
+ s.pierde = m => m.t === 'guardado';
+ await n.pasa(32_000);
+ assert.deepEqual([s.enBase(), await pendientes(n)], [[t.id], [t.id]]);
+ s.pierde = null;
+ s.cortar();
+ await n.pasa(10_000);
+ assert.deepEqual([s.guardadas(), trazosDe(n.v), await pendientes(n)], [[t.id], [t.id], []]);
+});
+
+test('borrar una pieza sin guardar y caerse a mitad: no vuelve', async () => {
+ for (const pierde of ['ida', 'vuelta']) {
+  const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+  await n.red.marcar(t);
+  await n.pasa(1000);
+  if (pierde === 'ida') s.traga = m => m.t === 'quitar'; else s.pierde = m => m.t === 'hecho';
+  await n.red.quitar(idEnCalle(A, t.pieza));
+  await n.pasa(1000);
+  s.traga = s.pierde = null;
+  s.caer();
+  await n.pasa(10_000);
+  assert.deepEqual([trazosDe(n.v), await pendientes(n), n.v.pendientes], [[], [], 0], pierde);
+  assert.deepEqual(trazosDe((await new Navegador(s).entra()).v), [], pierde);
+ }
+});
+
+test('lo borrado desde otro aparato no vuelve cuando el primero reenvía lo que no supo que se había guardado', async () => {
+ const s = new Servidor(), otro = await new Navegador(s).entra(), pieza = idMarca('g'), t = [trazo(pieza), trazo(pieza)];
+ const movil = await new Navegador(s).entra();
+ for (const x of t) await movil.red.marcar(x);
+ await movil.pasa(5000);
+ movil.cierra();
+ await otro.pasa(60_000);
+ const casa = await new Navegador(s, { secreto: movil.secreto }).entra();
+ await casa.red.quitar(idEnCalle(A, pieza), true);
+ await casa.pasa(5000);
+ casa.cierra();
+ await otro.pasa(24 * HORA);
+ const vuelve = await new Navegador(s, { almacen: movil.almacen, secreto: movil.secreto }).entra();
+ await vuelve.pasa(5000);
+ assert.deepEqual([otro, vuelve].map(x => trazosDe(x.v)), [[], []]);
+ assert.deepEqual(await pendientes(vuelve), []);
+ // y lo que se pinta después en la misma pieza, sí entra, aunque también se reenvíe
+ const nuevo = trazo(pieza);
+ await vuelve.red.marcar(nuevo);
+ await vuelve.pasa(1000);
+ s.caer();
+ await vuelve.pasa(10_000);
+ assert.deepEqual([otro, vuelve].map(x => trazosDe(x.v)), [[nuevo.id], [nuevo.id]]);
+});
+
+test('lo borrado en una pestaña no vuelve por la otra, se cayera o no el servidor entre medias', async () => {
+ for (const cae of [false, true]) {
+  const s = new Servidor(), otro = await new Navegador(s).entra(), t = trazo(idMarca('g')), n = await new Navegador(s).entra(), m = new Navegador(s, { almacen: n.almacen, secreto: n.secreto });
+  await m.pasa(); // abierta, sin jugar
+  await n.red.marcar(t);
+  await n.pasa(5000);
+  n.conexion.apagar();
+  await m.pasa(1000);
+  if (cae) s.caer();
+  await m.entra();
+  await m.pasa(1000);
+  await m.red.quitar(idEnCalle(A, t.pieza), true);
+  await m.pasa(5000);
+  m.conexion.apagar();
+  n.conexion.encender();
+  await n.pasa(5000);
+  assert.deepEqual([otro, n].map(x => trazosDe(x.v)), [[], []], `cae: ${cae}`);
+ }
+});
+
+test('lo que el servidor ya ha aceptado no cuenta como sin enviar al irse', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra();
+ await n.red.marcar(trazo(idMarca('g')));
+ await n.pasa(5000);
+ n.conexion.apagar();
+ await n.pasa(1000);
+ assert.deepEqual([n.v.pendientes, (await n.almacen.pendientes()).filter(sinEnviar).length], [0, 0]);
+ await n.red.marcar(trazo(idMarca('g')));
+ await n.pasa(1000);
+ assert.deepEqual([n.v.pendientes, (await n.almacen.pendientes()).filter(sinEnviar).length], [1, 1]);
+});
+
+test('lo pendiente de una cuenta no lo envía otra en el mismo navegador, y espera a la suya', async () => {
+ const s = new Servidor(), n = await new Navegador(s, { cuenta: 'ana' }).entra(), t = trazo(idMarca('g')), u = trazo(idMarca('g'), { s: 9 });
+ await n.red.marcar(t);
+ await n.pasa(1000);
+ n.conexion.apagar();
+ await n.red.marcar(u);
+ n.cierra();
+ const berta = await new Navegador(s, { almacen: n.almacen, cuenta: 'berta' }).entra();
+ await berta.pasa(5000);
+ assert.deepEqual([berta.de('marca'), berta.de('marcas'), berta.avisos, berta.v.pendientes], [[], [], [], 0]);
+ berta.cierra();
+ const ana = await new Navegador(s, { almacen: n.almacen, secreto: n.secreto, cuenta: 'ana' }).entra();
+ await ana.pasa(40_000);
+ assert.deepEqual([s.guardadas(), await pendientes(ana)], [[t.id, u.id], []]);
 });
 
 test('recargar no pierde lo pendiente', async () => {
@@ -368,7 +581,7 @@ test('si el servidor dice que no, se retira y se avisa', async () => {
  await n.red.marcar(trazo(pieza));
  // el mismo graffiti, en otro sitio de la pared
  await n.red.marcar(trazo(pieza, { s: 9 }));
- await n.pasa(5000);
+ await n.pasa(35_000);
  assert.deepEqual([trazosDe(n.v).length, n.v.pendientes, n.avisos.length], [1, 0, 1]);
  assert.equal((await n.almacen.pendientes()).length, 0);
  n.avisos = [];
@@ -414,6 +627,7 @@ test('sin cupo se queda en mi calle y se reintenta pasada la espera', async () =
  await n.red.marcar(t);
  await n.pasa(1000);
  assert.ok(s.guardadas().includes(t.id));
+ await n.pasa(35_000);
  // ni volver a conectar lo adelanta
  s.cortar();
  await n.pasa(60_000);
@@ -440,7 +654,7 @@ test('si el servidor no ha podido guardar, se reintenta al minuto', async () => 
  const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g')), error = console.error;
  console.error = () => {};
  try {
-  s.fallar = /INSERT INTO marcas/;
+  s.fallar = /INTO ajustes/;
   await n.red.marcar(t);
   await n.pasa(1000);
  } finally { console.error = error; }
@@ -1207,7 +1421,7 @@ test('con dos pestañas, la segunda también se entera de que el servidor es otr
  const reloj = new RelojFalso(), s = new Servidor(reloj), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
  const m = await new Navegador(s, { almacen: n.almacen, secreto: n.secreto }).entra();
  await n.red.marcar(t);
- await n.pasa(3000);
+ await n.pasa(35_000);
  const nuevo = new Servidor(reloj);
  s.sustituto = nuevo;
  s.cortar();

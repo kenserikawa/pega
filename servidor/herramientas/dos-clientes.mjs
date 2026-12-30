@@ -27,7 +27,7 @@ class Cliente {
    this.ws.onerror = () => mal(new Error(`${this.nombre} no ha podido conectar`));
   });
   this.ws.onclose = () => { this.cerrado = true; this.avisar(); };
-  this.manda({ t: 'hola', version: 4, secreto: this.secreto, clave });
+  this.manda({ t: 'hola', version: 6, secreto: this.secreto, clave });
   await this.llega('hola');
   this.manda({ t: 'ver', cuadros: { [cuadro]: n } });
   return this.llega('cuadro');

@@ -113,6 +113,7 @@ export class Conexion {
   try { this.ws.send(JSON.stringify(m)); } catch { return false; }
   this.envios.push(this.reloj.ahora());
   if (CON_RESPUESTA.includes(m.t)) this.faltan.push(false);
+  if (m.t === 'marcas') for (const _ of m.marcas) this.faltan.push(false);
   if (m.t === 'ver') for (const _ in m.cuadros) this.faltan.push(true);
   if (this.vigia === null) this.vigilar();
   return true;

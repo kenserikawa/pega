@@ -242,19 +242,21 @@ export class Patrulla {
  /** No viene nadie, ni te persigue, ni se está yendo. */
  get libreDelTodo(): boolean { return this.fase === 'calma' && !this.caza && !this.coche; }
 
- /** Otro jugador se lleva al policía `poli`. null: no se le da, porque es el último o porque no está para correr. */
- ceder(poli: number): Agente | null {
+ /** Otro jugador se lleva al policía `poli`. `latas`: a quiénes les va a dar una. null: no se le da, porque es el último, porque no está para correr o porque le va una lata. */
+ ceder(poli: number, latas: readonly (number | null)[] = []): Agente | null {
+  if (latas.includes(poli)) return null;
   const a = this.fase === 'persecucion' && !this.deCalle && this.caza!.agentes.length > 1 ? this.caza!.agentes.find(x => x.poli === poli) : undefined;
   return a && !a.aturdido && !a.tirado && a.trepa === undefined && !a.moto && !a.sube && !sobreLaCalle(this.m, a.p, a.y) ? this.caza!.quitar(poli) : null;
  }
 
- /** El policía `poli` deja a otro jugador y va a por ti, que estás en `p` con los pies a la altura `y`, desde `j`. Devuelve si se le recibe. */
- prestar(j: Jugador, poli: number, p: Punto, y?: number): boolean {
+ /** El policía `poli` deja a otro jugador y va a por ti, que estás en `p` con los pies a la altura `y`, desde `j`. `casa`: el coche del otro. Devuelve si se le recibe. */
+ prestar(j: Jugador, poli: number, p: Punto, casa: Punto | null = null, y?: number): boolean {
   if (!this.libreDelTodo) return false;
   this.jugador = p; this.yJugador = y;
   this.soloUno(j, poli);
   this.prestado = true;
-  this.llamada = this.casa = null;
+  this.llamada = null;
+  this.casa = casa;
   return true;
  }
 
