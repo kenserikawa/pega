@@ -174,9 +174,9 @@ const ARRIBA = new THREE.Vector3(0, 1, 0);
 /** La cuerda y la argolla a la que se ata, en amarillo con el borde oscuro. La argolla sola dice que ahí se puede colgar. */
 export class Cabo {
  readonly grupo = new THREE.Group();
- private claro = new THREE.MeshBasicMaterial({ color: AMARILLO, transparent: true });
+ private claro = despejable(new THREE.MeshBasicMaterial({ color: AMARILLO }));
  // Por detrás de lo amarillo y más gordo: solo asoma alrededor.
- private oscuro = new THREE.MeshBasicMaterial({ color: NEGRO, transparent: true, side: THREE.BackSide });
+ private oscuro = despejable(new THREE.MeshBasicMaterial({ color: NEGRO, side: THREE.BackSide }));
  private argolla = new THREE.Group();
  private cuerda = new THREE.Group();
  private cola = new THREE.Group();
@@ -192,15 +192,14 @@ export class Cabo {
   this.grupo.visible = false;
  }
 
- /** `en`: a `s` metros del principio del tramo, en el borde del tejado; null, nada. `mano`: hasta dónde va la cuerda, si la hay echada. `ve`: cuánto se ve. */
- poner(en: { tramo: Tramo; s: number } | null, alto = 0, mano: readonly [number, number, number] | null = null, ve = 1): void {
-  this.grupo.visible = !!en && ve > 0;
+ /** `en`: a `s` metros del principio del tramo, en el borde del tejado; null, nada. `mano`: hasta dónde va la cuerda, si la hay echada. */
+ poner(en: { tramo: Tramo; s: number } | null, alto = 0, mano: readonly [number, number, number] | null = null): void {
+  this.grupo.visible = !!en;
   if (!en) return;
   const { tramo: t, s } = en, [x, z] = enTramo(t, s, 0.02);
   this.argolla.position.set(x, alto + GANCHO.alto, z);
   this.argolla.rotation.y = Math.atan2(t.normal[0], t.normal[1]);
   this.cuerda.visible = this.cola.visible = !!mano;
-  this.claro.opacity = this.oscuro.opacity = ve;
   if (!mano) return;
   const de = new THREE.Vector3(x, alto + GANCHO.alto - GANCHO.radio, z), v = new THREE.Vector3(...mano).sub(de), l = Math.max(0.01, v.length());
   this.cuerda.position.copy(de);

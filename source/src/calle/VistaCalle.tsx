@@ -67,6 +67,7 @@ import type { ComoQueda } from '../comun/protocolo.ts';
 import { useCuenta } from '../cuenta/useCuenta.ts';
 import { useSincro } from '../cuenta/useSincro.ts';
 import { unaVez } from './unaVez.ts';
+import { queImpide } from './vertical.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
 /** Aviso: que lo que se ponga lo verán todos. Pegar: nada, el Paint (primera firma o cambiarla) o apuntando a una pared o a un objeto. Crear: pintando un graffiti. */
@@ -668,7 +669,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  useEffect(() => {
   // Quien pierde el turno ya no guarda, ni siquiera al recuperarlo: pisaría la partida buena.
   if (estado.tipo !== 'lista' || deQuien !== 'mio' || perdida.current) return;
-  const guardar = () => { const x = escena.current?.situacion; if (x) guardarPartida(almacenLocal(), CLAVE_PARTIDA, x, cruce); }, alIrse = () => { controles.current?.guardarTrazo(); guardar(); };
+  const guardar = () => { escena.current?.desatascar(); const x = escena.current?.situacion; if (x) guardarPartida(almacenLocal(), CLAVE_PARTIDA, x, cruce); }, alIrse = () => { controles.current?.guardarTrazo(); guardar(); };
   const alEsconder = () => { if (document.visibilityState === 'hidden') alIrse(); };
   const t = setInterval(() => { if (document.visibilityState === 'visible') guardar(); }, 1000);
   addEventListener('pagehide', alIrse); document.addEventListener('visibilitychange', alEsconder);
@@ -865,6 +866,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const idNuevo = (sitio: Sitio) => (red ? red.idDe(marcasDeTrazo(idMarca('g'), sitioDePieza(sitio), UN_PUNTO)[0]) : nuevoId('g'));
  const dondePintar = (hoja = hojaDe(), desde: Pintando['desde'] = aqui()) => {
   const e = escena.current!, cuelga = e.colgado;
+  if (queImpide(e, true) === 'niveles') return 'no-cabe';
   const q = quePintar(e.paraPintar(), desde, lasPiezas(), new Set(pendientesActual.current.lista.flatMap(suyas)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide), cuelga?.nivel);
   // Colgado, solo la pared de la cuerda.
   return cuelga && typeof q !== 'string' && (q.sitio.tramo.edificio !== cuelga.tramo.edificio || q.sitio.tramo.indice !== cuelga.tramo.indice) ? 'no-cabe' : q;
@@ -874,10 +876,12 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const dejarla = (id: string) => { const p = laDe(pendientesActual.current.lista, id); if (p) cambiarPendientes(x => cerrar(x, p.id)); };
  /** Trepando, cayendo de un tejado o con el vigilante detrás no se pinta ni se pega: lo dice y devuelve true. */
  const noSePuede = (pintar = false) => {
-  const e = escena.current, por = pintar && e?.colgado ? null : pintar && e?.trepando === 'cuerda' ? ENTRE_NIVELES : e?.trepando ? TREPANDO[e.trepando] : e?.enPlenaCaida ? EN_EL_AIRE : e?.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : e?.enVia ? EN_LA_VIA : null;
+  const e = escena.current, q = e && queImpide(e, pintar), por = !q ? null : { niveles: ENTRE_NIVELES, trepa: TREPANDO[e.trepando!], aire: EN_EL_AIRE, sigue: e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN, via: EN_LA_VIA }[q];
   if (por) setNota(por);
   return !!por;
  };
+ /** Lo deja quien juega (Esc o «Salir»): el trazo a medias no se guarda. Si lo cogen, muere o se cierra la web, sí. */
+ const salir = () => { controles.current?.soltarTrazo(); setFase('nada'); };
  const empezarACrear = () => {
   if (escena.current?.atropellado) { setNota(EN_EL_SUELO); return; }
   if (noSePuede(true)) return;
@@ -1186,7 +1190,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   ({
    mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa, hoja: otraHoja, dejar: dejarElegida, cuaderno: abrirCuaderno, metro: abrirMetro,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
-   cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
+   cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else salir(); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
   })[a]();
  };
@@ -1204,7 +1208,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Null con el aviso, el Paint o el mapa abiertos, que llevan sus propios botones. */
  const momento: Momento | null = estado.tipo !== 'lista' || conDialogo(fase) || fase === 'mapa' ? null : modo === 'aire' ? 'aire' : fase === 'nada' ? 'calle' : fase;
  const colgando = escalera === 'cuerda' || escalera === 'iza' || escalera === 'suelta';
- const dejar = () => setFase('nada'), salto = valla || escalera === 'trepa' ? 'Trepar' : escalera === 'sube' || escalera === 'iza' ? 'Subir' : escalera === 'baja' ? 'Bajar' : escalera === 'cuelga' ? 'Colgarse' : escalera === 'suelta' ? 'Soltarse' : escalera === 'cuerda' ? null : bici === 'montado' ? 'Bajar' : 'Saltar';
+ const dejar = salir, salto = valla || escalera === 'trepa' ? 'Trepar' : escalera === 'sube' || escalera === 'iza' ? 'Subir' : escalera === 'baja' ? 'Bajar' : escalera === 'cuelga' ? 'Colgarse' : escalera === 'suelta' ? 'Soltarse' : escalera === 'cuerda' ? null : bici === 'montado' ? 'Bajar' : 'Saltar';
  /** La pieza elegida, si está a medias: se deja como está. */
  const aMediasElegida = elegido?.tipo === 'pieza' ? laDe(pendientes.lista, elegido.id)?.id ?? null : null;
  const dejarElegida = () => { if (aMediasElegida) { dejarla(aMediasElegida); setElegido(null); setConfirmar(false); } };
@@ -1223,7 +1227,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const enPared: HojaEnPared | null = !x || (cuadernoVacio && !x.boceto && !x.terminada) ? null : {
   nombre: x.terminada ? 'Terminada' : x.hoja !== null ? (x.hoja === CREW && crew ? `Pieza de ${crew.siglas}` : `Hoja ${x.hoja + 1}`) : x.boceto ? 'A medias' : 'Mano alzada',
   cambiar: !x.empezada && opciones().length > 1 ? otraHoja : null, valor: x.boceto ? x.valor : null,
-  dejar: x.boceto && x.empezada ? () => { dejarla(x.intento); setNota('Se queda como está.'); setFase('nada'); } : null,
+  dejar: x.boceto && x.empezada ? () => { dejarla(x.intento); setNota('Se queda como está.'); salir(); } : null,
  };
  /** Lo que se puede hacer ahora. `soloTeclado`: en pantalla táctil ya está en la paleta. */
  const acciones: (Mando & { soloTeclado?: boolean })[] = momento === null ? [] : {

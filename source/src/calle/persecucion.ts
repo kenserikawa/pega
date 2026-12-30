@@ -64,6 +64,8 @@ export class Persecucion {
  private descuento = 0;
  /** Dónde se pondrá cada uno desde que te cogen. */
  puestos: Punto[] | null = null;
+ /** Dónde te cogieron. */
+ cogidoEn: { p: Punto; y?: number } | null = null;
  private detenido = 0;
  /** La altura del jugador en el paso anterior, y si va hacia abajo. */
  private yAntes: number | undefined;
@@ -170,8 +172,8 @@ export class Persecucion {
   if (!queda) { x.a.tirado = x.a.empujon = x.a.levanta = undefined; x.mira = 0; x.meta = this.porElRastro(x); }
  }
 
- /** `v`: la velocidad del jugador, para cortarle el paso. `y`: la altura de sus pies. `cuelga`: colgado de una cuerda, dónde se le ve; `p` es entonces el tejado al que está atada, que es a donde van. */
- avanzar(dt: number, p: Punto, v: Punto, y?: number, cuelga?: { p: Punto; y: number } | null): 'atrapado' | 'perdido' | null {
+ /** `v`: la velocidad del jugador, para cortarle el paso. `y`: la altura de sus pies. `cuelga`: colgado de una cuerda, dónde se le ve; `p` es entonces el tejado al que está atada, que es a donde van. `ata`: colgado con los pies a mano desde la calle, ese tejado: desde él también lo cogen. */
+ avanzar(dt: number, p: Punto, v: Punto, y?: number, cuelga?: { p: Punto; y: number } | null, ata?: { p: Punto; y: number } | null): 'atrapado' | 'perdido' | null {
   const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = this.ritmo;
   this.t += dt;
   this.jugador = p;
@@ -209,7 +211,7 @@ export class Persecucion {
    const sube = x.ve && d < 3.5 && !x.trepada && !x.a.moto?.montada ? 1 : 0;
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });
-  if (this.dos.some(x => !x.a.aturdido && !x.trepada && !x.a.sube && lejos(x.a.p, p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && this.aSuAltura(x.a, p, y) && (x.por || !cruzaValla(this.m, x.a.p, p)))) { this.puestos = this.repartir(p, y); return 'atrapado'; }
+  for (const q of ata ? [{ p, y }, ata] : [{ p, y }]) if (this.dos.some(x => !x.a.aturdido && !x.trepada && !x.a.sube && lejos(x.a.p, q.p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && this.aSuAltura(x.a, q.p, q.y) && (x.por || !cruzaValla(this.m, x.a.p, q.p)))) { this.puestos = this.repartir(q.p, q.y); this.cogidoEn = q; return 'atrapado'; }
   return this.sinVerte >= sinVerte || this.t >= maximo ? 'perdido' : null;
  }
 

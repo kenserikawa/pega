@@ -132,6 +132,7 @@ export class Controles {
  }
 
  destruir() {
+  this.guardarTrazo();
   this.soltarRaton();
   this.dejarElNorte();
   this.lienzo.removeEventListener('mousedown', this.sinDesplazar);

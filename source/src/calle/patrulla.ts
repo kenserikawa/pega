@@ -134,8 +134,8 @@ export type EstadoPatrulla = {
  quedan: number;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
-/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello o cayendo para matarse (mientras tanto no lo detienen) y si va en bici. `cuelga`: colgado de una cuerda, dónde está el cuerpo; `p` e `y` son entonces los de donde está atada. */
-type Quien = { p: Punto; y?: number; v: Punto; creando: boolean; caido?: boolean; bici?: boolean; cuelga?: { p: Punto; y: number } | null };
+/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello o cayendo para matarse (mientras tanto no lo detienen) y si va en bici. `cuelga`: colgado de una cuerda, dónde está el cuerpo; `p` e `y` son entonces los de donde está atada; `ata`: ya con los pies a mano desde la calle, dónde lo está. */
+type Quien = { p: Punto; y?: number; v: Punto; creando: boolean; caido?: boolean; bici?: boolean; cuelga?: { p: Punto; y: number } | null; ata?: { p: Punto; y: number } | null };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
 const ANDANDO_MAX = 150; // m a pie del coche a donde pintabas, como mucho
@@ -265,6 +265,9 @@ export class Patrulla {
  empujar(k: number, d: Punto): void { this.caza?.empujar(k, d); }
  yace(k: number, p: Punto, rumbo: number): void { this.caza?.yace(k, p, rumbo); }
 
+ /** Dónde te han cogido: si cuelgas de una cuerda, en la acera o en el tejado. */
+ get cogidoEn(): { p: Punto; y?: number } | null { return this.caza?.cogidoEn ?? null; }
+
  /** Viene o te persigue: ni se sube a la vista aérea ni se vuelve a pintar. */
  get alerta(): boolean { return this.fase === 'aviso' || this.fase === 'detenido' || this.fase === 'persecucion'; }
 
@@ -332,9 +335,9 @@ export class Patrulla {
   const c = this.coche;
   if (this.vigilada && (this.vigilada.cuenta -= dt) <= 1e-9) this.vigilada = null;
   if (this.fase === 'persecucion') {
-   const r = this.caza!.avanzar(dt, j.p, j.v, j.y, j.cuelga);
+   const r = this.caza!.avanzar(dt, j.p, j.v, j.y, j.cuelga, j.ata);
    if (r === 'atrapado' && j.caido) { this.caza!.puestos = null; return; }
-   if (r === 'atrapado') { this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; this.suelo = [j.p[0], j.p[1]]; sucesos.push('atrapado'); }
+   if (r === 'atrapado') { this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; const en = this.caza!.cogidoEn?.p ?? j.p; this.suelo = [en[0], en[1]]; sucesos.push('atrapado'); }
    else if (r) { this.calmar(); sucesos.push('escapas'); }
    return;
   }

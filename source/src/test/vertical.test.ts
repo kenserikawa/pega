@@ -6,8 +6,8 @@ import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { alcance, camaraDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, encuadreColgado, hombroAlero, hombroPared, ladoLibre, opacidad } from '../calle/camara.ts';
-import { corteDe, despejeEn } from '../calle/despeje.ts';
+import { alcance, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, encuadreColgado, hombroAlero, hombroPared, ladoLibre, opacidad } from '../calle/camara.ts';
+import { corteDe, despejable, despejeEn } from '../calle/despeje.ts';
 import { Entrada } from '../calle/entrada.ts';
 import { aPieDeCalle } from '../calle/piezas.ts';
 import { Cabo, Cornisas, Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
@@ -23,7 +23,7 @@ import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, altoNivel, type Colgado, colgar, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, ordenCuerda, paradoEnNivel, pasoColgado, teclaCuerda, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { queImpide, desatascar, sitioConSalida, alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, altoNivel, type Colgado, colgar, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, ordenCuerda, paradoEnNivel, pasoColgado, teclaCuerda, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
 import { crearCarriles, Trafico } from '../calle/trafico.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
@@ -1842,21 +1842,123 @@ test('Recargar: subiendo se sigue al pie, cayendo en el suelo de debajo y colgad
 function cogeColgado(x: Colgado, el: Jugador): boolean {
  const cuerpo = cuerpoColgado(x), lo = dondeLoCogen(W16, x), P = new Persecucion(W16, lo.p, { ...AJUSTES.policia, reaccion: 0, velocidad: 0, cansado: 0 }, true, lo.y);
  P.desde(el);
- for (let t = 0; t < 1; t += 0.05) if (P.avanzar(0.05, lo.p, [0, 0], lo.y, lo.arriba ? cuerpo : null) === 'atrapado') return true;
+ for (let t = 0; t < 1; t += 0.05) if (P.avanzar(0.05, lo.p, [0, 0], lo.y, lo.arriba ? cuerpo : null, lo.arriba ? null : lo.ata) === 'atrapado') { assert.equal(P.cogidoEn!.y, el.y); return true; }
  return false;
 }
-test('Colgado te cogen desde el anclaje, o desde la calle si ya la tienes a mano', () => {
+test('Colgado te cogen desde el anclaje en cualquier nivel, o desde la calle si ya la tienes a mano', () => {
  const t = alSur(W16, ALTO16), arriba = encima(W16, enTramo(t, 5.5, -0.6), BASE + 16), abajo = crearJugador(W16, enTramo(t, 5.5, 0.7), 0);
  for (const n of [4, 2, 1]) { assert.equal(cogeColgado(colgadoEn(n), arriba), true, `arriba, nivel ${n}`); assert.equal(cogeColgado(colgadoEn(n), abajo), false, `abajo, nivel ${n}`); }
  assert.equal(cogeColgado(colgadoEn(0), abajo), true);
+ assert.equal(cogeColgado(colgadoEn(0), arriba), true, 'arriba, nivel 0');
+ // Lejos del anclaje, no.
+ for (const n of [4, 0]) assert.equal(cogeColgado(colgadoEn(n), encima(W16, enTramo(t, 5.5, -5), BASE + 16)), false, `lejos, nivel ${n}`);
  // Y donde te cogen es donde quedas: en el tejado o en la acera, nunca en el aire.
  for (const n of [4, 1, 0]) { const { p, y } = dondeLoCogen(W16, colgadoEn(n)); assert.ok(libre(W16, p, true, y)); assert.equal(y, n ? BASE + 16 : alturaSuelo(W16, p)); }
+});
+test('Colgado se pinta en un nivel, no entre dos, y con alguien detrás tampoco, como en la calle', () => {
+ const bien = { trepando: null, colgado: null, enPlenaCaida: false, perseguido: false, enVia: false }, cuelga = { ...bien, trepando: 'cuerda', colgado: { nivel: 2 } };
+ assert.deepEqual([queImpide(bien, true), queImpide(cuelga, true), queImpide({ ...cuelga, colgado: null }, true)], [null, null, 'niveles']);
+ assert.equal(queImpide(cuelga, false), 'trepa', 'pegar, colgado, no');
+ for (const x of [bien, cuelga]) assert.equal(queImpide({ ...x, perseguido: true }, true), 'sigue');
+ assert.equal(queImpide({ ...bien, trepando: 'reja' }, true), 'trepa');
 });
 test('Colgado a la vista de la calle, no cuentas como perdido', () => {
  const x = colgadoEn(1), lo = dondeLoCogen(W16, x), P = new Persecucion(W16, lo.p, { ...AJUSTES.policia, velocidad: 0, cansado: 0 }, true, lo.y), cuerpo = cuerpoColgado(x);
  P.desde(crearJugador(W16, [55, 46], 0));
  for (let t = 0; t < 3; t += 0.05) P.avanzar(0.05, lo.p, [0, 0], lo.y, cuerpo);
  assert.equal(P.sinVerte, 0);
+});
+// ---------- que nadie se quede encerrado ----------
+const CRUCE_REAL = REAL.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
+/** Un punto de cada tejado del barrio donde se cabe de pie. */
+const TEJADOS = REAL.edificios.flatMap(e => {
+ const x = e.planta.map(p => p[0]), z = e.planta.map(p => p[1]), x0 = Math.min(...x), z0 = Math.min(...z), y = BARRIO.terreno.base(e) + e.altura;
+ return Array.from({ length: 6 }, (_, k) => ({ y, p: [x0 + (Math.max(...x) - x0) * ((k * 0.37 + 0.2) % 1), z0 + (Math.max(...z) - z0) * ((k * 0.61 + 0.3) % 1)] as Punto })).filter(({ p }) => enTejado(BARRIO, p, y) && libre(BARRIO, p, true, y) && Math.abs(alturaPiso(BARRIO, p, y) - y) < 0.01).slice(0, 1);
+});
+test('A pie de calle con una altura que ya no vale: del centro de un edificio ancho se sale, y nunca a un patio', () => {
+ const w = crearMundo({ ...ZONA, edificios: [caja4('ancho', 80, 60, 120, 100, 16)] });
+ assert.equal(dondeSeguir(w, [100, 80], BASE + 21), undefined);
+ const q = sitioConSalida(w, [100, 80], [30, 40]);
+ assert.ok(libre(w, q) && conSalida(w, q), `${q}`);
+ // Desde dentro de una casa de verdad, a siete metros de su fachada, la acera de delante.
+ const { tramo: t, s } = BARRIO.escaleras!.find(x => x.tramo.edificio.includes('9755106'))!, casa7 = enTramo(t, s, -7), acera = sitioConSalida(BARRIO, casa7, CRUCE_REAL);
+ assert.ok(Math.hypot(acera[0] - casa7[0], acera[1] - casa7[1]) < 9, `${acera}`);
+ // En el patio cerrado se cabe, pero no se sale.
+ const r = sitioConSalida(cerrado, [35, 120], [35, 140]);
+ assert.ok(conSalida(cerrado, r), `${r}`);
+});
+test('El barrio: de cualquier tejado con la altura cambiada se acaba donde se cabe y se sale', () => {
+ let mal = 0, n = 0;
+ for (const [k, { p, y }] of TEJADOS.entries()) {
+  if (k % 5 || dondeSeguir(BARRIO, p, y + 5) !== undefined) continue;
+  n++;
+  const { p: q } = conSitioDetras(BARRIO, { p: sitioConSalida(BARRIO, p, CRUCE_REAL), rumbo: 0 });
+  if (!libre(BARRIO, q) || !conSalida(BARRIO, q)) mal++;
+ }
+ assert.ok(n > 600, `${n}`);
+ assert.equal(mal, 0, `${mal} de ${n}`);
+});
+test('Desatascar: dentro de un edificio o en un patio cerrado saca a la calle; donde se está bien, nada', () => {
+ const fuera = (w: Mundo, p: Punto, y: number, cruce: Punto) => { const q = desatascar(w, p, y, cruce); assert.ok(q, `${p}`); assert.ok(libre(w, q.p) && conSalida(w, q.p), `${q.p}`); assert.equal(q.y, alturaSuelo(w, q.p)); };
+ fuera(cerrado, [35, 120], alturaSuelo(cerrado, [35, 120]), [35, 140]);
+ const e = REAL.edificios.find(x => x.id.includes('9755106VK3795F_part1'))!, dentroDe = TEJADOS.find(x => edificioBajo(BARRIO, x.p, x.y)?.id === e.id)!.p;
+ fuera(BARRIO, dentroDe, alturaSuelo(BARRIO, dentroDe), CRUCE_REAL);
+ for (const [w, p] of [[abierto, [35, 120]], [cerrado, [35, 140]], [BARRIO, CRUCE_REAL]] as [Mundo, Punto][]) assert.equal(desatascar(w, p, alturaSuelo(w, p), CRUCE_REAL), null, `${p}`);
+ // En un recinto, la reja se trepa: es una salida.
+ let dentroHay = 0;
+ for (const [k, r] of BARRIO.recintos.entries()) for (const [x, z] of r.salidas.slice(0, 3)) for (let g = 0; g < 8; g++) {
+  const c: Punto = [x + 2 * Math.sin((g * Math.PI) / 4), z + 2 * Math.cos((g * Math.PI) / 4)];
+  if (recintoEn(BARRIO, c) !== k || !libre(BARRIO, c)) continue;
+  dentroHay++;
+  assert.equal(desatascar(BARRIO, c, alturaSuelo(BARRIO, c), CRUCE_REAL), null, `recinto ${c}`);
+ }
+ assert.ok(dentroHay > 20, `${dentroHay}`);
+ // Arriba, con la escalera a mano, tampoco; bajo techo no se mira.
+ for (const x of BARRIO.escaleras!) assert.equal(desatascar(BARRIO, x.arriba, x.yArriba, CRUCE_REAL), null);
+ assert.equal(desatascar({ ...cerrado, techo: () => 99 }, [35, 120], 0, CRUCE_REAL), null);
+});
+test('Desatascar en un tejado: aislado y mortal, a la calle; si se puede bajar sin matarse, por la cuerda o a otro con salida, nada', () => {
+ const solo = casa('solo', 16), w = crearMundo({ ...ZONA, edificios: [solo] }), p: Punto = [55, 55];
+ assert.equal(desatascar(w, p, BASE + 16, [30, 55]), null, 'por la cuerda');
+ const bajo = crearMundo({ ...ZONA, edificios: [casa('bajo', 6)] });
+ assert.equal(desatascar(bajo, p, BASE + 6, [30, 55]), null, 'dejándose caer');
+ // Una torre en medio de un patio cerrado: ni cuerda ni caída que valgan.
+ const torre = crearMundo({ ...ZONA, edificios: [U, caja4('tapa', 20, 130, 50, 135, 12), caja4('torre', 33, 112, 37, 122, 10)] }), en: Punto = [35, 117];
+ assert.ok(libre(torre, en, true, BASE + 10));
+ const q = desatascar(torre, en, BASE + 10, [35, 140]);
+ assert.ok(q && conSalida(torre, q.p) && q.y === alturaSuelo(torre, q.p));
+});
+test('Desatascar en alto ve la cuerda del otro lado de un alero y lo que se alcanza saltando a la carrera', () => {
+ // Sitios de verdad que se quedaban por encerrados: dos en el alero de 0353631 y tres en el tejado de 0453904, de donde se sale saltando 9,5 m abajo.
+ for (const [x, z, y] of [[401.36, 3.62, 23], [400.61, 4.28, 22.94], [435.98, 24.21, 18.99], [434.47, 25.69, 18.99], [433.5, 26.5, 18.99]]) {
+  const h = alturaPiso(BARRIO, [x, z], y + 0.1);
+  assert.ok(Math.abs(h - y) < 0.1);
+  assert.equal(desatascar(BARRIO, [x, z], h, CRUCE_REAL), null, `${x} ${z}`);
+ }
+});
+test('Desatascar no saca de una rendija de la que se sale resbalando por la pared', () => {
+ for (const p of [[-35.67, 270.13], [-35.77, 271.03]] as Punto[]) assert.equal(desatascar(BARRIO, p, alturaSuelo(BARRIO, p), CRUCE_REAL), null, `${p}`);
+});
+test('Desatascar no toca a nadie que ande por la calle, por un recinto o por los tejados y los aleros, saltando y cayendo donde caiga', () => {
+ const malos: unknown[][] = [];
+ const n = azar(12), van = { calle: 0, recinto: 0, alto: 0 }, w = crearMundo(REAL, VALLAS, RECINTOS, MUROS);
+ ponerEscaleras(w, ELEGIDOS); ponerAleros(w, ELEGIDOS);
+ const calles = REAL.cruces.flatMap(c => { const q = puntoDeAcera(w, c.p); return q ? [q] : []; }), recintos = w.recintos.map((r, k) => r.salidas.flatMap(([x, z]) => [0, 1, 2, 3].map(g => [x + 2.5 * Math.sin((g * Math.PI) / 2), z + 2.5 * Math.cos((g * Math.PI) / 2)] as Punto)).find(p => recintoEn(w, p) === k && libre(w, p))).filter(p => !!p);
+ const salen: Jugador[] = [...[...calles, ...recintos as Punto[]].map(p => crearJugador(w, p, 0)), ...w.escaleras!.flatMap(e => Array.from({ length: 6 }, () => encima(w, e.arriba, e.yArriba)))];
+ salen.push(...w.aleros!.flatMap(x => { const p = enTramo(x.tramo, (x.s0 + x.s1) / 2, 0.25), y = alturaPiso(w, p, 1e3); return libre(w, p, true, y) ? [encima(w, p, y)] : []; }));
+ for (let j of salen) for (let k = 0; k < 12; k++) {
+  const g = n() * 2 * Math.PI, dir: Punto = [Math.sin(g), Math.cos(g)];
+  let muere = false;
+  const sigue = (o: Orden) => { j = pasoJugador(w, j, o, 0.05); muere ||= porCaida(j) === 'muerto'; };
+  for (let t = 0; t < 1.5; t += 0.05) sigue({ dir, corre: true, saltar: n() < 0.05 });
+  for (let t = 0; t < 5 && !(j.estado === 'suelo' && Math.hypot(...j.v) < 0.01); t += 0.05) sigue(QUIETO);
+  if (muere) break;
+  van[sobreLaCalle(w, j.p, j.y) ? 'alto' : recintoEn(w, j.p) !== null ? 'recinto' : 'calle']++;
+  const q = desatascar(w, j.p, j.y, CRUCE_REAL);
+  if (q) malos.push([j.p, j.y, '->', q.p, q.y]);
+ }
+ assert.deepEqual(malos, []);
+ assert.ok(van.calle > 150 && van.recinto > 200 && van.alto > 60, JSON.stringify(van));
 });
 test('La cámara del que cuelga no se mete en la fachada, gire a donde gire', () => {
  const x = colgadoEn(3), { p, y } = cuerpoColgado(x), pies: [number, number, number] = [p[0], y, p[1]], t = x.r.tramo;
@@ -1868,15 +1970,19 @@ test('La cámara del que cuelga no se mete en la fachada, gire a donde gire', ()
  }
 });
 test('El cabo: la argolla en el borde, y la cuerda de ella a la mano', () => {
- const c = new Cabo(), t = alSur(W16, ALTO16), en = { tramo: t, s: 5 }, colores = new Set<string>();
+ const c = new Cabo(), t = alSur(W16, ALTO16), en = { tramo: t, s: 5 }, colores = new Set<string>(), cortes = new Set<unknown>();
  c.poner(en, BASE + 16);
  const [argolla, cuerda] = c.grupo.children;
  assert.deepEqual([c.grupo.visible, argolla.visible, cuerda.visible], [true, true, false]);
- c.poner(en, BASE + 16, [54, BASE + 8, 49.4], 0.1);
+ c.poner(en, BASE + 16, [54, BASE + 8, 49.4]);
  c.grupo.updateMatrixWorld(true);
  const punta = new THREE.Vector3(0, 1, 0).applyMatrix4(cuerda.matrixWorld);
  assert.ok(punta.distanceTo(new THREE.Vector3(54, BASE + 8, 49.4)) < 1e-6);
- c.grupo.traverse(o => { if (o instanceof THREE.Mesh) { colores.add('#' + (o.material as THREE.MeshBasicMaterial).color.getHexString()); cerca((o.material as THREE.MeshBasicMaterial).opacity, 0.1); } });
+ c.grupo.traverse(o => { if (o instanceof THREE.Mesh) { colores.add('#' + (o.material as THREE.MeshBasicMaterial).color.getHexString()); cerca((o.material as THREE.MeshBasicMaterial).opacity, 1); cortes.add(o.material.onBeforeCompile); } });
+ // Al pintar no se aclara entero, sino lo que tape la zona, como una escalera.
+ const deEscalera = despejable(new THREE.MeshBasicMaterial());
+ assert.deepEqual([...cortes], [deEscalera.onBeforeCompile]);
+ deEscalera.dispose();
  assert.ok(colores.has(AMARILLO) && colores.size === 2);
  c.poner(null);
  assert.equal(c.grupo.visible, false);

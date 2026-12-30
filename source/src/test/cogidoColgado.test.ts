@@ -1,0 +1,103 @@
+// Te cogen colgado y a medio pintar: el camino de verdad de la escena, sin dibujar. La escena no se construye (pide WebGL): se le pone a mano
+// solo lo que ese camino toca, y lo que pinta en pantalla no hace nada.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
+import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from '../calle/ajustes.ts';
+import { Controles } from '../calle/controles.ts';
+import type { Escena } from '../calle/escena.ts';
+import { crearJugador } from '../calle/fisica.ts';
+import { cambiarGraffiti, conTrazo, leerGraffiti, SIN_PIEZAS } from '../calle/graffiti.ts';
+import { alturaPiso, alturaSuelo, crearMundo, libre } from '../calle/mundo.ts';
+import { tramos } from '../calle/pared.ts';
+import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
+import { MUROS } from '../calle/soportes.ts';
+import { altoNivel, anclajeAMano, conSalida, cuerpoColgado, engancharse, enTramo, paradoEnNivel, pasoColgado, ponerEscaleras } from '../calle/vertical.ts';
+import { quePintar } from '../calle/intento.ts';
+import { puestoParaPintar } from '../calle/zonas.ts';
+import { zonaReal } from './zonaReal.ts';
+
+// Controles escucha también en la ventana y en el documento.
+Object.assign(globalThis, { addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false }), document: Object.assign(new EventTarget(), { pointerLockElement: null, exitPointerLock() {} }) });
+const { outputFiles } = await esbuild.build({ entryPoints: [fileURLToPath(new URL('../calle/escena.ts', import.meta.url))], bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent' });
+const { Escena: Clase } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+
+const Z = zonaReal(), M = crearMundo(Z, VALLAS, RECINTOS, MUROS), NADA = () => {};
+ponerEscaleras(M, Z.edificios.filter(e => AJUSTES.vertical.escaleras.some(x => x.edificio === e.id)).flatMap(e => tramos(e, M.terreno)));
+
+/** Colgado en el nivel `nivel` junto a la escalera 5, con un trazo empezado. */
+function montar(nivel: number) {
+ const { tramo: t, s: s0, yArriba, rumbo } = M.escaleras!.find(x => x.tramo.edificio.includes('9755106'))!, p = enTramo(t, s0 + 6, -0.6);
+ let x = engancharse(M, anclajeAMano(M, p, yArriba, rumbo + Math.PI)!, p);
+ while (!paradoEnNivel(x) || x.r.nivel > nivel) x = pasoColgado(x, -1, 0.1).x;
+ const cuerpo = cuerpoColgado(x), q = quePintar(M, { p: cuerpo.p, rumbo }, [], new Set(), false, undefined, nivel);
+ assert.ok(typeof q !== 'string');
+ const { sitio } = q, datos = new Map<string, string>(), almacen = { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => { datos.set(k, v); } } as unknown as Storage;
+ const e = Object.assign(Object.create(Clase.prototype), {
+  zona: Z, mundoHecho: M, camara: { aspect: 1.6, position: { x: 0, y: 0, z: 0 } }, modoAhora: 'calle', abajo: false, bici: null, bicis: [], vigilantes: [], porteros: [], guardia: null, latas: 3, caida: 0, agachado: false,
+  calleActual: { p: [...cuerpo.p], rumbo, cabeceo: 0 }, jugador: { ...crearJugador(M, cuerpo.p, rumbo), y: altoNivel(t, sitio.s, nivel) }, cuerda: { ...x, aparte: [0, 0, 0] },
+  creacion: { sitio, entra: true, t: 1, puesto: puestoParaPintar(M, sitio, cuerpo.p, 4, cuerpo.y) }, brazo: { apuntar: NADA }, piezas: { enCurso: NADA }, estaban: new Map(), alPerder: NADA,
+ });
+ // Lo que solo se ve.
+ for (const k of ['colocarCamaraCalle', 'ponerModo', 'despertar', 'pedirDibujo', 'quitarMarco', 'apuntarMano', 'dejarloLosVigilantes', 'nuevasLatasCalle', 'apartarImagen']) e[k] = NADA;
+ e.nuevasLatasCalle = () => ({ dejar: NADA, vaciar: NADA });
+ const lienzo = Object.assign(new EventTarget(), { setPointerCapture: NADA }) as unknown as HTMLCanvasElement, c = new Controles(e as Escena, lienzo);
+ c.alTrazo = tr => { cambiarGraffiti(almacen, 'k', SIN_PIEZAS, g => conTrazo(g, { id: 'g1', edificio: sitio.tramo.edificio, tramo: sitio.tramo.indice, s: sitio.s, y: sitio.y, ancho: sitio.ancho, alto: sitio.alto }, tr)); };
+ Object.assign(c, { trazo: { puntero: 1, id: 'g1', sitio, color: '#ff5e57', grosor: 40, puntos: [0, 0, 100, 100] } });
+ return { e, x, piezas: () => leerGraffiti(almacen, 'k').datos.piezas, sitio };
+}
+
+for (const [nivel, desde] of [[2, 'el tejado'], [0, 'el tejado'], [0, 'la calle']] as const) test(`Cogido colgado en el nivel ${nivel} desde ${desde}: sin cuerda, la pieza guardada con su altura y, tras la comisaría, a pie de calle`, () => {
+ const { e, x, piezas, sitio } = montar(nivel), ata = { p: x.r.arriba, y: alturaPiso(M, x.r.arriba, Infinity) }, abajo = enTramo(x.r.tramo, x.r.s, 0.45);
+ assert.equal(piezas().length, 0);
+ e.tumbar([], desde === 'el tejado' ? ata : { p: abajo, y: alturaSuelo(M, abajo) });
+ assert.equal(e.cuerda, null);
+ assert.equal(e.trepando, null);
+ assert.equal(piezas().length, 1);
+ assert.ok(Math.abs(piezas()[0].y - (1.25 + 3.2 * nivel)) < 1e-6 || Math.abs(piezas()[0].y - sitio.y) < 1e-6, `${piezas()[0].y}`);
+ assert.equal(piezas()[0].trazos.length, 1);
+ // Queda donde lo cogieron, de pie: ni en el aire ni cayendo.
+ assert.equal(e.jugador.y, desde === 'el tejado' ? ata.y : alturaSuelo(M, e.jugador.p));
+ assert.equal(e.jugador.estado, 'suelo');
+ // Pillado: a la comisaría o al hospital, y se sale por la puerta.
+ e.llevarASede([...e.jugador.p] as Punto, [...e.jugador.p] as Punto);
+ assert.ok(e.reaparicion);
+ for (let t = 0; t < 40 && e.reaparicion; t++) e.avanzarReaparicion(0.1);
+ assert.equal(e.reaparicion, null);
+ assert.equal(e.jugador.y, alturaSuelo(M, e.jugador.p));
+ assert.ok(libre(M, e.jugador.p) && conSalida(M, e.jugador.p));
+ assert.equal(piezas().length, 1, 'y la pieza sigue ahí');
+});
+
+/** De pie y quieto en p, sin cuerda ni pintura. */
+function dePie(p: Punto, y: number) {
+ const { e } = montar(2);
+ return Object.assign(e, { cuerda: null, creacion: null, modo: 'calle', animacion: null, bajada: null, posteres: {}, jugador: { ...crearJugador(M, p, 0), y } });
+}
+const DENTRO: Punto = enTramo(M.escaleras![4].tramo, M.escaleras![4].s, -7);
+test('Encerrado dentro de un edificio, la escena lo saca a la calle; perseguido, colgado o andando, no lo toca', t => {
+ t.mock.method(console, 'warn', NADA);
+ const y = alturaSuelo(M, DENTRO), igual = (e: ReturnType<typeof dePie>) => { e.desatascar(); assert.deepEqual(e.jugador.p, DENTRO); };
+ igual(Object.assign(dePie(DENTRO, y), { patrulla: { alerta: true } }));
+ igual(Object.assign(dePie(DENTRO, y), { cuerda: {} }));
+ igual(Object.assign(dePie(DENTRO, y), { bici: {} }));
+ const anda = dePie(DENTRO, y); anda.jugador.v = [1, 0]; igual(anda);
+ const e = dePie(DENTRO, y); e.desatascar();
+ assert.ok(libre(M, e.jugador.p) && conSalida(M, e.jugador.p), `${e.jugador.p}`);
+ assert.deepEqual(e.calleActual.p, e.jugador.p);
+});
+test('Al cargar una partida guardada donde no se cabe se baja a una acera con salida; en un tejado bueno, a él', t => {
+ t.mock.method(console, 'warn', NADA);
+ const baja = (p: Punto, y?: number) => {
+  const e = dePie(DENTRO, 0);
+  Object.assign(e, { modo: 'aire', intentarBajar: NADA, programarFondo: NADA, bajada: null });
+  e.retomar({ p, y, rumbo: 0, latas: 3, castigado: false, abajo: false, estado: 'libre', cojera: 0, stamina: 1, llamando: null });
+  e.bajarA(e.ultimaCalle);
+  return e.bajada.pose as { p: Punto; y?: number };
+ };
+ const { arriba, yArriba } = M.escaleras![4];
+ for (const y of [yArriba + 5, undefined]) { const q = baja(DENTRO, y); assert.equal(q.y, undefined); assert.ok(libre(M, q.p) && conSalida(M, q.p), `${q.p}`); }
+ assert.deepEqual(baja(arriba, yArriba), { p: arriba, rumbo: 0, y: yArriba });
+});

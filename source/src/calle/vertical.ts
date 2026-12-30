@@ -2,8 +2,8 @@
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import type { Jugador } from './fisica.ts';
-import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, enTejado, estorbo, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
+import { ALTURA_SALTO, CORRER, DESPEGUE, GRAVEDAD, type Jugador } from './fisica.ts';
+import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, enTejado, estorbo, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
 import { altoDePared, MARGEN, pieDe, susTramos, type Tramo } from './pared.ts';
 import { buscarAndando } from './patrulla.ts';
 import type { Alrededor } from './trapo.ts';
@@ -311,10 +311,17 @@ export const paradoEnNivel = ({ r, borde }: Colgado): boolean => borde >= 1 && r
 export const teclaCuerda = (x: Colgado): 'suelta' | 'sube' | null => (!paradoEnNivel(x) ? null : x.r.nivel === 0 ? 'suelta' : x.r.nivel === nivelesDe(x.r.tramo, x.r.s) - 1 ? 'sube' : null);
 /** Hacia dónde manda ir: adelante es arriba, mire a donde mire la cámara. */
 export function ordenCuerda(dir: Punto, rumbo: number): -1 | 0 | 1 { const v = dir[0] * Math.sin(rumbo) + dir[1] * Math.cos(rumbo); return v > 0.5 ? 1 : v < -0.5 ? -1 : 0; }
-/** Dónde lo cogen y dónde queda si lo cogen: de lo alto lo suben al tejado, junto al anclaje; con los pies a mano desde la calle, en ella. */
-export function dondeLoCogen(m: Mundo, { r }: Colgado): { p: Punto; y: number; arriba: boolean } {
+/** Dónde lo cogen y dónde queda si lo cogen: de lo alto lo suben al tejado, junto al anclaje; con los pies a mano desde la calle, en ella; `ata`, el tejado, desde donde entonces también lo cogen. */
+export function dondeLoCogen(m: Mundo, { r }: Colgado): { p: Punto; y: number; arriba: boolean; ata: { p: Punto; y: number } } {
  const arriba = r.y - pieDe(r.tramo, r.s) >= V.alcanceAlto, p = arriba ? r.arriba : bajo(r.tramo, r.s);
- return { p, y: arriba ? alturaPiso(m, p, Infinity) : alturaSuelo(m, p), arriba };
+ const ata = { p: r.arriba, y: alturaPiso(m, r.arriba, Infinity) };
+ return { p, y: arriba ? ata.y : alturaSuelo(m, p), arriba, ata };
+}
+
+/** Por qué no se puede pegar o, con `pintar`, pintar: entre dos niveles, trepando, cayendo, con alguien detrás o en la vía. Colgado y quieto en un nivel se pinta. */
+export function queImpide(e: { trepando: string | null; colgado: unknown; enPlenaCaida: boolean; perseguido: boolean; enVia: boolean }, pintar: boolean): 'niveles' | 'trepa' | 'aire' | 'sigue' | 'via' | null {
+ if (e.trepando && !(pintar && e.colgado)) return pintar && e.trepando === 'cuerda' ? 'niveles' : 'trepa';
+ return e.enPlenaCaida ? 'aire' : e.perseguido ? 'sigue' : e.enVia ? 'via' : null;
 }
 
 // ---------- seguir donde se dejó ----------
@@ -332,6 +339,103 @@ export function dondeSeguir(m: Mundo, p: Punto, y?: number): number | undefined 
  if (y === undefined || m.techo) return undefined;
  const piso = alturaPiso(m, p, y);
  return Math.abs(piso - y) < V.apoyo && sobreLaCalle(m, p, piso) && libre(m, p, true, piso) ? piso : undefined;
+}
+// ---------- que nadie se quede encerrado ----------
+
+const CERCANA = 40, LEJOS = 1000; // m a los que se busca una acera: a palmos, y hasta más allá del barrio entero
+
+/** A pie de calle, donde se deja a quien estaba en p: donde se quepa y con salida, lo más cerca que se pueda; si no hay, junto a `cruce`. */
+export function sitioConSalida(m: Mundo, p: Punto, cruce: Punto): Punto {
+ const q = sitioDePie(m, p);
+ if (libre(m, q) && conSalida(m, q)) return q;
+ // Cerca, a palmos y cualquier sitio que no sea la calzada: puntosDeAcera pide una calle con nombre al lado y mira pocas direcciones.
+ for (let r = CUADRO; r <= CERCANA; r += CUADRO) for (let k = 0, n = Math.ceil((2 * Math.PI * r) / CUADRO); k < n; k++) {
+  const a: Punto = [p[0] + Math.sin((k / n) * 2 * Math.PI) * r, p[1] + Math.cos((k / n) * 2 * Math.PI) * r];
+  if (libre(m, a) && !sobreCalzada(m, a) && recintoEn(m, a) === null && !estorbo(m, a, HOLGADO) && conSalida(m, a)) return a;
+ }
+ for (const a of puntosDeAcera(m, p, LEJOS)) if (conSalida(m, a)) return a;
+ return sitioDePie(m, cruce);
+}
+
+/** Lo ya sabido de los tejados sin escalera, por cuadro y altura. */
+const arribaSabidas = new WeakMap<Mundo, Map<string, boolean>>();
+const VUELTA = Array.from({ length: 16 }, (_, k): Punto => [Math.sin((k * Math.PI) / 8), Math.cos((k * Math.PI) / 8)]);
+/** Dónde cae vivo quien se tira a la carrera desde p hacia `u`, saltando o no; null si choca, si no llega a caer o si se mata. */
+function vuelo(m: Mundo, p: Punto, y: number, u: Punto, salta: boolean): { p: Punto; y: number } | null {
+ const vy = salta ? DESPEGUE : 0, cima = y + (salta ? ALTURA_SALTO : 0);
+ for (let d = CADA, antes = y; ; d += CADA) {
+  const q: Punto = [p[0] + u[0] * d, p[1] + u[1] * d], t = d / CORRER, h = y + vy * t - (GRAVEDAD * t * t) / 2, piso = alturaPiso(m, q, Math.max(h, antes));
+  if (mortal(metrosCaidos(cima, Math.max(h, piso))) || !libre(m, q, true, Math.max(h, piso))) return null;
+  if (h <= piso) return y - piso > V.apoyo || salta ? { p: q, y: piso } : null;
+  antes = h;
+ }
+}
+/** ¿Se baja vivo del tejado o del alero en el que están esos pies? Por una escalera, por la cuerda o dejándose caer, ahí o en otro al que se llegue andando, trepando o cayendo. */
+export function conSalidaArriba(m: Mundo, p: Punto, y: number): boolean {
+ if (escalerasA(m, p, y).length) return true;
+ let sabe = arribaSabidas.get(m);
+ if (!sabe) arribaSabidas.set(m, sabe = new Map());
+ const llave = (q: Punto, h: number) => `${Math.round(q[0] / CUADRO)},${Math.round(q[1] / CUADRO)},${Math.round(h)}`;
+ const ya = sabe.get(llave(p, y));
+ if (ya !== undefined) return ya;
+ const vistos = new Map([[llave(p, y), { p, y }]]), va = (q: Punto, h: number) => { const k = llave(q, h); if (!vistos.has(k)) vistos.set(k, { p: q, y: h }); };
+ let sale = false;
+ busca: for (const x of vistos.values()) {
+  if (sabe.get(llave(x.p, x.y)) || escalerasA(m, x.p, x.y).length) { sale = true; break; }
+  // Por un alero, a lo largo: es más estrecho que un paso.
+  const t = aleroBajo(m, x.p, x.y)?.alero.tramo, largo: Punto[] = t ? [1, -1].map(k => [((t.b[0] - t.a[0]) / t.largo) * k, ((t.b[1] - t.a[1]) / t.largo) * k]) : [];
+  for (const u of [...VUELTA, ...largo]) {
+   const en = (d: number): Punto => [x.p[0] + u[0] * d, x.p[1] + u[1] * d], cabe = (q: Punto, h: number) => libre(m, q, true, h);
+   const q = en(CUADRO), h = alturaPiso(m, q, x.y);
+   if (Math.abs(h - x.y) <= V.apoyo && cabe(q, h)) { va(q, h); continue; }
+   // Donde se pasa justo, el cuerpo resbala por la pared.
+   for (const d of [CUADRO, 2]) { const r = moverEnAlto(m, x.p, [u[0] * d, u[1] * d], x.y), hr = alturaPiso(m, r, x.y); if (Math.abs(hr - x.y) <= V.apoyo) va(r, hr); }
+   const rumbo = Math.atan2(u[0], u[1]), b = bordeDelante(m, x.p, x.y, rumbo);
+   if (b) va(b.a, alturaPiso(m, b.a, Infinity));
+   if (anclajeAMano(m, x.p, x.y, rumbo)) { sale = true; break busca; }
+   // Cayendo, donde quepa el cuerpo al otro lado del borde.
+   for (const d of [CUADRO, 2 * CUADRO, 3 * CUADRO]) {
+    const o = en(d), alto = alturaPiso(m, o, x.y);
+    if (alturaPiso(m, o, Infinity) > x.y + V.apoyo) break;
+    if (alto >= x.y - V.apoyo || mortal(metrosCaidos(x.y, alto)) || !cabe(o, alto)) continue;
+    if (enTejado(m, o, alto)) va(o, alto); else if (conSalida(m, o)) { sale = true; break busca; }
+    break;
+   }
+   // Y a la carrera, que llega más lejos. Por un alero no se corre ni se salta.
+   if (!t) for (const salta of [false, true]) {
+    const c = vuelo(m, x.p, x.y, u, salta);
+    if (c && enTejado(m, c.p, c.y)) va(c.p, c.y); else if (c && conSalida(m, c.p)) { sale = true; break busca; }
+   }
+  }
+ }
+ // Un «no» vale para todo lo visto; un «sí», solo para donde se empezó: de lo que cayó más abajo no se vuelve.
+ if (sale) sabe.set(llave(p, y), true); else for (const k of vistos.keys()) sabe.set(k, false);
+ return sale;
+}
+
+const RENDIJA = 6;           // m a los que se busca la boca de una rendija
+/** conSalida va por cuadros y no ve las rendijas por las que el cuerpo pasa resbalando: ¿se llega desde p, moviéndose de verdad, a un sitio con salida? */
+function seEscurre(m: Mundo, p: Punto): boolean {
+ const vistos = new Map([['0,0', p]]);
+ for (const a of vistos.values()) for (const u of VUELTA) {
+  const q = moverCuerpo(m, a, [u[0] * CUADRO, u[1] * CUADRO]), dx = q[0] - p[0], dz = q[1] - p[1], k = `${Math.round(dx / CADA)},${Math.round(dz / CADA)}`;
+  if (vistos.has(k) || Math.hypot(dx, dz) > RENDIJA) continue;
+  if (libre(m, q) && conSalida(m, q)) return true;
+  vistos.set(k, q);
+ }
+ return false;
+}
+
+const ENCAJA = 0.15;         // m que puede morder una pared el cuerpo de quien se arrima a ella: al primer paso se aparta
+/** Si quien está de pie en p, con los pies a la altura `y`, no cabe ahí o no tiene por dónde salir, dónde ponerlo; null si está bien. En el metro no se mira. */
+export function desatascar(m: Mundo, p: Punto, y: number, cruce: Punto): { p: Punto; y: number } | null {
+ if (m.techo) return null;
+ const arriba = enTejado(m, p, y), pies = arriba ? y : undefined, cabe = (q: Punto) => libre(m, q, true, pies);
+ let q = p;
+ if (!cabe(p)) q = sitioDePie(m, p, pies);
+ if (cabe(q) && (arriba ? enTejado(m, q, y) && conSalidaArriba(m, q, y) : conSalida(m, q) || seEscurre(m, q))) return Math.hypot(q[0] - p[0], q[1] - p[1]) <= ENCAJA ? null : { p: q, y: arriba ? alturaPiso(m, q, y) : alturaSuelo(m, q) };
+ const a = sitioConSalida(m, p, cruce);
+ return { p: a, y: alturaSuelo(m, a) };
 }
 
 // ---------- escaleras de incendios ----------
