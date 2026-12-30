@@ -1,7 +1,7 @@
 // El calor: de 0 a `maximo`, lo que la patrulla se ha calentado contigo. Va en su propia clave (la pasa quien llama). Cuentas puras: se prueban solas.
 import { AJUSTES } from './ajustes.ts';
 
-/** `frio`: segundos tranquilos acumulados hacia la siguiente bajada. Sin calor, 0. */
+/** `frio`: segundos tranquilos seguidos hacia la siguiente bajada. Sin calor, 0. */
 export type Calor = { version: 1; nivel: number; frio: number };
 
 export const calorNuevo = (): Calor => ({ version: 1, nivel: 0, frio: 0 });
@@ -16,9 +16,10 @@ export function alTerminarLimpio(c: Calor): Calor {
  return nivel > 0 ? { ...c, nivel } : calorNuevo();
 }
 
-/** `dt` segundos de juego: cada `enfria` sin persecución, uno menos. Si no cambia nada, devuelve el mismo. */
+/** `dt` segundos de juego: cada `enfria` seguidos sin persecución, uno menos; una persecución vuelve a empezar la cuenta. Si no cambia nada, devuelve el mismo. */
 export function pasoCalor(c: Calor, dt: number, perseguido: boolean): Calor {
- if (perseguido || c.nivel === 0) return c;
+ if (c.nivel === 0) return c;
+ if (perseguido) return c.frio ? { ...c, frio: 0 } : c;
  const { enfria } = AJUSTES.calor, frio = c.frio + dt, nivel = c.nivel - Math.floor(frio / enfria);
  return nivel > 0 ? { ...c, nivel, frio: frio % enfria } : calorNuevo();
 }

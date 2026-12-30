@@ -23,9 +23,13 @@ test('90 s tranquilos bajan 1 y 89 no; los tranquilos se acumulan paso a paso', 
  assert.deepEqual(pasoCalor(de(3), 200, false), de(1, 20));
 });
 
-test('con persecución no baja ni acumula', () => {
- const c = de(3, 89);
- assert.equal(pasoCalor(c, 500, true), c);
+test('los 90 s son seguidos: con persecución no baja y se pierde lo acumulado', () => {
+ const perseguido = pasoCalor(pasoCalor(de(3), 89, false), 500, true);
+ assert.deepEqual(perseguido, de(3));
+ assert.equal(pasoCalor(perseguido, 1, true), perseguido);
+ const uno = pasoCalor(perseguido, 1, false);
+ assert.deepEqual(uno, de(3, 1));
+ assert.deepEqual(pasoCalor(uno, 89, false), de(2));
 });
 
 test('sin calor no se guarda calma para el siguiente', () => {
@@ -42,6 +46,15 @@ test('terminar limpio baja 2 y no pasa de 0; que te cojan, a 0', () => {
 
 test('con calor 0, los valores de hoy', () => {
  assert.deepEqual(efectos(0), { espera: 1, vista: AJUSTES.vista, sinVerte: AJUSTES.policia.sinVerte, motos: AJUSTES.moto.sale, vigilada: AJUSTES.radioVigilada });
+});
+
+test('subir de nivel nunca afloja la patrulla, y en el 4 las motos vienen el 45 % de las veces', () => {
+ const n = AJUSTES.calor.niveles;
+ for (let i = 1; i < n.length; i++) {
+  assert.ok(n[i].espera <= n[i - 1].espera, `espera en ${i}`);
+  for (const k of ['vista', 'sinVerte', 'motos', 'vigilada'] as const) assert.ok(n[i][k] >= n[i - 1][k], `${k} en ${i}`);
+ }
+ assert.equal(n[4].motos, 0.45);
 });
 
 test('un nivel que no es de 0 a 4 se acota, redondeando hacia abajo', () => {

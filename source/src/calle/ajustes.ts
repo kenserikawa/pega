@@ -1,4 +1,7 @@
 // Los valores de la POC de la patrulla, juntos para afinar la dificultad jugando. Metros y segundos, salvo que se diga.
+/** Las veces que la patrulla viene en moto sin calor. */
+const MOTO_SALE = 1 / 3;
+
 export const AJUSTES = {
  /** Si el mapa ampliado para el tiempo. Solo vale jugando en local: en el online el tiempo es de todos y no se para. */
  mapa: { paraElTiempo: true },
@@ -179,7 +182,7 @@ export const AJUSTES = {
   * Las motos de la patrulla: vienen dos en vez del coche `sale` de cada una de las veces, y siempre que vayas en bici. Corren a `velocidad`, sin cansarse, y te cogen a `alcance`
   * metros. El policía se baja a menos de `baja` metros de ti si vas a menos de `quieto` m/s, o si hay una reja en medio, y vuelve a por ella si te alejas más de `sube`. Van a `fila` metros una de otra.
   */
- moto: { sale: 1 / 3, velocidad: 7.8, alcance: 1.5, baja: 6, quieto: 4, sube: 20, fila: 3, rodada: { acelera: 6, frena: 11, rueda: 5, gira: 4.5, agarre: 15 } },
+ moto: { sale: MOTO_SALE, velocidad: 7.8, alcance: 1.5, baja: 6, quieto: 4, sube: 20, fila: 3, rodada: { acelera: 6, frena: 11, rueda: 5, gira: 4.5, agarre: 15 } },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
  /**
@@ -215,10 +218,10 @@ export const AJUSTES = {
  calor: {
   maximo: 4, enfria: 90, limpio: 2,
   niveles: [
-   { espera: 1, vista: 45, sinVerte: 4, motos: 1 / 3, vigilada: 60 },
-   { espera: 0.85, vista: 50, sinVerte: 5, motos: 0.33, vigilada: 70 },
-   { espera: 0.7, vista: 55, sinVerte: 6, motos: 0.37, vigilada: 80 },
-   { espera: 0.55, vista: 60, sinVerte: 7, motos: 0.41, vigilada: 90 },
+   { espera: 1, vista: 45, sinVerte: 4, motos: MOTO_SALE, vigilada: 60 },
+   { espera: 0.85, vista: 50, sinVerte: 5, motos: 0.36, vigilada: 70 },
+   { espera: 0.7, vista: 55, sinVerte: 6, motos: 0.39, vigilada: 80 },
+   { espera: 0.55, vista: 60, sinVerte: 7, motos: 0.42, vigilada: 90 },
    { espera: 0.45, vista: 65, sinVerte: 8, motos: 0.45, vigilada: 100 },
   ],
  },
