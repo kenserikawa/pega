@@ -40,8 +40,8 @@ export function seVe(m: Mundo, a: Punto, b: Punto, max: number, ya?: number, yb?
  return (alta ? vistaLibreAlta(m, a, ya, b, yb, d) : vistaLibre(m, a, b, d)) >= d - 0.5;
 }
 
-/** `yMeta`: la altura de su meta, si se sabe. `por`: la escalera por la que ha subido (también mientras está en ella) y cuántos puntos de su camino había hecho hasta ahí. `desde`: dónde estaba al echarse a ella. `guia`: de camino a una, por dónde ir. `fuera`: te tienen, y él no ha llegado. */
-type Interno = { yMeta?: number; por?: { e: Escalera; n: number } | null; desde?: { p: Punto; y: number } | null; guia?: Punto; fuera?: boolean; delante?: boolean; a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Punto; atasco: number; rodeo: number; lado: number; atascos?: { en: Punto; van: number }; trepada?: Trepada | Escalada | null; hecho?: boolean };
+/** `yMeta`: la altura de su meta, si se sabe. `por`: la escalera por la que ha subido (también mientras está en ella) y cuántos puntos de su camino había hecho hasta ahí. `desde`: dónde estaba al echarse a ella. `guia`: de camino a una, por dónde ir. `fuera`: te tienen, y él no ha llegado. `espera`: está al pie de un tejado al que no se sube. */
+type Interno = { yMeta?: number; por?: { e: Escalera; n: number } | null; desde?: { p: Punto; y: number } | null; guia?: Punto; fuera?: boolean; espera?: boolean; delante?: boolean; a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Punto; atasco: number; rodeo: number; lado: number; atascos?: { en: Punto; van: number }; trepada?: Trepada | Escalada | null; hecho?: boolean };
 
 export class Persecucion {
  private m: Mundo;
@@ -69,6 +69,8 @@ export class Persecucion {
  private yAntes: number | undefined;
  private jugador: Punto = [0, 0];
  private baja = false;
+ /** Ha estado en lo alto y aún no ha pisado la calle. */
+ private deAlto = false;
 
  /** `ritmo`: cómo corren y cuándo se rinden. `trepan`: si pasan al otro lado de las rejas. `y`: la altura de los pies de quien pintaba. */
  constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia, trepan = true, y?: number) { this.m = m; this.ritmo = ritmo; this.trepan = trepan; this.pintaba = [pintaba[0], pintaba[1]]; this.yPintaba = y; this.rastro = [this.pintaba]; this.alturas = [y]; }
@@ -185,6 +187,12 @@ export class Persecucion {
   this.mirar(p, dt, visto, y);
   // Subiendo no miran: lo que tardan en llegar arriba no cuenta para perderte, si sigues en alto.
   if (!visto && this.dos.some(x => x.a.sube?.sube) && this.alta(p, y)) this.descuento += dt;
+  // Si dejas lo alto con alguno en la escalera, para perderte se cuenta desde que pisas la calle.
+  if (this.alta(p, y)) this.deAlto = true;
+  else if (this.deAlto) {
+   if (this.dos.some(x => x.a.sube)) this.descuento = this.oculto;
+   this.deAlto = y !== undefined && y > alturaSuelo(this.m, p) + AJUSTES.vertical.apoyo;
+  }
   if (this.enAlto) this.cambiarDeIdea(visto);
   if (this.yendo && this.dos.some(x => !x.a.sube && seVe(this.m, x.a.p, this.pintaba, LLEGAN, x.a.y, this.yPintaba))) { this.yendo = false; this.descuento = this.oculto; }
   if (this.t < 0) {
@@ -459,9 +467,11 @@ export class Persecucion {
  /** Si está en un tejado, o tú lo estás, por dónde va: a la escalera, por ella o por los tejados. Devuelve false si le toca lo de siempre, por la calle. */
  private porLoAlto(x: Interno, i: number, p: Punto, v: Punto, d: number, velocidad: number, dt: number): boolean {
   const alta = this.alta(x.meta, x.yMeta) || (!!x.por && x.yMeta !== undefined && enTejado(this.m, x.meta, x.yMeta));
+  const l = alta ? escalerasA(this.m, x.meta, x.yMeta!) : [], en = alta ? enEscalera(this.m, x.meta, x.yMeta!) : null;
+  // Ya no hay que esperar ahí: lo que llevaba parado no era un atasco.
+  if (x.espera && (!alta || l.length || d > AL_PIE)) { x.espera = false; x.atasco = 0; }
   if (!x.por && !alta) return false;
   if (x.a.sube || x.trepada) { this.correr(x, i, null, 0, dt); return true; }
-  const l = alta ? escalerasA(this.m, x.meta, x.yMeta!) : [], en = alta ? enEscalera(this.m, x.meta, x.yMeta!) : null;
   if (x.por) {
    const { e } = x.por;
    if (!alta || (l.length && !l.includes(e)) || (en === e && this.bajaba(x.ve) && x.yMeta! < x.a.y - AJUSTES.vertical.alcanceAlto)) { this.aLaEscalera(x, dt, velocidad); return true; }
@@ -472,7 +482,7 @@ export class Persecucion {
   const montada = x.a.moto?.montada, rapidez = montada ? AJUSTES.moto.velocidad : velocidad;
   if (!l.length) {
    // Sin escalera: hasta la pared, y ahí espera mirando.
-   if (x.atasco <= ATASCO_S || montada || d > AL_PIE) { this.subirOBajar(x, p, v, d); this.correr(x, i, x.meta, x.a.moto?.montada ? AJUSTES.moto.velocidad : velocidad, dt); if (x.rodeo > 0 && d <= AL_PIE && this.contraLaPared(x)) { x.rodeo = 0; x.atasco = 1; } return true; }
+   if (x.atasco <= ATASCO_S || montada || d > AL_PIE) { this.subirOBajar(x, p, v, d); this.correr(x, i, x.meta, x.a.moto?.montada ? AJUSTES.moto.velocidad : velocidad, dt); if (x.rodeo > 0 && d <= AL_PIE && this.contraLaPared(x)) { x.rodeo = 0; x.atasco = 1; x.espera = true; } return true; }
    this.correr(x, i, null, 0, dt);
    x.a.rumbo = Math.atan2(x.meta[0] - x.a.p[0], x.meta[1] - x.a.p[1]);
    return true;

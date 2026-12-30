@@ -1227,13 +1227,12 @@ test('Policía: un borde de más de 2 m no lo sube, y se queda en su tejado', ()
  assert.ok(x.agentes.every(a => a.y <= arriba + 1e-9));
 });
 test('Policía: mientras sube ni ve ni coge, y que nadie te vea entonces no cuenta para perderlos', () => {
- const { w, e, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ const { w, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
  let enella = 0;
  // Se le pone al lado, a su misma altura, mientras los dos suben.
  const { r } = perseguir(w, x, 14, () => { const a = x.agentes.find(q => q.sube); return a && x.agentes.every(q => q.sube) ? { p: a.p, y: a.y } : { p: [55, 50.5], y: arriba }; }, () => { if (x.agentes.every(q => q.sube)) enella += 0.05; });
  assert.ok(enella > POLI.sinVerte, `${enella} s los dos en ella`);
  assert.notEqual(r, 'perdido');
- assert.ok(e);
 });
 test('Policía: los dos suben, uno detrás de otro y sin atravesarse', () => {
  const { w, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
@@ -1251,6 +1250,44 @@ test('Policía: a quien está en un tejado sin escalera lo esperan al pie, quiet
  assert.equal(r, 'perdido');
  assert.ok(x.sinVerte >= POLI.sinVerte && t < 6 + POLI.sinVerte + 0.5, `${t} s`);
  for (const a of x.agentes) assert.ok(!sobreLaCalle(w, a.p, a.y) && a.p[1] < 50 && a.p[1] > 47 && Math.hypot(...a.v) < 0.01, `${a.p}, a ${a.v}`);
+});
+test('Policía: a quien está a la vista en el borde de un tejado sin escalera lo esperan al pie, quietos y sin rodeos, hasta el máximo', () => {
+ const w = crearMundo({ ...ZONA, edificios: [casa('solo', 16)] }), j = { p: [55, 50.3] as Punto, y: BASE + 16 }, x = dePatrulla(w, j);
+ const { r, t } = perseguir(w, x, 60, () => j, k => {
+  assert.ok(x.sinVerte < 0.5, `${x.sinVerte} s sin verlo`);
+  for (const a of x.agentes) {
+   assert.ok(!a.sube && a.trepa === undefined && a.y < BASE + 0.1);
+   if (k > 6) assert.ok(Math.hypot(...a.v) < 0.01 && a.p[1] < 50 && a.p[1] > 47, `${a.p}, a ${a.v}, a los ${k} s`);
+  }
+ });
+ assert.equal(r, 'perdido');
+ assert.ok(Math.abs(t - POLI.maximo) < 0.11, `${t} s`);
+});
+test('Policía: de esperar al pie de un tejado sin escalera salen derechos, a la calle o a la escalera del de al lado', () => {
+ const { t: fachada } = conEscalera(), w = crearMundo({ ...ZONA, edificios: [casa('alto', 16), caja4('solo', 70, 50, 80, 60, 16)] }), e = crearEscalera(w, fachada, 5)!;
+ w.escaleras = [e];
+ for (const [va, hacia] of [[{ p: [75, 25], y: BASE }, [75, 25]], [pasoSubida({ e, sube: true, t: 4 }, 0), e.pie]] as [Blanco, Punto][]) {
+  const x = dePatrulla(w, { p: [75, 50.3], y: BASE + 16 }, [75, 40]);
+  perseguir(w, x, 8, () => ({ p: [75, 50.3], y: BASE + 16 }));
+  const antes = x.agentes.map(a => a.p);
+  assert.ok(antes.every(p => p[1] > 47 && p[1] < 50));
+  perseguir(w, x, 1, () => va);
+  x.agentes.forEach((a, k) => assert.ok(planos(antes[k], hacia) - planos(a.p, hacia) > planos(a.p, antes[k]) * 0.95 && planos(a.p, antes[k]) > 4, `el ${k}, de ${antes[k]} a ${a.p}`));
+ }
+});
+test('Policía: si dejas lo alto con ellos en la escalera, los segundos sin verte cuentan desde que pisas la calle', () => {
+ const { w, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 58], y: arriba }, [40, 40]);
+ let salta = -1, pisa = -1, antes = 0;
+ const { r, t } = perseguir(w, x, 60, k => {
+  if (salta < 0 && x.agentes.every(a => a.sube)) { salta = k; antes = x.sinVerte; }
+  if (salta < 0) return { p: [55, 58], y: arriba };
+  const y = Math.max(BASE, arriba - 5 * (k - salta) ** 2);
+  if (y === BASE && pisa < 0) pisa = k;
+  return { p: [58, 46.5], y };
+ });
+ assert.ok(antes > 1, `llevaban ${antes} s sin verlo`);
+ assert.ok(r !== 'perdido' || t - pisa >= POLI.sinVerte - 0.051, `${r}, a los ${t - pisa} s de pisar la calle`);
+ assert.ok(t - pisa < POLI.sinVerte + 0.2);
 });
 test('Policía: si te ven tirarte a la calle, el que ya subía da media vuelta y vuelve a por ti', () => {
  const { w, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
@@ -1424,7 +1461,7 @@ test('Patrulla: si te mueres con ellos arriba, bajan y se van; y a quien sube o 
  assert.equal(x.libreDelTodo, true);
 });
 test('Patrulla: el secreta y el que te echa otro jugador también suben, y bajan antes de irse', () => {
- const { w, arriba } = conVecino(), j: Blanco = { p: [55, 57], y: arriba }, el = crearJugador(w, [55, 47], 0);
+ const { w, arriba } = conVecino(), el = crearJugador(w, [55, 47], 0);
  for (const secreta of [true, false]) {
   const x = new Patrulla(w, () => null, () => 0);
   assert.ok(secreta ? x.secreta(el, [55, 50.5], arriba) : x.prestar(el, 7, [55, 50.5], arriba));
@@ -1435,7 +1472,6 @@ test('Patrulla: el secreta y el que te echa otro jugador también suben, y bajan
   for (let t = 0; t < 90 && !x.libreDelTodo; t += 0.05) { x.avanzar(0.05, { p: [120, 120], y: BASE, v: [0, 0], creando: false }); x.estado.agentes.forEach(a => assert.ok(bienPuesto(w, a))); }
   assert.equal(x.libreDelTodo, true);
   if (secreta) { suelto = x.soltar(); assert.ok(suelto && !suelto.sube && !sobreLaCalle(w, suelto.p, suelto.y) && libre(w, suelto.p)); }
-  assert.ok(j);
  }
 });
 
