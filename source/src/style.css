@@ -340,7 +340,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-crew b{font:800 15px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace}
 .calle-crew span{grid-column:3/-1;grid-row:2;font-size:12px}
 .calle-crew em{font-style:normal;font-weight:700}
-.calle-crew-pieza{width:100%;height:auto;border:2px solid #16151c;background:#efe9dc}
+.calle-crew-pieza{box-sizing:border-box;width:100%;height:auto;border:2px solid #16151c;background:#efe9dc}
 .calle-menu .calle-boton .calle-crew-chapa{border-width:3px;font-size:12px}
 .calle-menu-aspecto{display:flex;flex-direction:column;gap:8px}
 .calle-menu-aspecto label{display:flex;flex-direction:column;gap:4px;font-size:12px}
