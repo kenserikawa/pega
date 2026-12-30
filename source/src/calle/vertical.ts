@@ -14,8 +14,8 @@ const A_MANO = 1;            // m del borde a donde se cabe de pie: si está má
 const CADA = 0.25;           // m entre los puntos de un borde que se miran
 
 /** ¿Mata una caída de tantos metros? */
-export const mortal = (metros: number): boolean => metros > V.caidaMortal;
-/** Los metros de una caída, al milímetro: que el redondeo no haga mortal una de 9,6 justos. */
+export const mortal = (metros: number): boolean => metros >= V.caidaMortal;
+/** Los metros de una caída, al milímetro: que el redondeo no salve una de 9,6 justos. */
 export const metrosCaidos = (de: number, a: number): number => Math.round((de - a) * 1000) / 1000;
 
 /** El lado k de la planta de `e`: hacia dónde va, hacia dónde queda la calle (unitarios) y lo que mide. */
@@ -94,11 +94,11 @@ export function moverEnAlto(m: Mundo, desde: Punto, delta: Punto, y: number): Pu
  return edificioBajo(m, q, y) ? q : [desde[0], desde[1]];
 }
 
-/** Lo que le hace una caída de tantos metros: matarlo o, con la regla del magullado puesta, dejarlo cojo hasta los metros que diga. */
-export function alCaer(metros: number, regla: { muerte: number } | null = V.magullado): 'magullado' | 'muerto' | null {
- if (!mortal(metros)) return null;
- return regla && metros < regla.muerte ? 'magullado' : 'muerto';
-}
+/** Lo que le hace una caída de tantos metros: nada, dejarlo cojo o matarlo. */
+export const alCaer = (metros: number): 'cojo' | 'muerto' | null => (mortal(metros) ? 'muerto' : metros >= V.cojea ? 'cojo' : null);
+
+/** Lo de `alCaer` para quien acaba de aterrizar. Solo cuentan los vuelos que empiezan en lo alto: saltando en la calle, cuesta abajo, también se cae un trecho. */
+export const porCaida = (j: { caida?: number; deAlto?: boolean }): 'cojo' | 'muerto' | null => (j.caida === undefined || !j.deAlto ? null : alCaer(j.caida));
 
 /** Por encima de la calle, donde no hay coches, gente, rejas ni bicis: en un tejado, o cayendo de él hasta que toca el suelo. */
 export const enLoAlto = (m: Mundo, j: { p: Punto; y: number; cima?: number }): boolean => sobreLaCalle(m, j.p, j.cima ?? j.y);

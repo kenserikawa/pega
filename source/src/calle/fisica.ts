@@ -1,7 +1,7 @@
 // El movimiento del jugador a pie de calle: acelerar, frenar, saltar y caer, con el suelo y los choques de mundo.ts.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import { alturaPiso, alturaSuelo, edificioBajo, type Mundo, sitioDePie } from './mundo.ts';
+import { alturaPiso, alturaSuelo, edificioBajo, type Mundo, sitioDePie, sobreLaCalle } from './mundo.ts';
 import { metrosCaidos, moverEnAlto } from './vertical.ts';
 
 export const ANDAR = 2, CORRER = 6, ESPRINTAR = AJUSTES.stamina.velocidad; // m/s
@@ -22,8 +22,8 @@ export const QUIETO: Orden = { dir: [0, 0], corre: false, saltar: false };
 /** Cojo: ni corre ni salta. */
 export const cojear = (o: Orden): Orden => ({ ...o, corre: false, saltar: false, velocidad: AJUSTES.atropello.cojeando });
 
-/** `y`: altura de los pies. `t`: segundos en el estado. `bufer`: segundos que aún vale el salto pulsado. `cima`: lo más alto del vuelo. `caida`: los metros caídos, solo en el paso en que aterriza. */
-export type Jugador = { p: Punto; y: number; v: Punto; vy: number; rumbo: number; estado: 'suelo' | 'impulso' | 'aire'; t: number; bufer: number; cima?: number; caida?: number };
+/** `y`: altura de los pies. `t`: segundos en el estado. `bufer`: segundos que aún vale el salto pulsado. `cima`: lo más alto del vuelo. `caida`: los metros caídos, solo en el paso en que aterriza. `deAlto`: el último vuelo empezó por encima de la calle. */
+export type Jugador = { p: Punto; y: number; v: Punto; vy: number; rumbo: number; estado: 'suelo' | 'impulso' | 'aire'; t: number; bufer: number; cima?: number; caida?: number; deAlto?: boolean };
 
 export const crearJugador = (m: Mundo, p: Punto, rumbo: number): Jugador =>
  ({ p: [p[0], p[1]], y: alturaSuelo(m, p), v: [0, 0], vy: 0, rumbo, estado: 'suelo', t: 0, bufer: 0 });
@@ -71,13 +71,13 @@ function avanzar(m: Mundo, r: Jugador, o: Orden, dt: number) {
   if (m.techo) r.y = Math.min(r.y, suelo + ALTURA_SALTO, Math.max(suelo, m.techo(r.p) - CUERPO));
   // Escaleras arriba el suelo puede alcanzarlo mientras aún sube.
   if (r.y <= suelo) { r.y = suelo; r.vy = 0; r.estado = 'suelo'; r.t = 0; aterrizar(m, r); }
- } else if (!m.techo && suelo < r.y - AJUSTES.vertical.apoyo) { r.estado = 'aire'; r.t = 0; r.vy = 0; r.cima = r.y; }
+ } else if (!m.techo && suelo < r.y - AJUSTES.vertical.apoyo) { r.estado = 'aire'; r.t = 0; r.vy = 0; r.cima = r.y; r.deAlto = sobreLaCalle(m, r.p, r.y); }
  else r.y = suelo;
 
  if (r.estado === 'suelo' && r.bufer > 0) {
   r.bufer = 0;
-  if (Math.hypot(r.v[0], r.v[1]) < DESPACIO) { r.estado = 'impulso'; r.t = 0; } else despegar(r);
- } else if (r.estado === 'impulso' && r.t >= IMPULSO) despegar(r);
+  if (Math.hypot(r.v[0], r.v[1]) < DESPACIO) { r.estado = 'impulso'; r.t = 0; } else despegar(m, r);
+ } else if (r.estado === 'impulso' && r.t >= IMPULSO) despegar(m, r);
  r.bufer = Math.max(0, r.bufer - dt);
 }
 
@@ -88,4 +88,4 @@ function aterrizar(m: Mundo, r: Jugador) {
  // Al caer de un tejado se puede acabar entre la pared y un poste, o en una rendija: donde no se cabe ni se sale andando.
  if (!m.techo && (r.caida! > DE_TEJADO || edificioBajo(m, r.p, r.y))) { r.p = sitioDePie(m, r.p, r.y); r.y = alturaPiso(m, r.p, r.y); }
 }
-function despegar(r: Jugador) { r.estado = 'aire'; r.t = 0; r.vy = DESPEGUE; }
+function despegar(m: Mundo, r: Jugador) { r.estado = 'aire'; r.t = 0; r.vy = DESPEGUE; r.deAlto = sobreLaCalle(m, r.p, r.y); }

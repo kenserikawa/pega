@@ -8,7 +8,7 @@ import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { alcance, camaraDetras, DETRAS } from '../calle/camara.ts';
 import { LineaBorde } from '../calle/dibujoVertical.ts';
-import { CORRER, crearJugador, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
+import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
 import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
@@ -18,7 +18,7 @@ import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, alturaBorde, bordeCerca, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, mortal } from '../calle/vertical.ts';
+import { alCaer, porCaida, alturaBorde, bordeCerca, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, mortal } from '../calle/vertical.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
 import { MUROS } from '../calle/soportes.ts';
@@ -162,8 +162,8 @@ function hastaCaer(w: Mundo, j: Jugador, o: Orden, s = 10) {
 }
 const casa = (id: string, altura: number) => caja4(id, 50, 50, 60, 60, altura);
 
-test('mortal: a partir de 9,6 m', () => {
- for (const [metros, si] of [[3, false], [9.6, false], [9.7, true], [12, true]] as const) assert.equal(mortal(metros), si, `${metros}`);
+test('mortal: desde 9,6 m', () => {
+ for (const [metros, si] of [[3, false], [9.59, false], [9.6, true], [12, true]] as const) assert.equal(mortal(metros), si, `${metros}`);
 });
 for (const corre of [false, true]) test(`Pasar del borde de un tejado de 12 m, ${corre ? 'corriendo' : 'andando'}: cae los 12`, () => {
  const { j, aire } = hastaCaer(m, encima(m, [52, 55], ARRIBA), ir([-1, 0], corre));
@@ -173,9 +173,10 @@ for (const corre of [false, true]) test(`Pasar del borde de un tejado de 12 m, $
  const luego = pasoJugador(m, j, QUIETO, 1 / 60);
  assert.ok(luego.caida === undefined && luego.cima === undefined, 'solo en el paso en que aterriza');
 });
-test('Desde un tejado de 3 m cae 3, y no mata', () => {
+test('Desde un tejado de 3 m cae 3: no mata, pero deja cojo', () => {
  const w = crearMundo({ ...ZONA, edificios: [casa('bajo', 3)] }), { j } = hastaCaer(w, encima(w, [52, 55], BASE + 3), ir([-1, 0]));
  assert.ok(Math.abs(j.caida! - 3) < 0.01 && !mortal(j.caida!), `${j.caida}`);
+ assert.equal(alCaer(j.caida!), 'cojo');
 });
 test('Saltando desde el borde, la caída se cuenta desde lo más alto del salto', () => {
  const { j } = hastaCaer(m, pasoJugador(m, { ...encima(m, [50.3, 55], ARRIBA), v: [-CORRER, 0] }, ir([-1, 0], true, true), 1 / 60), ir([-1, 0], true));
@@ -254,6 +255,7 @@ test('Saltar en la calle: la caída no pasa de 0,5 m, y lo demás, igual que ant
  assert.ok(saltos > 5, `${saltos}`);
  const llano = hastaCaer(w, crearJugador(w, [20, 30], 0), ir([0, 0], false, true)).j;
  assert.ok(llano.caida! > 0.49 && llano.caida! <= 0.5, `${llano.caida}`);
+ assert.equal(alCaer(llano.caida!), null, 'un salto en llano no deja cojo');
 });
 test('Al caer entre la pared y un poste acaba donde cabe, y puede andar', () => {
  const w = crearMundo({ ...ZONA, pegables: [farola([49.45, 55])] }), { j } = hastaCaer(w, encima(w, [50.5, 55], ARRIBA), ir([-1, 0]));
@@ -261,6 +263,37 @@ test('Al caer entre la pared y un poste acaba donde cabe, y puede andar', () => 
  let k = j;
  for (let n = 0; n < 120; n++) k = pasoJugador(w, k, ir([-1, 0.3]), 1 / 60);
  assert.ok(k.p[0] < j.p[0] - 2, `${k.p}`);
+});
+
+// Solo cuentan los vuelos que empiezan en lo alto: la calle no cambia.
+test('En la calle, un salto con sprint cuesta abajo (Travesía de la Parada) cae más de 2 m y no deja cojo', () => {
+ const w = crearMundo(zonaReal(), VALLAS, RECINTOS, MUROS), g = (255 * Math.PI) / 180, dir: Punto = [Math.sin(g), Math.cos(g)];
+ let j: Jugador = { ...crearJugador(w, [-10.4, 269.1], 0), v: [dir[0] * ESPRINTAR, dir[1] * ESPRINTAR] };
+ const o: Orden = { dir, corre: true, saltar: true, velocidad: ESPRINTAR };
+ for (let k = 0; k < 120 && j.caida === undefined; k++) j = pasoJugador(w, j, { ...o, saltar: k === 0 }, 1 / 60);
+ assert.ok(j.caida! > 2.3 && j.caida! < 2.4, `${j.caida}`);
+ assert.equal(porCaida(j), null);
+});
+for (const salta of [false, true]) test(`De un tejado a otro 3,2 m más bajo, ${salta ? 'saltando' : 'andando'}: cojea`, () => {
+ const w = crearMundo({ ...ZONA, edificios: [casa('bajo', 12), caja4('alto', 60, 50, 70, 60, 15.2)] });
+ let j = encima(w, [60.4, 55], BASE + 15.2);
+ for (let k = 0; k < 240 && j.caida === undefined; k++) j = pasoJugador(w, j, ir([-1, 0], false, salta && k === 0), 1 / 60);
+ assert.ok(j.p[0] < 60 && j.caida! >= 3.19, `${j.caida} en ${j.p}`);
+ assert.equal(porCaida(j), 'cojo');
+});
+test('Desde un tejado: con 9,6 m justos o más, mata', () => {
+ for (const alto of [9.6, 12]) {
+  const w = crearMundo({ ...ZONA, edificios: [casa('a', alto)] });
+  assert.equal(porCaida(hastaCaer(w, encima(w, [52, 55], BASE + alto), ir([-1, 0])).j), 'muerto', `${alto}`);
+ }
+});
+test('Sin caer, o tras un salto en la calle después de haber caído de un tejado, nada', () => {
+ let j = hastaCaer(m, encima(m, [52, 55], ARRIBA), ir([-1, 0])).j;
+ j = pasoJugador(m, j, QUIETO, 1 / 60);
+ assert.equal(porCaida(j), null);
+ j = hastaCaer(m, j, ir([0, 0], false, true)).j;
+ assert.ok(j.caida! > 0.4, `${j.caida}`);
+ assert.equal(j.deAlto, false);
 });
 
 const AL_BORDE = [[50, 60], [50, 50]] as Punto[];
@@ -459,18 +492,17 @@ test('bordeCerca: una tira al mismo nivel es el mismo tejado, y avisa su borde y
 
 // ---------- en la escena ----------
 
-test('Andar por el tejado y salir de él: con 12 m muere, con 3 no', () => {
+test('Andar por el tejado y salir de él: con 12 m muere, con 3 cojea', () => {
  const w = crearMundo({ ...ZONA, edificios: [casa('bajo', 3)] });
  let j = encima(m, [55, 55], ARRIBA);
  for (let k = 0; k < 60; k++) { j = pasoJugador(m, j, ir([-1, 0]), 1 / 60); assert.ok(j.y === ARRIBA && j.estado === 'suelo'); }
  assert.ok(j.p[0] < 53.5, `${j.p}`);
  assert.equal(alCaer(hastaCaer(m, j, ir([-1, 0])).j.caida!), 'muerto');
- assert.equal(alCaer(hastaCaer(w, encima(w, [52, 55], BASE + 3), ir([-1, 0])).j.caida!), null);
+ assert.equal(alCaer(hastaCaer(w, encima(w, [52, 55], BASE + 3), ir([-1, 0])).j.caida!), 'cojo');
 });
-test('alCaer: con la regla del magullado, cojea hasta sus metros y muere desde ellos', () => {
- const regla = { cojera: 10, muerte: 15 };
- assert.deepEqual([3, 9.6, 12, 14.9, 15, 20].map(x => alCaer(x, regla)), [null, null, 'magullado', 'magullado', 'muerto', 'muerto']);
- assert.equal(AJUSTES.vertical.magullado, null, 'sin aplicar');
+test('alCaer: de menos de medio piso nada; desde ahí cojea, y desde tres pisos muere', () => {
+ assert.deepEqual([0, 1.59, 1.6, 3.2, 9.59, 9.6, 20].map(x => alCaer(x)), [null, null, 'cojo', 'cojo', 'cojo', 'muerto', 'muerto']);
+ assert.equal(AJUSTES.vertical.cojera, 10);
 });
 test('enLoAlto: en un tejado y mientras se cae de él; en la calle, ni saltando ni sobre una reja', () => {
  assert.equal(enLoAlto(m, encima(m, A, ARRIBA)), true);

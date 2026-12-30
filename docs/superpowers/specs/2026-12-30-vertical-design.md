@@ -10,7 +10,7 @@ Hoy todo lo pintado está a 1,25 m del suelo y el juego es plano: se anda, se pi
 
 - **Subir:** escaleras de incendios dibujadas en 6-10 fachadas elegidas a mano. Sin escalera no se sube.
 - **Pintar alto:** colgado de un rapel desde el borde del tejado, por niveles de 3,2 m (una planta). La zona mide lo mismo que en la calle.
-- **Caída:** más de 3 pisos (9,6 m), muerte. Lo pintado no se pierde nunca, tampoco la pieza a medias. La alternativa del «magullado» queda escrita en `ajustes.ts` como línea editable, sin aplicar.
+- **Caída:** desde 3 pisos (9,6 m), muerte. Entre medio piso (1,6 m) y 3 pisos, cojeas 10 s, como tras un atropello (sin correr ni saltar). Por debajo de medio piso no pasa nada. Solo cuentan las caídas que empiezan en lo alto: en la calle, saltar cuesta abajo no hace nada. Lo pintado no se pierde nunca, tampoco la pieza a medias. (Decidido por Ken el 30-12 al ver las escaleras; sustituye a la línea del «magullado».)
 - **Calor:** de 0 a 4, **un solo sistema para todo el juego**, también en la calle. Sin medidor: se nota por sirenas, radio y foco. Si te cogen, vuelve a 0. Con calor 0 la patrulla es exactamente la de hoy. Hay que probarlo a fondo.
 - **Helicóptero:** solo con calor 4 y solo si estás en una azotea o colgado. Siempre con salida y con aviso.
 - **Parkour:** reja (ya está), borde de hasta 2 m y alero de 0,4 m. Nada de correr por paredes.

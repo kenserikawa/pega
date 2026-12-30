@@ -69,7 +69,7 @@ import { Estacion as Estacion3D } from './estacion.ts';
 import { aLaCalle, crearNoviciado, enPlanta, entraEn, esDelMetro, haciaFuera, hondo, type Noviciado, RONDA_METRO, saleDe } from './noviciado.ts';
 import { Portero } from './portero.ts';
 import { LineaBorde } from './dibujoVertical.ts';
-import { alCaer, alturaBorde, bordeCerca, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida } from './vertical.ts';
+import { porCaida, alturaBorde, bordeCerca, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida } from './vertical.ts';
 import type { Partida, Situacion } from './partida.ts';
 import { DibujoTrenes } from './tren.ts';
 import { aSalvo, bajadasDe, caidaEnVia, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
@@ -425,6 +425,8 @@ export class Escena {
  private parado = 0;
  /** `mata`, en «cae»: de esa no se levanta. */
  alAtropello: ((s: SucesoAtropello, kmh: number, mata?: boolean) => void) | null = null;
+ /** Se ha caído de `metros` y se levanta cojo. */
+ alMalaCaida: ((metros: number) => void) | null = null;
  private trafico: Trafico | null = null;
  /** Los coches del tráfico, todos en unas pocas mallas: se hace la primera vez que pasa alguno. */
  private flota: Flota | null = null;
@@ -1231,11 +1233,13 @@ export class Escena {
  /** La altura desde la que se le ve; tirado en el suelo no cuenta. */
  private get altura(): number | undefined { return this.atropello ? undefined : this.jugador.y; }
 
- /** Al tocar suelo tras una caída larga: se mata (o cojea, si se pone esa regla). */
+ /** Al tocar suelo tras una caída larga: se mata o se queda cojo. */
  private alAterrizar() {
-  const j = this.jugador, que = j.caida === undefined || !this.muneco || this.atropello || this.reaparicion || this.caida > 0 ? null : alCaer(j.caida);
-  if (que === 'magullado') this.cojera = AJUSTES.vertical.magullado!.cojera;
-  if (que === 'muerto') this.atropellar({ id: AL_VACIO, p: j.p, rumbo: j.rumbo, velocidad: 0 }, Math.sqrt(2 * GRAVEDAD * j.caida!) * 3.6, true);
+  const j = this.jugador, caida = j.caida;
+  j.caida = undefined; // se cuenta una vez: en los fotogramas sin pasoJugador (trepando, en bici) seguiría ahí
+  const que = !this.muneco || this.trepada || this.atropello || this.reaparicion || this.caida > 0 ? null : porCaida({ caida, deAlto: j.deAlto });
+  if (que === 'cojo') { this.cojera = Math.max(this.cojera, AJUSTES.vertical.cojera); this.alMalaCaida?.(caida!); }
+  if (que === 'muerto') this.atropellar({ id: AL_VACIO, p: j.p, rumbo: j.rumbo, velocidad: 0 }, Math.sqrt(2 * GRAVEDAD * caida!) * 3.6, true);
  }
 
  /** La línea del borde por el que uno se mataría, y su soplo de aire. Devuelve si aún está apareciendo o yéndose. */
