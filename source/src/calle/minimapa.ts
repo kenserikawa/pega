@@ -90,12 +90,32 @@ function pintarSuelo(g: CanvasRenderingContext2D, plano: Plano, cajas: Caja[], x
 /** El color con el que se tiñe la calle de cada crew. */
 export const TINTE: Record<string, string> = Object.fromEntries(CREWS.map(c => [c.id, c.color]));
 const CORTA = 30; // m: en un trozo más corto que este no cabe otra chapa
-const mitad = (eje: Punto[]): Punto => { const i = Math.floor((eje.length - 1) / 2), [a, b] = [eje[i], eje[i + 1] ?? eje[i]]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
 const largoDe = (eje: Punto[]) => eje.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - eje[i - 1][0], q[1] - eje[i - 1][1]) : 0), 0);
 
-/** Dónde va la inicial de la crew en cada calle con dueña: en mitad de cada trozo que no sea muy corto. */
-export function chapasDeCalles(calles: Calle[], duenas: Record<string, string>): { p: Punto; crew: Crew }[] {
- return calles.flatMap(({ nombre, eje }) => { const crew = crewActiva(duenas[nombre]); return crew && largoDe(eje) >= CORTA ? [{ p: mitad(eje), crew }] : []; });
+/** El punto de la calle a esa parte de su largo, de 0 a 1. */
+function aLoLargo(eje: Punto[], parte: number): Punto {
+ let falta = largoDe(eje) * parte;
+ for (let i = 1; i < eje.length; i++) {
+  const [a, b] = [eje[i - 1], eje[i]], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (d > 0 && falta <= d) return [a[0] + ((b[0] - a[0]) * falta) / d, a[1] + ((b[1] - a[1]) * falta) / d];
+  falta -= d;
+ }
+ return eje[eje.length - 1];
+}
+/** Si una chapa en `q` pisaría un nombre, a `k` px por metro. */
+const pisa = (q: Punto, { p, giro, ancho }: Letrero, k: number): boolean => {
+ const dx = (q[0] - p[0]) * k, dz = (q[1] - p[1]) * k, c = Math.cos(giro), s = Math.sin(giro);
+ return Math.abs(dx * c + dz * s) < ancho / 2 + 9 && Math.abs(dz * c - dx * s) < 14;
+};
+
+/** Dónde va la inicial de la crew en cada calle con dueña: en mitad de cada trozo que no sea muy corto, o más allá si ahí hay un nombre. */
+export function chapasDeCalles(calles: Calle[], duenas: Record<string, string>, nombres: Letrero[] = [], k = 1): { p: Punto; crew: Crew }[] {
+ return calles.flatMap(({ nombre, eje }) => {
+  const crew = crewActiva(duenas[nombre]);
+  if (!crew || largoDe(eje) < CORTA) return [];
+  const sitios = [0.5, 0.25, 0.75, 0.12, 0.88].map(x => aLoLargo(eje, x));
+  return [{ p: sitios.find(q => !nombres.some(l => pisa(q, l, k))) ?? sitios[0], crew }];
+ });
 }
 /** Tiñe la calzada de las calles con dueña; las casas van encima. */
 function tenirCalles(g: CanvasRenderingContext2D, calles: Calle[], duenas: Record<string, string>) {
@@ -302,7 +322,8 @@ const LETRA = 11, AIRE = 14; // px: el tamaño de los nombres y lo que se dejan 
 const OTRA_VEZ = 420;       // px entre dos letreros de la misma calle
 const LADO_MAX = 4000;      // px del plano pintado: más, algunos móviles no lo dan
 
-export type Letrero = { nombre: string; p: Punto; giro: number };
+/** `ancho`: lo que ocupa, en px. */
+export type Letrero = { nombre: string; p: Punto; giro: number; ancho: number };
 
 /** Los nombres que caben a `k` px por metro, sobre su calle y sin pisarse; las calles más largas, primero. `mide`: lo que ocupa un texto, en px. */
 export function letreros(calles: Calle[], k: number, mide: (t: string) => number): Letrero[] {
@@ -323,7 +344,7 @@ export function letreros(calles: Calle[], k: number, mide: (t: string) => number
    if (giro > Math.PI / 2) giro -= Math.PI; else if (giro <= -Math.PI / 2) giro += Math.PI; // nunca boca abajo
    const n = Math.ceil(w / LETRA), ocupa = Array.from({ length: n + 1 }, (_, j): Punto => { const s = (j / n - 0.5) * w; return [p[0] * k + s * Math.cos(giro), p[1] * k + s * Math.sin(giro)]; });
    if (ocupa.some(o => puestos.some(q => Math.hypot(o[0] - q[0], o[1] - q[1]) < AIRE))) continue;
-   puestos.push(...ocupa); suyos.push(p); salen.push({ nombre, p, giro });
+   puestos.push(...ocupa); suyos.push(p); salen.push({ nombre, p, giro, ancho: w });
   }
  }
  return salen;
@@ -355,7 +376,7 @@ export class MapaGrande {
  /** Como en el minimapa. */
  tenir(duenas: Record<string, string>): boolean {
   if (iguales(duenas, this.duenas)) return false;
-  this.duenas = duenas; this.chapas = chapasDeCalles(this.plano.calles, duenas).filter(c => dentro(c.p, this.plano.limite)); this.k = 0;
+  this.duenas = duenas; this.k = 0;
   return true;
  }
 
@@ -375,6 +396,7 @@ export class MapaGrande {
   const letra = (px: number) => { g.font = `700 ${px}px system-ui,sans-serif`; };
   letra(LETRA);
   const salen = letreros(this.plano.calles, k, t => g.measureText(t).width).filter(l => dentro(l.p, this.plano.limite));
+  this.chapas = chapasDeCalles(this.plano.calles, this.duenas, salen, k).filter(c => dentro(c.p, this.plano.limite));
   letra(LETRA * u);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4 * u; g.strokeStyle = BLANCO; g.fillStyle = NEGRO;
   for (const { nombre, p, giro } of salen) {

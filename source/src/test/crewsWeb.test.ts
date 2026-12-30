@@ -105,3 +105,8 @@ test('mapa: cada calle con dueña lleva su color y su inicial; las demás, nada'
  assert.deepEqual(chapasDeCalles(calles, { A: 'zero', C: 'asco', B: '' }), [{ p: [50, 0], crew: ZERO }, { p: [50, 90], crew: ASCO }]);
  assert.equal(new Set(Object.values(TINTE)).size, CREWS.length);
 });
+test('mapa ampliado: la inicial se corre por su calle para no tapar un nombre; si no hay sitio, se queda en medio', () => {
+ const calles = [{ id: 'a', nombre: 'A', eje: [[0, 0], [100, 0]] as [number, number][], ancho: 6, sentido: 'doble' as const, peatonal: false }], letrero = (ancho: number) => ({ nombre: 'A', p: [50, 0] as [number, number], giro: 0, ancho });
+ assert.deepEqual(chapasDeCalles(calles, { A: 'zero' }, [letrero(20)], 1)[0].p, [25, 0]);
+ assert.deepEqual(chapasDeCalles(calles, { A: 'zero' }, [letrero(300)], 1)[0].p, [50, 0]);
+});
