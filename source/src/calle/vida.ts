@@ -8,6 +8,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { type DatosVida, expandirVida } from '../../datos/lib/vida.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Bandada } from './bandada.ts';
+import { despejable, ORDEN_DESPEJE } from './despeje.ts';
 import { dosTonos } from './estilo.ts';
 import { type Grafico, distanciaACaja } from './grafico.ts';
 import { sinBocas } from './metro.ts';
@@ -108,9 +109,10 @@ export class Vida {
   this.textura.colorSpace = THREE.SRGBColorSpace;
   this.textura.needsUpdate = true;
   // Un pelo hacia la cámara: el alcorque va a un dedo de la acera y de lejos parpadearía con ella.
-  this.material = new THREE.MeshToonMaterial({ gradientMap: dosTonos(), vertexColors: true, map: this.textura, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  this.material = despejable(new THREE.MeshToonMaterial({ gradientMap: dosTonos(), vertexColors: true, map: this.textura, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   this.cerca = malla(this.material, true);
   this.lejos = malla(this.material, false);
+  this.cerca.renderOrder = this.lejos.renderOrder = ORDEN_DESPEJE;
   this.raiz.name = 'vida';
   this.raiz.visible = false;
   this.raiz.add(this.cerca, this.lejos, this.bandada.malla);

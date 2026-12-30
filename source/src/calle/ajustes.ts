@@ -30,6 +30,8 @@ export const AJUSTES = {
   * El muñeco espera con el eje del cuerpo a `aparte` metros del borde de la zona, fuera de ella, hasta que se empieza a pintar.
   */
  pintar: { ancho: 0.76, alto: 0.52, deLado: 12, deArriba: 4, aparte: 0.4 },
+ /** Al pintar, de lo que queda entre la cámara y la zona se ve `queda` (tanto por uno), hasta `margen` metros alrededor de ella y con un borde suave de `borde`. */
+ despeje: { queda: 0.1, margen: 0.2, borde: 0.05 },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */
  esquina: { cruce: 1071 },
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */

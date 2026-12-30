@@ -7,6 +7,7 @@ import type { Pegable, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja, dentroDePoligono } from '../../datos/lib/plano.ts';
 import { crearAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
+import { ORDEN_DESPEJE } from './despeje.ts';
 import type { Materiales } from './estilo.ts';
 import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, pasosPoligonos, pasosSuelo, trocear, perforar } from './geometria.ts';
 import { type Tramo, construirObjetos } from './objetos.ts';
@@ -120,7 +121,7 @@ export function montarObjetos(g: Grafico, t: TrozoObjetos, m: Materiales, atlas:
  const o = construirObjetos(t.pegables, atlas, g.terreno);
  t.mallas = [malla(o.cuerpo, [m.blanco, m.tinta], { proyecta: true, recibe: true }), malla(o.caras, m.caras), malla(o.luces, m.luces)]
   .filter(x => !vacia(x.geometry));
- for (const x of t.mallas) { x.visible = false; g.raiz.add(x); }
+ for (const x of t.mallas) { x.visible = false; x.renderOrder = ORDEN_DESPEJE; g.raiz.add(x); }
  t.tramosCuerpo = o.tramosCuerpo;
  t.tramosCaras = o.tramosCaras;
  return t.mallas;

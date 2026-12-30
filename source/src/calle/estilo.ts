@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { FACHADA_LEJOS, materialAristas, materialTrazosAire } from './aristas.ts';
 import type { Atlas } from './caras.ts';
+import { despejable } from './despeje.ts';
 import type { EstadoLuces } from './luces.ts';
 import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, PRIVADO, SOMBRA, SUELO, TINTA } from './paleta.ts';
 import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
@@ -123,16 +124,16 @@ export function crearMateriales(atlas: Atlas): Materiales {
  return {
   // El desplazamiento solo se activa desde el aire (Escena.ponerModo), para que no tape media arista.
   edificio: Object.assign(toon(BLANCO), { polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
-  blanco: toon(BLANCO),
+  blanco: despejable(toon(BLANCO)),
   muneco: toon('#e2e2e2'), // un punto más oscuro que las fachadas, para que no se pierda delante de una
   calzada: toon(CALZADA), // sin adelantarla: de lejos se vería a través de la acera
   peatonal: toon(PEATONAL, -1),
   privado: toon(PRIVADO, -1.5), // entre la peatonal y las cebras
   suelo: toon(SUELO),
   cebra: toon(BLANCO, -2),
-  tinta: new THREE.MeshBasicMaterial({ color: TINTA }),
-  caras: new THREE.MeshBasicMaterial({ map: atlas.textura }),
-  luces: materialLuces(atlas.mascaraLuces),
+  tinta: despejable(new THREE.MeshBasicMaterial({ color: TINTA })),
+  caras: despejable(new THREE.MeshBasicMaterial({ map: atlas.textura })),
+  luces: despejable(materialLuces(atlas.mascaraLuces)),
   cristal: materialCristal(),
   trazos: new LineMaterial({ color: TINTA, linewidth: ANCHO_TRAZO, worldUnits: true, fog: true }),
   aristas: materialAristas(TINTA),

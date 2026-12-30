@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { type AtlasFirmas, Casillas, type FabricaAtlas, type Papel, type Tarjeta } from './atlas.ts';
+import { despejable, ORDEN_DESPEJE } from './despeje.ts';
 import { dosTonos } from './estilo.ts';
 import type { Pegatina } from './guardado.ts';
 import { FAROLA, POSTE_SENAL, SEGMENTOS, SEMAFORO } from './objetos.ts';
@@ -322,7 +323,7 @@ export class Pegatinas {
   const firmas = new Set<string>();
   for (const { p } of cercanas) if (firmas.size < this.casillas.tope) firmas.add(p.firma);
   this.casillas.repartir(firmas, this.firmas);
-  this.material ??= new THREE.MeshToonMaterial({ gradientMap: dosTonos(), color: TONO_PAPEL, map: this.casillas.textura });
+  this.material ??= despejable(new THREE.MeshToonMaterial({ gradientMap: dosTonos(), color: TONO_PAPEL, map: this.casillas.textura }));
   this.material.map = this.casillas.textura;
   // Las de encima, después: a partir de unos 29 m la profundidad ya no distingue dos capas, y a igual profundidad gana la última.
   const dibujadas = cercanas.filter(x => firmas.has(x.p.firma)).sort((a, b) => a.capa - b.capa);
@@ -331,6 +332,7 @@ export class Pegatinas {
   this.tramos = dibujadas.map((x, i) => ({ id: x.p.id, hasta: hasta += hojas[i].indices.length / 3 }));
   this.malla = new THREE.Mesh(geometriaDe(hojas), this.material);
   this.malla.name = 'pegatinas';
+  this.malla.renderOrder = ORDEN_DESPEJE + 1; // sobre el poste en que está pegada
   this.malla.receiveShadow = true;
   this.malla.matrixAutoUpdate = false;
   this.raiz.add(this.malla);
