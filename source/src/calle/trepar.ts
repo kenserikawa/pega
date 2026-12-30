@@ -6,12 +6,12 @@ import { alturaSuelo, cruzaValla, libre, type Mundo, pegadoAPoste, RADIO_POSTE, 
 /** De un lado al otro de una reja. `desde`: donde estaba al empezar; `de`, pegado a ella; `t`: segundos que lleva. */
 export type Trepada = { desde: Punto; de: Punto; a: Punto; rumbo: number; t: number };
 
-const PEGADO = 0.45;                  // m de la reja al cuerpo, a cada lado: algo más que el radio con que choca
-const LADOS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]; // m a lo largo, por si justo enfrente hay una pared o un poste
-const DE_FRENTE = Math.cos((60 * Math.PI) / 180);
+export const PEGADO = 0.45;                  // m de la reja al cuerpo, a cada lado: algo más que el radio con que choca
+export const LADOS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]; // m a lo largo, por si justo enfrente hay una pared o un poste
+export const DE_FRENTE = Math.cos((60 * Math.PI) / 180);
 const SUBE = 1.75;                    // m que suben los pies; encogido, libran los 2 de la reja
 
-const suave = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+export const suave = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 const cabe = (m: Mundo, p: Punto) => libre(m, p) && !pegadoAPoste(m, p, RADIO_POSTE);
 
 /** La reja que se tiene delante y a mano, si se puede pasar al otro lado; la más cercana. */

@@ -137,27 +137,29 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
   // La base de un monumento es más estrecha que una fachada: vale entera.
   const ancho = esMuro(x.t.edificio) && !fija ? Math.min(AJUSTES.zona.ancho, alCm(x.t.largo - 2 * MARGEN - 0.005)) : AJUSTES.zona.ancho, hueco = ancho / 2 + MARGEN;
   if (x.t.largo < 2 * hueco || x.t.altura < abajo + alto) continue;
-  const vista = aLaVista(m, x.t, x.s, anchoMax + 2 * MARGEN);
-  if (!vista) continue;
   // El trozo de fachada de una escalera de incendios no se pinta: la zona se queda a un lado.
-  const escaleras = m.escaleras?.filter(e => e.tramo.edificio === x.t.edificio && e.tramo.indice === x.t.indice) ?? [], pisa = (q: number, mide: number) => escaleras.some(e => Math.abs(e.s - q) < (AJUSTES.vertical.anchoEscalera + mide) / 2 - 1e-9);
-  if (pisa(x.s, 0)) continue;
-  for (const e of escaleras) if (e.s < x.s) vista[0] = Math.max(vista[0], e.s + AJUSTES.vertical.anchoEscalera / 2); else vista[1] = Math.min(vista[1], e.s - AJUSTES.vertical.anchoEscalera / 2);
+  const escaleras = m.escaleras?.filter(e => e.tramo.edificio === x.t.edificio && e.tramo.indice === x.t.indice) ?? [], mitad = AJUSTES.vertical.anchoEscalera / 2, pisa = (q: number, mide: number) => escaleras.some(e => Math.abs(e.s - q) < (AJUSTES.vertical.anchoEscalera + mide) / 2 - 1e-9);
+  const vista = aLaVista(m, x.t, x.s, anchoMax + 2 * MARGEN + (escaleras.length && 2 * mitad));
+  if (!vista) continue;
+  for (const { s } of escaleras) {
+   const izq = s - mitad, der = s + mitad, alla = x.s > izq && x.s < der ? vista[1] - der > izq - vista[0] : s < x.s; // justo delante de ella, al lado con más sitio
+   if (alla) vista[0] = Math.max(vista[0], der); else vista[1] = Math.min(vista[1], izq);
+  }
   if (vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
   const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
   if (sitioCamara(m, { tramo: x.t, s, y }, FRENTE) === null) { motivo = 'sin-hueco'; continue; }
+  // Una pieza anterior a la escalera que la pisa no se retoma ni quita sitio: lo nuevo va encima.
+  const suyas = piezas.filter(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && !pisa(p.s, medidas(p).ancho));
   let pieza: Pieza | null = null;
-  for (const p of piezas) {
-   if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice || Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2) continue;
+  for (const p of suyas) {
+   if (Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2) continue;
    if (!pieza || Math.abs(p.s - s) <= Math.abs(pieza.s - s)) pieza = p; // en el mismo sitio, la de encima
   }
-  if (pieza && pisa(pieza.s, medidas(pieza).ancho)) continue;
   if (pieza) return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
   if (fija) return { sitio: { tramo: x.t, s, y, ancho, alto }, pieza: null };
   // La mínima cabe: crece hasta la máxima sin salirse de lo que se ve de la pared ni pisar las piezas de al lado.
   let [izq, der] = vista;
-  for (const p of piezas) {
-   if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice) continue;
+  for (const p of suyas) {
    const medio = medidas(p).ancho / 2 - MARGEN;
    if (p.s < s) izq = Math.max(izq, p.s + medio); else der = Math.min(der, p.s - medio);
   }

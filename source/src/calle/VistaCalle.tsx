@@ -173,7 +173,7 @@ const MARCAS = (['punto', 'silueta'] as const).find(v => v === new URLSearchPara
 const SIN_TRAFICO = new URLSearchParams(location.search).get('trafico') === 'no';
 const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) || 0;
 const EN_EL_SUELO = 'Espera a levantarte.';
-const TREPANDO = { reja: 'Espera a bajar de la reja.', escalera: 'Espera a acabar con la escalera.' }, TE_SIGUEN = 'Te persigue el vigilante.', TE_SIGUE_GUARDIA = 'Te persigue el guardia.', BAJO_TIERRA = 'En la calle compartida todavía no se puede pintar ni pegar en el metro.', EN_LA_VIA = 'Sube antes al andén.', EN_EL_AIRE = 'Espera a tocar el suelo.';
+const TREPANDO = { reja: 'Espera a bajar de la reja.', escalera: 'Espera a acabar con la escalera.', borde: 'Espera a acabar de trepar.' }, TE_SIGUEN = 'Te persigue el vigilante.', TE_SIGUE_GUARDIA = 'Te persigue el guardia.', BAJO_TIERRA = 'En la calle compartida todavía no se puede pintar ni pegar en el metro.', EN_LA_VIA = 'Sube antes al andén.', EN_EL_AIRE = 'Espera a tocar el suelo.';
 const DEL_VIGILANTE: Partial<Record<SucesoVigilante, string>> = {
  descubre: '¡Te ha visto el vigilante! Sal por una reja.', pierde: 'El vigilante te ha perdido.',
  escapa: 'El vigilante no te sigue fuera.', echado: `El vigilante te ha echado: ${AJUSTES.vigilante.vigilado} s más atento.`,
@@ -248,8 +248,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), Math.max(3000, nota.length * 70)); return () => clearTimeout(t); }, [nota]);
  const controles = useRef<Controles | null>(null), aguja = useRef<SVGGElement>(null);
  const barra = useRef<HTMLDivElement>(null), ojo = useRef<SVGSVGElement>(null);
- /** Hay una escalera de incendios o una reja a mano, y si se va agachado. */
- const [escalera, setEscalera] = useState<'sube' | 'baja' | null>(null), [valla, setValla] = useState(false), [agachado, setAgachado] = useState(false);
+ /** Hay una escalera de incendios, un borde o una reja a mano, y si se va agachado. */
+ const [escalera, setEscalera] = useState<'sube' | 'baja' | 'trepa' | null>(null), [valla, setValla] = useState(false), [agachado, setAgachado] = useState(false);
  /** Hay una bici o un patinete a mano, o se va en ella. */
  const [bici, setBici] = useState<'cerca' | 'montado' | null>(null), [patinete, setPatinete] = useState(false);
  /** La estación de la boca que se tiene a mano, y desde cuál se está eligiendo a dónde ir en el mapa. */
@@ -1187,7 +1187,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const sePuede = !alerta && !vigilada && latas > 0 && (paraPintar === 'nueva' || paraPintar === 'seguir');
  /** Null con el aviso, el Paint o el mapa abiertos, que llevan sus propios botones. */
  const momento: Momento | null = estado.tipo !== 'lista' || conDialogo(fase) || fase === 'mapa' ? null : modo === 'aire' ? 'aire' : fase === 'nada' ? 'calle' : fase;
- const dejar = () => setFase('nada'), salto = valla ? 'Trepar' : escalera === 'sube' ? 'Subir' : escalera === 'baja' ? 'Bajar' : bici === 'montado' ? 'Bajar' : 'Saltar';
+ const dejar = () => setFase('nada'), salto = valla || escalera === 'trepa' ? 'Trepar' : escalera === 'sube' ? 'Subir' : escalera === 'baja' ? 'Bajar' : bici === 'montado' ? 'Bajar' : 'Saltar';
  /** La pieza elegida, si está a medias: se deja como está. */
  const aMediasElegida = elegido?.tipo === 'pieza' ? laDe(pendientes.lista, elegido.id)?.id ?? null : null;
  const dejarElegida = () => { if (aMediasElegida) { dejarla(aMediasElegida); setElegido(null); setConfirmar(false); } };

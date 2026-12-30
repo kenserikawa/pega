@@ -7,9 +7,9 @@ import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { alcance, camaraDetras, DETRAS } from '../calle/camara.ts';
-import { Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
+import { Cornisas, Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
-import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
+import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
 import { NOMBRES, type Puntos, Trapo } from '../calle/trapo.ts';
@@ -18,7 +18,7 @@ import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, porCaida, alturaBorde, bordeCerca, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, mortal, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, mortal, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
 import { MUROS } from '../calle/soportes.ts';
@@ -776,9 +776,27 @@ test('Donde hay una escalera no se pinta: la zona se corre a un lado', () => {
   assert.ok(r.sitio.tramo.indice !== t.indice || Math.abs(r.sitio.s - e.s) >= medio + medidas(r.sitio).ancho / 2 - 1e-9, `desde ${x}: ${r.sitio.s}`);
  }
  assert.ok(zonas > 60, `${zonas}`);
+ // Justo delante de ella, en vez de «no cabe», al lado con más sitio.
+ for (const x of [54.7, 55, 55.3]) {
+  const r = zonaParaPintar(w, [x, 48], []);
+  assert.ok(typeof r !== 'string' && r.sitio.tramo.indice === t.indice && Math.abs(r.sitio.s - e.s) < 3, `desde ${x}`);
+ }
+ const corta = crearEscalera(w, t, 3.4)!;
+ w.escaleras = [corta];
+ for (const x of [3, 3.4, 3.8]) for (const buscar of [zonaParaPintar, zonaParaBoceto]) {
+  const [px, pz] = enTramo(t, x, 2), r = buscar(w, [px, pz], [], undefined, corta.rumbo);
+  assert.ok(typeof r !== 'string' && r.sitio.s > corta.s + medio, `a ${x}: solo hay sitio al otro lado, y sale ${typeof r === 'string' ? r : r.sitio.s}`);
+ }
+ w.escaleras = [e];
  // Una pieza de antes que la pisa no se retoma.
  const vieja = { id: 'v', edificio: t.edificio, tramo: t.indice, s: e.s + 1, y: 1.25, trazos: [], fecha: '' } as Pieza;
  for (let x = 50.2; x < 60; x += 0.2) { const r = zonaParaPintar(w, [x, 48], [vieja]); assert.ok(typeof r === 'string' || r.pieza === null); }
+ // Ni deja sin zona el trozo que ocupa fuera de la franja: allí se pinta encima.
+ const encimaDeLaVieja = zonaParaPintar(w, enTramo(t, e.s + 1.7, 2), [vieja], undefined, e.rumbo);
+ assert.ok(typeof encimaDeLaVieja !== 'string' && Math.abs(encimaDeLaVieja.sitio.s - vieja.s) < 1.5 && encimaDeLaVieja.sitio.s > e.s, `${JSON.stringify(encimaDeLaVieja)}`);
+ // Una que no la pisa se retoma, como siempre.
+ const buena = { ...vieja, id: 'b', s: e.s + medio + 1.6 } as Pieza;
+ assert.equal((zonaParaPintar(w, enTramo(t, buena.s, 2), [vieja, buena], undefined, e.rumbo) as { pieza: Pieza | null }).pieza?.id, 'b');
  w.escaleras = undefined;
  assert.ok((zonaParaPintar(w, [55, 48], [vieja]) as { pieza: Pieza | null }).pieza, 'sin escalera, sí');
 });
@@ -789,7 +807,9 @@ test('Los gestos nuevos viajan, y los de antes conservan su número', () => {
 });
 
 const BARRIO = crearMundo(REAL, VALLAS, RECINTOS, MUROS);
-ponerEscaleras(BARRIO, REAL.edificios.filter(e => AJUSTES.vertical.escaleras.some(x => x.edificio === e.id)).flatMap(e => tramos(e, BARRIO.terreno)));
+const ELEGIDOS = REAL.edificios.filter(e => [...AJUSTES.vertical.escaleras, ...AJUSTES.vertical.aleros].some(x => x.edificio === e.id)).flatMap(e => tramos(e, BARRIO.terreno));
+ponerEscaleras(BARRIO, ELEGIDOS);
+ponerAleros(BARRIO, ELEGIDOS);
 test('Las ocho del barrio: pie con sitio en la calle, tejado libre arriba y caída mortal', () => {
  assert.equal(BARRIO.escaleras!.length, 8);
  for (const e of BARRIO.escaleras!) {
@@ -830,6 +850,20 @@ test('Con las salidas ya buscadas, asomarse al borde de los tejados no pone a bu
  const frio = contar(false), caliente = contar(true);
  assert.ok(caliente < 100 && frio > 5 * caliente, `${frio} en frío y ${caliente} después`);
 });
+test('El precálculo de salidas llega también a los tejados del otro lado de los aleros', () => {
+ // Al otro lado de cada uno, alrededor del tejado al que da: la fachada y los patios de detrás.
+ const busca = (aleros: Alero[] | undefined) => {
+  let n = 0;
+  const w: Mundo = { ...BARRIO, aleros, get celdas() { n++; return BARRIO.celdas; } };
+  for (const _ of calentarSalidas(w));
+  return BARRIO.aleros!.map((x, k) => {
+   const s = k === 2 ? x.s0 : x.s1, e = edificioBajo(BARRIO, enTramo(x.tramo, s, -1), altoAlero(BARRIO, x, s) + 2)!;
+   return Math.max(...tramos(e, BARRIO.terreno).flatMap(t => Array.from({ length: Math.ceil(t.largo) }, (_, i) => enTramo(t, i + 0.25, 0.45))).filter(q => !edificioBajo(BARRIO, q, Infinity)).map(q => { n = 0; conSalida(w, q); return n; }));
+  });
+ };
+ const con = busca(BARRIO.aleros), sin = busca(undefined);
+ assert.ok(con.every((n, k) => sin[k] > 3 * n), `${con} y, sin contarlos, ${sin}`);
+});
 test('El rastro apunta también lo que se sube en vertical, y en la calle queda como estaba', () => {
  const puntos = (ys: number[]) => {
   const c = new Persecucion(m, [30, 55], undefined, true, BASE);
@@ -839,4 +873,181 @@ test('El rastro apunta también lo que se sube en vertical, y en la calle queda 
  const sube = puntos(Array.from({ length: 101 }, (_, k) => BASE + k * 0.12));
  assert.ok(sube.length > 15 && sube.at(-1)! > BASE + 11.4, `${sube}`);
  assert.deepEqual(puntos([BASE, BASE + 0.5, BASE + 1.75, BASE + 2.4, BASE]), [BASE], 'un salto o una reja');
+});
+
+// ---------- bordes de 2 m y aleros ----------
+
+/** Uno de 12 m y, pegado a él en x = 60, otro de `alto`; `hueco`: los metros que los separan. */
+const conBorde = (alto: number, hueco = 0) => crearMundo({ ...ZONA, edificios: [casa('a', 12), caja4('b', 60 + hueco, 50, 70, 60, alto)] });
+const AL_ESTE = Math.PI / 2;
+test('bordeDelante: de 12 a 13,8 m se sube; a 14,1, no; un escalón de 0,3 se anda', () => {
+ const da = (alto: number, p: Punto = [59.3, 55], rumbo = AL_ESTE, hueco = 0) => bordeDelante(conBorde(alto, hueco), p, ARRIBA, rumbo);
+ cerca(da(13.8)!.sube, 1.8);
+ assert.ok(da(14), 'con 2 m justos, sí');
+ for (const alto of [14.1, 20, 12.3, 12, 11, 3]) assert.equal(da(alto), null, `a ${alto}`);
+ assert.equal(da(13.8, [59.3, 55], -AL_ESTE), null, 'de espaldas');
+ assert.equal(da(13.8, [59.3, 55], 0), null, 'de lado');
+ assert.ok(da(13.8, [59.3, 55], AL_ESTE + 0.9), 'de medio lado');
+ assert.equal(da(13.8, [59, 55]), null, 'a 1 m');
+ assert.ok(da(13.8, [59.3, 55], AL_ESTE, 0.1), 'con una rendija');
+ assert.equal(da(13.8, [59.6, 55], AL_ESTE, 0.5), null, 'con un hueco no están pegados');
+ assert.ok(da(13.8, [59.3, 50.2]), 'en la esquina, un poco más allá');
+ const baja = crearMundo({ ...ZONA, edificios: [casa('a', 1.8)] });
+ assert.equal(bordeDelante(baja, [49.4, 55], BASE, AL_ESTE), null, 'desde la calle no se trepa a los tejados');
+ assert.equal(bordeDelante({ ...conBorde(13.8), techo: () => 100 }, [59.3, 55], ARRIBA, AL_ESTE), null, 'bajo tierra');
+});
+/** Trepa hasta arriba a 60 fotogramas por segundo. */
+function treparBorde(w: Mundo, x: Escalada) {
+ const pasos: { p: Punto; y: number; acaba: boolean }[] = [];
+ while (!pasos.at(-1)?.acaba && pasos.length < 600) pasos.push(pasoBorde(w, x, 1 / 60));
+ return { s: pasos.length / 60, pasos, fin: pasos.at(-1)! };
+}
+test('pasoBorde: dura lo que una reja, sube sin saltos y acaba de pie en el tejado de arriba, sin caída', () => {
+ const w = conBorde(13.8), x = bordeDelante(w, [59.3, 55], ARRIBA, AL_ESTE)!, { s, pasos, fin } = treparBorde(w, x);
+ assert.ok(Math.abs(s - AJUSTES.sigilo.trepar) < 0.03, `${s}`);
+ cerca(fin.y, BASE + 13.8);
+ assert.ok(fin.p[0] > 60.4 && libre(w, fin.p, true, fin.y) && alturaPiso(w, fin.p, fin.y) === fin.y);
+ let antes = { p: [59.3, 55] as Punto, y: ARRIBA };
+ for (const q of pasos) {
+  assert.ok(q.y >= antes.y - 1e-9 && Math.hypot(q.p[0] - antes.p[0], q.p[1] - antes.p[1], q.y - antes.y) < 0.15, `de ${antes.p} a ${q.p}`);
+  if (q.p[0] > 60) assert.ok(q.y > fin.y - 0.01, `${q.p} a ${q.y}`);
+  antes = q;
+ }
+ let j = encima(w, fin.p, fin.y);
+ for (let k = 0; k < 60; k++) { j = pasoJugador(w, j, QUIETO, 1 / 60); assert.ok(j.estado === 'suelo' && j.caida === undefined && j.y === fin.y); }
+});
+
+/** Dos tejados, de 12 y `otro` m, y en medio uno de 20 con un alero a 12 m en la fachada que da a z = 50. */
+function conAlero(otro = 12) {
+ const alto = caja4('alto', 60, 50, 70, 60, 20), w = crearMundo({ ...ZONA, edificios: [casa('a', 12), alto, caja4('b', 70, 50, 80, 60, otro)] });
+ ponerAleros(w, tramos(alto, w.terreno), [{ edificio: 'alto', tramo: 0, s0: 0, s1: 10, y: 12 }]);
+ return { w, x: w.aleros![0] };
+}
+test('Alero: una franja de 0,4 m pegada a la fachada, alargada 0,4 por cada punta, a la que se cabe y se pisa', () => {
+ const { w, x } = conAlero();
+ assert.deepEqual([x.tramo.normal[1], x.s0, x.s1], [-1, -0.4, 10.4]);
+ for (const px of [59.65, 60.3, 65, 69.7, 70.35]) {
+  const p: Punto = [px, 49.7];
+  cerca(alturaPiso(w, p, ARRIBA), ARRIBA);
+  assert.ok(libre(w, p, true, ARRIBA) && enTejado(w, p, ARRIBA), `${p}`);
+  for (const y of [undefined, BASE, ARRIBA - 0.35]) assert.equal(enTejado(w, p, y ?? -Infinity) || (y !== undefined && alturaPiso(w, p, y) !== alturaSuelo(w, p)), false, `desde abajo no está, a ${y}`);
+  assert.equal(libre(w, p, true, BASE), libre({ ...w, aleros: undefined }, p, true, BASE));
+ }
+ for (const p of [[65, 49.55], [59.5, 49.7], [70.5, 49.7]] as Punto[]) assert.equal(alturaPiso(w, p, ARRIBA), alturaSuelo(w, p), `${p}`);
+ assert.equal(alturaPiso({ ...w, techo: () => 100 }, [65, 49.7], ARRIBA), alturaSuelo(w, [65, 49.7]), 'bajo tierra');
+});
+
+/** Va por esos puntos, en metros a lo largo del tramo y hacia fuera, con la orden de siempre: hacia el siguiente. Devuelve por dónde ha pasado. */
+function seguir(w: Mundo, t: Tramo, j: Jugador, puntos: [number, number][], corre = false) {
+ const pasos: Jugador[] = [j];
+ for (const [s, fuera] of puntos) {
+  const q = enTramo(t, s, fuera);
+  for (let k = 0; k < 1500 && Math.hypot(q[0] - j.p[0], q[1] - j.p[1]) > 0.05; k++) {
+   const d = Math.hypot(q[0] - j.p[0], q[1] - j.p[1]);
+   pasos.push(j = pasoJugador(w, j, ir([(q[0] - j.p[0]) / d, (q[1] - j.p[1]) / d], corre), 1 / 60));
+   assert.ok(porCaida(j) === null, `cae ${j.caida} en ${j.p}, yendo a ${s}, ${fuera}`);
+  }
+  assert.ok(Math.hypot(q[0] - j.p[0], q[1] - j.p[1]) <= 0.05, `se queda en ${j.p} yendo a ${s}, ${fuera}`);
+ }
+ return { j, pasos };
+}
+test('Alero: se pasa por él de un tejado a otro y se vuelve, sin caer y a la velocidad de agachado como mucho', () => {
+ const { w, x } = conAlero(), t = x.tramo, ida: [number, number][] = [[-0.31, -0.2], [-0.31, 0.3], [10.31, 0.3], [10.31, -0.2], [11, -1]];
+ for (const corre of [false, true]) for (const [de, camino] of [[[-1, -1], ida], [[11, -1], [...ida.slice(0, -1).reverse(), [-1, -1]]]] as [[number, number], [number, number][]][]) {
+  const { j, pasos } = seguir(w, t, encima(w, enTramo(t, ...de), ARRIBA), camino, corre);
+  assert.ok(pasos.every(q => q.estado === 'suelo' && q.y === ARRIBA), 'sin despegarse');
+  assert.ok(Math.abs(j.p[0] - enTramo(t, ...camino.at(-1)!)[0]) < 0.1);
+  const enEl = pasos.filter(q => aleroBajo(w, q.p, q.y) && q.p[1] < 49.94);
+  assert.ok(enEl.length > 300 && enEl.slice(1).every(q => Math.hypot(...q.v) <= AJUSTES.sigilo.agachado + 1e-9), `${Math.max(...enEl.map(q => Math.hypot(...q.v)))}`);
+ }
+});
+test('Alero: arrimado a la pared se recorre entero; medio metro hacia fuera es una caída, y mata', () => {
+ const { w } = conAlero();
+ let j = encima(w, [60.5, 49.7], ARRIBA);
+ for (let k = 0; k < 480; k++) j = pasoJugador(w, j, ir([Math.SQRT1_2, Math.SQRT1_2], true), 1 / 60);
+ assert.ok(j.estado === 'suelo' && j.y === ARRIBA && j.p[0] > 66, `${j.p}`);
+ const fuera = moverCuerpo(w, j.p, [0, -0.5], j.y);
+ assert.equal(alturaPiso(w, fuera, j.y), alturaSuelo(w, fuera));
+ const { j: cae } = hastaCaer(w, j, ir([0, -1]));
+ assert.ok(cae.deAlto && Math.abs(cae.caida! - 12) < 0.01 && porCaida(cae) === 'muerto', `${cae.caida}`);
+ // Quieto no se cae.
+ for (let k = 0; k < 60; k++) j = pasoJugador(w, j, QUIETO, 1 / 60);
+ assert.equal(j.estado, 'suelo');
+});
+test('Alero: no se salta, ni parado ni andando', () => {
+ const { w } = conAlero();
+ for (const dir of [[0, 0], [1, 0]] as Punto[]) {
+  let j = encima(w, [62, 49.7], ARRIBA);
+  for (let k = 0; k < 60; k++) { j = pasoJugador(w, j, ir(dir, true, true), 1 / 60); assert.equal(j.estado, 'suelo'); }
+ }
+});
+test('Alero más bajo que el tejado al que llega: se trepa a él, y de vuelta se baja a plomo sin caerse', () => {
+ const { w, x } = conAlero(13.1), t = x.tramo;
+ for (const [s, rumbo] of [[9.9, 0], [10.2, 0], [10.2, 0.8]] as const) {
+  const b = bordeDelante(w, enTramo(t, s, 0.25), ARRIBA, rumbo);
+  assert.ok(b, `a ${s}`);
+  const { fin, pasos } = treparBorde(w, b);
+  cerca(fin.y, BASE + 13.1);
+  assert.ok(libre(w, fin.p, true, fin.y) && fin.p[0] > 70);
+  for (const q of pasos) assert.ok(q.p[1] < 50 || q.p[0] > 70, `no atraviesa el alto: ${q.p}`);
+ }
+ for (const corre of [false, true]) {
+  const { pasos } = seguir(w, t, encima(w, enTramo(t, 11, -1), BASE + 13.1), [[10.31, -0.3], [10.31, 0.25], [5, 0.3]], corre);
+  assert.ok(pasos.some(q => q.estado === 'aire') && Math.abs(pasos.at(-1)!.y - ARRIBA) < 1e-9, 'baja un momento por el aire');
+ }
+});
+test('bordeCerca en el alero: su borde de fuera, a su altura; una caída que no mata no avisa', () => {
+ const { w } = conAlero(), b = bordeCerca(w, [65, 49.7], ARRIBA)!;
+ for (const p of [b.a, b.b]) cerca(p[1], 49.6);
+ assert.ok(Math.min(b.a[0], b.b[0]) < 64.1 && Math.max(b.a[0], b.b[0]) > 65.9);
+ b.alto!.forEach(y => cerca(y, ARRIBA));
+ const bajo = crearMundo({ ...ZONA, edificios: [caja4('alto', 60, 50, 70, 60, 20)] });
+ ponerAleros(bajo, tramos(bajo.celdas.values().next().value!.edificios[0] ?? caja4('alto', 60, 50, 70, 60, 20), bajo.terreno), [{ edificio: 'alto', tramo: 0, s0: 0, s1: 10, y: 5 }]);
+ assert.equal(bordeCerca(bajo, [65, 49.7], BASE + 5), null);
+ assert.equal(porCaida(hastaCaer(bajo, encima(bajo, [65, 49.7], BASE + 5), ir([0, -1])).j), 'cojo');
+ const l = new LineaBorde(), punta = (u: number) => { l.malla.updateMatrixWorld(); return l.malla.localToWorld(new THREE.Vector3(u, 0, 0)); };
+ l.poner({ a: [3, 4], b: [6, 8], alto: [10, 11] }, 0, 0.1, true);
+ for (const [u, q] of [[0, [3, 10, 4]], [1, [6, 11, 8]]] as const) assert.ok(punta(u).distanceTo(new THREE.Vector3(...q)) < 0.03, `${punta(u).toArray()}`);
+});
+test('De un alero no se cae a un patio sin salida', () => {
+ const w = { ...cerrado }, t = tramos(U, w.terreno).find(x => x.normal[1] > 0.9 && x.a[1] === 110)!;
+ ponerAleros(w, [t], [{ edificio: 'u', tramo: t.indice, s0: 0, s1: t.largo, y: 6 }]);
+ let j = encima(w, [35, 110.3], BASE + 6);
+ for (let k = 0; k < 120; k++) { j = pasoJugador(w, j, ir([0.1, 0.99]), 1 / 60); assert.equal(j.estado, 'suelo', `${j.p}`); }
+ assert.ok(j.p[0] > 35.05, 'a lo largo sí anda');
+});
+
+test('Los tres aleros del barrio se cruzan en los dos sentidos, trepando donde llega un tejado más alto', () => {
+ assert.equal(BARRIO.aleros!.length, 3);
+ for (const x of BARRIO.aleros!) {
+  const t = x.tramo, L = t.largo, en = (s: number, fuera: number, y: number) => encima(BARRIO, enTramo(t, s, fuera), y);
+  const piso = (s: number) => alturaPiso(BARRIO, enTramo(t, s, -1), altoAlero(BARRIO, x, s) + 2);
+  const [ya, yb] = [piso(-1), piso(L + 1)], sube = yb - altoAlero(BARRIO, x, L + 0.31);
+  assert.ok(Math.abs(ya - altoAlero(BARRIO, x, 0)) < AJUSTES.vertical.apoyo && sube > -0.3 && sube < 2, `${sube}`);
+  const ida = seguir(BARRIO, t, en(-1, -1, ya), [[-0.31, -0.2], [-0.31, 0.3], [L + 0.25, 0.3]]).j;
+  if (sube > AJUSTES.vertical.apoyo) {
+   const b = bordeDelante(BARRIO, ida.p, ida.y, Math.atan2(-t.normal[0], -t.normal[1]))!;
+   assert.ok(b, t.edificio);
+   cerca(treparBorde(BARRIO, b).fin.y, yb);
+  } else cerca(seguir(BARRIO, t, ida, [[L + 0.31, 0.3], [L + 0.31, -0.2], [L + 1, -1]]).j.y, yb);
+  cerca(seguir(BARRIO, t, en(L + 1, -1, yb), [[L + 0.31, -0.3], [L + 0.31, 0.27], [0, 0.3], [-0.31, 0.3], [-0.31, -0.2], [-1, -1]]).j.y, ya);
+  const cae = hastaCaer(BARRIO, en(L / 2, 0.3, altoAlero(BARRIO, x, L / 2)), ir([t.normal[0], t.normal[1]])).j;
+  assert.equal(porCaida(cae), 'muerto');
+ }
+});
+test('Bajo los aleros, a pie de calle nada cambia', () => {
+ const sin: Mundo = { ...BARRIO, aleros: undefined };
+ for (const x of BARRIO.aleros!) for (let s = x.s0; s < x.s1; s += 0.3) for (const fuera of [0.1, 0.3, 0.45, 0.8]) {
+  const p = enTramo(x.tramo, s, fuera), y = alturaSuelo(sin, p);
+  assert.equal(libre(BARRIO, p, true, y), libre(sin, p));
+  assert.equal(alturaPiso(BARRIO, p, y), y);
+  assert.deepEqual(moverCuerpo(BARRIO, p, [0.3, -0.2], y), moverCuerpo(sin, p, [0.3, -0.2]));
+ }
+});
+test('Las cornisas: un solo dibujo de pocas caras, a ras de donde se pisa', () => {
+ const d = new Cornisas(BARRIO), g = d.malla.geometry.getAttribute('position'), n = g.count / 3;
+ assert.ok(n > 60 && n < 300, `${n} triángulos`);
+ const de = (x: Alero) => Math.max(...Array.from({ length: g.count }, (_, k) => [g.getX(k), g.getY(k), g.getZ(k)]).filter(([px, , pz]) => Math.hypot(px - enTramo(x.tramo, x.s0, 0)[0], pz - enTramo(x.tramo, x.s0, 0)[1]) < 0.01).map(q => q[1]));
+ for (const x of BARRIO.aleros!) assert.ok(Math.abs(de(x) - altoAlero(BARRIO, x, x.s0)) < 1e-3);
+ d.dispose();
 });

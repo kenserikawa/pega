@@ -1,10 +1,10 @@
-// Lo que se dibuja para jugar en alto: el borde peligroso de un tejado, señalado con una línea amarilla de borde oscuro, y las escaleras de incendios.
+// Lo que se dibuja para jugar en alto: el borde peligroso de un tejado, señalado con una línea amarilla de borde oscuro, las escaleras de incendios y los aleros.
 import * as THREE from 'three';
-import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
+import { altoAlero, type Mundo } from './mundo.ts';
 import { AMARILLO, NEGRO, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
-import { EN_ESCALERA, enTramo, type Escalera, tramosDeEscalera } from './vertical.ts';
+import { type Borde, EN_ESCALERA, enTramo, type Escalera, tramosDeEscalera } from './vertical.ts';
 
 const ANCHO = 0.07, BORDE = 0.03;  // m: lo amarillo, y lo oscuro que asoma a cada lado
 const SOBRE = 0.02, DELANTE = 0.004; // m sobre el tejado, y lo amarillo sobre lo oscuro
@@ -33,6 +33,7 @@ export class LineaBorde {
  constructor() {
   this.malla.name = 'borde';
   this.malla.visible = false;
+  this.malla.rotation.order = 'YZX'; // la cuesta, ya girada a lo largo
   this.malla.layers.set(CAPA_TRAZOS);
  }
 
@@ -40,15 +41,15 @@ export class LineaBorde {
  get cambia(): boolean { return this.malla.material.opacity !== this.meta; }
 
  /** En cada fotograma, el borde que hay cerca (null, ninguno) a la altura `y`. `golpe`: aparece y se va sin fundido. Devuelve si toca que suene el aire: acaba de aparecer y no ha sonado hace poco. */
- poner(b: { a: Punto; b: Punto } | null, y: number, dt: number, golpe: boolean): boolean {
+ poner(b: Borde | null, y: number, dt: number, golpe: boolean): boolean {
   const { malla } = this, { material } = malla, nueva = !!b && !malla.visible;
   this.callado = Math.max(0, this.callado - dt);
   this.meta = b ? 1 : 0;
   if (b) {
-   const dx = b.b[0] - b.a[0], dz = b.b[1] - b.a[1];
-   malla.position.set(b.a[0], y + SOBRE, b.a[1]);
-   malla.rotation.y = Math.atan2(-dz, dx);
-   malla.scale.x = Math.hypot(dx, dz);
+   const dx = b.b[0] - b.a[0], dz = b.b[1] - b.a[1], [ya, yb] = b.alto ?? [y, y], l = Math.hypot(dx, dz);
+   malla.position.set(b.a[0], ya + SOBRE, b.a[1]);
+   malla.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(yb - ya, l));
+   malla.scale.x = Math.hypot(l, yb - ya);
   }
   const paso = golpe ? 1 : dt / FUNDE_S;
   material.opacity = b ? Math.min(1, material.opacity + paso) : Math.max(0, material.opacity - paso);
@@ -116,4 +117,34 @@ export class Escaleras {
  }
 
  dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); (this.malla.material as THREE.Material).dispose(); this.malla.dispose(); }
+}
+
+const CORNISA = { grueso: 0.16, borde: 0.03, raya: 0.07, cada: 2 }; // m: lo que baja el canto, lo oscuro junto a lo amarillo, la raya amarilla de arriba, que es lo que se ve desde el tejado, y cada cuánto se quiebra para seguir la cuesta
+
+/** Los aleros por los que se pasa, en un solo dibujo: una losa a ras de los pies, con el filo amarillo. */
+export class Cornisas {
+ readonly malla: THREE.Mesh;
+
+ constructor(m: Mundo) {
+  type P = [number, number, number];
+  const puntos: number[] = [], colores: number[] = [], { grueso, borde, raya, cada } = CORNISA, ancho = AJUSTES.vertical.alero;
+  const cara = (color: string, a: P, b: P, c: P, d: P) => { puntos.push(...a, ...b, ...c, ...a, ...c, ...d); const q = new THREE.Color(color).toArray(); for (let k = 0; k < 6; k++) colores.push(...q); };
+  for (const x of m.aleros ?? []) {
+   const n = Math.ceil((x.s1 - x.s0) / cada), en = (k: number, fuera: number, baja: number): P => { const s = x.s0 + ((x.s1 - x.s0) * k) / n, p = enTramo(x.tramo, s, fuera); return [p[0], altoAlero(m, x, s) - baja, p[1]]; };
+   for (let k = 0; k < n; k++) {
+    for (const [color, de, a] of [[TINTA, 0, ancho - raya - borde], [NEGRO, ancho - raya - borde, ancho - raya], [AMARILLO, ancho - raya, ancho]] as const) cara(color, en(k, de, 0), en(k + 1, de, 0), en(k + 1, a, 0), en(k, a, 0));
+    cara(TINTA, en(k, 0, grueso), en(k + 1, 0, grueso), en(k + 1, ancho, grueso), en(k, ancho, grueso));
+    for (const [color, de, a] of [[NEGRO, 0, borde], [AMARILLO, borde, grueso - borde], [NEGRO, grueso - borde, grueso]] as const) cara(color, en(k, ancho, de), en(k + 1, ancho, de), en(k + 1, ancho, a), en(k, ancho, a));
+   }
+   for (const k of [0, n]) cara(NEGRO, en(k, 0, 0), en(k, ancho, 0), en(k, ancho, grueso), en(k, 0, grueso));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(puntos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
+  this.malla = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  this.malla.name = 'cornisas';
+  this.malla.layers.set(CAPA_TRAZOS);
+ }
+
+ dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); (this.malla.material as THREE.Material).dispose(); }
 }

@@ -3,10 +3,11 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Jugador } from './fisica.ts';
-import { alturaPiso, alturaSuelo, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
+import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, enTejado, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
 import type { Tramo } from './pared.ts';
 import { buscarAndando } from './patrulla.ts';
 import type { Alrededor } from './trapo.ts';
+import { avance, DE_FRENTE, LADOS, PEGADO, suave, type Trepada } from './trepar.ts';
 
 const V = AJUSTES.vertical;
 const FUERA = 0.45;          // m del borde al pie de la pared: algo más que el radio del cuerpo
@@ -38,8 +39,15 @@ function matan(m: Mundo, q: Punto, n: Punto, piso: number): boolean {
  }
 }
 
-/** Estando en un tejado, el borde más cercano a menos de `aviso` metros con una caída mortal al otro lado. */
-export function bordeCerca(m: Mundo, p: Punto, y: number): { a: Punto; b: Punto } | null {
+/** Un trozo de borde. `alto`: la altura en cada punta, si no es la del tejado (la de un alero va con la cuesta). */
+export type Borde = { a: Punto; b: Punto; alto?: [number, number] };
+/** Estando en un tejado o en un alero, el borde más cercano a menos de `aviso` metros con una caída mortal al otro lado. */
+export function bordeCerca(m: Mundo, p: Punto, y: number): Borde | null {
+ const x = aleroBajo(m, p, y);
+ if (x && x.alto === alturaPiso(m, p, y)) {
+  const { alero: { tramo: t, s0, s1 }, s } = x, de = Math.max(s0, s - V.aviso), a = Math.min(s1, s + V.aviso);
+  return matan(m, enTramo(t, s, V.alero), t.normal, x.alto) ? { a: enTramo(t, de, V.alero), b: enTramo(t, a, V.alero), alto: [altoAlero(m, x.alero, de), altoAlero(m, x.alero, a)] } : null;
+ }
  if (!edificioBajo(m, p, y)) return null;
  const piso = alturaPiso(m, p, y);
  let mejor: { a: Punto; b: Punto } | null = null, cerca = V.aviso;
@@ -89,17 +97,18 @@ function* pasosSalida(m: Mundo, p: Punto): Generator<void, boolean> {
  return !!r.value;
 }
 
-/** Como moverCuerpo a la altura `y`, pero del tejado no se pasa a un sitio sin salida: se anda a lo largo del borde. */
+/** Como moverCuerpo a la altura `y`, pero de un tejado o un alero no se pasa a un sitio sin salida: se anda a lo largo del borde. */
 export function moverEnAlto(m: Mundo, desde: Punto, delta: Punto, y: number): Punto {
- const p = moverCuerpo(m, desde, delta, y), e = edificioBajo(m, desde, y);
- if (!e || edificioBajo(m, p, y) || conSalida(m, p)) return p;
+ const p = moverCuerpo(m, desde, delta, y), x = aleroBajo(m, desde, y), e = x ? null : edificioBajo(m, desde, y);
+ if ((!x && !e) || enTejado(m, p, y) || conSalida(m, p)) return p;
  let u: Punto = [0, 0], cerca = Infinity;
- for (let k = 0; k + 1 < e.planta.length; k++) {
+ if (x) { const { a, b, largo } = x.alero.tramo; u = [(b[0] - a[0]) / largo, (b[1] - a[1]) / largo]; }
+ else if (e) for (let k = 0; k + 1 < e.planta.length; k++) {
   const x = ladoDe(e, k), s = enLado(p, x.a, x.u, x.l), d = Math.hypot(x.a[0] + x.u[0] * s - p[0], x.a[1] + x.u[1] * s - p[1]);
   if (d < cerca) { u = x.u; cerca = d; }
  }
  const largo = delta[0] * u[0] + delta[1] * u[1], q = moverCuerpo(m, desde, [u[0] * largo, u[1] * largo], y);
- return edificioBajo(m, q, y) ? q : [desde[0], desde[1]];
+ return enTejado(m, q, y) ? q : [desde[0], desde[1]];
 }
 
 /** Lo que le hace una caída de tantos metros: nada, dejarlo cojo o matarlo. */
@@ -132,6 +141,59 @@ export function alturaBorde(m: Mundo, { a, b }: { a: Punto; b: Punto }, y: numbe
  return Math.max(alturaPiso(m, [x + n[0], z + n[1]], y), alturaPiso(m, [x - n[0], z - n[1]], y));
 }
 
+// ---------- bordes que se trepan y aleros ----------
+
+/** Trepando un borde; `sube`: los metros que hay hasta el tejado de arriba. */
+export type Escalada = Trepada & { sube: number };
+
+/** De `a` a `b`, ¿todo lo que se pisa está entre esas dos alturas? Ni un hueco ni algo más alto en medio. */
+function seguido(m: Mundo, a: Punto, b: Punto, min: number, max: number): boolean {
+ const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1));
+ for (let k = 0; k <= n; k++) { const h = alturaPiso(m, [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], Infinity); if (h < min - V.apoyo || h > max + V.apoyo) return false; }
+ return true;
+}
+/** Estando en un tejado o en un alero, el tejado pegado que se tiene de frente y a mano, si es más alto que un escalón y no más que `vertical.borde`; el más cercano. */
+export function bordeDelante(m: Mundo, p: Punto, y: number, rumbo: number): Escalada | null {
+ if (!enTejado(m, p, y)) return null;
+ const piso = alturaPiso(m, p, y);
+ let mejor: Escalada | null = null, cerca = AJUSTES.sigilo.alcance;
+ for (const e of edificiosAlrededor(m, p, cerca)) {
+  const alto = m.terreno.base(e) + e.altura, sube = metrosCaidos(alto, piso);
+  if (sube <= V.apoyo || sube > V.borde) continue;
+  for (let i = 0; i + 1 < e.planta.length; i++) {
+   const { a, u, n, l } = ladoDe(e, i), s = enLado(p, a, u, l), en = (k: number, fuera: number): Punto => [a[0] + u[0] * k + n[0] * fuera, a[1] + u[1] * k + n[1] * fuera];
+   const pared = en(s, 0), d = Math.hypot(pared[0] - p[0], pared[1] - p[1]), fuera = (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1];
+   if (d > cerca || fuera <= 0 || -(Math.sin(rumbo) * n[0] + Math.cos(rumbo) * n[1]) < DE_FRENTE) continue;
+   const cabe = (q: Punto, h: number) => libre(m, q, true, h) && Math.abs(alturaPiso(m, q, h) - h) <= V.apoyo;
+   const sale = (k: number): Escalada | null => {
+    const hasta = en(k, -PEGADO);
+    if (k < 0 || k > l || !cabe(hasta, alto) || alturaPiso(m, hasta, alto) !== alto) return null;
+    // Pegado a la pared; en un alero no hay tanto sitio, y a veces solo se puede desde donde se está.
+    const de = [en(k, PEGADO), en(k, fuera), p].find(q => cabe(q, piso) && seguido(m, p, q, piso, piso) && seguido(m, q, hasta, piso, alto));
+    return de ? { desde: [p[0], p[1]], de: [de[0], de[1]], a: hasta, rumbo: Math.atan2(-n[0], -n[1]), t: 0, sube } : null;
+   };
+   for (const x of LADOS) { const r = sale(s + x); if (r) { mejor = r; cerca = d; break; } }
+  }
+ }
+ return mejor;
+}
+
+/** Avanza `dt` y dice dónde están los pies: como en una reja, pero al otro lado se queda arriba. */
+export function pasoBorde(m: Mundo, x: Escalada, dt: number): { p: Punto; y: number; acaba: boolean } {
+ x.t += dt;
+ const k = avance(x), arriba = alturaPiso(m, x.a, Infinity);
+ if (k >= 1 - 1e-9) return { p: x.a, y: arriba, acaba: true };
+ const va = (a: Punto, b: Punto, t: number): Punto => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+ return { p: va(va(x.desde, x.de, suave(k / 0.14)), x.a, suave((k - 0.46) / 0.26)), y: arriba - x.sube * (1 - suave((k - 0.1) / 0.42)), acaba: false };
+}
+
+/** Los aleros de los ajustes cuyo tramo esté entre los que se dan, alargados por las dos puntas para que lleguen a los tejados de al lado. */
+export function ponerAleros(m: Mundo, tramos: readonly Tramo[], lista = V.aleros): void {
+ m.aleros = lista.flatMap(({ edificio, tramo, s0, s1, y }) => { const t = tramos.find(x => x.edificio === edificio && x.indice === tramo); return t ? { tramo: t, s0: s0 - V.alero, s1: s1 + V.alero, y } : []; });
+}
+/** Los tejados a los que da un alero por sus puntas. */
+const enPuntas = (m: Mundo, x: Alero): Edificio[] => [x.s0, x.s1].flatMap(s => { const e = edificioBajo(m, enTramo(x.tramo, s, -PEGADO), altoAlero(m, x, s) + V.borde - V.apoyo); return e ?? []; });
+
 // ---------- escaleras de incendios ----------
 
 /** `s`: a cuántos metros del principio del tramo está su centro. `pie` y `arriba`: dónde se está antes de subir y de bajar. `rumbo`: de cara a la pared. */
@@ -144,7 +206,6 @@ export const PIE_ESCALERA = 0.6;
 /** Por dónde va el cuerpo, en metros: a cuánto de la pared, y cuánto se aparta del centro en cada tramo de peldaños. */
 export const EN_ESCALERA = { fuera: 0.36, lado: 0.33 };
 const ENTRAR_S = 0.5;        // s de la acera al primer peldaño, y otro tanto del último al tejado
-const DE_FRENTE = Math.cos((60 * Math.PI) / 180);
 
 /** A `s` metros del principio del tramo y a `fuera` de la pared (negativo, hacia dentro). */
 export const enTramo = (t: Tramo, s: number, fuera: number): Punto =>
@@ -209,11 +270,16 @@ export function posturaSubida(x: Subida): { rumbo: number; alto: number; agarra:
 
 /**
  * Busca de antemano, a trozos cortos, la salida de la calle o el patio que hay bajo cada borde de los tejados a los que se llega desde las escaleras:
- * la primera búsqueda de un sitio puede tardar décimas de segundo, y sería justo al asomarse. Cuenta los tejados pegados, sin mirar si algo corta el paso: sobra alguno.
+ * la primera búsqueda de un sitio puede tardar décimas de segundo, y sería justo al asomarse. Cuenta los tejados pegados y los que une un alero, sin mirar si algo corta el paso: sobra alguno.
  */
 export function* calentarSalidas(m: Mundo): Generator<void> {
  const tejados = new Set((m.escaleras ?? []).flatMap(e => edificioBajo(m, e.arriba, e.yArriba) ?? []));
+ const aleros = (m.aleros ?? []).map(x => ({ x, da: enPuntas(m, x) }));
  for (const e of tejados) for (let k = 0; k + 1 < e.planta.length; k++) {
+  if (!k) for (const { x, da } of aleros) if (da.includes(e)) {
+   da.forEach(otro => tejados.add(otro));
+   for (let s = x.s0; s < x.s1; s += CUADRO) yield* pasosSalida(m, enTramo(x.tramo, s, FUERA));
+  }
   const { a, u, n, l } = ladoDe(e, k), alto = m.terreno.base(e) + e.altura;
   for (let s = Math.min(CUADRO, l) / 2; s < l; s += CUADRO) {
    const q: Punto = [a[0] + u[0] * s + n[0] * FUERA, a[1] + u[1] * s + n[1] * FUERA], otro = edificioBajo(m, q, Infinity);
