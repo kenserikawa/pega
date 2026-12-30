@@ -427,7 +427,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
    e.alLatas = setLatas;
    e.alBlanco = setBlanco;
-   e.alAyuda = que => { if (que === 'te-han-visto') { setFase('nada'); setElegido(null); } setNota(DE_AYUDA[que]); };
+   e.alAyuda = que => { if (que === 'te-han-visto') { setFase(f => (f === 'crear' || f === 'apuntar' ? 'nada' : f)); setElegido(null); } setNota(DE_AYUDA[que]); };
   e.alGolpe = (que, con, olvida, policia) => {
    if (policia) notaUnaVez('policia-suelo', `¡Policía al suelo! Tarda ${Math.round(AJUSTES.topar.inconsciente + AJUSTES.topar.levanta)} s en levantarse.`);
    else if (olvida) notaUnaVez('olvida', 'Se le ha olvidado lo que ha visto: ya no llama a nadie.');
