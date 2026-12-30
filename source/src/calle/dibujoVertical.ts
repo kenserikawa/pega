@@ -24,8 +24,19 @@ function tira(): THREE.BufferGeometry {
  return g;
 }
 
+/** Lleva la tira de a hasta b. */
+function tender(x: THREE.Object3D, { a, b, alto }: Borde, y: number): void {
+ const dx = b[0] - a[0], dz = b[1] - a[1], [ya, yb] = alto ?? [y, y], l = Math.hypot(dx, dz);
+ x.position.set(a[0], ya + SOBRE, a[1]);
+ x.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(yb - ya, l), 'YZX'); // la cuesta, ya girada a lo largo
+ x.scale.x = Math.hypot(l, yb - ya);
+ x.updateMatrix();
+}
+
 export class LineaBorde {
  readonly malla = new THREE.Mesh(tira(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false }));
+ /** Lo que dobla la esquina, en la punta de un alero. */
+ private punta = new THREE.Mesh(this.malla.geometry, this.malla.material);
  private meta = 0;
  /** Segundos que faltan para que pueda volver a sonar el aire. */
  private callado = 0;
@@ -33,8 +44,10 @@ export class LineaBorde {
  constructor() {
   this.malla.name = 'borde';
   this.malla.visible = false;
-  this.malla.rotation.order = 'YZX'; // la cuesta, ya girada a lo largo
   this.malla.layers.set(CAPA_TRAZOS);
+  this.punta.layers.set(CAPA_TRAZOS);
+  this.punta.visible = this.punta.matrixAutoUpdate = false;
+  this.malla.add(this.punta);
  }
 
  /** Aún está apareciendo o yéndose. */
@@ -46,10 +59,10 @@ export class LineaBorde {
   this.callado = Math.max(0, this.callado - dt);
   this.meta = b ? 1 : 0;
   if (b) {
-   const dx = b.b[0] - b.a[0], dz = b.b[1] - b.a[1], [ya, yb] = b.alto ?? [y, y], l = Math.hypot(dx, dz);
-   malla.position.set(b.a[0], ya + SOBRE, b.a[1]);
-   malla.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(yb - ya, l));
-   malla.scale.x = Math.hypot(l, yb - ya);
+   tender(malla, b, y);
+   this.punta.visible = !!b.punta;
+   // Cuelga de la otra, que está girada y estirada: se le quita lo suyo.
+   if (b.punta) { tender(this.punta, b.punta, y); this.punta.matrix.premultiply(malla.matrix.clone().invert()); }
   }
   const paso = golpe ? 1 : dt / FUNDE_S;
   material.opacity = b ? Math.min(1, material.opacity + paso) : Math.max(0, material.opacity - paso);
@@ -129,14 +142,15 @@ export class Cornisas {
   type P = [number, number, number];
   const puntos: number[] = [], colores: number[] = [], { grueso, borde, raya, cada } = CORNISA, ancho = AJUSTES.vertical.alero;
   const cara = (color: string, a: P, b: P, c: P, d: P) => { puntos.push(...a, ...b, ...c, ...a, ...c, ...d); const q = new THREE.Color(color).toArray(); for (let k = 0; k < 6; k++) colores.push(...q); };
+  const filo = [[NEGRO, 0, borde], [AMARILLO, borde, grueso - borde], [NEGRO, grueso - borde, grueso]] as const;
   for (const x of m.aleros ?? []) {
    const n = Math.ceil((x.s1 - x.s0) / cada), en = (k: number, fuera: number, baja: number): P => { const s = x.s0 + ((x.s1 - x.s0) * k) / n, p = enTramo(x.tramo, s, fuera); return [p[0], altoAlero(m, x, s) - baja, p[1]]; };
    for (let k = 0; k < n; k++) {
     for (const [color, de, a] of [[TINTA, 0, ancho - raya - borde], [NEGRO, ancho - raya - borde, ancho - raya], [AMARILLO, ancho - raya, ancho]] as const) cara(color, en(k, de, 0), en(k + 1, de, 0), en(k + 1, a, 0), en(k, a, 0));
     cara(TINTA, en(k, 0, grueso), en(k + 1, 0, grueso), en(k + 1, ancho, grueso), en(k, ancho, grueso));
-    for (const [color, de, a] of [[NEGRO, 0, borde], [AMARILLO, borde, grueso - borde], [NEGRO, grueso - borde, grueso]] as const) cara(color, en(k, ancho, de), en(k + 1, ancho, de), en(k + 1, ancho, a), en(k, ancho, a));
+    for (const [color, de, a] of filo) cara(color, en(k, ancho, de), en(k + 1, ancho, de), en(k + 1, ancho, a), en(k, ancho, a));
    }
-   for (const k of [0, n]) cara(NEGRO, en(k, 0, 0), en(k, ancho, 0), en(k, ancho, grueso), en(k, 0, grueso));
+   for (const k of [0, n]) for (const [color, de, a] of filo) cara(color, en(k, 0, de), en(k, ancho, de), en(k, ancho, a), en(k, 0, a));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(puntos, 3));

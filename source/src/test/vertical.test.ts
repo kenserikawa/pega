@@ -8,6 +8,7 @@ import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { alcance, camaraDetras, DETRAS } from '../calle/camara.ts';
 import { Cornisas, Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
+import { AMARILLO } from '../calle/paleta.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
 import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
@@ -1001,13 +1002,61 @@ test('bordeCerca en el alero: su borde de fuera, a su altura; una caída que no 
  for (const p of [b.a, b.b]) cerca(p[1], 49.6);
  assert.ok(Math.min(b.a[0], b.b[0]) < 64.1 && Math.max(b.a[0], b.b[0]) > 65.9);
  b.alto!.forEach(y => cerca(y, ARRIBA));
- const bajo = crearMundo({ ...ZONA, edificios: [caja4('alto', 60, 50, 70, 60, 20)] });
- ponerAleros(bajo, tramos(bajo.celdas.values().next().value!.edificios[0] ?? caja4('alto', 60, 50, 70, 60, 20), bajo.terreno), [{ edificio: 'alto', tramo: 0, s0: 0, s1: 10, y: 5 }]);
+ const alto = caja4('alto', 60, 50, 70, 60, 20), bajo = crearMundo({ ...ZONA, edificios: [alto] });
+ ponerAleros(bajo, tramos(alto, bajo.terreno), [{ edificio: 'alto', tramo: 0, s0: 0, s1: 10, y: 5 }]);
  assert.equal(bordeCerca(bajo, [65, 49.7], BASE + 5), null);
  assert.equal(porCaida(hastaCaer(bajo, encima(bajo, [65, 49.7], BASE + 5), ir([0, -1])).j), 'cojo');
  const l = new LineaBorde(), punta = (u: number) => { l.malla.updateMatrixWorld(); return l.malla.localToWorld(new THREE.Vector3(u, 0, 0)); };
  l.poner({ a: [3, 4], b: [6, 8], alto: [10, 11] }, 0, 0.1, true);
  for (const [u, q] of [[0, [3, 10, 4]], [1, [6, 11, 8]]] as const) assert.ok(punta(u).distanceTo(new THREE.Vector3(...q)) < 0.03, `${punta(u).toArray()}`);
+});
+test('bordeCerca en las seis puntas de los aleros del barrio: seguir recto mata, y avisa; lejos de ellas, solo el borde de fuera', () => {
+ const { aviso, alero } = AJUSTES.vertical;
+ for (const x of BARRIO.aleros!) {
+  const t = x.tramo, L = t.largo, en = (s: number) => encima(BARRIO, enTramo(t, s, 0.3), altoAlero(BARRIO, x, s));
+  for (const [punta, hacia] of [[x.s0, -1], [x.s1, 1]]) {
+   const u: Punto = [((t.b[0] - t.a[0]) / L) * hacia, ((t.b[1] - t.a[1]) / L) * hacia];
+   assert.equal(porCaida(hastaCaer(BARRIO, en(punta - 0.2 * hacia), ir(u)).j), 'muerto', `${t.edificio}, punta ${punta}`);
+   for (const d of [0.05, 0.2, 0.5, 0.95]) {
+    const j = en(punta - d * hacia), b = bordeCerca(BARRIO, j.p, j.y)!;
+    assert.ok(b.punta, `${t.edificio}, a ${d} m de la punta ${punta}`);
+    // De la pared a la esquina de fuera, justo en la punta y a su altura.
+    for (const [q, fuera, k] of [[b.punta.a, 0, 0], [b.punta.b, alero, 1]] as const) { const bien = enTramo(t, punta, fuera); assert.ok(Math.hypot(q[0] - bien[0], q[1] - bien[1]) < 1e-9); cerca(b.punta.alto![k], altoAlero(BARRIO, x, punta)); }
+    assert.ok([b.a, b.b].some(q => Math.hypot(q[0] - b.punta!.b[0], q[1] - b.punta!.b[1]) < 1e-9), 'y el de fuera llega hasta ella');
+   }
+   const lejos = en(punta - (aviso + 0.05) * hacia), b = bordeCerca(BARRIO, lejos.p, lejos.y)!;
+   assert.ok(b && !b.punta);
+  }
+ }
+});
+test('bordeCerca en la punta de un alero: si recto hay tejado, no avisa', () => {
+ const alto = caja4('alto', 60, 50, 70, 60, 20), w = crearMundo({ ...ZONA, edificios: [alto, caja4('sale', 70, 45, 80, 60, 12)] });
+ ponerAleros(w, tramos(alto, w.terreno), [{ edificio: 'alto', tramo: 0, s0: 0, s1: 10, y: 12 }]);
+ assert.equal(bordeCerca(w, [69.6, 49.7], ARRIBA)!.punta, undefined);
+ assert.ok(bordeCerca(w, [60.2, 49.7], ARRIBA)!.punta, 'por la otra, sí');
+});
+test('El borde de un tejado con un alero debajo avisa con razón: a menos de 1 m, por ese mismo borde, se mata', () => {
+ let bajan = 0;
+ for (const x of BARRIO.aleros!) for (const [punta, hacia] of [[x.s0, -1], [x.s1, 1]]) {
+  const t = x.tramo, en = (s: number): Jugador => { const p = enTramo(t, s, -0.3); return encima(BARRIO, p, alturaPiso(BARRIO, p, altoAlero(BARRIO, x, s) + 1.5)); };
+  // Encima del alargue, donde se sale al alero, y 0,8 m más allá, donde ya no llega.
+  const j = en(punta - 0.1 * hacia), lado = en(punta + 0.7 * hacia), b = bordeCerca(BARRIO, j.p, j.y);
+  assert.ok(b, t.edificio);
+  assert.deepEqual(bordeCerca(BARRIO, lado.p, lado.y), b, 'es el mismo borde');
+  const sale = (q: Jugador) => porCaida(hastaCaer(BARRIO, q, ir([t.normal[0], t.normal[1]])).j);
+  assert.equal(sale(lado), 'muerto', `${t.edificio}, punta ${punta}`);
+  if (j.y - altoAlero(BARRIO, x, punta) > 0.5) { bajan++; assert.equal(sale(j), null, 'justo encima se baja al alero'); }
+ }
+ assert.equal(bajan, 2);
+});
+test('La línea del aviso dobla la esquina en la punta de un alero', () => {
+ const l = new LineaBorde(), punta = l.malla.children[0] as THREE.Mesh;
+ l.poner({ a: [3, 4], b: [6, 8], alto: [10, 11], punta: { a: [10, 5], b: [6, 8], alto: [11, 11] } }, 0, 0.1, true);
+ l.malla.updateMatrixWorld();
+ for (const [u, q] of [[0, [10, 11, 5]], [1, [6, 11, 8]]] as const) { const p = punta.localToWorld(new THREE.Vector3(u, 0, 0)); assert.ok(p.distanceTo(new THREE.Vector3(...q)) < 0.03, `${p.toArray()}`); }
+ assert.ok(l.malla.visible && punta.visible);
+ l.poner({ a: [3, 4], b: [6, 8] }, 10, 0.1, true);
+ assert.equal(punta.visible, false);
 });
 test('De un alero no se cae a un patio sin salida', () => {
  const w = { ...cerrado }, t = tramos(U, w.terreno).find(x => x.normal[1] > 0.9 && x.a[1] === 110)!;
@@ -1049,5 +1098,11 @@ test('Las cornisas: un solo dibujo de pocas caras, a ras de donde se pisa', () =
  assert.ok(n > 60 && n < 300, `${n} triángulos`);
  const de = (x: Alero) => Math.max(...Array.from({ length: g.count }, (_, k) => [g.getX(k), g.getY(k), g.getZ(k)]).filter(([px, , pz]) => Math.hypot(px - enTramo(x.tramo, x.s0, 0)[0], pz - enTramo(x.tramo, x.s0, 0)[1]) < 0.01).map(q => q[1]));
  for (const x of BARRIO.aleros!) assert.ok(Math.abs(de(x) - altoAlero(BARRIO, x, x.s0)) < 1e-3);
+ // El filo amarillo dobla la esquina: en cada punta llega hasta la pared.
+ const c = d.malla.geometry.getAttribute('color'), amarillo = new THREE.Color(AMARILLO);
+ for (const x of BARRIO.aleros!) for (const s of [x.s0, x.s1]) {
+  const [px, pz] = enTramo(x.tramo, s, 0);
+  assert.ok(Array.from({ length: g.count }, (_, k) => k).some(k => Math.hypot(g.getX(k) - px, g.getZ(k) - pz) < 0.01 && Math.abs(c.getX(k) - amarillo.r) + Math.abs(c.getY(k) - amarillo.g) + Math.abs(c.getZ(k) - amarillo.b) < 1e-3), `${x.tramo.edificio}, ${s}`);
+ }
  d.dispose();
 });

@@ -39,14 +39,19 @@ function matan(m: Mundo, q: Punto, n: Punto, piso: number): boolean {
  }
 }
 
-/** Un trozo de borde. `alto`: la altura en cada punta, si no es la del tejado (la de un alero va con la cuesta). */
-export type Borde = { a: Punto; b: Punto; alto?: [number, number] };
+/** Un trozo de borde. `alto`: la altura en cada punta, si no es la del tejado (la de un alero va con la cuesta). `punta`: donde dobla la esquina, en la punta de un alero, de la pared hacia fuera. */
+export type Borde = { a: Punto; b: Punto; alto?: [number, number]; punta?: Borde };
 /** Estando en un tejado o en un alero, el borde más cercano a menos de `aviso` metros con una caída mortal al otro lado. */
 export function bordeCerca(m: Mundo, p: Punto, y: number): Borde | null {
  const x = aleroBajo(m, p, y);
  if (x && x.alto === alturaPiso(m, p, y)) {
   const { alero: { tramo: t, s0, s1 }, s } = x, de = Math.max(s0, s - V.aviso), a = Math.min(s1, s + V.aviso);
-  return matan(m, enTramo(t, s, V.alero), t.normal, x.alto) ? { a: enTramo(t, de, V.alero), b: enTramo(t, a, V.alero), alto: [altoAlero(m, x.alero, de), altoAlero(m, x.alero, a)] } : null;
+  // Y la punta más cercana, si siguiendo recto por donde se va no hay tejado: ahí hay que girar hacia dentro.
+  const hacia = s1 - s < s - s0 ? 1 : -1, fin = hacia > 0 ? s1 : s0, fuera = Math.max(0.05, (p[0] - t.a[0]) * t.normal[0] + (p[1] - t.a[1]) * t.normal[1]);
+  const recto: Punto = [((t.b[0] - t.a[0]) / t.largo) * hacia, ((t.b[1] - t.a[1]) / t.largo) * hacia], y1 = altoAlero(m, x.alero, fin);
+  const punta: Borde | null = Math.abs(fin - s) < V.aviso && matan(m, enTramo(t, fin, fuera), recto, y1) ? { a: enTramo(t, fin, 0), b: enTramo(t, fin, V.alero), alto: [y1, y1] } : null;
+  if (!matan(m, enTramo(t, s, V.alero), t.normal, x.alto)) return punta;
+  return { a: enTramo(t, de, V.alero), b: enTramo(t, a, V.alero), alto: [altoAlero(m, x.alero, de), altoAlero(m, x.alero, a)], ...(punta && { punta }) };
  }
  if (!edificioBajo(m, p, y)) return null;
  const piso = alturaPiso(m, p, y);
@@ -104,8 +109,8 @@ export function moverEnAlto(m: Mundo, desde: Punto, delta: Punto, y: number): Pu
  let u: Punto = [0, 0], cerca = Infinity;
  if (x) { const { a, b, largo } = x.alero.tramo; u = [(b[0] - a[0]) / largo, (b[1] - a[1]) / largo]; }
  else if (e) for (let k = 0; k + 1 < e.planta.length; k++) {
-  const x = ladoDe(e, k), s = enLado(p, x.a, x.u, x.l), d = Math.hypot(x.a[0] + x.u[0] * s - p[0], x.a[1] + x.u[1] * s - p[1]);
-  if (d < cerca) { u = x.u; cerca = d; }
+  const l = ladoDe(e, k), s = enLado(p, l.a, l.u, l.l), d = Math.hypot(l.a[0] + l.u[0] * s - p[0], l.a[1] + l.u[1] * s - p[1]);
+  if (d < cerca) { u = l.u; cerca = d; }
  }
  const largo = delta[0] * u[0] + delta[1] * u[1], q = moverCuerpo(m, desde, [u[0] * largo, u[1] * largo], y);
  return enTejado(m, q, y) ? q : [desde[0], desde[1]];
