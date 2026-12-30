@@ -988,11 +988,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (s.includes('echado')) setPillado(n => n + 1);
  };
  /** Te han cogido o te ha matado un coche: la racha se pierde ya, aunque se recargue antes de salir. */
- const alPerder = ({ tipo, latas }: Salida) => {
+ const alPerder = ({ tipo, latas, fuera = false }: Salida) => {
   const antes = rachaPerdida.current ?? cambiarRacha(perderRacha);
   rachaPerdida.current = null;
   if (red && miCuenta.dentro) miCuenta.perdida();
-  setSalida(x => ({ n: (x?.n ?? 0) + 1, tipo, ...lineasSalida({ tipo, latas, racha: antes.cuenta, record: antes.record }), fuera: false }));
+  setSalida(x => ({ n: (x?.n ?? 0) + 1, tipo, ...lineasSalida({ tipo, latas, racha: antes.cuenta, record: antes.record }), fuera }));
  };
  const alAtropello = (x: SucesoAtropello, kmh: number, mata = false) => {
   const v = Math.round(kmh);

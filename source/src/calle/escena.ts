@@ -101,8 +101,8 @@ import { CAPA_TRAZOS, crearCristales, crearTrazos, trazosDesdeElAire } from './t
 import { Escaparates, REFLEJO } from './reflejos.ts';
 import { Flota, siluetaDe } from './turismo.ts';
 
-/** A dónde te llevan y cuántas latas has perdido. */
-export type Salida = { tipo: TipoSede; latas: number };
+/** A dónde te llevan y cuántas latas has perdido. `fuera`: ya se está en la puerta, así que no hay salto que tapar. */
+export type Salida = { tipo: TipoSede; latas: number; fuera?: boolean };
 /** Lo que pasa en un atropello: te tira, ya estás en pie (y cojo), o has muerto y vas a reaparecer. */
 export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
 /** Tirado por un coche: `t`, segundos en esta fase. Tras parar, `foto` y `de` son cómo y dónde quedó el cuerpo, y `a`, dónde se pone en pie. */
@@ -2570,7 +2570,7 @@ export class Escena {
    this.castigado = true;
    this.alLatas?.(this.latas);
    this.mochila?.llenar(this.latas);
-   this.alPerder?.({ tipo, latas: antes - this.latas });
+   this.alPerder?.({ tipo, latas: antes - this.latas, fuera: true });
    return;
   }
   if (x.abajo) {
