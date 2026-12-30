@@ -70,7 +70,7 @@ class Cliente implements Conexion {
  async marca(marca: MarcaTrazo) { const [r] = await this.manda({ t: 'marca', marca }); return r as Extract<DelServidor, { t: 'hecho' }>; }
  quita(de: string, cuadro = A) { return this.manda({ t: 'quitar', id: 'q' + de, de, cuadro }); }
  /** Los avisos de calles desde la última vez. */
- avisos() { const l = this.dicho.filter(m => m.t === 'calles'); this.dicho = []; return l.map(({ todas, duenas }) => (todas ? { todas, duenas } : duenas)); }
+ avisos() { const l = this.dicho.filter(m => m.t === 'calles'); this.dicho = []; return l.map(({ todas, duenas, crew }) => (todas ? { todas, crew, duenas } : duenas)); }
 }
 
 const trazo = (pieza: string, y: number, mas: Partial<MarcaTrazo> = {}): MarcaTrazo =>
@@ -87,12 +87,12 @@ const enB = { edificio: 'b' }, cuenta = (r: { calle?: { cuantas: object } }) => 
 
 test('terminar una pieza gana la calle: se contesta cómo queda y se avisa a todos, estén donde estén', async () => {
  const m = new Mundo(), ana = await m.entra('ana:zero', A), berta = await m.entra('berta:guns', B);
- assert.deepEqual([ana.avisos(), berta.avisos()], [[{ todas: true, duenas: {} }], [{ todas: true, duenas: {} }]]);
+ assert.deepEqual([ana.avisos(), berta.avisos()], [[{ todas: true, crew: 'zero', duenas: {} }], [{ todas: true, crew: 'guns', duenas: {} }]]);
  const { r, firma } = await pieza(ana, 'zero');
  assert.deepEqual(r.calle, { nombre: 'Calle A', duena: 'zero', cuantas: { zero: 1 } });
  assert.deepEqual((r.novedad as { marca: MarcaTrazo }).marca.fin, firma.fin, 'los que miran saben de quién es');
  assert.deepEqual([ana.avisos(), berta.avisos()], [[{ 'Calle A': 'zero' }], [{ 'Calle A': 'zero' }]]);
- assert.deepEqual((await m.entra('carla:hood')).avisos(), [{ todas: true, duenas: { 'Calle A': 'zero' } }]);
+ assert.deepEqual((await m.entra('carla:hood')).avisos(), [{ todas: true, crew: 'hood', duenas: { 'Calle A': 'zero' } }]);
 });
 
 test('solo se avisa si cambia la dueña', async () => {
@@ -194,14 +194,14 @@ test('dormir y despertar no cambia nada, tampoco en un empate', async () => {
  const m = new Mundo(), ana = await m.entra('ana:zero', A), berta = await m.entra('berta:guns', A);
  await pieza(ana, 'zero'); await pieza(berta, 'guns', { s: 20 }); await pieza(berta, 'guns', enB);
  m.despertar(); m.conexiones = [];
- assert.deepEqual((await m.entra('carla:hood')).avisos(), [{ todas: true, duenas: { 'Calle A': 'zero', 'Calle B': 'guns' } }]);
+ assert.deepEqual((await m.entra('carla:hood')).avisos(), [{ todas: true, crew: 'hood', duenas: { 'Calle A': 'zero', 'Calle B': 'guns' } }]);
 });
 
 test('una crew retirada deja libres sus calles, y ni entra ni firma', async () => {
  const m = new Mundo(), ana = await m.entra('ana:zero', A);
  await pieza(ana, 'zero'); await pieza(await m.entra('berta:guns', A), 'guns', { s: 20 });
  m.retiradas.add('zero'); m.despertar();
- assert.deepEqual((await m.entra('carla:hood')).avisos(), [{ todas: true, duenas: { 'Calle A': 'guns' } }]);
+ assert.deepEqual((await m.entra('carla:hood')).avisos(), [{ todas: true, crew: 'hood', duenas: { 'Calle A': 'guns' } }]);
  assert.equal((await pieza(ana, 'zero', { s: 40 })).r.calle, undefined);
 });
 
@@ -228,4 +228,40 @@ test('si falla al escribir, la calle se queda como estaba', async t => {
  m.base.exec = exec;
  assert.deepEqual(cuenta(await ana.marca(firma)), { zero: 1 });
  assert.deepEqual(ana.avisos(), [{ 'Calle A': 'zero' }]);
+});
+
+// ——— trampas y firmas a destiempo ———
+
+test('la firma va en el sitio de sus piezas y con las medidas de un boceto: si no, no cuenta', async () => {
+ const m = new Mundo(), ana = await m.entra('ana:zero', A), g = idMarca('g'), f = idMarca('g');
+ for (const y of ALTURAS) await ana.marca(trazo(g, y));
+ await ana.marca(trazo(f, 0, { s: 20, puntos: [0, 0, 10, 0] }));
+ assert.equal(cuenta(await ana.marca(trazo(f, 0, { s: 20, puntos: [700, -700, 900, -700], fin: { crew: 'zero', piezas: [f, g] } }))), undefined);
+ const h = idMarca('g'), mini = { s: 40, ancho: 0.5, alto: 0.5 };
+ for (const y of [-200, -120, -40, 40, 120, 200]) await ana.marca(trazo(h, 0, { ...mini, puntos: [-240, y, 240, y, -240, y] }));
+ assert.equal(cuenta(await ana.marca(trazo(h, 0, { ...mini, puntos: [0, 0, 10, 0], fin: { crew: 'zero', piezas: [h] } }))), undefined);
+});
+test('firmar lo de otra persona no le cierra su pieza', async () => {
+ const m = new Mundo(), ana = await m.entra('ana:zero', A), berta = await m.entra('berta:guns', A), g = idMarca('g');
+ for (const y of ALTURAS) await ana.marca(trazo(g, y));
+ for (const y of [335, 0, -335]) await berta.marca(trazo(g, y));
+ await berta.marca(trazo(g, 0, { puntos: [700, -700, 900, -700], grosor: 20, fin: { crew: 'guns', piezas: [g] } }));
+ await ana.marca(trazo(g, 0));
+ assert.ok(cuenta(await ana.marca(trazo(g, 0, { puntos: [700, -700, 900, -700], grosor: 20, fin: { crew: 'zero', piezas: [g] } }))));
+});
+test('una firma que llega tarde no tumba lo que se terminó encima, ni levanta lo ya tapado', async () => {
+ const m = new Mundo(), ana = await m.entra('ana:zero', A), berta = await m.entra('berta:guns', A), firma = (g: string, mas = {}) => trazo(g, 0, { puntos: [700, -700, 900, -700], grosor: 20, fin: { crew: 'zero', piezas: [g] }, ...mas });
+ const g = idMarca('g'); for (const y of ALTURAS) await ana.marca(trazo(g, y));
+ await pieza(berta, 'guns', {}, { rayas: [600, 400, 60, -400] });
+ assert.equal(cuenta(await ana.marca(firma(g))), undefined);
+ assert.deepEqual((await m.entra('carla:hood')).avisos().at(-1), { todas: true, crew: 'hood', duenas: { 'Calle A': 'guns' } });
+ const h = idMarca('g'), lejos = { s: 30 }; for (const y of ALTURAS) await ana.marca(trazo(h, y, lejos));
+ const tapa = idMarca('g'); for (const y of [500, 170, -170]) await berta.marca(trazo(tapa, y, lejos));
+ assert.equal(cuenta(await ana.marca(firma(h, lejos))), undefined, 'tapada a mano alzada antes de firmar');
+});
+test('un póster no lee las calles, ni recién despierto', async () => {
+ const m = new Mundo(), ana = await m.entra('ana:zero', A), { g } = await pieza(ana, 'zero');
+ m.despertar(); m.base.dichas = [];
+ await ana.quita(idMarca('p')); assert.ok(!m.base.dichas.some(s => /FROM calles/.test(s)));
+ await ana.quita(g); assert.ok(m.base.dichas.some(s => /FROM calles/.test(s)));
 });

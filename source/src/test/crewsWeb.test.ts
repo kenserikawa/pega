@@ -1,7 +1,7 @@
 // Las crews en la web: elegir y cambiar, la hoja del cuaderno, la firma que cierra la pieza, los avisos y el mapa.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { avisoCalle, marcaDeFirma, textoQueda } from '../calle/firmaCrew.ts';
+import { avisoCalle, marcaDeFirma, textoGanada, textoQueda } from '../calle/firmaCrew.ts';
 import { conCrew, CREW, CUADERNO_NUEVO, elegirHoja, hojaParaPintar, usables } from '../calle/cuaderno.ts';
 import { cerrarDeOtra, conPendiente, leerPendiente, type Pendiente, SIN_PENDIENTES } from '../calle/pendientes.ts';
 import { chapasDeCalles, TINTE } from '../calle/minimapa.ts';
@@ -109,4 +109,13 @@ test('mapa ampliado: la inicial se corre por su calle para no tapar un nombre; s
  const calles = [{ id: 'a', nombre: 'A', eje: [[0, 0], [100, 0]] as [number, number][], ancho: 6, sentido: 'doble' as const, peatonal: false }], letrero = (ancho: number) => ({ nombre: 'A', p: [50, 0] as [number, number], giro: 0, ancho });
  assert.deepEqual(chapasDeCalles(calles, { A: 'zero' }, [letrero(20)], 1)[0].p, [25, 0]);
  assert.deepEqual(chapasDeCalles(calles, { A: 'zero' }, [letrero(300)], 1)[0].p, [50, 0]);
+});
+
+test('menú: con sesión y sin crew siguen el marcador, el aspecto y cerrar sesión', () => {
+ const h = menu(cuenta({}));
+ for (const x of [/Marcador/, /Aspecto/, /Cerrar sesión/, /Elige tu crew/]) assert.match(h, x);
+});
+test('avisos: al ganar la calle con tu pieza se dice también cómo queda', () => {
+ const x = { nombre: 'Calle del Pez', duena: 'zero', cuantas: { zero: 2, asco: 1 } };
+ assert.equal(textoGanada(x), '¡Calle del Pez es de ZERO! ZERO 2, ASCO 1.');
 });

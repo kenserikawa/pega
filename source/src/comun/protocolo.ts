@@ -50,7 +50,7 @@ export type DelServidor =
    /** Si ha terminado una pieza que cuenta: cómo queda su calle. */
    calle?: ComoQueda }
  /** De qué crew es cada calle; vacío, de nadie. `todas`: las que tienen dueña, y sustituye a lo de antes; si no, solo las que cambian. */
- | { t: 'calles'; todas: boolean; duenas: Record<string, string> }
+ | { t: 'calles'; todas: boolean; duenas: Record<string, string>; crew?: string }
  /** `espera`: segundos hasta que merezca la pena volver a enviarlo, por cupo o porque ahora no se ha podido guardar. */
  | { t: 'cupo'; id: string; espera: number }
  | { t: 'no'; id: string; motivo: string }
@@ -175,7 +175,8 @@ export function leerDelServidor(texto: string): DelServidor | null {
    const calle = leerComoQueda(x.calle);
    return esId(x.id) && (x.cuadro === '' || esCuadro(x.cuadro)) ? { t: 'hecho', id: x.id, cuadro: x.cuadro, novedad: leerNovedad(x.novedad), ...(calle && { calle }) } : null;
   }
-  case 'calles': return typeof x.todas === 'boolean' && esObjeto(x.duenas) && Object.values(x.duenas).every(esDuena) ? { t: 'calles', todas: x.todas, duenas: x.duenas as Record<string, string> } : null;
+  case 'calles': return typeof x.todas === 'boolean' && esObjeto(x.duenas) && Object.values(x.duenas).every(esDuena) && (x.crew === undefined || esIdCrew(x.crew))
+   ? { t: 'calles', todas: x.todas, duenas: x.duenas as Record<string, string>, ...(x.crew !== undefined && { crew: x.crew as string }) } : null;
   case 'cupo': return esId(x.id) && esCuenta(x.espera) ? { t: 'cupo', id: x.id, espera: x.espera } : null;
   case 'no': return esId(x.id) && esTexto(x.motivo) ? { t: 'no', id: x.id, motivo: x.motivo } : null;
   case 'gente': return esCuenta(x.cuantos) ? { t: 'gente', cuantos: x.cuantos } : null;

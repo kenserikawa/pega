@@ -18,6 +18,8 @@ export type Vista = {
  posters: Poster[]; pegatinas: Pegatina[]; piezas: Pieza[]; firmas: Record<string, string>;
  /** De qué crew es cada calle; las que faltan, de nadie. */
  calles: Record<string, string>;
+ /** Con qué crew cuenta el servidor a quien juega: manda sobre la que se leyó al abrir la web, que ha podido cambiar en otro aparato. */
+ crew: string | null;
  estado: EstadoRed; gente: number; pendientes: number; esperandoCupo: boolean;
 };
 
@@ -75,6 +77,7 @@ export class Compartido {
  private estado: EstadoRed = 'apagada';
  private gente = 0;
  private calles: Record<string, string> = {};
+ private crew: string | null = null;
  /** El cuadro en el que se está y los de alrededor, y los que ya se han leído del almacén. */
  private nueve: string[] = [];
  private cuadros = new Map<string, Seguido>();
@@ -320,7 +323,7 @@ export class Compartido {
   });
   this.enviar(); // las firmas que falten se piden cuando ya se sabe cuáles son todas
   this.alCambiar({
-   posters, pegatinas, piezas, firmas: this.firmas.todas(), calles: this.calles, estado: this.estado, gente: this.gente,
+   posters, pegatinas, piezas, firmas: this.firmas.todas(), calles: this.calles, crew: this.crew, estado: this.estado, gente: this.gente,
    pendientes: this.cola.length, esperandoCupo: this.esperandoCupo(),
   });
  }
@@ -521,7 +524,8 @@ export class Compartido {
   this.enviar();
  }
 
- private recibirCalles({ todas, duenas }: Extract<DelServidor, { t: 'calles' }>) {
+ private recibirCalles({ todas, duenas, crew }: Extract<DelServidor, { t: 'calles' }>) {
+  if (crew) this.crew = crew;
   const antes = this.calles;
   this.calles = todas ? duenas : { ...antes, ...duenas };
   if (!todas) for (const [k, d] of Object.entries(duenas)) if ((antes[k] ?? '') !== d) this.alCalle(k, antes[k] ?? '', d);

@@ -28,7 +28,7 @@ import { LeccionRejas, ObraEnCalle, ObraEnMenu } from './Obra.tsx';
 import { conParedAMano, distanciaPintar, type NoPintar, posterAMano } from './zonas.ts';
 import { Cuaderno } from './Cuaderno.tsx';
 import { conCrew, CREW, hojaParaPintar, usables } from './cuaderno.ts';
-import { avisoCalle, marcaDeFirma, textoQueda } from './firmaCrew.ts';
+import { avisoCalle, marcaDeFirma, textoGanada, textoQueda } from './firmaCrew.ts';
 import { quePintar, siguienteQue, trasTrazo } from './intento.ts';
 import { calleEn } from './minimapa.ts';
 import { alPintar, alRetomar, cabeOtraCapa, cerrar, cerrarDeOtra, conPendiente, conTrazos, dondeVa, type EnCalle, laDe, pasar, type Pendiente } from './pendientes.ts';
@@ -58,7 +58,8 @@ import { deQuien, paraQuitar, trasPreparar } from './red/decidir.ts';
 import { recordarFoco } from './red/foco.ts';
 import type { Compartido } from './red/compartido.ts';
 import { Repaso } from './red/repaso.ts';
-import { useCompartido } from './red/useCompartido.ts';
+import { guardadoSinEnviar, useCompartido } from './red/useCompartido.ts';
+import type { ComoQueda } from '../comun/protocolo.ts';
 import { useCuenta } from '../cuenta/useCuenta.ts';
 import { useSincro } from '../cuenta/useSincro.ts';
 
@@ -290,8 +291,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  useEffect(() => { if (red) red.alAvisar = setNota; }, [red]);
  useEffect(() => {
   if (!red || !crew) return;
-  red.alTerminar = x => setNota(textoQueda(x));
-  red.alCalle = (nombre, antes, duena) => { const t = avisoCalle(nombre, antes, duena, crew.id); if (t) setNota(t); };
+  let ultima: ComoQueda | null = null; // el cambio de dueña llega justo detrás: se dice todo junto
+  red.alTerminar = x => { ultima = x; setNota(textoQueda(x)); };
+  red.alCalle = (nombre, antes, duena) => {
+   const t = ultima?.nombre === nombre && duena === crew.id ? textoGanada(ultima) : avisoCalle(nombre, antes, duena, crew.id);
+   ultima = null;
+   if (t) setNota(t);
+  };
   return () => { red.alTerminar = red.alCalle = () => {}; };
  }, [red, crew]);
  useEffect(() => { if (controles.current) controles.current.porMarcas = !!red; }, [red, estado.tipo]);
@@ -315,7 +321,22 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  // Online, con la pieza de la crew en su hoja: lo guardado sigue sin ella.
  const cuaderno = useMemo(() => conCrew(guardado, crew && piezaDe(crew.id)), [guardado, crew]), cuadernoActual = useRef(cuaderno);
  cuadernoActual.current = cuaderno;
- useEffect(() => { if (crew && cerrarDeOtra(pendientesActual.current, crew.id) !== pendientesActual.current) cambiarPendientes(x => cerrarDeOtra(x, crew.id)); }, [crew, pendientes]);
+ // Al entrar, con la crew que diga el servidor: si se ha cambiado en otro aparato, se juega con la nueva. Las piezas de la de antes se quedan
+ // como están; las que lleguen después de otro aparato no se tocan, que serán de una que aquí aún no se sabe.
+ const crewServidor = compartida?.vista.crew ?? null;
+ useEffect(() => {
+  if (!crew || !crewServidor) return;
+  if (crewServidor !== crew.id) { miCuenta.traerCrew(crewServidor); return; }
+  if (cerrarDeOtra(pendientesActual.current, crew.id) !== pendientesActual.current) cambiarPendientes(x => cerrarDeOtra(x, crew.id));
+ }, [crewServidor]); // solo al decirla el servidor: al cambiarla aquí, la suya sigue siendo la de antes hasta que se vuelve a conectar
+ /** Lo pintado online que aún no ha salido. En local no se sabe sin mirar lo guardado. */
+ const [guardadas, setGuardadas] = useState(0);
+ useEffect(() => {
+  if (!menu || red || !miCuenta.dentro) return;
+  let vivo = true;
+  void guardadoSinEnviar().then(n => { if (vivo) setGuardadas(n); });
+  return () => { vivo = false; };
+ }, [menu, red, miCuenta.dentro]);
  const sincro = useSincro(miCuenta, !!red, { local, avisar });
  // Al bajar a la calle, lo que se haya dibujado, empezado o cerrado mientras tanto en otro aparato.
  useEffect(() => { if (modo === 'calle') sincro.current?.deNuevo(); }, [red, modo]);
@@ -862,7 +883,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    guardado = cambiarPendientes(l => alPintar(l.lista.some(y => y.id === x.intento) ? l : conPendiente(l, { id: x.intento, boceto, valor, queda: AJUSTES.pendientes.caduca, p, calle: calleEn(zona?.calles ?? [], p) ?? '', ...(crew && x.hoja === CREW && { crew: crew.id }) }), x.intento, valor, en), x.intento);
    if (!guardado) setNota('No queda espacio: esta pieza a medias perderá su boceto al recargar.');
   } else {
-   if (en && crew && pasa === 'terminada') firmar(x, suyas({ id: x.intento, ...conTrazos(suya ?? { id: x.intento }, en) }), crew);
+   if (en && crew && pasa === 'terminada' && (suya?.crew ?? crew.id) === crew.id) firmar(x, suyas({ id: x.intento, ...conTrazos(suya ?? { id: x.intento }, en) }), crew);
    cambiarPendientes(l => cerrar(l, x.intento));
    x.boceto = null;
    x.terminada = pasa === 'terminada';
@@ -1184,7 +1205,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
   {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} />}
   {estado.tipo === 'cargando' && (carga ?? <p className="calle-mensaje" role="status">Cargando Malasaña…</p>)}
-  {estado.tipo === 'lista' && menu && <Menu pausa={modo === 'calle'} parado={modo === 'calle' && AJUSTES.menu.paraElTiempo && !red} cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida?.vista.pendientes ?? 0} alJugar={jugar} alCerrar={cerrarMenu} alCuaderno={abrirCuaderno}>
+  {estado.tipo === 'lista' && menu && <Menu pausa={modo === 'calle'} parado={modo === 'calle' && AJUSTES.menu.paraElTiempo && !red} cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas} alJugar={jugar} alCerrar={cerrarMenu} alCuaderno={abrirCuaderno}>
    <ObraEnMenu numero={obra.numero} calles={callesObra} hechas={obra.hechas.length} racha={racha.cuenta} record={racha.record} alOtra={() => ponerObra(otraObra(obraActual.current))} />
   </Menu>}
   {enCalle && fase === 'nada' && !menu && tocaCalle && !alerta && !testigo && escena.current && zona && <ObraEnCalle escena={escena.current} calles={zona.calles} calle={tocaCalle} hechas={obra.hechas.length} total={callesObra.length} racha={racha.cuenta} />}

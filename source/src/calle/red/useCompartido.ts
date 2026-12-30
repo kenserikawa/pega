@@ -15,7 +15,7 @@ import { claveDeAcceso, enLinea, secretoPropio, SERVIDOR } from './servidor.ts';
 import { HAY_CUENTAS } from '../../cuenta/config.ts';
 
 const AIRE_MS = 30_000, OCULTA_MS = 60_000, MOVER_MS = 1000, APUNTAR_MS = 100;
-const NADA: Vista = { posters: [], pegatinas: [], piezas: [], firmas: {}, calles: {}, estado: 'apagada', gente: 0, pendientes: 0, esperandoCupo: false };
+const NADA: Vista = { posters: [], pegatinas: [], piezas: [], firmas: {}, calles: {}, crew: null, estado: 'apagada', gente: 0, pendientes: 0, esperandoCupo: false };
 
 /** Se conecta a pie de calle y con la pestaña a la vista; se corta tras un rato en el aire o con la pestaña oculta. */
 export class Presencia {
@@ -83,6 +83,9 @@ function almacenAlAbrirse(): Almacen {
   get: (_, nombre) => async (...x: unknown[]) => (await abierto as unknown as Record<PropertyKey, (...x: unknown[]) => unknown>)[nombre](...x),
  });
 }
+
+/** Lo pintado online que sigue guardado sin enviar, para saberlo también jugando en local. */
+export const guardadoSinEnviar = async (): Promise<number> => { try { return (await almacenAlAbrirse().pendientes()).length; } catch { return 0; } };
 
 const almacenLocal = (): Storage | null => { try { return localStorage; } catch { return null; } };
 

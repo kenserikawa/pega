@@ -57,10 +57,10 @@ test('protocolo 4: las dueñas de las calles, cómo queda la de quien termina y 
  assert.equal(VERSION, 4);
  const lee = (x: unknown) => leerDelServidor(JSON.stringify(x));
  for (const x of [
-  { t: 'calles', todas: true, duenas: { 'Calle del Pez': 'zero', 'Calle de la Luna': '' } }, { t: 'calles', todas: false, duenas: {} }, { t: 'fuera', motivo: 'crew' },
+  { t: 'calles', todas: true, duenas: { 'Calle del Pez': 'zero', 'Calle de la Luna': '' } }, { t: 'calles', todas: false, duenas: {} }, { t: 'calles', todas: true, duenas: {}, crew: 'zero' }, { t: 'fuera', motivo: 'crew' },
   { t: 'hecho', id: 't1', cuadro: '0,0', novedad: null, calle: { nombre: 'Calle del Pez', duena: 'zero', cuantas: { zero: 2, guns: 1 } } }, { t: 'hecho', id: 't1', cuadro: '0,0', novedad: null },
  ]) assert.deepEqual(lee(x), x);
- for (const x of [{ t: 'calles', todas: true }, { t: 'calles', todas: 1, duenas: {} }, { t: 'calles', todas: true, duenas: { a: 'NO' } }, { t: 'calles', todas: true, duenas: { a: 3 } }]) assert.equal(lee(x), null);
+ for (const x of [{ t: 'calles', todas: true }, { t: 'calles', todas: true, duenas: {}, crew: 'NO' }, { t: 'calles', todas: 1, duenas: {} }, { t: 'calles', todas: true, duenas: { a: 'NO' } }, { t: 'calles', todas: true, duenas: { a: 3 } }]) assert.equal(lee(x), null);
  // de algo hecho, lo que no se entienda de la calle se quita: hecho está
  assert.deepEqual(lee({ t: 'hecho', id: 't1', cuadro: '0,0', novedad: null, calle: { nombre: 3 } }), { t: 'hecho', id: 't1', cuadro: '0,0', novedad: null });
  assert.deepEqual(leerDelNavegador(JSON.stringify({ t: 'hola', version: 3, secreto: 'x' })), { t: 'hola', version: 3, secreto: '', clave: '', token: '' });

@@ -142,3 +142,11 @@ Se publican juntas: la firma y la cuenta cambian el protocolo, y así se cambia 
 ## A cargo de quien lo programe
 
 El tono del verde, el dibujo exacto de cada pieza y de cada firma, cómo se tiñe la calle, los textos menores y los nombres de tablas, campos y funciones.
+
+## Tras la revisión (30-12)
+
+- La firma solo cuenta si va en el mismo sitio que las piezas que cierra y con las medidas de un boceto; firmar lo de otra persona no le cierra su pieza.
+- Una firma que llega tarde no tumba lo que se terminó encima después, ni levanta lo que ya se ve menos de la mitad.
+- La crew la dice el servidor al entrar (en el mismo mensaje que las calles): si se cambió en otro aparato, la web se queda con la nueva.
+- Lo pendiente de enviar bloquea el cambio también desde el juego en local.
+- Al ganar una calle, el aviso y el recuento salen juntos.

@@ -33,7 +33,7 @@ export function ElegirCrew({ cuenta, porEnviar, alElegir }: { cuenta: MiCuenta; 
   </div>
   <Pieza crew={cual} />
   <button className="calle-boton" type="button" disabled={guardando || espera || cual.id === mia?.id} onClick={() => void elegir()}>{mia ? 'Cambiar a' : 'Entrar con'} {cual.siglas}</button>
-  {espera && <p>Tienes pintura sin enviar: podrás cambiar en cuanto salga.</p>}
+  {espera && <p>Tienes pintura online sin enviar: podrás cambiar en cuanto salga.</p>}
   {no && <p role="alert">No se ha podido guardar. Prueba otra vez.</p>}
  </div>;
 }

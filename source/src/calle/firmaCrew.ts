@@ -18,6 +18,8 @@ export function avisoCalle(nombre: string, antes: string, duena: string, mia: st
  return antes !== mia ? null : duena ? `${siglas(duena)} os quita ${nombre}.` : `Habéis perdido ${nombre}.`;
 }
 
-/** Al terminar una pieza: cómo va su calle, la que más tiene primero. */
-export const textoQueda = ({ nombre, cuantas }: ComoQueda): string =>
- `Pieza terminada. ${nombre}: ${Object.entries(cuantas).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${siglas(c)} ${n}`).join(', ')}.`;
+/** La que más tiene, primero. */
+const recuento = (cuantas: Record<string, number>) => Object.entries(cuantas).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${siglas(c)} ${n}`).join(', ');
+/** Al terminar una pieza: cómo va su calle; y si con ella ha pasado a ser de su crew. */
+export const textoQueda = ({ nombre, cuantas }: ComoQueda): string => `Pieza terminada. ${nombre}: ${recuento(cuantas)}.`;
+export const textoGanada = ({ nombre, duena, cuantas }: ComoQueda): string => `¡${nombre} es de ${siglas(duena)}! ${recuento(cuantas)}.`;

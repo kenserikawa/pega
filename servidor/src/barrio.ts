@@ -101,6 +101,9 @@ type Resultado = { respuesta: DelServidor;
 const todas = (c: Cuadro): Marca[] => [...c.posters, ...c.pegatinas, ...c.trazos];
 /** Lo que hay que quitar para quitarla: su pieza o ella misma. */
 const grupo = (m: Marca) => (m.tipo === 'trazo' ? m.pieza : m.id);
+/** Con unos centímetros de margen: al retomar una pieza, su capa va encima. */
+const enElSitio = (a: MarcaTrazo, b: MarcaTrazo) =>
+ a.edificio === b.edificio && a.tramo === b.tramo && Math.abs(a.s - b.s) < 0.1 && Math.abs(a.y - b.y) < 0.1 && Math.abs(a.ancho - b.ancho) < 0.01 && Math.abs(a.alto - b.alto) < 0.01;
 const mismoSitio = (a: MarcaTrazo, b: MarcaTrazo) =>
  a.edificio === b.edificio && a.tramo === b.tramo && a.s === b.s && a.y === b.y && a.ancho === b.ancho && a.alto === b.alto;
 
@@ -355,7 +358,7 @@ export class Barrio {
   c.ficha.autor = autor;
   c.guardarFicha();
   this.enviar(c, { t: 'hola', servidor });
-  if (c.ficha.crew) this.enviar(c, { t: 'calles', todas: true, duenas: this.duenas() });
+  if (c.ficha.crew) this.enviar(c, { t: 'calles', todas: true, crew: c.ficha.crew, duenas: this.duenas() });
   this.contarGente();
  }
 
@@ -457,7 +460,7 @@ export class Barrio {
    const novedad = { n: this.siguiente(), marca };
    this.apuntar(cuadro, novedad.n, marca.tipo, id, autor, datos);
    this.poner(a, novedad, autor, datos.length);
-   const salen = antes && 'quita' in antes ? new Set(antes.quita) : null, c = this.enCalles(() => {
+   const salen = antes && 'quita' in antes ? new Set(antes.quita) : null, c = marca.tipo !== 'trazo' && !salen ? undefined : this.enCalles(() => {
     if (salen) this.repasar(cuadro, a, e => e.cuadro === cuadro);
     if (marca.tipo !== 'trazo') return;
     if (cuenta) this.levantar(cuenta, a, autor, marca, cuadro);
@@ -508,7 +511,7 @@ export class Barrio {
    a.n = novedad.n;
    // siempre: rehecho desde las filas que quedan, lo que salió por un tope volvería a caber
    this.rehacer(cuadro, a);
-   return { respuesta: hecho, reparto: { cuadro, novedad }, duenas: this.enCalles(() => this.repasar(cuadro, a, e => e.piezas.includes(de))) };
+   return { respuesta: hecho, reparto: { cuadro, novedad }, duenas: hay[0].tipo !== 'trazo' ? undefined : this.enCalles(() => this.repasar(cuadro, a, e => e.piezas.includes(de))) };
   });
  }
 
@@ -581,15 +584,21 @@ export class Barrio {
   const { fin } = marca, calle = this.opciones.calleDe?.(p) ?? null;
   if (!fin || !calle || !crew || fin.crew !== crew || !this.vale(crew)) return null;
   const { trazos } = a.vivo;
-  // cada una, con algo suyo y en esta pared; y ninguna de otra ya cerrada, aunque haya caído
-  if (!fin.piezas.every(g => trazos.some(t => t.pieza === g && t.edificio === marca.edificio && t.tramo === marca.tramo && a.deQuien.get(t.id)?.autor === autor))) return null;
-  if (trazos.some(t => t.fin?.piezas.some(g => fin.piezas.includes(g)))) return null;
+  // la firma, donde un boceto y con sus medidas; cada pieza, con algo suyo y en ese mismo sitio; y ninguna que ya cerrara, aunque haya caído
+  if (Math.abs(marca.ancho - AJUSTES.zona.ancho) > 0.01 || Math.abs(marca.alto - AJUSTES.zona.alto) > 0.01) return null;
+  const mios = trazos.filter(t => fin.piezas.includes(t.pieza) && a.deQuien.get(t.id)?.autor === autor);
+  if (!fin.piezas.every(g => mios.some(t => t.pieza === g && enElSitio(t, marca)))) return null;
+  if (mios.some(t => t.fin)) return null;
+  // si llega tarde: lo que se terminó encima después de su último trazo se queda, y lo ya tapado no se levanta
+  const ultimo = Math.max(...mios.map(t => a.deQuien.get(t.id)!.n));
+  if ([...this.lasCalles().values()].some(c => c.piezas.some(e => coinciden(e, marca) && (a.deQuien.get(e.id)?.n ?? 0) > ultimo))) return null;
   const m = this.medida(a, { autor, piezas: fin.piezas });
-  return m && m.metros >= AJUSTES.boceto.metros && m.celdas >= MIN_CELDAS && (this.cupo(autor).piezas ?? 0) < MAX_PIEZAS ? calle : null;
+  if (!m || m.metros < AJUSTES.boceto.metros || m.celdas < MIN_CELDAS || (this.cupo(autor).piezas ?? 0) >= MAX_PIEZAS) return null;
+  return m.celdas >= (this.medida(a, { autor, piezas: fin.piezas }, mios)?.celdas ?? 0) * PARTE_EN_PIE ? calle : null;
  }
 
- private medida(a: Abierto, e: Pick<EnPie, 'autor' | 'piezas'>) {
-  return medir(e, a.vivo.trazos, id => a.deQuien.get(id)?.autor, x => {
+ private medida(a: Abierto, e: Pick<EnPie, 'autor' | 'piezas'>, trazos = a.vivo.trazos) {
+  return medir(e, trazos, id => a.deQuien.get(id)?.autor, x => {
    const t = tramoDe(this.zona.edificios, x.edificio, x.tramo);
    return t ? deFrente(t, x.s, x.y) : [x.s, x.y];
   });

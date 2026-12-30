@@ -68,12 +68,12 @@ function Cuenta({ cuenta, porEnviar, alEntrar }: { cuenta: MiCuenta; porEnviar: 
  if (!cuenta.perfil) return <p className="calle-menu-nota" role="alert">No se ha podido leer tu cuenta. <button type="button" className="calle-menu-enlace" onClick={cuenta.salir}>Cerrar sesión</button></p>;
  if (!cuenta.perfil.apodo) return <Apodo cuenta={cuenta} />;
  const crew = crewActiva(cuenta.perfil.crew);
- if (!crew) return <ElegirCrew cuenta={cuenta} porEnviar={porEnviar} alElegir={alEntrar} />;
  const abrir = (cual: 'marcador' | 'aspecto' | 'crew') => setPanel(p => (p === cual ? null : cual));
  return <section className="calle-menu-cuenta" aria-label="Tu cuenta">
   <p><b>{cuenta.perfil.apodo}</b>{cuenta.perfil.record > 0 && <> · récord online {cuenta.perfil.record}</>} <button type="button" className="calle-menu-enlace" onClick={cuenta.salir}>Cerrar sesión</button></p>
-  <button className="calle-boton" type="button" aria-expanded={panel === 'crew'} onClick={() => abrir('crew')}>Tu crew<span className="calle-crew-chapa" style={{ borderColor: crew.color }}>{crew.siglas}</span></button>
-  {panel === 'crew' && <ElegirCrew cuenta={cuenta} porEnviar={porEnviar} alElegir={() => setPanel(null)} />}
+  {crew ? <button className="calle-boton" type="button" aria-expanded={panel === 'crew'} onClick={() => abrir('crew')}>Tu crew<span className="calle-crew-chapa" style={{ borderColor: crew.color }}>{crew.siglas}</span></button>
+   : <ElegirCrew cuenta={cuenta} porEnviar={porEnviar} alElegir={alEntrar} />}
+  {crew && panel === 'crew' && <ElegirCrew cuenta={cuenta} porEnviar={porEnviar} alElegir={() => setPanel(null)} />}
   <div className="calle-menu-pestanas">
    <button className="calle-boton" type="button" aria-expanded={panel === 'marcador'} onClick={() => abrir('marcador')}>Marcador</button>
    <button className="calle-boton" type="button" aria-expanded={panel === 'aspecto'} onClick={() => abrir('aspecto')}>Aspecto{!cuenta.perfil.pago && <Candado />}</button>
