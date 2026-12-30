@@ -993,7 +993,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (red && miCuenta.dentro) miCuenta.perdida();
   setSalida(x => ({ n: (x?.n ?? 0) + 1, tipo, ...lineasSalida({ tipo, latas, racha: antes.cuenta, record: antes.record }), fuera: false }));
  };
- const alMalaCaida = (metros: number) => notaUnaVez('mala-caida', `Caída de ${String(Math.round(metros * 10) / 10).replace('.', ',')} m: cojeas ${AJUSTES.vertical.cojera} s, sin correr ni saltar.`);
+ // Los metros se cortan, no se redondean: con 9,57 no puede decir 9,6, que mata.
+ const alMalaCaida = (metros: number) => notaUnaVez('mala-caida', `Caída de ${String(Math.floor(Math.round(metros * 1000) / 100) / 10).replace('.', ',')} m: cojeas ${AJUSTES.vertical.cojera} s, sin correr ni saltar.`);
  const alAtropello = (x: SucesoAtropello, kmh: number, mata = false) => {
   const v = Math.round(kmh);
   // ya con el golpe: recargar durante la caída no la salva

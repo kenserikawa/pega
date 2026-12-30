@@ -296,6 +296,33 @@ test('Sin caer, o tras un salto en la calle después de haber caído de un tejad
  assert.equal(j.deAlto, false);
 });
 
+/** Fuera del tejado de `alto` m, andando o corriendo, y saltar pulsado `antes` fotogramas antes de tocar el suelo (null: sin pulsar). */
+function caerPulsando(w: Mundo, alto: number, corre: boolean, antes: number | null) {
+ const caer = (en: number) => {
+  let j: Jugador = { ...encima(w, [50.3, 55], BASE + alto), v: [corre ? -CORRER : -2, 0] };
+  for (let k = 0; k < 600; k++) { j = pasoJugador(w, j, ir([-1, 0], corre, k === en), 1 / 60); if (j.caida !== undefined) return { j, k }; }
+  throw new Error('no aterriza');
+ };
+ return antes === null ? caer(-1) : caer(caer(-1).k - antes);
+}
+for (const [alto, que] of [[3.2, 'cojo'], [12, 'muerto'], [20, 'muerto']] as const) test(`Pulsar saltar justo antes de aterrizar no libra de una caída de ${alto} m`, () => {
+ const w = crearMundo({ ...ZONA, edificios: [casa('a', alto)] });
+ for (const corre of [false, true]) for (let antes = 0; antes <= 8; antes++) {
+  const { j } = caerPulsando(w, alto, corre, antes);
+  assert.equal(porCaida(j), que, `${antes} antes`);
+  assert.ok(j.estado === 'suelo' && j.vy === 0 && j.bufer === 0, `${antes} antes: ${j.estado}`);
+ }
+});
+test('En la calle, saltar pulsado justo antes de aterrizar salta otra vez, como siempre', () => {
+ const caer = (en: number[]) => {
+  let j = crearJugador(m, [30, 55], 0), k = 0;
+  for (; k < 200 && j.caida === undefined; k++) j = pasoJugador(m, j, ir([1, 0], true, en.includes(k)), 1 / 60);
+  return { j, k: k - 1 };
+ };
+ const { k } = caer([20]);
+ for (let antes = 1; antes <= 5; antes++) assert.equal(caer([20, k - antes]).j.estado, 'aire', `${antes} antes`);
+});
+
 const AL_BORDE = [[50, 60], [50, 50]] as Punto[];
 test('bordeCerca: a menos de 1 m de una caída mortal, el borde', () => {
  const b = bordeCerca(m, [50.5, 55], ARRIBA)!;

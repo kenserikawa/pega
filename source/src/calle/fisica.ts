@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { alturaPiso, alturaSuelo, edificioBajo, type Mundo, sitioDePie, sobreLaCalle } from './mundo.ts';
-import { metrosCaidos, moverEnAlto } from './vertical.ts';
+import { metrosCaidos, moverEnAlto, porCaida } from './vertical.ts';
 
 export const ANDAR = 2, CORRER = 6, ESPRINTAR = AJUSTES.stamina.velocidad; // m/s
 export const GRAVEDAD = 9.8, ALTURA_SALTO = 0.5;
@@ -85,6 +85,8 @@ function aterrizar(m: Mundo, r: Jugador) {
  if (r.cima === undefined) return;
  if (!m.techo) r.caida = metrosCaidos(r.cima, r.y);
  r.cima = undefined;
+ // Cayendo para cojear o matarse no vale el salto pulsado antes de tiempo: volvería a despegar y `deAlto` sería ya el del salto nuevo.
+ if (porCaida(r)) r.bufer = 0;
  // Al caer de un tejado se puede acabar entre la pared y un poste, o en una rendija: donde no se cabe ni se sale andando.
  if (!m.techo && (r.caida! > DE_TEJADO || edificioBajo(m, r.p, r.y))) { r.p = sitioDePie(m, r.p, r.y); r.y = alturaPiso(m, r.p, r.y); }
 }

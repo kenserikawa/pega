@@ -3,7 +3,7 @@
 //   node --experimental-strip-types herramientas/elegir-escaleras.ts --aleros       las cornisas que unen dos islas
 //   node --experimental-strip-types herramientas/elegir-escaleras.ts --material     comprueba lo elegido y escribe el mapa (SVG) y las tablas (Markdown), para meterlas en la propuesta
 //   node --experimental-strip-types herramientas/elegir-escaleras.ts --fotos        desde dónde fotografiar cada fachada y cornisa elegidas, en JSON
-// No toca ajustes.ts: la lista la aprueba Ken.
+// No toca ajustes.ts: la lista, aprobada por Ken, se cambia a mano.
 // Isla: a donde se llega andando desde lo alto de la escalera, subiendo bordes de hasta `vertical.borde` y dejándose caer lo que no mata.
 // No cuenta los saltos a la carrera por encima de un hueco ni los aleros.
 import { readFile, writeFile } from 'node:fs/promises';
@@ -23,29 +23,15 @@ import { RECINTOS, VALLAS } from '../src/calle/recintosMalasana.ts';
 import { type Cartel, sitiosCarteles } from '../src/calle/rotulos.ts';
 import { puertaDe, SEDES } from '../src/calle/sedes.ts';
 import { MUROS } from '../src/calle/soportes.ts';
-import { conSalida, metrosCaidos, mortal } from '../src/calle/vertical.ts';
+import { alCaer, conSalida, metrosCaidos, mortal } from '../src/calle/vertical.ts';
 import { zonaReal } from '../src/test/zonaReal.ts';
 
-/** Lo elegido a mano entre las candidatas: las ocho, las de reserva y las cornisas (la última, de la primera reserva). */
-const PROPUESTA = [
- { edificio: 'catastro:0050302VK4705A_part3', tramo: 6, s: 16 },
- { edificio: 'catastro:0053307VK4705C_part2', tramo: 2, s: 6.5 },
- { edificio: 'catastro:0353628VK4705C_part1', tramo: 1, s: 13 },
- { edificio: 'catastro:0557106VK4705H_part4', tramo: 3, s: 11.5 },
- { edificio: 'catastro:9755106VK3795F_part1', tramo: 4, s: 24.5 },
- { edificio: 'catastro:9758501VK3795H_part6', tramo: 0, s: 25 },
- { edificio: 'catastro:0451716VK4705A_part4', tramo: 1, s: 7 },
- { edificio: 'catastro:0157402VK4705G_part3', tramo: 2, s: 5 },
-], RESERVA = [
+/** Las escaleras y las cornisas aprobadas están en ajustes.ts. Aquí, solo las de reserva y la cornisa de la primera. */
+const PROPUESTA = AJUSTES.vertical.escaleras, RESERVA = [
  { edificio: 'catastro:0251902VK4705A_part3', tramo: 6, s: 4.5 },
  { edificio: 'catastro:0555309VK4705F_part3', tramo: 3, s: 8 },
  { edificio: 'catastro:9954505VK3795D_part5', tramo: 0, s: 4.5 },
-], ALEROS = [
- { edificio: 'catastro:0353631VK4705C_part1', tramo: 1 },
- { edificio: 'catastro:0353601VK4705C_part1', tramo: 1 },
- { edificio: 'catastro:0557105VK4705H_part2', tramo: 1 },
- { edificio: 'catastro:0251905VK4705A_part3', tramo: 12 },
-];
+], ALEROS = [...AJUSTES.vertical.aleros, { edificio: 'catastro:0251905VK4705A_part3', tramo: 12 }];
 
 const V = AJUSTES.vertical, Z = zonaReal(), M = crearMundo(Z, VALLAS, RECINTOS, MUROS), VIDA = expandirVida(JSON.parse(await readFile('../assets/zonas/malasana-vida.json', 'utf8')));
 const MUEBLES: Obstaculo[] = [...obstaculosVida(VIDA), ...obstaculosMonumentos([...MONUMENTOS, ...FUENTES]), ...[...BICIS, ...PATINETES_MALASANA].map(([x, z]): Obstaculo => ({ p: [x, z], r: 0.8 }))], METRO = obstaculosBocas();
@@ -255,7 +241,7 @@ function tablaDe(l: Lugar[], nombre: (k: number) => string): string {
  const filas = l.map((x, k) => {
   const i = isla(x)!, pie = pieDe(x.t, x.s);
   return [nombre(k), `${donde(x.pie)} · ${entero(lejos(x.pie, INICIO))} m del inicio`, `\`${corto(x.e.id)}\``, x.t.indice, n1(x.s), n1(x.e.altura), n1(caidaACalle(x)),
-   `${i.tejados.size} (${reales(i)})`, `${entero(i.m2vuelve)} / ${entero(i.m2)}`, `${n1(i.min - pie)}–${n1(i.max - pie)}`, `${entero(i.pared)} (${i.niveles})`, i.aCalle ? `sí, cayendo ${n1(i.aCalle.caida)}` : '**no**', i.hundidos.size ? `**${i.hundidos.size}** (${entero(m2(i.hundidos.values()))} m²)` : '0'];
+   `${i.tejados.size} (${reales(i)})`, `${entero(i.m2vuelve)} / ${entero(i.m2)}`, `${n1(i.min - pie)}–${n1(i.max - pie)}`, `${entero(i.pared)} (${i.niveles})`, i.aCalle ? `sí, cayendo ${n1(Math.floor(Math.round(i.aCalle.caida * 1000) / 100) / 10)}${alCaer(i.aCalle.caida) === 'cojo' ? ' (cojea)' : ''}` : '**no**', i.hundidos.size ? `**${i.hundidos.size}** (${entero(m2(i.hundidos.values()))} m²)` : '0'];
  });
  return ['| N.º | Dónde | Edificio | Tramo | `s` | Altura | Caída a la calle | Tejados (edificios) | m² ida y vuelta / total | Alturas | Pared para colgarse (niveles) | ¿Se vuelve sin morir? | Hundidos |', `|${'---|'.repeat(13)}`, ...filas.map(f => `| ${f.join(' | ')} |`)].join('\n');
 }

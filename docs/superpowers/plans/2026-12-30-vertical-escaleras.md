@@ -2,14 +2,13 @@ Aprobadas por Ken el 30-12: las 8 y los aleros A, B y C; borde, 2 m.
 
 # Escaleras y aleros: propuesta para que la apruebe Ken
 
-Ocho escaleras, tres aleros y tres escaleras de reserva (una, con su alero). **Nada de esto está aún en `ajustes.ts`.** El mapa, con cada isla en color: [2026-12-30-vertical-escaleras.svg](2026-12-30-vertical-escaleras.svg) (se abre en el navegador).
+Ocho escaleras, tres aleros y tres escaleras de reserva (una, con su alero). Las ocho y los aleros A, B y C están en `ajustes.ts` (`vertical.escaleras` y `vertical.aleros`); las reservas y el alero D, solo en la herramienta. El mapa, con cada isla en color: [2026-12-30-vertical-escaleras.svg](2026-12-30-vertical-escaleras.svg) (se abre en el navegador).
 
-## Lo que hay que decidir
+## Las caídas
 
-1. **¿Valen las ocho?** Si alguna no, entra una reserva.
-2. **¿Valen los aleros A, B y C?** El D solo tiene sentido con la R1.
-3. **La caída.** Hoy caer a la calle desde lo alto de cualquiera de las ocho **mata**, también desde los edificios de 9,6 m: la calle queda más baja que la base del edificio, y de los dos de 9,6 m se cae 11,4 y 12,4 m. En todo el barrio, de 1.423 fachadas donde cabe una escalera, solo en 3 no mata. Se sobrevive solo pasando antes por un tejado más bajo (columna «¿Se vuelve sin morir?»). Si la idea era sobrevivir a tres pisos, el tope tendría que subir de 9,6 a unos 12,5 m.
-4. **El borde de 2 m.** Los edificios miden pisos enteros de 3,2 m, así que un borde de 2 m casi solo une tejados con los mismos pisos: un piso de diferencia no se sube, salvo que la cuesta lo compense. Con 3,3 m las islas crecen mucho (la 3, de 237 a 5.576 m²; la 7, de 352 a 5.726), pero ocho de las once pasarían a tener rincones sin salida (también la 2, con 1 m²), y habría que resolverlos. La propuesta está hecha con 2 m.
+- Desde 9,6 m, incluidos los 9,6 justos, se muere. Entre 1,6 y 9,6 m se cojea 10 s. Por debajo, nada. Solo cuentan las caídas que empiezan en lo alto.
+- Caer a la calle desde lo alto de cualquiera de las ocho **mata**, también desde los edificios de 9,6 m: la calle queda más baja que la base del edificio, y de los dos de 9,6 m se cae 11,4 y 12,4 m. En todo el barrio, de 1.423 fachadas donde cabe una escalera, solo en 3 no mata. Se sobrevive pasando antes por un tejado más bajo (columna «¿Se vuelve sin morir?»), y cojeando.
+- El borde que se trepa es de 2 m. Los edificios miden pisos enteros de 3,2 m, así que casi solo une tejados con los mismos pisos.
 
 ## Las ocho
 
@@ -21,7 +20,7 @@ Ocho escaleras, tres aleros y tres escaleras de reserva (una, con su alero). **N
 | **4 · Manuela Malasaña** | La más alta: 19,7 m de caída y hasta 5 niveles para colgarse. Un solo tejado; el alero C lo une a los vecinos. Hay árboles delante. | ![desde la calle](capturas-vertical/escaleras/4-calle.jpg) | ![desde el aire](capturas-vertical/escaleras/4-aire.jpg) |
 | **5 · Travesía del Conde Duque** | Pared ciega en un callejón, sin ventanas: la escalera se ve mucho. | ![desde la calle](capturas-vertical/escaleras/5-calle.jpg) | ![desde el aire](capturas-vertical/escaleras/5-aire.jpg) |
 | **6 · Santa Cruz de Marcenado** | Un tejado enorme y despejado, al noroeste. Fácil de correr y sin dónde esconderse. | ![desde la calle](capturas-vertical/escaleras/6-calle.jpg) | ![desde el aire](capturas-vertical/escaleras/6-aire.jpg) |
-| **7 · Puebla** | Siete edificios en esquina, de Ballesta a Barco. Se vuelve cayendo 9,6 m justos, al límite de lo que mata. | ![desde la calle](capturas-vertical/escaleras/7-calle.jpg) | ![desde el aire](capturas-vertical/escaleras/7-aire.jpg) |
+| **7 · Puebla** | Siete edificios en esquina, de Ballesta a Barco. Se vuelve con una caída de algo menos de 9,6 m, al límite de lo que mata: se llega cojo. | ![desde la calle](capturas-vertical/escaleras/7-calle.jpg) | ![desde el aire](capturas-vertical/escaleras/7-aire.jpg) |
 | **8 · San Bernardo** | La pequeña y alta: 141 m² a 16,8 m de la calle, sobre una acera ancha con árboles. | ![desde la calle](capturas-vertical/escaleras/8-calle.jpg) | ![desde el aire](capturas-vertical/escaleras/8-aire.jpg) |
 
 La escalera amarilla de las capturas es una marca para ver el sitio, no el dibujo definitivo. Se puede correr un poco a los lados para no tapar ventanas.
@@ -29,21 +28,21 @@ La escalera amarilla de las capturas es una marca para ver el sitio, no el dibuj
 <!-- escaleras -->
 | N.º | Dónde | Edificio | Tramo | `s` | Altura | Caída a la calle | Tejados (edificios) | m² ida y vuelta / total | Alturas | Pared para colgarse (niveles) | ¿Se vuelve sin morir? | Hundidos |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Travesía de la Parada, a 24 m de Calle de San Bernardo · 56 m del inicio | `0050302VK4705A_part3` | 6 | 16,0 | 9,6 | 11,4 | 8 (4) | 728 / 2.400 | 3,7–11,4 | 78 (3) | sí, cayendo 3,1 | 0 |
-| 2 | Calle de Amaniel, a 7 m de Calle del Álamo · 188 m del inicio | `0053307VK4705C_part2` | 2 | 6,5 | 9,6 | 12,4 | 11 (6) | 5.111 / 5.730 | 6,0–12,4 | 320 (3) | sí, cayendo 3,2 | 0 |
+| 1 | Travesía de la Parada, a 24 m de Calle de San Bernardo · 56 m del inicio | `0050302VK4705A_part3` | 6 | 16,0 | 9,6 | 11,4 | 8 (4) | 728 / 2.400 | 3,7–11,4 | 78 (3) | sí, cayendo 3,1 (cojea) | 0 |
+| 2 | Calle de Amaniel, a 7 m de Calle del Álamo · 188 m del inicio | `0053307VK4705C_part2` | 2 | 6,5 | 9,6 | 12,4 | 11 (6) | 5.111 / 5.730 | 6,0–12,4 | 320 (3) | sí, cayendo 3,1 (cojea) | 0 |
 | 3 | Calle del Marqués de Santa Ana, a 33 m de Calle de Jesús del Valle · 333 m del inicio | `0353628VK4705C_part1` | 1 | 13,0 | 12,8 | 13,3 | 5 (4) | 237 / 237 | 12,3–14,5 | 56 (3) | **no** | 0 |
 | 4 | Calle de Manuela Malasaña, a 18 m de Calle de Fuencarral · 735 m del inicio | `0557106VK4705H_part4` | 3 | 11,5 | 19,2 | 19,7 | 2 (1) | 450 / 450 | 19,7–19,7 | 38 (5) | **no** | 0 |
-| 5 | Travesía del Conde Duque, a 30 m de Calle de las Negras · 530 m del inicio | `9755106VK3795F_part1` | 4 | 24,5 | 12,8 | 16,1 | 3 (3) | 762 / 780 | 11,3–16,1 | 129 (4) | sí, cayendo 7,7 | 0 |
-| 6 | Calle de Santa Cruz de Marcenado, a 44 m de Calle de Baltasar Gracián · 740 m del inicio | `9758501VK3795H_part6` | 0 | 25,0 | 12,8 | 14,6 | 2 (1) | 2.653 / 3.291 | 5,0–14,6 | 129 (4) | sí, cayendo 5,3 | 0 |
-| 7 | Calle de la Puebla, a 25 m de Calle del Barco · 407 m del inicio | `0451716VK4705A_part4` | 1 | 7,0 | 12,8 | 13,4 | 9 (7) | 352 / 576 | 10,2–14,8 | 139 (3) | sí, cayendo 9,6 | 0 |
-| 8 | Calle de San Bernardo, a 27 m de Calle de Santa Cruz de Marcenado · 619 m del inicio | `0157402VK4705G_part3` | 2 | 5,0 | 16,0 | 16,8 | 5 (4) | 141 / 141 | 9,0–16,8 | 43 (4) | sí, cayendo 8,6 | 0 |
+| 5 | Travesía del Conde Duque, a 30 m de Calle de las Negras · 530 m del inicio | `9755106VK3795F_part1` | 4 | 24,5 | 12,8 | 16,1 | 3 (3) | 762 / 780 | 11,3–16,1 | 129 (4) | sí, cayendo 7,7 (cojea) | 0 |
+| 6 | Calle de Santa Cruz de Marcenado, a 44 m de Calle de Baltasar Gracián · 740 m del inicio | `9758501VK3795H_part6` | 0 | 25,0 | 12,8 | 14,6 | 1 (1) | 2.653 / 2.653 | 14,6–14,6 | 113 (4) | **no** | 0 |
+| 7 | Calle de la Puebla, a 25 m de Calle del Barco · 407 m del inicio | `0451716VK4705A_part4` | 1 | 7,0 | 12,8 | 13,4 | 9 (7) | 352 / 576 | 10,2–14,8 | 139 (3) | sí, cayendo 9,5 (cojea) | 0 |
+| 8 | Calle de San Bernardo, a 27 m de Calle de Santa Cruz de Marcenado · 619 m del inicio | `0157402VK4705G_part3` | 2 | 5,0 | 16,0 | 16,8 | 5 (4) | 141 / 141 | 9,0–16,8 | 43 (4) | sí, cayendo 8,6 (cojea) | 0 |
 <!-- /escaleras -->
 
 - **Altura:** la del edificio. **Caída a la calle:** desde el borde del tejado, junto a la escalera, hasta la acera. **Alturas:** las de los tejados de la isla, sobre el pie de la escalera. Todo en metros.
-- **Isla:** los tejados a los que se llega andando desde lo alto, subiendo bordes de hasta 2 m y dejándose caer hasta 9,6 m, sin contar los aleros. «Ida y vuelta» es la parte desde la que se puede volver a la escalera; al resto se baja y ya no se sube. No cuenta los saltos a la carrera entre tejados, que pueden llevar algo más lejos. Los m² son aproximados: donde cabe el cuerpo, en cuadros de medio metro.
+- **Isla:** los tejados a los que se llega andando desde lo alto, subiendo bordes de hasta 2 m y dejándose caer menos de 9,6 m, sin contar los aleros. «Ida y vuelta» es la parte desde la que se puede volver a la escalera; al resto se baja y ya no se sube. No cuenta los saltos a la carrera entre tejados, que pueden llevar algo más lejos. Los m² son aproximados: donde cabe el cuerpo, en cuadros de medio metro.
 - **Tejados:** partes del Catastro; entre paréntesis, edificios.
 - **Pared para colgarse:** metros de fachada de la isla en los que cabe al menos un nivel, con salida a la calle al pie; entre paréntesis, los niveles que caben en la más alta.
-- **¿Se vuelve sin morir?:** si se puede llegar a la calle sin la escalera ni el rapel; la cifra es la caída más corta. De la 3 y la 4, no: si te cortan la escalera, queda el rapel.
+- **¿Se vuelve sin morir?:** si se puede llegar a la calle sin la escalera ni el rapel; la cifra es la caída más corta, cortada a un decimal, y «cojea», que al llegar se cojea 10 s (de 1,6 m a menos de 9,6). De la 3, la 4 y la 6, no: si te cortan la escalera, queda el rapel. (La 6 se volvía por una parte más baja del mismo edificio, a 9,6 m justos por debajo, que ahora mata.)
 - **Hundidos:** tejados a los que se cae y de los que no se sale. Las que los tenían quedaron descartadas.
 
 ## Los aleros
@@ -79,7 +78,7 @@ Cada uno pasa por delante de un edificio más alto que corta el paso. Se recorre
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | R1 | Calle del Pez, a 29 m de Calle de Jesús del Valle · 207 m del inicio | `0251902VK4705A_part3` | 6 | 4,5 | 16,0 | 16,6 | 4 (3) | 147 / 147 | 16,6–17,3 | 37 (4) | **no** | 0 |
 | R2 | Calle del Divino Pastor, a 14 m de Calle de Fuencarral · 658 m del inicio | `0555309VK4705F_part3` | 3 | 8,0 | 16,0 | 16,1 | 7 (6) | 736 / 736 | 12,6–16,1 | 130 (4) | **no** | 0 |
-| R3 | Calle del Acuerdo, a 13 m de Calle de San Vicente Ferrer · 333 m del inicio | `9954505VK3795D_part5` | 0 | 4,5 | 12,8 | 13,4 | 12 (9) | 621 / 621 | 5,5–14,0 | 162 (3) | sí, cayendo 7,3 | 0 |
+| R3 | Calle del Acuerdo, a 13 m de Calle de San Vicente Ferrer · 333 m del inicio | `9954505VK3795D_part5` | 0 | 4,5 | 12,8 | 13,4 | 12 (9) | 621 / 621 | 5,5–14,0 | 162 (3) | sí, cayendo 7,2 (cojea) | 0 |
 <!-- /reservas -->
 
 ## Comprobado
