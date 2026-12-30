@@ -23,7 +23,7 @@ import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { queImpide, desatascar, sitioConSalida, alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, altoNivel, type Colgado, colgar, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, ordenCuerda, paradoEnNivel, pasoColgado, teclaCuerda, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { queImpide, desatascar, pasosDesatascar, sitioConSalida, alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, altoNivel, type Colgado, colgar, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, ordenCuerda, paradoEnNivel, pasoColgado, teclaCuerda, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
 import { crearCarriles, Trafico } from '../calle/trafico.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
@@ -1935,6 +1935,22 @@ test('Desatascar en alto ve la cuerda del otro lado de un alero y lo que se alca
   assert.ok(Math.abs(h - y) < 0.1);
   assert.equal(desatascar(BARRIO, [x, z], h, CRUCE_REAL), null, `${x} ${z}`);
  }
+});
+test('Desatascar va a trozos cortos: ni en el peor tejado se hace mucho de una vez, y sale lo mismo que de un tirón', () => {
+ // Con el mundo recién hecho y las salidas ya calentadas, como en el juego. El trabajo se cuenta en lecturas del mundo, no en milisegundos.
+ const nuevo = () => { const w = crearMundo(REAL, VALLAS, RECINTOS, MUROS); ponerEscaleras(w, ELEGIDOS); ponerAleros(w, ELEGIDOS); return w; };
+ let lee = 0;
+ const cuenta = new Proxy(nuevo(), { get: (w, k) => { lee++; return w[k as keyof Mundo]; } }), entero = nuevo();
+ for (const _ of calentarSalidas(cuenta)); for (const _ of calentarSalidas(entero));
+ const muestra: [number, number, number][] = [[8.54, 316.18, 3.59], [3.2, 292.3, 2.61], [0.66, -3.31, -3.29], [401.36, 3.62, 23], [433.5, 26.5, 18.99], [373.34, 28.34, 20.19], [-35.67, 270.13, -8.22], [-311.76, -129.71, -5.42]];
+ let peor = 0, total = 0;
+ const sale = muestra.map(([x, z, y]) => {
+  const g = pasosDesatascar(cuenta, [x, z], alturaPiso(cuenta, [x, z], y + 0.1), CRUCE_REAL);
+  for (;;) { lee = 0; const r = g.next(); peor = Math.max(peor, lee); total += lee; if (r.done) return r.value; }
+ });
+ assert.ok(total > 1e7 && peor < 25000, `el paso más largo, ${peor} lecturas de ${total}`);
+ assert.deepEqual(sale, muestra.map(([x, z, y]) => desatascar(entero, [x, z], alturaPiso(entero, [x, z], y + 0.1), CRUCE_REAL)));
+ assert.deepEqual(sale.map(q => !!q), [false, false, true, false, false, false, false, true]);
 });
 test('Desatascar no saca de una rendija de la que se sale resbalando por la pared', () => {
  for (const p of [[-35.67, 270.13], [-35.77, 271.03]] as Punto[]) assert.equal(desatascar(BARRIO, p, alturaSuelo(BARRIO, p), CRUCE_REAL), null, `${p}`);

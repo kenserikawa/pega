@@ -83,10 +83,29 @@ const cuadro = (p: Punto) => clave(Math.round(p[0] / CUADRO), Math.round(p[1] / 
 
 /** ¿Se llega andando a una acera desde p, a pie de calle? De un patio cerrado, no; de un recinto con rejas, sí: se trepan. Sin tope de metros: un «no» vale para todo lo visitado. */
 export function conSalida(m: Mundo, p: Punto): boolean {
- const g = pasosSalida(m, p);
+ const g = pasosSalida(m, p), r = g.next();
+ if (r.done) return r.value;
+ if (aTrozos) throw new Falta(g);
+ return acabar(g);
+}
+/** Todo de una vez. */
+function acabar<T>(g: Generator<void, T>): T {
  let r = g.next();
  while (!r.done) r = g.next();
  return r.value;
+}
+/** Una salida que pide más de un trozo, a medio buscar. */
+class Falta { g: Generator<void, boolean>; constructor(g: Generator<void, boolean>) { this.g = g; } }
+let aTrozos = false;
+/** Hace `f`; si dentro hay que buscar una salida larga, lo deja, la busca a trozos y repite `f`, que ya se la encuentra sabida. `f` tiene que poder repetirse. */
+function* porPartes<T>(f: () => T): Generator<void, T> {
+ for (;;) {
+  let falta: Falta;
+  aTrozos = true;
+  try { return f(); } catch (x) { if (!(x instanceof Falta)) throw x; falta = x; } finally { aTrozos = false; }
+  yield;
+  yield* falta.g;
+ }
 }
 /** Lo mismo, a trozos de unos milisegundos. */
 function* pasosSalida(m: Mundo, p: Punto): Generator<void, boolean> {
@@ -345,15 +364,17 @@ export function dondeSeguir(m: Mundo, p: Punto, y?: number): number | undefined 
 const CERCANA = 40, LEJOS = 1000; // m a los que se busca una acera: a palmos, y hasta más allá del barrio entero
 
 /** A pie de calle, donde se deja a quien estaba en p: donde se quepa y con salida, lo más cerca que se pueda; si no hay, junto a `cruce`. */
-export function sitioConSalida(m: Mundo, p: Punto, cruce: Punto): Punto {
+export const sitioConSalida = (m: Mundo, p: Punto, cruce: Punto): Punto => acabar(pasosSitio(m, p, cruce));
+function* pasosSitio(m: Mundo, p: Punto, cruce: Punto): Generator<void, Punto> {
  const q = sitioDePie(m, p);
- if (libre(m, q) && conSalida(m, q)) return q;
+ if (libre(m, q) && (yield* pasosSalida(m, q))) return q;
  // Cerca, a palmos y cualquier sitio que no sea la calzada: puntosDeAcera pide una calle con nombre al lado y mira pocas direcciones.
  for (let r = CUADRO; r <= CERCANA; r += CUADRO) for (let k = 0, n = Math.ceil((2 * Math.PI * r) / CUADRO); k < n; k++) {
   const a: Punto = [p[0] + Math.sin((k / n) * 2 * Math.PI) * r, p[1] + Math.cos((k / n) * 2 * Math.PI) * r];
-  if (libre(m, a) && !sobreCalzada(m, a) && recintoEn(m, a) === null && !estorbo(m, a, HOLGADO) && conSalida(m, a)) return a;
+  if (libre(m, a) && !sobreCalzada(m, a) && recintoEn(m, a) === null && !estorbo(m, a, HOLGADO) && (yield* pasosSalida(m, a))) return a;
+  if (!(k % 16)) yield;
  }
- for (const a of puntosDeAcera(m, p, LEJOS)) if (conSalida(m, a)) return a;
+ for (const a of puntosDeAcera(m, p, LEJOS)) { if (yield* pasosSalida(m, a)) return a; yield; }
  return sitioDePie(m, cruce);
 }
 
@@ -370,8 +391,8 @@ function vuelo(m: Mundo, p: Punto, y: number, u: Punto, salta: boolean): { p: Pu
   antes = h;
  }
 }
-/** ¿Se baja vivo del tejado o del alero en el que están esos pies? Por una escalera, por la cuerda o dejándose caer, ahí o en otro al que se llegue andando, trepando o cayendo. */
-export function conSalidaArriba(m: Mundo, p: Punto, y: number): boolean {
+/** ¿Se baja vivo del tejado o del alero en el que están esos pies? Por una escalera, por la cuerda o dejándose caer, ahí o en otro al que se llegue andando, trepando o cayendo. A trozos: la primera vez puede costar segundos. */
+function* pasosArriba(m: Mundo, p: Punto, y: number): Generator<void, boolean> {
  if (escalerasA(m, p, y).length) return true;
  let sabe = arribaSabidas.get(m);
  if (!sabe) arribaSabidas.set(m, sabe = new Map());
@@ -380,33 +401,36 @@ export function conSalidaArriba(m: Mundo, p: Punto, y: number): boolean {
  if (ya !== undefined) return ya;
  const vistos = new Map([[llave(p, y), { p, y }]]), va = (q: Punto, h: number) => { const k = llave(q, h); if (!vistos.has(k)) vistos.set(k, { p: q, y: h }); };
  let sale = false;
- busca: for (const x of vistos.values()) {
+ for (const x of vistos.values()) {
   if (sabe.get(llave(x.p, x.y)) || escalerasA(m, x.p, x.y).length) { sale = true; break; }
   // Por un alero, a lo largo: es más estrecho que un paso.
   const t = aleroBajo(m, x.p, x.y)?.alero.tramo, largo: Punto[] = t ? [1, -1].map(k => [((t.b[0] - t.a[0]) / t.largo) * k, ((t.b[1] - t.a[1]) / t.largo) * k]) : [];
-  for (const u of [...VUELTA, ...largo]) {
+  const hacia = (u: Punto): boolean => {
    const en = (d: number): Punto => [x.p[0] + u[0] * d, x.p[1] + u[1] * d], cabe = (q: Punto, h: number) => libre(m, q, true, h);
    const q = en(CUADRO), h = alturaPiso(m, q, x.y);
-   if (Math.abs(h - x.y) <= V.apoyo && cabe(q, h)) { va(q, h); continue; }
+   if (Math.abs(h - x.y) <= V.apoyo && cabe(q, h)) { va(q, h); return false; }
    // Donde se pasa justo, el cuerpo resbala por la pared.
    for (const d of [CUADRO, 2]) { const r = moverEnAlto(m, x.p, [u[0] * d, u[1] * d], x.y), hr = alturaPiso(m, r, x.y); if (Math.abs(hr - x.y) <= V.apoyo) va(r, hr); }
    const rumbo = Math.atan2(u[0], u[1]), b = bordeDelante(m, x.p, x.y, rumbo);
    if (b) va(b.a, alturaPiso(m, b.a, Infinity));
-   if (anclajeAMano(m, x.p, x.y, rumbo)) { sale = true; break busca; }
+   if (anclajeAMano(m, x.p, x.y, rumbo)) return true;
    // Cayendo, donde quepa el cuerpo al otro lado del borde.
    for (const d of [CUADRO, 2 * CUADRO, 3 * CUADRO]) {
     const o = en(d), alto = alturaPiso(m, o, x.y);
     if (alturaPiso(m, o, Infinity) > x.y + V.apoyo) break;
     if (alto >= x.y - V.apoyo || mortal(metrosCaidos(x.y, alto)) || !cabe(o, alto)) continue;
-    if (enTejado(m, o, alto)) va(o, alto); else if (conSalida(m, o)) { sale = true; break busca; }
+    if (enTejado(m, o, alto)) va(o, alto); else if (conSalida(m, o)) return true;
     break;
    }
    // Y a la carrera, que llega más lejos. Por un alero no se corre ni se salta.
    if (!t) for (const salta of [false, true]) {
     const c = vuelo(m, x.p, x.y, u, salta);
-    if (c && enTejado(m, c.p, c.y)) va(c.p, c.y); else if (c && conSalida(m, c.p)) { sale = true; break busca; }
+    if (c && enTejado(m, c.p, c.y)) va(c.p, c.y); else if (c && conSalida(m, c.p)) return true;
    }
-  }
+   return false;
+  };
+  for (const u of [...VUELTA, ...largo]) { if (sale = yield* porPartes(() => hacia(u))) break; yield; }
+  if (sale) break;
  }
  // Un «no» vale para todo lo visto; un «sí», solo para donde se empezó: de lo que cayó más abajo no se vuelve.
  if (sale) sabe.set(llave(p, y), true); else for (const k of vistos.keys()) sabe.set(k, false);
@@ -415,26 +439,30 @@ export function conSalidaArriba(m: Mundo, p: Punto, y: number): boolean {
 
 const RENDIJA = 6;           // m a los que se busca la boca de una rendija
 /** conSalida va por cuadros y no ve las rendijas por las que el cuerpo pasa resbalando: ¿se llega desde p, moviéndose de verdad, a un sitio con salida? */
-function seEscurre(m: Mundo, p: Punto): boolean {
+function* seEscurre(m: Mundo, p: Punto): Generator<void, boolean> {
  const vistos = new Map([['0,0', p]]);
  for (const a of vistos.values()) for (const u of VUELTA) {
   const q = moverCuerpo(m, a, [u[0] * CUADRO, u[1] * CUADRO]), dx = q[0] - p[0], dz = q[1] - p[1], k = `${Math.round(dx / CADA)},${Math.round(dz / CADA)}`;
   if (vistos.has(k) || Math.hypot(dx, dz) > RENDIJA) continue;
-  if (libre(m, q) && conSalida(m, q)) return true;
+  if (libre(m, q) && (yield* pasosSalida(m, q))) return true;
   vistos.set(k, q);
+  yield;
  }
  return false;
 }
 
 const ENCAJA = 0.15;         // m que puede morder una pared el cuerpo de quien se arrima a ella: al primer paso se aparta
 /** Si quien está de pie en p, con los pies a la altura `y`, no cabe ahí o no tiene por dónde salir, dónde ponerlo; null si está bien. En el metro no se mira. */
-export function desatascar(m: Mundo, p: Punto, y: number, cruce: Punto): { p: Punto; y: number } | null {
+export const desatascar = (m: Mundo, p: Punto, y: number, cruce: Punto): Sitio | null => acabar(pasosDesatascar(m, p, y, cruce));
+export type Sitio = { p: Punto; y: number };
+/** Lo mismo, a trozos cortos: en un tejado sin escalera la búsqueda entera congelaría el juego. */
+export function* pasosDesatascar(m: Mundo, p: Punto, y: number, cruce: Punto): Generator<void, Sitio | null> {
  if (m.techo) return null;
  const arriba = enTejado(m, p, y), pies = arriba ? y : undefined, cabe = (q: Punto) => libre(m, q, true, pies);
  let q = p;
  if (!cabe(p)) q = sitioDePie(m, p, pies);
- if (cabe(q) && (arriba ? enTejado(m, q, y) && conSalidaArriba(m, q, y) : conSalida(m, q) || seEscurre(m, q))) return Math.hypot(q[0] - p[0], q[1] - p[1]) <= ENCAJA ? null : { p: q, y: arriba ? alturaPiso(m, q, y) : alturaSuelo(m, q) };
- const a = sitioConSalida(m, p, cruce);
+ if (cabe(q) && (arriba ? enTejado(m, q, y) && (yield* pasosArriba(m, q, y)) : (yield* pasosSalida(m, q)) || (yield* seEscurre(m, q)))) return Math.hypot(q[0] - p[0], q[1] - p[1]) <= ENCAJA ? null : { p: q, y: arriba ? alturaPiso(m, q, y) : alturaSuelo(m, q) };
+ const a = yield* pasosSitio(m, p, cruce);
  return { p: a, y: alturaSuelo(m, a) };
 }
 

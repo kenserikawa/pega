@@ -77,16 +77,48 @@ function dePie(p: Punto, y: number) {
  return Object.assign(e, { cuerda: null, creacion: null, modo: 'calle', animacion: null, bajada: null, posteres: {}, jugador: { ...crearJugador(M, p, 0), y } });
 }
 const DENTRO: Punto = enTramo(M.escaleras![4].tramo, M.escaleras![4].s, -7);
-test('Encerrado dentro de un edificio, la escena lo saca a la calle; perseguido, colgado o andando, no lo toca', t => {
+type Suelta = ReturnType<typeof dePie>;
+/** Un guardado y los fotogramas que haga falta; cuántos han sido. */
+function busca(e: Suelta): number { let n = 0; e.desatascar(); for (; e.buscando; n++) if (e.seguirBuscando()) e.alDesatascar?.(); return n; }
+test('Encerrado dentro de un edificio, la escena lo saca a la calle; perseguido, buscado, colgado o andando, no lo toca', t => {
  t.mock.method(console, 'warn', NADA);
- const y = alturaSuelo(M, DENTRO), igual = (e: ReturnType<typeof dePie>) => { e.desatascar(); assert.deepEqual(e.jugador.p, DENTRO); };
- igual(Object.assign(dePie(DENTRO, y), { patrulla: { alerta: true } }));
- igual(Object.assign(dePie(DENTRO, y), { cuerda: {} }));
- igual(Object.assign(dePie(DENTRO, y), { bici: {} }));
- const anda = dePie(DENTRO, y); anda.jugador.v = [1, 0]; igual(anda);
- const e = dePie(DENTRO, y); e.desatascar();
+ const y = alturaSuelo(M, DENTRO), igual = (x: object) => { const e = Object.assign(dePie(DENTRO, y), x); busca(e); assert.deepEqual(e.jugador.p, DENTRO, JSON.stringify(x)); };
+ igual({ patrulla: { alerta: true } });
+ igual({ vigilantes: [{ v: { detenido: null, teSigue: true } }] });
+ igual({ vigilantes: [{ v: { detenido: null, teSigue: false, fase: 'acude' } }] });
+ igual({ guardia: { v: { detenido: null, teSigue: true } } });
+ igual({ transeuntes: { gente: [{ animo: 'llama' }] } });
+ igual({ chivatazo: { t: 1, p: DENTRO } });
+ igual({ cuerda: {} });
+ igual({ bici: {} });
+ igual({ jugador: { ...crearJugador(M, DENTRO, 0), y, v: [1, 0] } });
+ const e = dePie(DENTRO, y); busca(e);
  assert.ok(libre(M, e.jugador.p) && conSalida(M, e.jugador.p), `${e.jugador.p}`);
  assert.deepEqual(e.calleActual.p, e.jugador.p);
+});
+test('En un tejado de búsqueda larga el guardado no espera; si se va, se deja, y si al acabar lo persiguen, no lo mueve', t => {
+ t.mock.method(console, 'warn', NADA);
+ const largo: Punto = [8.54, 316.18], e = dePie(largo, alturaPiso(M, largo, 3.7));
+ e.desatascar();
+ assert.ok(e.buscando, 'sigue en los fotogramas');
+ e.jugador.p = [largo[0] + 0.2, largo[1]];
+ assert.equal(e.seguirBuscando(), false);
+ assert.equal(e.buscando, null);
+ // Encerrado y a medio buscar: sin nadie detrás se mueve y se vuelve a guardar; si mientras tanto lo persiguen, no.
+ const y = alturaSuelo(M, DENTRO), { busca: ms } = AJUSTES.vertical;
+ for (const huye of [false, true]) {
+  const x = dePie(DENTRO, y); let guarda = 0;
+  x.alDesatascar = () => guarda++;
+  t.mock.method(performance, 'now', (() => { let r = 0; return () => (r += ms); })()); // cada paso gasta el fotograma
+  x.desatascar();
+  assert.ok(x.buscando);
+  if (huye) x.vigilantes = [{ v: { detenido: null, teSigue: true } }];
+  const n = busca(x);
+  t.mock.restoreAll(); t.mock.method(console, 'warn', NADA);
+  assert.ok(n > 1);
+  assert.equal(guarda, huye ? 0 : 1);
+  assert.equal(x.jugador.p[0] === DENTRO[0], huye);
+ }
 });
 test('Al cargar una partida guardada donde no se cabe se baja a una acera con salida; en un tejado bueno, a él', t => {
  t.mock.method(console, 'warn', NADA);

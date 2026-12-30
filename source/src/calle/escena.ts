@@ -71,7 +71,7 @@ import { Estacion as Estacion3D } from './estacion.ts';
 import { aLaCalle, crearNoviciado, enPlanta, entraEn, esDelMetro, haciaFuera, hondo, type Noviciado, RONDA_METRO, saleDe } from './noviciado.ts';
 import { Portero } from './portero.ts';
 import { Cabo, Cornisas, Escaleras, LineaBorde } from './dibujoVertical.ts';
-import { altoNivel, desatascar, sitioConSalida, alturaBorde, anclajeAMano, bordeCerca, type Colgado, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, enTramo, ordenCuerda, paradoEnNivel, pasoColgado, soltar, teclaCuerda, bordeDelante, caidaMortalEnCurso, calentarSalidas, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, type Escalada, escaleraAMano, pasoBorde, pasoSubida, ponerAleros, PIE_ESCALERA, ponerEscaleras, porCaida, posturaSubida, type Subida } from './vertical.ts';
+import { altoNivel, desatascar, pasosDesatascar, type Sitio, sitioConSalida, alturaBorde, anclajeAMano, bordeCerca, type Colgado, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, enTramo, ordenCuerda, paradoEnNivel, pasoColgado, soltar, teclaCuerda, bordeDelante, caidaMortalEnCurso, calentarSalidas, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, type Escalada, escaleraAMano, pasoBorde, pasoSubida, ponerAleros, PIE_ESCALERA, ponerEscaleras, porCaida, posturaSubida, type Subida } from './vertical.ts';
 import type { Partida, Situacion } from './partida.ts';
 import { DibujoTrenes } from './tren.ts';
 import { aSalvo, bajadasDe, caidaEnVia, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
@@ -1275,7 +1275,8 @@ export class Escena {
   this.ponerBicis();
   this.mirarBocas();
   const ruedan = !hondo && this.avanzarLatasCalle(dt), pizza = !hondo && this.avanzarPizza(dt);
-  return avisa || circulan || ronda || ruedan || pizza || vigila || this.trepa || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !quieta(this.dibuja) || sigue;
+  if (this.seguirBuscando()) this.alDesatascar?.();
+  return !!this.buscando || avisa || circulan || ronda || ruedan || pizza || vigila || this.trepa || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !quieta(this.dibuja) || sigue;
  }
 
  /** En un tejado o cayendo de él: a esa altura no hay coches, gente, rejas, bicis ni latas. */
@@ -2750,11 +2751,11 @@ export class Escena {
    this.suPuerta = puertaDe(this.mundo(), sede);
    pedida = this.suPuerta ? { p: this.suPuerta.sale, rumbo: this.suPuerta.rumbo } : { p: sitioConSalida(this.mundo(), x.p, this.cruceDeSiempre), rumbo: x.rumbo };
   } else if (x && pedida !== this.ultimaCalle) this.pendiente = null; // se ha elegido otro sitio
-  // En un tejado se sigue en el sitio justo; si ya no hay tejado, o no se cabe o no se sale de ahí, en la acera más cercana.
+  // En un tejado se sigue en el sitio justo: si de ahí no se sale, ya lo sacará `desatascar`, a trozos. Si ya no hay tejado o no se cabe, en la acera más cercana.
   const libre = this.pendiente?.estado === 'libre' ? this.pendiente : null, m = this.mundo();
   let y = libre && !libre.abajo ? dondeSeguir(m, libre.p, libre.y) : undefined;
-  const q = libre && !libre.abajo ? desatascar(m, libre.p, y ?? alturaSuelo(m, libre.p), this.cruceDeSiempre) : null;
-  if (q) { console.warn('desatascado al cargar', libre!.p, libre!.y); pedida = { p: q.p, rumbo: pedida.rumbo }; y = sobreLaCalle(m, q.p, q.y) ? q.y : undefined; }
+  const q = libre && !libre.abajo && y === undefined ? desatascar(m, libre.p, alturaSuelo(m, libre.p), this.cruceDeSiempre) : null;
+  if (q) { console.warn('desatascado al cargar', libre!.p, libre!.y); pedida = { p: q.p, rumbo: pedida.rumbo }; }
   const pose: Pose = y !== undefined ? { ...pedida, y } : libre?.abajo ? pedida : conSitioDetras(this.mundo(), pedida, encuadrePara(this.camara.aspect));
   this.foco = [...pose.p] as Punto;
   this.bajada = { pose: { p: [...pose.p] as Punto, rumbo: pose.rumbo, ...(pose.y !== undefined && { y: pose.y }) }, ms };
@@ -2766,18 +2767,43 @@ export class Escena {
 
  /**
   * Red de seguridad: a quien está de pie y quieto donde no se cabe, o de donde no se sale, lo pone en el sitio bueno más cercano.
-  * Se mira antes de guardar la partida. Con alguien detrás no: serviría para escapar.
+  * Se mira antes de guardar la partida, pero el guardado no espera: lo que no quepa en `vertical.busca` ms sigue en los fotogramas siguientes, y si al final hay que moverlo, avisa para volver a guardar.
   */
  desatascar(): void {
-  const j = this.jugador;
-  if (this.modo !== 'calle' || this.volando || this.abajo || this.trepa || this.bici || this.paso || this.atropello || this.reaparicion || this.cogido || this.creacion || this.pegando || this.perseguido || this.patrulla?.alerta || !parado(j)) return;
-  const q = desatascar(this.mundo(), j.p, j.y, this.cruceDeSiempre);
-  if (!q) return;
+  const { p, y } = this.jugador;
+  if (this.buscando || !this.desatascable) return;
+  this.buscando = { p: [p[0], p[1]], y, pasos: pasosDesatascar(this.mundo(), [p[0], p[1]], y, this.cruceDeSiempre) };
+  this.seguirBuscando();
+  if (this.buscando) this.despertar();
+ }
+ private buscando: { p: Punto; y: number; pasos: Generator<void, Sitio | null> } | null = null;
+ /** Tras moverlo fuera de un guardado. */
+ alDesatascar?: () => void;
+
+ /** De pie y quieto, y sin nadie detrás, avisado ni avisando: serviría para escapar. */
+ private get desatascable(): boolean {
+  return this.modo === 'calle' && !this.volando && !this.abajo && !this.trepa && !this.bici && !this.paso && !this.atropello && !this.reaparicion && !this.cogido && !this.creacion && !this.pegando && parado(this.jugador)
+   && !this.perseguido && !this.patrulla?.alerta && !this.chivatazo && !this.vigilantes.some(x => x.v.fase === 'acude') && !this.transeuntes?.gente.some(x => x.animo === 'llama');
+ }
+
+ /** Otro trozo de la búsqueda. Si se ha ido de allí se deja sin más; si al acabar no toca moverlo, también, y ya se volverá a mirar. */
+ private seguirBuscando(): boolean {
+  const b = this.buscando, j = this.jugador;
+  if (!b) return false;
+  if (this.modo !== 'calle' || j.p[0] !== b.p[0] || j.p[1] !== b.p[1] || j.y !== b.y) { this.buscando = null; return false; }
+  const hasta = performance.now() + AJUSTES.vertical.busca;
+  let r = b.pasos.next();
+  while (!r.done && performance.now() < hasta) r = b.pasos.next();
+  if (!r.done) return false;
+  this.buscando = null;
+  const q = r.value;
+  if (!q || !this.desatascable) return false;
   console.warn('desatascado', j.p, j.y, '->', q.p, q.y);
   this.dejarDePie([q.p[0], q.p[1]], q.y, j.rumbo);
   this.calleActual.p = [q.p[0], q.p[1]];
   this.colocarCamaraCalle();
   this.despertar();
+  return true;
  }
 
  // ---------- seguir donde se dejó ----------

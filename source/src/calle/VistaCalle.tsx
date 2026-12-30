@@ -671,9 +671,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (estado.tipo !== 'lista' || deQuien !== 'mio' || perdida.current) return;
   const guardar = () => { escena.current?.desatascar(); const x = escena.current?.situacion; if (x) guardarPartida(almacenLocal(), CLAVE_PARTIDA, x, cruce); }, alIrse = () => { controles.current?.guardarTrazo(); guardar(); };
   const alEsconder = () => { if (document.visibilityState === 'hidden') alIrse(); };
-  const t = setInterval(() => { if (document.visibilityState === 'visible') guardar(); }, 1000);
+  const t = setInterval(() => { if (document.visibilityState === 'visible') guardar(); }, 1000), suya = escena.current;
+  if (suya) suya.alDesatascar = guardar;
   addEventListener('pagehide', alIrse); document.addEventListener('visibilitychange', alEsconder);
-  return () => { clearInterval(t); removeEventListener('pagehide', alIrse); document.removeEventListener('visibilitychange', alEsconder); };
+  return () => { clearInterval(t); if (suya) suya.alDesatascar = undefined; removeEventListener('pagehide', alIrse); document.removeEventListener('visibilitychange', alEsconder); };
  }, [estado.tipo, cruce, deQuien]);
  // La vigilancia va con la hora real: al bajar a la calle, o si cambia en otra pestaña, se pone al día.
  useEffect(() => {
