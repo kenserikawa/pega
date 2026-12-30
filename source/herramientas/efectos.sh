@@ -18,14 +18,14 @@ hacer() {
 }
 hacer cuerpo-a  body-impact-30228 0.105 0.76 "afade=t=out:st=0.55:d=0.1"
 hacer cuerpo-b  body-hit-sound-effect-36071 0 0.3
-hacer seco      "golpe-seco-87687" .225 0.8 "afade=t=out:st=0.4:d=0.17"
+hacer seco      "golpe-seco-87687" 0.23 0.8 "afade=t=out:st=0.4:d=0.17"
 hacer esquinazo-a lata-btch-33638 0 1.3
 hacer esquinazo-b lata-b-tch-42266 0 1.69 "afade=t=out:st=1.5:d=0.19"
 hacer ohno      oh-noo-steel 0 0.98
 hacer llamada   noo-la-policia-63727 0 8 "afade=t=out:st=7:d=1"
 hacer porra-a   bongo-hit-57438 0 0.47 "afade=t=out:st=0.35:d=0.12"
 hacer porra-b   bamboo-hit-18672 0 0.42
-hacer secreta   policial-disfarcado-completo-40036 0 7.3 "afade=t=out:st=6.8:d=0.5"
+hacer secreta   policial-disfarcado-completo-40036 4.97 7.34 "afade=t=in:d=0.02,afade=t=out:st=2.22:d=0.15" # solo la última frase
 hacer privado   hit-da-roads-dude-this-is-a-private-property-4064 0 5.04
 # La sirena da vueltas sin que se note: 4 s con el final fundido en el principio, y un trozo de más a cada lado porque el mp3 mete silencio en los extremos.
 mono=aresample=44100,aformat=sample_fmts=s16:channel_layouts=mono
