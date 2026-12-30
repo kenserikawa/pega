@@ -327,6 +327,21 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-menu-marcador li+li{border-top:1px solid #dfe6f6}
 .calle-menu-marcador li.calle-yo{background:#ffd23f}
 .calle-menu-marcador i{font-style:normal;font-weight:700}
+.calle-crews{display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.4}
+.calle-crews h2{margin:0;font:800 18px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;text-transform:uppercase}
+.calle-crews p[role=alert]{color:#d3122c}
+.calle-crews>div{border:2px solid #16151c;background:#fff}
+.calle-crew{display:grid;grid-template-columns:auto 14px 1fr auto;align-items:center;gap:2px 8px;min-height:44px;padding:6px 8px;box-sizing:border-box;cursor:pointer}
+.calle-crew+.calle-crew{border-top:1px solid #dfe6f6}
+.calle-crew:has(input:checked){background:#ffd23f}
+.calle-crew:has(input:focus-visible){outline:3px solid #1f3fae;outline-offset:-3px}
+.calle-crew input{margin:0;accent-color:#16151c}
+.calle-crew i{width:14px;height:14px;border:1px solid #16151c;box-sizing:border-box}
+.calle-crew b{font:800 15px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace}
+.calle-crew span{grid-column:3/-1;grid-row:2;font-size:12px}
+.calle-crew em{font-style:normal;font-weight:700}
+.calle-crew-pieza{box-sizing:border-box;width:100%;height:auto;border:2px solid #16151c;background:#efe9dc}
+.calle-menu .calle-boton .calle-crew-chapa{border-width:3px;font-size:12px}
 .calle-menu-aspecto{display:flex;flex-direction:column;gap:8px}
 .calle-menu-aspecto label{display:flex;flex-direction:column;gap:4px;font-size:12px}
 .calle-menu-aspecto select:disabled{opacity:.55}

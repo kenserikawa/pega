@@ -4,7 +4,7 @@ import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
 import { CREWS, type Crew, crewActiva, inicial } from '../comun/crews.ts';
 import type { Clase } from './bici.ts';
-import { AMARILLO, BLANCO, CANTO, NEGRO, PRIVADO, TINTA } from './paleta.ts';
+import { AMARILLO, BLANCO, CALZADA, CANTO, NEGRO, PRIVADO, SOMBRA, TINTA } from './paleta.ts';
 import { apunto } from './pendientes.ts';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
@@ -18,7 +18,9 @@ const ROJO = '#d3122c', AZUL = '#1a3fd6';
 /** Una comisaría o un hospital. */
 export type EnSuSitio = { p: Punto; tipo: TipoSede };
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
-export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[]; aMedias: AMedias[] };
+export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[]; aMedias: AMedias[];
+ /** Bajo tierra: lo que se pisa, en vez del barrio. */
+ planta?: readonly { clase: string; planta: Punto[] }[] };
 /** Una pieza empezada: lo que lleva, de 0 a 1, y los segundos que le quedan. */
 export type AMedias = { p: Punto; valor: number; queda: number };
 export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[]; metros: readonly Punto[]; calles: Calle[] };
@@ -212,6 +214,15 @@ function flecha(g: CanvasRenderingContext2D, q: Punto, giro: number, u: number) 
  g.restore();
 }
 
+/** La estación por dentro: lo que se pisa, en claro, y las vías más oscuras. */
+function pintarPlanta(g: CanvasRenderingContext2D, l: NonNullable<EnMapa['planta']>, [px, pz]: Punto, k: number, u: number) {
+ g.lineJoin = 'round';
+ const traza = (q: Punto[]) => { g.beginPath(); for (const [x, z] of q) g.lineTo((x - px) * k, (z - pz) * k); g.closePath(); };
+ g.strokeStyle = TINTA; g.lineWidth = 3 * u;
+ for (const { planta } of l) { traza(planta); g.stroke(); }
+ for (const { clase, planta } of l) { g.fillStyle = clase === 'via' ? CALZADA : clase === 'escalera' || clase === 'boca' ? SOMBRA : BLANCO; traza(planta); g.fill(); }
+}
+
 export class Minimapa {
  private g: CanvasRenderingContext2D;
  private trozo = document.createElement('canvas');
@@ -260,17 +271,17 @@ export class Minimapa {
   g.fillStyle = CANTO;
   g.fillRect(-R, -R, px, px);
   g.rotate(x.mira - Math.PI);
-  g.drawImage(this.trozo, (cx - r - x.p[0]) * k, (cz - r - x.p[1]) * k);
+  if (x.planta) pintarPlanta(g, x.planta, x.p, k, u); else g.drawImage(this.trozo, (cx - r - x.p[0]) * k, (cz - r - x.p[1]) * k);
   g.restore();
 
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
-  for (const c of this.chapas) if (Math.hypot(c.p[0] - x.p[0], c.p[1] - x.p[1]) < ALCANCE) chapaCrew(g, en(c.p), c.crew, 6.5, u);
-  for (const m of this.plano.monumentos) { const q = en(m.p); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, m.fuente, 9.5, u); }
+  for (const c of x.planta ? [] : this.chapas) if (Math.hypot(c.p[0] - x.p[0], c.p[1] - x.p[1]) < ALCANCE) chapaCrew(g, en(c.p), c.crew, 6.5, u);
+  for (const m of x.planta ? [] : this.plano.monumentos) { const q = en(m.p); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, m.fuente, 9.5, u); }
   for (const p of this.plano.metros) { const q = en(p); if (Math.hypot(q[0], q[1]) < R) chapaMetro(g, q, 9.5, u); }
-  for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
-  for (const b of x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
+  if (!x.planta) for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
+  for (const b of x.planta ? [] : x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
 
-  for (const m of aMediasEnMinimapa(x.p, x.aMedias)) chapaAMedias(g, m.borde ? alBorde(en(m.p), R - 10 * u) : en(m.p), m, 9.5, u, t);
+  for (const m of x.planta ? [] : aMediasEnMinimapa(x.p, x.aMedias)) chapaAMedias(g, m.borde ? alBorde(en(m.p), R - 10 * u) : en(m.p), m, 9.5, u, t);
 
   const n = alBorde(en([x.p[0], x.p[1] - 1e4]), R - 9 * u);
   punto(g, n, 7, BLANCO, TINTA, u);
