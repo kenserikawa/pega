@@ -102,13 +102,13 @@ test('el gesto mueve solo el brazo derecho y el tronco, y sin peso no cambia nad
 function falso() {
  const hechos: { estado: string; nodos: number; osciladores: number }[] = [];
  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
- const nodo = (c: { nodos: number }) => { c.nodos++; const n: Record<string, unknown> = { connect: (x: unknown) => x, start() {}, stop() {}, gain: param(), frequency: param(), Q: param() }; return n; };
+ const nodo = (c: { nodos: number }) => { c.nodos++; const n: Record<string, unknown> = { connect: (x: unknown) => x, start() {}, stop() {}, gain: param(), frequency: param(), Q: param(), playbackRate: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }; return n; };
  const crear = () => {
   const c = { estado: 'running', nodos: 0, osciladores: 0 };
   hechos.push(c);
   return {
    get state() { return c.estado; }, sampleRate: 8000, currentTime: 0, destination: {},
-   createGain: () => nodo(c), createBiquadFilter: () => nodo(c), createOscillator: () => (c.osciladores++, nodo(c)), createBufferSource: () => nodo(c),
+   createGain: () => nodo(c), createBiquadFilter: () => nodo(c), createOscillator: () => (c.osciladores++, nodo(c)), createBufferSource: () => nodo(c), createDynamicsCompressor: () => nodo(c),
    createBuffer: (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) }),
    suspend: async () => { c.estado = 'suspended'; }, resume: async () => { c.estado = 'running'; }, close: async () => { c.estado = 'closed'; },
   } as unknown as AudioContext;

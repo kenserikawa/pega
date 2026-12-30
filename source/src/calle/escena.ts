@@ -53,6 +53,7 @@ import { Puesto } from './atuendo.ts';
 import { alLlegar, DibujoLatas, LatasCalle } from './latasCalle.ts';
 import { DibujoPizza, Pizza } from './pizza.ts';
 import { kmh } from './velocimetro.ts';
+import { type Efectos, lejosSirena } from './efectos.ts';
 import { golpeDe, pasoDe, type Sonido } from './sonido.ts';
 import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
@@ -291,6 +292,8 @@ export class Escena {
  private pisadas = 0;
  /** Algo suena: un paso (`fuerza` según lo deprisa que va; cómo, según las latas que lleva) o un gesto con la lata. `n`, cuál de la serie. */
  alSonido: ((s: Sonido, fuerza: number, n: number) => void) | null = null;
+ /** Los golpes, las voces y la sirena: aquí se cuenta lo que pasa y él decide qué suena. */
+ fx: Efectos | null = null;
  /** El spray: en cada fotograma a pie de calle, el grosor (mm) de la boquilla con la que se está pintando, o 0. */
  alSpray: ((grosor: number) => void) | null = null;
  /** Las latas que quedan para tirar en esta persecución, la que va por el aire y lo que falta para poder tirar otra. */
@@ -684,7 +687,7 @@ export class Escena {
   // Fuera no te sigue, pero avisa a la patrulla: va a la boca por la que has salido.
   const viene = s.includes('escapa') && !ausente && this.prepararPatrulla().llamar([j.p[0], j.p[1]]);
   if (s.includes('escapa')) v.vigilado = AJUSTES.vigilante.vigilado;
-  if (s.length && !ausente) this.alSigilo?.(s, viene, 'guardia');
+  if (s.length && !ausente) { this.alSigilo?.(s, viene, 'guardia'); this.despistado(s); }
   figura.grupo.visible = this.abajo && this.visor.ve(n.mundo, GUARDIA, v.agente, dt);
   if (figura.grupo.visible) { figura.poner(v.agente, dt); figura.opacidad(this.opacidadEn(v.agente)); }
   if (this.enMetro) {
@@ -1210,6 +1213,7 @@ export class Escena {
   // Abajo del todo la calle se para: ni se ve ni se oye, y a nadie de arriba le importa quien pasa por debajo. La gente es la de la estación.
   // Lo que le quede a la zona vigilada sí corre.
   const gente = this.avanzarGente(dt), ronda = ((!hondo || this.patrulla?.libreDelTodo) && this.avanzarPatrulla(dt)) || gente, vigila = [!hondo && this.avanzarVigilantes(dt), this.avanzarGuardias(dt)].some(x => x);
+  this.fx?.sirena(hondo ? null : lejosSirena(this.patrulla?.estado, this.jugador.p));
   this.avanzarReaparicion(dt);
   if (!hondo) this.ponerAjenos(dt);
   this.ponerBicis();
@@ -1422,6 +1426,7 @@ export class Escena {
   if (que !== 'empujon' && !this.inmune) { this.atropellar(c, g.kmh, que === 'muerto'); return false; }
   // Huyendo delante de él, el golpe es flojo, pero no se puede correr así mucho rato.
   if (rapido && !this.inmune && (this.arrastre += dt) > ARRASTRE) { this.atropellar(c, Math.max(g.kmh, AJUSTES.atropello.empujon), false); return false; }
+  this.fx?.roce(g.kmh);
   const p = moverCuerpo(this.mundo(), j.p, [g.p[0] - j.p[0], g.p[1] - j.p[1]]), v = c.velocidad;
   this.jugador = { ...j, p, v: g.kmh > 0 ? [Math.sin(c.rumbo) * v, Math.cos(c.rumbo) * v] : j.v };
   return rapido;
@@ -1441,6 +1446,7 @@ export class Escena {
   if (c.id >= 0) this.trafico!.golpeado(c.id);
   if (muere) { this.patrulla?.abandonar(); this.dejarloLosVigilantes(); }
   this.encuadrar(encuadreCaida(this.camara.aspect), 500);
+  this.fx?.atropello(kmh);
   this.alAtropello?.('cae', kmh, muere);
  }
 
@@ -1715,9 +1721,11 @@ export class Escena {
    if (s.tipo === 'avisa' && abajo) this.guardia?.v.acudir(this.lugarDelito);
    else if (s.tipo === 'avisa') this.prepararPatrulla().llamar(salidaDe(this.mundo(), this.lugarDelito) ?? this.lugarDelito);
    if (s.tipo === 'escupe') { const { p: q, y, rumbo } = s.quien; this.escupitajos.lanzar([q[0] + Math.sin(rumbo) * 0.3, y + 1.5, q[1] + Math.cos(rumbo) * 0.3], s.blanco!); }
-   if (s.tipo === 'secreta') { this.secreta = s.quien.id; this.prepararPatrulla().secreta(s.quien, [p[0], p[1]]); }
+   if (s.tipo === 'secreta') { this.secreta = s.quien.id; if (this.prepararPatrulla().secreta(s.quien, [p[0], p[1]])) this.fx?.secreta(); }
+   if (s.tipo === 'llama' && !abajo) this.fx?.llaman(colado);
   }
   const gente = x.gente;
+  this.fx?.alTelefono(!abajo && gente.some(a => a.animo === 'llama'));
   for (const [id, q] of this.peatones) {
    if ((!abajo && id === this.secreta) || gente.some(a => a.id === id)) { q.grupo.visible = true; continue; }
    q.grupo.visible = false;
@@ -2217,6 +2225,7 @@ export class Escena {
   if (sucesos.includes('atrapado')) { this.dejarloLosVigilantes(); this.tumbar(e.puestos); }
   if (e.detenido !== null) this.encoger(e.detenido, e.agentes);
   if (sucesos.includes('pillado')) this.llevarASede([p[0], p[1]], e.coche?.p ?? p);
+  if (sucesos.includes('escapas') && !this.perseguido) this.fx?.esquinazo();
   this.alPatrulla?.(e, sucesos);
   return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.motos || !!e.vigilada || !!this.reaparicion;
  }
@@ -2237,6 +2246,7 @@ export class Escena {
  private encoger(detenido: number, agentes: { golpe: number }[]) {
   this.caida = Math.min(1, detenido / 0.45);
   this.golpe = Math.max(0, ...agentes.map(a => a.golpe));
+  this.fx?.porrazos(detenido, agentes.map(a => a.golpe));
  }
 
  // ---------- colarse ----------
@@ -2248,6 +2258,11 @@ export class Escena {
  private get cogido(): boolean { return this.caida > 0 || [...this.vigilantes, ...this.porteros, ...(this.guardia ? [this.guardia] : [])].some(({ v }) => v.detenido !== null); }
  /** Te persigue o te tiene un vigilante. */
  get perseguido(): boolean { return this.vigilantes.some(x => x.v.teSigue) || !!this.guardia?.v.teSigue || this.porteros.some(x => x.v.teSigue); }
+
+ /** Un vigilante o el guardia te ha perdido: si no te sigue nadie más, les has dado esquinazo. */
+ private despistado(s: readonly SucesoVigilante[]) {
+  if ((s.includes('escapa') || s.includes('pierde')) && !this.perseguido && this.patrulla?.estado.fase !== 'persecucion') this.fx?.esquinazo();
+ }
 
  agacharse(): void {
   if (this.modo !== 'calle' || this.trepada || this.bici || this.atropello || this.caida || this.creacion || this.cojera) return;
@@ -2338,7 +2353,9 @@ export class Escena {
  private pedalear(b: NonNullable<Escena['bici']>, o: Orden, dt: number) {
   const { clase } = this.bicis[b.cual], motor = esPatinete(clase), { velocidad, esprinta } = AJUSTES.bici, corre = !motor && o.velocidad === ESPRINTAR, { rumbo } = this.jugador;
   const anda = !b.baja && !!(o.dir[0] || o.dir[1]), dir: Punto = b.baja ? [Math.sin(rumbo), Math.cos(rumbo)] : o.dir, tope = b.baja ? 0 : motor ? AJUSTES.patinete.velocidad : corre ? esprinta : velocidad;
-  const j = this.jugador = pasoRodar(this.mundo(), this.jugador, dir, tope, motor ? RODADAS.patinete : RODADAS.bici, dt), v = Math.hypot(j.v[0], j.v[1]), { delante, detras, radio } = medidasDe(clase);
+  const venia = Math.hypot(this.jugador.v[0], this.jugador.v[1]), rodada = motor ? RODADAS.patinete : RODADAS.bici;
+  const j = this.jugador = pasoRodar(this.mundo(), this.jugador, dir, tope, rodada, dt), v = Math.hypot(j.v[0], j.v[1]), { delante, detras, radio } = medidasDe(clase);
+  this.fx?.pared(venia - v - rodada.frena * dt); // lo que no es frenar, se lo ha quitado algo
   // Cada vuelta de pedales son 6 m; sin pedir nada, se deja ir con los pies quietos.
   if (anda) b.pedal = (b.pedal + (v * dt * 2 * Math.PI) / 6) % (2 * Math.PI);
   b.aprieta = hacia(b.aprieta, anda && corre ? 1 : 0, 0.2, dt);
@@ -2413,7 +2430,7 @@ export class Escena {
     this.prepararPatrulla().retomar({ vigilada: { p: [j.p[0], j.p[1]], cuenta: AJUSTES.vigilante.vigilado }, espera: null });
    }
    const viene = s.includes('escapa') && this.prepararPatrulla().llamar(salidaDe(m, j.p) ?? j.p);
-   if (s.length) this.alSigilo?.(s, viene, 'vigilante');
+   if (s.length) { this.alSigilo?.(s, viene, 'vigilante'); this.despistado(s); }
    figura.grupo.visible = this.visor.ve(m, -50 - k, v.agente, dt);
    if (!figura.grupo.visible) return;
    figura.poner(v.agente, dt);

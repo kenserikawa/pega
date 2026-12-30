@@ -40,6 +40,7 @@ import { type Blanco, cambiarTamano, metrosA, proponer, type Propuesta } from '.
 import { objetoAMano, type SitioObjeto } from './superficies.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Menu } from './Menu.tsx';
+import { Efectos } from './efectos.ts';
 import { Sonidos } from './sonido.ts';
 import { normal } from './teclado.ts';
 import { Castigo } from './castigo.ts';
@@ -438,6 +439,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alCogerLata = (n, cae) => notaUnaVez(cae ? 'no-cabe-lata' : 'lata', cae ? `No cabe otra: se te ha caído una (llevas ${n}).` : `Lata a la mochila: llevas ${n}.`);
    e.alPerderLata = n => notaUnaVez('pierde-lata', `Ibas hasta arriba: se te ha caído una lata (llevas ${n}).`);
    e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
+   e.fx = new Efectos(() => sonidos.current);
    e.alSpray = g => sonidos.current?.rociar(g);
     e.alTren = f => sonidos.current?.traqueteo(f);
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
@@ -617,7 +619,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const pausa = menu && modo === 'calle' && AJUSTES.menu.paraElTiempo && !red;
   const parado = (fase === 'mapa' && AJUSTES.mapa.paraElTiempo && !red) || (fase === 'cuaderno' && AJUSTES.cuaderno.paraElTiempo && !red) || pausa || otra;
   escena.current?.congelar(parado);
-  if (parado) sonidos.current?.traqueteo(0); // sin fotogramas, nadie más lo cortaría
+  if (parado) { sonidos.current?.traqueteo(0); sonidos.current?.sirena(0); } // sin fotogramas, nadie más lo cortaría
   escena.current?.sentarse(fase === 'cuaderno');
   callar.current = pausa || otra;
   sonidos.current?.alVer();
