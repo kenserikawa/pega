@@ -353,3 +353,17 @@ test('Vida: al acercarse a una bandada, echa a volar', async () => {
  assert.ok(new THREE.Vector3().setFromMatrixPosition(m).y > suelo + 1, 'ya va por el aire');
  vida.destruir();
 });
+
+test('Vida: al pintar junto a un coche aparcado, no se dibuja; al acabar, vuelve', async () => {
+ const coche = { p: [103, 96] as Punto, rumbo: 0, hondo: false }, lejano = { ...coche, p: [100, 96 + AJUSTES.vida.aparta + 5] as Punto };
+ const { vida, mallas } = montar(() => Promise.resolve(respuesta(compactarVida({ ...vidaVacia(), coches: [coche, lejano] }))));
+ vida.trabajar(null, null);
+ await tic();
+ todo(vida, AQUI);
+ const dos = tris({ coches: [coche, lejano] });
+ assert.equal(triangulos(mallas()[0]), dos);
+ vida.despejar(AQUI);
+ assert.equal(triangulos(mallas()[0]), tris({ coches: [lejano] }));
+ vida.despejar(null);
+ assert.equal(triangulos(mallas()[0]), dos);
+});

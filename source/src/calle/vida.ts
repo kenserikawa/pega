@@ -79,6 +79,8 @@ export class Vida {
  private chocan = false;
  /** Alrededor de dónde están hechas las mallas. */
  private centro: Punto | null = null;
+ /** Dónde se está pintando o pegando: los coches de alrededor no se dibujan. */
+ private hueco: Punto | null = null;
  /** La geometría de cerca del centro que viene, hecha en un trabajo anterior: las dos se cambian a la vez. */
  private a_medias: { centro: Punto; cerca: THREE.BufferGeometry } | null = null;
  private preguntada: number | null = null;
@@ -137,7 +139,8 @@ export class Vida {
  }
 
  private geometria(centro: Punto, desde: number, hasta: number, detalle: boolean): THREE.BufferGeometry {
-  const d = filtrarVidaDe(this.trozos, centro, desde, hasta);
+  const d = filtrarVidaDe(this.trozos, centro, desde, hasta), hueco = this.hueco;
+  if (hueco) d.coches = d.coches.filter(c => lejos(c.p, hueco) >= AJUSTES.vida.aparta);
   const g = geometriaVida(d, this.grafico.terreno, detalle);
   g.computeBoundingSphere(); // ya, al montar: si no, lo hace el primer fotograma en que se ve
   return g;
@@ -187,6 +190,17 @@ export class Vida {
    this.despues(() => { if (!this.destruida && !this.vencida) { this.vencida = true; this.avisar(); } }, AJUSTES.vida.espera * 1000);
   }
   return this.vencida = this.ahora() - this.preguntada >= AJUSTES.vida.espera;
+ }
+
+ /** Quita de la vista los coches aparcados junto a `p`, donde se va a pintar o a pegar; con null, vuelven. Siguen chocando. */
+ despejar(p: Punto | null) {
+  if (this.hueco === p || (p && this.hueco && lejos(p, this.hueco) < 0.01)) return;
+  const toca = [p, this.hueco].some(h => h && this.datos?.coches.some(c => lejos(c.p, h) < AJUSTES.vida.aparta));
+  this.hueco = p;
+  if (!toca || !this.centro) return;
+  this.a_medias?.cerca.dispose();
+  this.a_medias = null;
+  this.poner(this.cerca, this.geometria(this.centro, -1, AJUSTES.vida.sombra, true));
  }
 
  /** Desde p, a pie de calle, se ve; desde el aire (null), no. Al subir no hace falta llamarla: animar sin jugador ya la oculta. */

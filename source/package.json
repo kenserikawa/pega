@@ -6,6 +6,7 @@
     "datos:descargar": "node --experimental-strip-types datos/descargar.ts",
     "datos:zona": "node --experimental-strip-types datos/zona.ts",
     "datos:recintos": "node --experimental-strip-types datos/recintos.ts",
+    "datos:aparcamientos": "node --experimental-strip-types datos/aparcamientos.ts",
     "datos:vida": "node --experimental-strip-types datos/vida.ts"
   },
   "private": true,

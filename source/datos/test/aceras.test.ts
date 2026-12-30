@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Calle, Edificio, Pegable, Poligono, Punto } from '../lib/tipos.ts';
-import { calcularAceras } from '../lib/aceras.ts';
+import { abrirBandas, calcularAceras } from '../lib/aceras.ts';
 import { dentroDePoligono } from '../lib/plano.ts';
 
 const LIMITE: Punto[] = [[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]];
@@ -107,4 +107,14 @@ test('junto al borde, la acera solo se ensancha lo justo para el poste', () => {
  assert.ok(que(aceras, [50, 46.4]) >= 0);
  assert.equal(que(aceras, [50, 46.9]), -1);
  assert.equal(que(aceras, [70, 46.2]), -1); // a 30 cm del borde ya está en la acera: no hace falta
+});
+
+test('abrirBandas: la acera se retira hasta la banda en una calle con tráfico; en una peatonal, no', () => {
+ const calle = (id: string, x: number, peatonal: boolean) => ({ id, nombre: id, eje: [[x, 0], [x, 100]] as Punto[], ancho: 8, sentido: 'doble' as const, peatonal });
+ const z = { calles: [calle('c', 0, false), calle('p', 100, true)], pegables: [], aceras: [[[[4, 0], [150, 0], [150, 100], [4, 100]]]] as Poligono[], peatonales: [] };
+ const en = (x: number, l: Poligono[]) => l.some(a => dentroDePoligono([x, 50], a));
+ const { aceras } = abrirBandas(z, [[[6, 40], [8, 40], [8, 60], [6, 60]], [[102, 40], [104, 40], [104, 60], [102, 60]]]);
+ assert.ok(!en(7, aceras) && !en(5, aceras), 'ni la banda ni lo que la separa de la calzada');
+ assert.ok(en(9, aceras) && en(103, aceras));
+ assert.ok(aceras.some(a => dentroDePoligono([5, 20], a)), 'fuera de la banda, como estaba');
 });

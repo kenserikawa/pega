@@ -3,7 +3,8 @@
 // Sin WebGL (sirve en Node).
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { type DatosVida, type Local, ORIENTADOS, type Orientado, PUNTOS, type Talla, type TipoLocal, TOLDO, vidaVacia } from '../../datos/lib/vida.ts';
+import { BORDILLO } from '../../datos/lib/plano.ts';
+import { type CocheAparcado, type DatosVida, type Local, ORIENTADOS, type Orientado, PUNTOS, type Talla, type TipoLocal, TOLDO, vidaVacia } from '../../datos/lib/vida.ts';
 import { AJUSTES } from './ajustes.ts';
 import { azar, hash } from './casas.ts';
 import { claveTrozo } from './geometria.ts';
@@ -11,6 +12,7 @@ import type { Obstaculo } from './mundo.ts';
 import { BLANCO, CALZADA, CANTO, SOMBRA, TINTA } from './paleta.ts';
 import { uvPictograma, uvRayas } from './pictogramas.ts';
 import type { Terreno } from './terreno.ts';
+import { RUEDA, SILUETAS } from './turismo.ts';
 
 /** Donde apunta en la textura todo lo que no lleva dibujo: el centro de su última celda, que es blanca. */
 export const UV_BLANCO: [number, number] = (([u0, v0, u1, v1]) => [(u0 + u1) / 2, (v0 + v1) / 2] as [number, number])(uvPictograma(null));
@@ -37,6 +39,7 @@ const SOLAPE = 0.2, HUNDIDO = 0.15, ALCORQUE = { radio: 0.6, sobre: 0.012 };
 const CHOQUE = { tronco: 0.2, poste: 0.25, banco: { r: 0.35, en: [-0.6, 0, 0.6] }, bicis: { r: 0.3, en: [-0.5, 0.5] }, mesa: { r: 0.35, en: [-0.5, 0, 0.5] },
  contenedor: { r: 0.55, en: [-0.25, 0.25] }, kiosco: { r: 0.95, en: [-0.3, 0.3] }, moto: { r: 0.3, en: [0], fondos: [-0.6, 0, 0.6] },
  // De la marquesina, el panel del fondo y los dos postes: se puede entrar debajo.
+ coche: { r: 0.92, en: [0], fondos: [-1.25, 0, 1.25] },
  panel: { r: 0.2, en: [-1.4, -1.05, -0.7, -0.35, 0, 0.35, 0.7, 1.05, 1.4], fondos: [-0.5] }, postes: { r: 0.1, en: [-1.5, 1.5], fondos: [0.5] } };
 /**
  * El toldo de un local, sobre la acera de su vano: de `pared` (donde nace, bajo la imposta y un dedo `dentro` de la pared para que
@@ -118,6 +121,14 @@ class Obra {
   this.base.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, giro, 0)), _s.set(1, 1, 1));
  }
 
+ /** Lo mismo para algo largo, inclinado como la cuesta: `medio`, de su centro a donde apoya, a lo ancho y a lo largo; `baja`, lo que queda por debajo de la acera. */
+ enCuesta(x: number, z: number, giro: number, [a, l]: [number, number], t: Terreno, baja: number) {
+  const s = Math.sin(giro), c = Math.cos(giro), alto = (i: number, f: number) => t.cota(x + c * i * a + s * f * l, z - s * i * a + c * f * l) - baja;
+  const [di, dd, ti, td] = [alto(1, 1), alto(-1, 1), alto(1, -1), alto(-1, -1)];
+  const frente = new THREE.Vector3(s, (di + dd - ti - td) / (4 * l), c).normalize(), lado = new THREE.Vector3(c, (di + ti - dd - td) / (4 * a), -s), arriba = frente.clone().cross(lado).normalize();
+  this.base.makeBasis(lado.crossVectors(arriba, frente), arriba, frente).setPosition(x, (di + dd + ti + td) / 4, z);
+ }
+
  /** Una plantilla escalada a (sx, sy, sz), girada (primero en y, luego en x y en z) y llevada a (x, y, z) de la base. */
  pieza(pl: Plantilla, c: THREE.Color, [x, y, z]: number[], [sx, sy, sz]: number[], ry = 0, rz = 0, rx = 0) {
   const m = _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'ZXY')), _s.set(sx, sy, sz)).premultiply(this.base).elements;
@@ -166,6 +177,18 @@ class Obra {
    this.col[o + i * 3] = c.r; this.col[o + i * 3 + 1] = c.g; this.col[o + i * 3 + 2] = c.b;
    if (uv) { this.uv[u + i * 2] = k === 1 || k === 2 ? uv[2] : uv[0]; this.uv[u + i * 2 + 1] = k >= 2 ? uv[3] : uv[1]; }
   });
+ }
+
+ /**
+  * Un perfil convexo, [hacia delante, hacia arriba] y de delante atrás por encima, con `a` metros a cada lado: los dos costados y, de cada arista, su cara,
+  * del color que diga `tapa` (la de abajo, que no se ve, no va).
+  */
+ perfil(c: THREE.Color, l: [number, number][], a: number, tapa: (i: number) => THREE.Color = () => c) {
+  for (const x of [a, -a]) {
+   const q = (x > 0 ? [...l].reverse() : l).map(([z, y]) => [x, y, z]);
+   for (let i = 1; i + 1 < q.length; i += 2) this.cara(c, q[0], q[i], q[i + 1], q[Math.min(i + 2, q.length - 1)]);
+  }
+  for (let i = 0; i + 1 < l.length; i++) { const [z0, y0] = l[i], [z1, y1] = l[i + 1]; this.cara(tapa(i), [-a, y0, z0], [a, y0, z0], [a, y1, z1], [-a, y1, z1]); }
  }
 
  geometria(): THREE.BufferGeometry {
@@ -318,6 +341,27 @@ function moto(o: Obra, m: Orientado, t: Terreno) {
  o.pieza(caja(), C.tinta, [0, 1.05, 0.48], [0.64, 0.04, 0.04]);
 }
 
+/** Un coche aparcado: las siluetas del tráfico, con las lunas en tinta, sin luces y sin nadie. De lejos, sin ruedas ni ventanillas. */
+function cocheAparcado(o: Obra, m: CocheAparcado, t: Terreno, detalle: boolean) {
+ const rnd = suerte(m.p), furgoneta = rnd() < 0.2, s = SILUETAS[furgoneta ? 1 : 0], c = [C.blanco, C.sombra, C.calzada, C.canto][Math.floor(rnd() * 4)];
+ o.enCuesta(m.p[0], m.p[1], m.rumbo, [RUEDA.x, RUEDA.z], t, m.hondo ? BORDILLO : 0);
+ o.perfil(c, s.carroceria, 0.9);
+ // El parabrisas y la luneta, en tinta; la furgoneta va cerrada por detrás.
+ o.perfil(c, s.cabina, s.ancho, i => (i === 0 || (i === 2 && !furgoneta) ? C.tinta : c));
+ if (!detalle) return;
+ for (const l of s.lunas) for (const x of [1, -1]) { const q = (x > 0 ? [...l].reverse() : l).map(([z, y]) => [x * (s.ancho + 0.01), y, z]); o.cara(C.tinta, q[0], q[1], q[2], q[3]); }
+ for (const x of [1, -1]) for (const z of [RUEDA.z, -RUEDA.z]) {
+  o.pieza(tubo(8), C.tinta, [x > 0 ? 0.92 : -0.72, RUEDA.radio, z], [RUEDA.radio, 0.2, RUEDA.radio], 0, Math.PI / 2);
+  o.pieza(tapa(8), C.tinta, [x * 0.92, RUEDA.radio, z], [RUEDA.radio, 1, RUEDA.radio], 0, (-x * Math.PI) / 2);
+  o.pieza(tapa(6), C.canto, [x * 0.93, RUEDA.radio, z], [0.19, 1, 0.19], 0, (-x * Math.PI) / 2);
+ }
+ // Los faros y los pilotos, apagados.
+ for (const x of [-0.68, 0.68]) {
+  o.cara(C.canto, [x - 0.16, 0.36, 2.16], [x + 0.16, 0.36, 2.16], [x + 0.16, 0.49, 2.16], [x - 0.16, 0.49, 2.16]);
+  o.cara(C.tinta, [x + 0.15, 0.48, -2.16], [x - 0.15, 0.48, -2.16], [x - 0.15, 0.62, -2.16], [x + 0.15, 0.62, -2.16]);
+ }
+}
+
 /** Un contenedor de reciclaje: la cuba, la tapa y la boca, hacia la calle. */
 function contenedor(o: Obra, m: Orientado, t: Terreno, detalle: boolean) {
  o.en(m.p[0], t.cota(m.p[0], m.p[1]), m.p[1], m.rumbo);
@@ -359,11 +403,12 @@ function marquesina(o: Obra, m: Orientado, t: Terreno, detalle: boolean) {
 /**
  * Todo lo de `d`, en una geometría sin índice con posición, normal, color y UV (casi todas a UV_BLANCO: solo llevan dibujo las
  * banderolas y los toldos a rayas). Sin `detalle` (lo que queda lejos): los árboles, con la misma copa, el tronco de tres
- * caras y sin alcorque, y el bulto de lo más grande (contenedores, kioscos y marquesinas), para que no aparezca de golpe.
+ * caras y sin alcorque, y el bulto de lo más grande (coches, contenedores, kioscos y marquesinas), para que no aparezca de golpe.
  */
 export function geometriaVida(d: DatosVida, t: Terreno, detalle = true): THREE.BufferGeometry {
  const o = new Obra();
  d.arboles.forEach((p, i) => arbol(o, p, d.tallas[i], t, detalle));
+ for (const m of d.coches) cocheAparcado(o, m, t, detalle);
  for (const m of d.contenedores) contenedor(o, m, t, detalle);
  for (const m of d.kioscos) kiosco(o, m, t, detalle);
  for (const m of d.marquesinas) marquesina(o, m, t, detalle);
@@ -389,7 +434,7 @@ export function obstaculosVida(d: DatosVida): Obstaculo[] {
  return [...d.arboles.map(uno(CHOQUE.tronco)), ...d.bancos.flatMap(b => fila(b, CHOQUE.banco)), ...d.papeleras.map(uno(CHOQUE.poste)),
   ...d.buses.map(uno(CHOQUE.poste)), ...d.bicis.flatMap(b => fila(b, CHOQUE.bicis)), ...d.fuentes.map(uno(CHOQUE.poste)), ...d.mesas.flatMap(m => fila(m, CHOQUE.mesa)),
   ...d.motos.flatMap(m => fila(m, CHOQUE.moto)), ...d.contenedores.flatMap(m => fila(m, CHOQUE.contenedor)), ...d.buzones.map(m => uno(CHOQUE.poste)(m.p)),
-  ...d.kioscos.flatMap(m => fila(m, CHOQUE.kiosco)), ...d.marquesinas.flatMap(m => [...fila(m, CHOQUE.panel), ...fila(m, CHOQUE.postes)])];
+  ...d.kioscos.flatMap(m => fila(m, CHOQUE.kiosco)), ...d.marquesinas.flatMap(m => [...fila(m, CHOQUE.panel), ...fila(m, CHOQUE.postes)]), ...d.coches.flatMap(m => fila(m, CHOQUE.coche))];
 }
 
 export type TrozoVida = { caja: [Punto, Punto]; datos: DatosVida };
@@ -407,6 +452,7 @@ export function trocearVida(d: DatosVida, lado: number): TrozoVida[] {
  for (const k of ORIENTADOS) for (const o of d[k]) de(o.p)[k].push(o);
  for (const k of PUNTOS) for (const p of d[k]) de(p)[k].push(p);
  for (const l of d.locales) de(l.p).locales.push(l);
+ for (const c of d.coches) de(c.p).coches.push(c);
  return [...trozos.values()];
 }
 
@@ -417,6 +463,7 @@ export function filtrarVida(d: DatosVida, vale: (p: Punto) => boolean): DatosVid
  for (const k of ORIENTADOS) v[k] = d[k].filter(o => vale(o.p));
  for (const k of PUNTOS) v[k] = d[k].filter(vale);
  v.locales = d.locales.filter(l => vale(l.p));
+ v.coches = d.coches.filter(c => vale(c.p));
  return v;
 }
 
@@ -424,7 +471,7 @@ export function filtrarVida(d: DatosVida, vale: (p: Punto) => boolean): DatosVid
 export function unirVida(partes: DatosVida[]): DatosVida {
  const v = vidaVacia();
  for (const d of partes) {
-  v.arboles.push(...d.arboles); v.tallas.push(...d.tallas); v.locales.push(...d.locales);
+  v.arboles.push(...d.arboles); v.tallas.push(...d.tallas); v.locales.push(...d.locales); v.coches.push(...d.coches);
   for (const k of ORIENTADOS) v[k].push(...d[k]);
   for (const k of PUNTOS) v[k].push(...d[k]);
  }

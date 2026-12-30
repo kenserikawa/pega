@@ -15,14 +15,17 @@ export type Talla = 0 | 1 | 2;
 /** Lo que ocupa más que un punto y se comprueba por su huella (HUELLAS, en montarVida.ts). Mira hacia la calle. */
 export const MUEBLES = ['motos', 'contenedores', 'buzones', 'kioscos', 'marquesinas'] as const;
 export type Mueble = (typeof MUEBLES)[number];
+/** Un coche aparcado. `hondo`: en la calzada, un bordillo por debajo de la acera. */
+export type CocheAparcado = Orientado & { hondo: boolean };
 /** `tallas`: la de cada árbol, en el orden de `arboles`. */
-export type DatosVida = { version: 1; arboles: Punto[]; tallas: Talla[]; bancos: Orientado[]; papeleras: Punto[]; metros: Punto[]; buses: Punto[]; bicis: Orientado[]; fuentes: Punto[]; locales: Local[]; mesas: Orientado[] } & Record<Mueble, Orientado[]>;
+export type DatosVida = { version: 1; arboles: Punto[]; tallas: Talla[]; bancos: Orientado[]; papeleras: Punto[]; metros: Punto[]; buses: Punto[]; bicis: Orientado[]; fuentes: Punto[]; locales: Local[]; mesas: Orientado[]; coches: CocheAparcado[] } & Record<Mueble, Orientado[]>;
 /**
  * El fichero: cada lista, una fila de enteros. Los puntos, en decímetros y como diferencia con el anterior (x, z); los orientados
  * añaden el rumbo en grados; los locales, además, el tipo (su número en TIPOS_LOCAL) más 16 si tienen terraza y más 32 por cada
- * decímetro de ancho de su toldo. Las tallas, tal cual.
+ * decímetro de ancho de su toldo. Las tallas, tal cual. Los
+ * coches aparcados, tras el rumbo, 1 si están en la calzada y 0 si no.
  */
-export type VidaCompacta = { version: 1; arboles: number[]; tallas: number[]; bancos: number[]; papeleras: number[]; metros: number[]; buses: number[]; bicis: number[]; fuentes: number[]; locales: number[]; mesas: number[] } & Record<Mueble, number[]>;
+export type VidaCompacta = { version: 1; arboles: number[]; tallas: number[]; bancos: number[]; papeleras: number[]; metros: number[]; buses: number[]; bicis: number[]; fuentes: number[]; locales: number[]; mesas: number[]; coches: number[] } & Record<Mueble, number[]>;
 
 /** Las listas de puntos sueltos (los árboles, aparte: llevan su talla) y las de lo que mira hacia un lado. */
 export const PUNTOS = ['papeleras', 'metros', 'buses', 'fuentes'] as const, ORIENTADOS = ['bancos', 'bicis', 'mesas', ...MUEBLES] as const;
@@ -30,7 +33,7 @@ const TERRAZA = 16, ANCHO = 32;
 
 export const gradosARumbo = (g: number): number => (g * Math.PI) / 180;
 export const rumboAGrados = (r: number): number => ((Math.round((r * 180) / Math.PI) % 360) + 360) % 360;
-export const vidaVacia = (): DatosVida => ({ version: 1, arboles: [], tallas: [], bancos: [], papeleras: [], metros: [], buses: [], bicis: [], fuentes: [], locales: [], mesas: [], motos: [], contenedores: [], buzones: [], kioscos: [], marquesinas: [] });
+export const vidaVacia = (): DatosVida => ({ version: 1, arboles: [], tallas: [], bancos: [], papeleras: [], metros: [], buses: [], bicis: [], fuentes: [], locales: [], mesas: [], motos: [], contenedores: [], buzones: [], kioscos: [], marquesinas: [], coches: [] });
 
 function compactar<T>(lista: T[], punto: (x: T) => Punto, mas: (x: T) => number[]): number[] {
  const fila: number[] = [];
@@ -60,6 +63,7 @@ export function compactarVida(v: DatosVida): VidaCompacta {
  c.tallas = [...v.tallas];
  for (const k of ORIENTADOS) c[k] = compactar(v[k], o => o.p, o => [rumboAGrados(o.rumbo)]);
  c.locales = compactar(v.locales, l => l.p, l => [rumboAGrados(l.rumbo), TIPOS_LOCAL.indexOf(l.tipo) + (l.terraza ? TERRAZA : 0) + ANCHO * Math.round(l.ancho * 10)]);
+ c.coches = compactar(v.coches, x => x.p, x => [rumboAGrados(x.rumbo), x.hondo ? 1 : 0]);
  return c;
 }
 
@@ -78,5 +82,6 @@ export function expandirVida(x: unknown): DatosVida {
   if (ancho < 0.5 || ancho > TOLDO.ancho) throw new Error(`Fichero de vida: un toldo de ${ancho} m`);
   return { p, rumbo: gradosARumbo(g), tipo, terraza: t % ANCHO >= TERRAZA, ancho };
  });
+ v.coches = expandir(c.coches ?? [], 4, 'coches', (p, [g, h]) => ({ p, rumbo: gradosARumbo(g), hondo: h === 1 }));
  return v;
 }

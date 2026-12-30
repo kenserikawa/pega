@@ -2535,6 +2535,8 @@ export class Escena {
     if (this.despierta) this.pedirDibujo();
    }
    if (this.posteres.animar(ahora)) this.pedirDibujo();
+   const obra = (this.creacion ?? this.pegado)?.sitio, pared = obra && enMundo(obra.tramo, obra.s, obra.y, 0).centro;
+   this.vida.despejar(pared ? [pared[0], pared[2]] : null);
    if (!(this.modo === 'calle' && this.enLoHondo) && this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
   }
   if (this.piezas.preparar()) this.pedirDibujo();

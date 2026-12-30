@@ -16,7 +16,8 @@ import { MUROS } from '../calle/soportes.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const M = crearMundo(zonaReal(), VALLAS, RECINTOS, MUROS), DT = 1 / 60;
-ponerObstaculos(M, [...obstaculosMonumentos([...MONUMENTOS, ...FUENTES]), ...obstaculosBocas(), ...obstaculosVida(sinBocas(expandirVida(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana-vida.json', import.meta.url), 'utf8')))))]);
+const VIDA = sinBocas(expandirVida(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana-vida.json', import.meta.url), 'utf8'))));
+ponerObstaculos(M, [...obstaculosMonumentos([...MONUMENTOS, ...FUENTES]), ...obstaculosBocas(), ...obstaculosVida(VIDA)]);
 
 /** Tú, quieto y pegado a la boca; la policía, a la vista por todos los lados. */
 function* casos() {
@@ -40,5 +41,16 @@ test('un policía solo rodea la boca y te coge', () => {
 test('y los dos de una patrulla, también', () => {
  const mal: string[] = [];
  for (const { que, yo, el } of casos()) { const x = new Persecucion(M, yo); x.mirar(yo, 0, true); x.bajar({ p: el, rumbo: 0 }); if (!coge(x, yo)) mal.push(que); }
+ assert.deepEqual(mal, []);
+});
+
+test('una fila de coches aparcados no es un escondite', () => {
+ const mal: string[] = []; let n = 0;
+ for (const c of VIDA.coches.filter((_, i) => i % 4 === 0)) for (const l of [-1, 1]) {
+  const en = (x: number, z: number): Punto => [c.p[0] + x * Math.cos(c.rumbo) + z * Math.sin(c.rumbo), c.p[1] - x * Math.sin(c.rumbo) + z * Math.cos(c.rumbo)], yo = en(l * 1.3, 0), el = en(-l * 1.4, 9), d = Math.hypot(yo[0] - el[0], yo[1] - el[1]);
+  if (!libre(M, yo) || !libre(M, el) || estorbo(M, yo, 0.28) || estorbo(M, el, 0.3) || vistaLibre(M, el, yo, d) < d - 0.5) continue;
+  n++; const x = new Persecucion(M, yo); x.mirar(yo, 0, true); x.desde(crearJugador(M, el, 0)); if (!coge(x, yo)) mal.push(`${c.p}, lado ${l}`);
+ }
+ assert.ok(n > 25, `${n} casos`);
  assert.deepEqual(mal, []);
 });

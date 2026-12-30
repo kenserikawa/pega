@@ -164,9 +164,11 @@ export const AJUSTES = {
  /**
   * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,
   * los muebles y dando sombra (el mapa de sombras no llega más lejos); se rehace al andar `paso` metros. Al bajar a la calle se espera al fichero `espera` segundos como mucho.
+  Mientras se pinta o se pega no se dibujan
+  * los coches aparcados a menos de `aparta` metros del sitio: taparían la pared a la cámara.
   */
  vida: {
-  vista: 130, sombra: 75, paso: 15, espera: 2.5,
+  vista: 130, sombra: 75, paso: 15, espera: 2.5, aparta: 6,
   /**
    * Lo que cambia de un árbol a otro, además de la escala y el porte: el `tronco` mide entre esas veces el de su talla y se `inclina` hasta esos radianes;
    * `otroBulto`, cuántos (tanto por uno, por talla) llevan un bulto más en la copa; `ramas`, a cuántos se les ven dos ramas de cerca;

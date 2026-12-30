@@ -34,7 +34,7 @@ async function main() {
  }
  const osm = JSON.parse(await readFile(crudo, 'utf8')) as { elements: ElementoOsm[] };
  const zona = expandirZona(JSON.parse(await readFile(`${ZONAS}malasana.json`, 'utf8')));
- const { vida, quitados, fuera } = montarVida(osm, zona);
+ const { vida, quitados, fuera } = montarVida(osm, zona, JSON.parse(await readFile(new URL('./aparcamientos.json', import.meta.url), 'utf8')));
  const pegas = validarVida(vida, zona);
  if (pegas.length) throw new Error(`La vida montada no vale:\n ${pegas.slice(0, 20).join('\n ')}`);
  const texto = JSON.stringify(compactarVida(vida)) + '\n', peso = gzipSync(texto, { level: 9 }).length;

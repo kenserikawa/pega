@@ -311,3 +311,25 @@ test('de lejos, de los muebles solo se ve el bulto de los más grandes', () => {
  assert.deepEqual([n({ motos: [EN] }), n({ buzones: [EN] })], [0, 0]);
  assert.deepEqual([n({ contenedores: [EN] }), n({ kioscos: [EN] }), n({ marquesinas: [EN] })], [12, 24, 24]);
 });
+
+test('un coche aparcado: pocos triángulos, de la paleta, sobre su suelo e inclinado con la cuesta', () => {
+ const cuesta: Terreno = { llano: false, cota: (_x, z) => 0.1 * z, base: () => 0 }, paleta = [BLANCO, SOMBRA, CALZADA, TINTA, CANTO];
+ for (let k = 0; k < 12; k++) {
+  const x = { p: [k * 3.1, 0] as Punto, rumbo: 0, hondo: false }, g = geometriaVida(con({ coches: [x] }), LLANO), c = caja(g), col = g.getAttribute('color');
+  assert.ok(triangulos(g) <= 180, `${triangulos(g)}`);
+  assert.ok(Math.abs(c.min.y) < 0.03 && c.max.y > 1.4 && c.max.y < 1.85 && c.max.z - c.min.z < 4.4 && c.max.x - c.min.x < 1.9);
+  for (let i = 0; i < col.count; i++) assert.ok(paleta.some(h => esColor(col, i, h)));
+  assert.ok(Math.abs(caja(geometriaVida(con({ coches: [{ ...x, hondo: true }] }), LLANO)).min.y - c.min.y + 0.14) < 1e-6, 'en la calzada, un bordillo más abajo');
+  const p = geometriaVida(con({ coches: [x] }), cuesta).getAttribute('position');
+  for (let i = 0; i < p.count; i++) assert.ok(p.getY(i) - 0.1 * p.getZ(i) > -0.03, 'nada bajo el suelo');
+  assert.ok(triangulos(geometriaVida(con({ coches: [x] }), LLANO, false)) <= 40);
+ }
+ assert.equal(obstaculosVida(con({ coches: [{ ...EN, hondo: false }] })).length, 3);
+});
+
+test('las caras de un coche miran hacia fuera', () => {
+ const g = geometriaVida(con({ coches: [{ p: [0, 0], rumbo: 0, hondo: false }] }), LLANO, false), p = g.getAttribute('position'), n = g.getAttribute('normal');
+ for (let i = 0; i < p.count; i++) if (Math.abs(n.getX(i)) > 0.99) assert.ok(Math.sign(n.getX(i)) === Math.sign(p.getX(i)));
+ let arriba = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.39 && Math.abs(n.getX(i)) < 0.1) { assert.ok(n.getY(i) > 0); arriba++; }
+ assert.ok(arriba > 0);
+});
