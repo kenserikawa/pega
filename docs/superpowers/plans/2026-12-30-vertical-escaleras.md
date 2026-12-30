@@ -1,6 +1,6 @@
 Aprobadas por Ken el 30-12: las 8 y los aleros A, B y C; borde, 2 m.
 
-# Escaleras y aleros: propuesta para que la apruebe Ken
+# Escaleras y aleros: las elegidas (aprobadas por Ken el 30-12)
 
 Ocho escaleras, tres aleros y tres escaleras de reserva (una, con su alero). Las ocho y los aleros A, B y C están en `ajustes.ts` (`vertical.escaleras` y `vertical.aleros`); las reservas y el alero D, solo en la herramienta. El mapa, con cada isla en color: [2026-12-30-vertical-escaleras.svg](2026-12-30-vertical-escaleras.svg) (se abre en el navegador).
 
@@ -105,4 +105,4 @@ Lo hace la herramienta con el código del juego. Distancias desde el pie de la e
 
 ## Cómo se eligieron
 
-`source/herramientas/elegir-escaleras.ts` encuentra 1.423 fachadas que cumplen, de 975 edificios. En 245 la isla pasa de 100 m² y no tiene tejados hundidos; sin argumentos, las lista de la más cercana al inicio a la más alejada de las ya puestas. De ahí salen las ocho, a mano, para que haya variedad de tamaño y altura y queden repartidas: el orden automático se va a los bordes del barrio. Con otra elección, se cambia `PROPUESTA` en la herramienta y `--material` rehace las tablas y el mapa.
+`source/herramientas/elegir-escaleras.ts` encuentra 1.423 fachadas que cumplen, de 975 edificios. En 245 la isla pasa de 100 m² y no tiene tejados hundidos; sin argumentos, las lista de la más cercana al inicio a la más alejada de las ya puestas. De ahí salen las ocho, a mano, para que haya variedad de tamaño y altura y queden repartidas: el orden automático se va a los bordes del barrio. Con otra elección, se cambian `AJUSTES.vertical.escaleras` y `aleros` en `ajustes.ts` y `--material` rehace las tablas y el mapa.
