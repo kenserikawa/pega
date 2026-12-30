@@ -4,7 +4,7 @@ import { AJUSTES } from './ajustes.ts';
 import { seSolapanEnAlto, medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, clave, cruzaValla, estorbo, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
-import { ALCANCE, aLaVista, altoDePared, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, susTramos, type Tramo } from './pared.ts';
+import { ALCANCE, aLaVistaSinEscaleras, altoDePared, enMundo, franjasDe, MARGEN, type Medidas, type Sitio, sitioTocado, susTramos, type Tramo } from './pared.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { esMuro } from './soportes.ts';
 import type { Tam } from './tamano.ts';
@@ -130,13 +130,9 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
   const ancho = esMuro(x.t.edificio) && !fija ? Math.min(AJUSTES.zona.ancho, alCm(x.t.largo - 2 * MARGEN - 0.005)) : AJUSTES.zona.ancho, hueco = ancho / 2 + MARGEN;
   if (x.t.largo < 2 * hueco || (!nivel && x.t.altura < abajo + alto)) continue;
   // El trozo de fachada de una escalera de incendios no se pinta: la zona se queda a un lado.
-  const escaleras = m.escaleras?.filter(e => e.tramo.edificio === x.t.edificio && e.tramo.indice === x.t.indice) ?? [], mitad = AJUSTES.vertical.anchoEscalera / 2, pisa = (q: number, mide: number) => escaleras.some(e => Math.abs(e.s - q) < (AJUSTES.vertical.anchoEscalera + mide) / 2 - 1e-9);
-  const vista = aLaVista(m, x.t, x.s, anchoMax + 2 * MARGEN + (escaleras.length && 2 * mitad));
+  const franjas = franjasDe(m, x.t), pisa = (q: number, mide: number) => franjas.some(([a, b]) => q + mide / 2 > a + 1e-9 && q - mide / 2 < b - 1e-9);
+  const vista = aLaVistaSinEscaleras(m, x.t, x.s, anchoMax + 2 * MARGEN);
   if (!vista) continue;
-  for (const { s } of escaleras) {
-   const izq = s - mitad, der = s + mitad, alla = x.s > izq && x.s < der ? vista[1] - der > izq - vista[0] : s < x.s; // justo delante de ella, al lado con más sitio
-   if (alla) vista[0] = Math.max(vista[0], der); else vista[1] = Math.min(vista[1], izq);
-  }
   if (vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
   const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
   if (!cabeEn(x.t, s)) continue;
@@ -234,8 +230,10 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
  const borde = medidas(sitio).ancho / 2, l = borde + A_UN_LADO, z = A_UN_PASO;
  const sitios = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)];
- const { a, largo } = sitio.tramo, enSuPared = (p: Punto) => { const s = Math.abs((p[0] - a[0]) * n[1] - (p[1] - a[1]) * n[0]); return s > MEDIO_CUERPO && s < largo - MEDIO_CUERPO; };
- const pies = dondeQuepa(m, desde, y === undefined ? sitios : sitios.filter(enSuPared), y);
+ const { a, largo } = sitio.tramo, enS = (p: Punto) => Math.abs((p[0] - a[0]) * n[1] - (p[1] - a[1]) * n[0]), enSuPared = (p: Punto) => enS(p) > MEDIO_CUERPO && enS(p) < largo - MEDIO_CUERPO;
+ // Entre los hierros de una escalera, no: en la calle, solo si no hay otro sitio.
+ const franjas = franjasDe(m, sitio.tramo), entreHierros = (p: Punto) => franjas.some(([de, hasta]) => enS(p) > de - MEDIO_CUERPO && enS(p) < hasta + MEDIO_CUERPO), fuera = sitios.filter(p => !entreHierros(p));
+ const pies = dondeQuepa(m, desde, y === undefined ? [...fuera, ...sitios.filter(entreHierros)] : fuera.filter(enSuPared), y);
  const rumbo = Math.atan2(-n[0], -n[1]), mira: [number, number, number] = [centro[0], centro[1], centro[2]];
  for (const lado of [1, -1]) {
   const [x, y, z] = camaraPintar(distancia, lado), c = en(x, z);

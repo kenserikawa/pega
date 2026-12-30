@@ -2,9 +2,10 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { aleroBajo, alturaPiso, alturaSuelo, cabeCamara, enTejado, libre, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
+import type { Escalera } from './vertical.ts';
 
-/** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. `fuera`: lo que se aparta además, en metros del mapa y sin depender de hacia dónde se mira. */
-export type Encuadre = { distancia: number; lado: number; altura: number; fuera?: Punto };
+/** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. `fuera`: lo que se aparta además, en metros del mapa y sin depender de hacia dónde se mira. `tras`: una pared a la que no se acerca a menos de esos metros. */
+export type Encuadre = { distancia: number; lado: number; altura: number; fuera?: Punto; tras?: { a: Punto; normal: Punto; metros: number } };
 export const DETRAS: Encuadre = { distancia: 3, lado: 0.5, altura: 1.6 };
 export const DETRAS_VERTICAL: Encuadre = { distancia: 4, lado: 0.2, altura: 1.5 };
 export const encuadrePara = (aspecto: number): Encuadre => (aspecto < 1 ? DETRAS_VERTICAL : DETRAS);
@@ -14,6 +15,7 @@ export const CABECEO = { min: -70 * GRADO, max: 60 * GRADO };
 /** El plano cercano de la cámara de la calle: sus esquinas llegan a unos 0,19 m en una pantalla 21:9. */
 export const CERCA = 0.1;
 const MARGEN = 0.22;                  // de la cámara a una pared
+const HOLGURA = 0.1;                  // y de ese margen al hombro, por fuera de una escalera
 const PASO = 0.1, SOBRE_SUELO = 0.2;
 const ALEJARSE = 4;                   // m/s al volver a su sitio
 const ACERCARSE_S = 0.05;             // lo que tarda en acercarse cuando ve venir una pared
@@ -70,7 +72,13 @@ export function camaraDetras(m: Mundo, pies: Vec, rumbo: number, cabeceo: number
  // Sin mirar el camino: arrimado a una pared, la cabeza ya está dentro del margen y de ahí no saldría.
  if (e.fuera && cabeCamara(m, [hombro[0] + e.fuera[0], hombro[2] + e.fuera[1]], hombro[1], MARGEN)) { hombro[0] += e.fuera[0]; hombro[2] += e.fuera[1]; }
  const atras: Vec = [-s * Math.cos(cabeceo), -Math.sin(cabeceo), -c * Math.cos(cabeceo)];
- const distancia = recorrido(m, hombro, atras, Math.min(e.distancia, maximo), rapido, tejado);
+ let max = Math.min(e.distancia, maximo);
+ if (e.tras) {
+  const { a, normal: n, metros } = e.tras, va = atras[0] * n[0] + atras[2] * n[1], arrima = Math.min(0, (derecha[0] * n[0] + derecha[2] * n[1]) * lado);
+  hombro[0] -= n[0] * arrima; hombro[2] -= n[1] * arrima; // al apartarse a un lado tampoco
+  if (va < -1e-6) max = Math.min(max, Math.max(0, ((hombro[0] - a[0]) * n[0] + (hombro[2] - a[1]) * n[1] - metros) / -va));
+ }
+ const distancia = recorrido(m, hombro, atras, max, rapido, tejado);
  return { posicion: [hombro[0] + atras[0] * distancia, hombro[1] + atras[1] * distancia, hombro[2] + atras[2] * distancia], distancia };
 }
 
@@ -171,6 +179,12 @@ export const hombroPared = ({ a, normal: n }: { a: Punto; normal: Punto }, p: Pu
  const falta = AJUSTES.vertical.hombro - (p[0] - a[0]) * n[0] - (p[1] - a[1]) * n[1];
  return falta > 0 ? [n[0] * falta, n[1] * falta] : [0, 0];
 };
+/** Subiendo en zigzag, la cámara va por fuera de los rellanos y no vuelve a meterse entre ellos y la pared; null en una vertical, que no los tiene. */
+export function hombroEscalera({ tipo, tramo: { a, normal } }: Escalera, p: Punto): { fuera: Punto; tras: NonNullable<Encuadre['tras']> } | null {
+ if (tipo !== 'zigzag') return null;
+ const metros = AJUSTES.vertical.rellano.fondo + MARGEN, falta = metros + HOLGURA - (p[0] - a[0]) * normal[0] - (p[1] - a[1]) * normal[1];
+ return { fuera: [normal[0] * falta, normal[1] * falta], tras: { a, normal, metros } };
+}
 export const encuadreColgado = (aspecto: number): Encuadre => { const e = encuadrePara(aspecto); return { ...e, distancia: e.distancia + 1.2, lado: e.lado * 1.6 }; };
 
 /** Hacia dónde girar la cámara de detrás para que `meta` quede en el centro de la pantalla. */

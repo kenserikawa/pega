@@ -4,7 +4,7 @@ import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import { ALTURA_SALTO, CORRER, DESPEGUE, GRAVEDAD, type Jugador } from './fisica.ts';
 import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, enTejado, estorbo, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
-import { altoDePared, MARGEN, pieDe, susTramos, type Tramo } from './pared.ts';
+import { altoDePared, franjasDe, MARGEN, pieDe, susTramos, type Tramo } from './pared.ts';
 import { buscarAndando } from './patrulla.ts';
 import type { Alrededor } from './trapo.ts';
 import { avance, DE_FRENTE, LADOS, PEGADO, suave, type Trepada } from './trepar.ts';
@@ -264,7 +264,7 @@ export function anclajeAMano(m: Mundo, p: Punto, y: number, rumbo: number): { tr
    const s = Math.max(FUERA, Math.min(largo - FUERA, (x * (b[0] - a[0]) + z * (b[1] - a[1])) / largo)), borde = enTramo(t, s, 0);
    const d = Math.hypot(borde[0] - p[0], borde[1] - p[1]);
    if (d > cerca || !nivelesDe(t, s)) continue;
-   if (m.escaleras?.some(q => q.tramo.edificio === t.edificio && q.tramo.indice === t.indice && Math.abs(q.s - s) < V.anchoEscalera / 2)) continue;
+   if (franjasDe(m, t).some(([a, b]) => s > a && s < b)) continue;
    const pie = bajo(t, s), arriba = enTramo(t, s, -PIE_ESCALERA);
    // Un alero en la cuerda o que roce el cuerpo (sale menos que él: se mira junto a la pared).
    if ([-CUERPO, 0, CUERPO].some(d => aleroBajo(m, enTramo(t, s + d, V.alero / 2), Infinity))) continue;
@@ -468,15 +468,20 @@ export function* pasosDesatascar(m: Mundo, p: Punto, y: number, cruce: Punto): G
 
 // ---------- escaleras de incendios ----------
 
+/** `zigzag`: de incendios, con un rellano por planta y tramos que van y vuelven. `vertical`: de gato, recta y pegada a la pared. */
+export type TipoEscalera = keyof typeof V.anchoEscalera;
 /** `s`: a cuántos metros del principio del tramo está su centro. `pie` y `arriba`: dónde se está antes de subir y de bajar. `rumbo`: de cara a la pared. */
-export type Escalera = { tramo: Tramo; s: number; pie: Punto; arriba: Punto; yPie: number; yArriba: number; rumbo: number };
+export type Escalera = { tipo: TipoEscalera; tramo: Tramo; s: number; pie: Punto; arriba: Punto; yPie: number; yArriba: number; rumbo: number };
 /** Subiendo o bajando por ella; `t`: los segundos que lleva. */
 export type Subida = { e: Escalera; sube: boolean; t: number };
 
 /** m de la pared al pie y, hacia dentro, a donde se está arriba. */
 export const PIE_ESCALERA = 0.6;
-/** Por dónde va el cuerpo, en metros: a cuánto de la pared, y cuánto se aparta del centro en cada tramo de peldaños. */
-export const EN_ESCALERA = { fuera: 0.36, lado: 0.33 };
+/**
+ * Por dónde va el cuerpo, en metros. En la vertical, `recta`: a cuánto de la pared. En zigzag, `lado`: cuánto se aparta del centro en las puntas de
+ * cada tramo de peldaños; `carriles`: a cuánto de la pared, uno para los que suben hacia un lado y otro para los que vuelven, que así no se pisan.
+ */
+export const EN_ESCALERA = { recta: 0.42, lado: 0.95, carriles: [0.27, 0.75] };
 const ENTRAR_S = 0.5;        // s de la acera al primer peldaño, y otro tanto del último al tejado
 
 /** A `s` metros del principio del tramo y a `fuera` de la pared (negativo, hacia dentro). */
@@ -484,16 +489,16 @@ export const enTramo = (t: Tramo, s: number, fuera: number): Punto =>
  [t.a[0] + ((t.b[0] - t.a[0]) / t.largo) * s + t.normal[0] * fuera, t.a[1] + ((t.b[1] - t.a[1]) / t.largo) * s + t.normal[1] * fuera];
 
 /** La del tramo `t` a `s` metros de su principio; null si su edificio no está en este mundo. */
-export function crearEscalera(m: Mundo, t: Tramo, s: number): Escalera | null {
+export function crearEscalera(m: Mundo, t: Tramo, s: number, tipo: TipoEscalera = 'zigzag'): Escalera | null {
  const e = edificiosCerca(m, t.a).find(x => x.id === t.edificio);
  if (!e) return null;
  const pie = enTramo(t, s, PIE_ESCALERA), arriba = enTramo(t, s, -PIE_ESCALERA);
- return { tramo: t, s, pie, arriba, yPie: alturaSuelo(m, pie), yArriba: m.terreno.base(e) + e.altura, rumbo: Math.atan2(-t.normal[0], -t.normal[1]) };
+ return { tipo, tramo: t, s, pie, arriba, yPie: alturaSuelo(m, pie), yArriba: m.terreno.base(e) + e.altura, rumbo: Math.atan2(-t.normal[0], -t.normal[1]) };
 }
 
 /** Las de los ajustes cuyo tramo esté entre los que se dan. */
 export function ponerEscaleras(m: Mundo, tramos: readonly Tramo[]): void {
- m.escaleras = V.escaleras.flatMap(({ edificio, tramo, s }) => { const t = tramos.find(x => x.edificio === edificio && x.indice === tramo); return (t && crearEscalera(m, t, s)) ?? []; });
+ m.escaleras = V.escaleras.flatMap(({ edificio, tramo, s, tipo }) => { const t = tramos.find(x => x.edificio === edificio && x.indice === tramo); return (t && crearEscalera(m, t, s, tipo)) ?? []; });
 }
 
 /** La escalera que se tiene de frente y a mano: desde el pie se sube, y desde arriba, mirando hacia fuera, se baja. */
@@ -512,8 +517,8 @@ export function darMediaVuelta(x: Subida): void { x.t = (x.e.yArriba - x.e.yPie)
 /** La escalera en la que están esos pies, ni en el pie ni ya en el tejado. */
 export function enEscalera(m: Mundo, p: Punto, y: number): Escalera | null {
  for (const e of m.escaleras ?? []) {
-  const { a, b, largo, normal: n } = e.tramo, x = p[0] - a[0], z = p[1] - a[1], fuera = x * n[0] + z * n[1];
-  if (y > e.yPie + V.apoyo && y < e.yArriba - 1e-6 && fuera > -PIE_ESCALERA && fuera < PIE_ESCALERA + V.apoyo && Math.abs((x * (b[0] - a[0]) + z * (b[1] - a[1])) / largo - e.s) < V.anchoEscalera / 2) return e;
+  const sale = e.tipo === 'zigzag' ? V.rellano.fondo : PIE_ESCALERA, { a, b, largo, normal: n } = e.tramo, x = p[0] - a[0], z = p[1] - a[1], fuera = x * n[0] + z * n[1];
+  if (y > e.yPie + V.apoyo && y < e.yArriba - 1e-6 && fuera > -PIE_ESCALERA && fuera < sale + V.apoyo && Math.abs((x * (b[0] - a[0]) + z * (b[1] - a[1])) / largo - e.s) < V.anchoEscalera[e.tipo] / 2) return e;
  }
  return null;
 }
@@ -547,38 +552,56 @@ export function escalerasA(m: Mundo, p: Punto, y: number): Escalera[] {
  return de.length ? (m.escaleras ?? []).filter(q => de.some(t => islaDe(m, q).has(t))) : [];
 }
 
-/** Los tramos de peldaños de una escalera de `alto` metros: hay un rellano cada planta contando desde el tejado, y el de abajo mide lo que sobre. */
-export function tramosDeEscalera(alto: number): { cuantos: number; primero: number } {
- const cuantos = Math.max(1, Math.round(alto / V.planta));
- return { cuantos, primero: alto - (cuantos - 1) * V.planta };
+/** A cuántos metros del pie están los rellanos de una escalera en zigzag de `alto` metros: uno por planta contando desde el tejado, y el de abajo, donde deje pasar a la gente por la acera. */
+export function alturasRellano(alto: number): number[] {
+ const n = Math.max(1, Math.round(alto / V.planta)), l = Array.from({ length: n }, (_, k) => alto - (n - 1 - k) * V.planta);
+ if (n > 1) l[0] = Math.max(l[0], V.rellano.minimo);
+ return l;
 }
 
-/** En los peldaños, a `alto` metros del pie: cuánto se aparta del centro a lo largo de la pared, y hacia qué lado sube (1 o −1). */
-function enPeldanos(e: Escalera, alto: number): { x: number; hacia: number } {
- const { cuantos, primero } = tramosDeEscalera(e.yArriba - e.yPie), k = alto < primero ? 0 : Math.min(cuantos - 1, 1 + Math.floor((alto - primero) / V.planta));
- const va = k ? (alto - primero) / V.planta - (k - 1) : alto / primero, hacia = k % 2 ? -1 : 1;
- return { x: hacia * EN_ESCALERA.lado * (2 * Math.min(1, va) - 1), hacia };
+/** Un punto del recorrido: a lo largo de la pared desde el centro, a cuánto de ella, a cuánto del pie, y a qué segundo de la subida. */
+type Paso = { x: number; fuera: number; alto: number; t: number };
+const recorridos = new WeakMap<Escalera, Paso[]>();
+/** Por dónde se sube, de la acera al tejado. La escalera entera, a `vertical.sube` metros de altura por segundo, contando el paso de la acera a ella y de ella al tejado; en medio se va siempre igual de deprisa. */
+function recorridoDe(e: Escalera): Paso[] {
+ const ya = recorridos.get(e);
+ if (ya) return ya;
+ const metros = e.yArriba - e.yPie, { recta, lado, carriles } = EN_ESCALERA, en = (x: number, fuera: number, alto: number): Paso => ({ x, fuera, alto, t: 0 });
+ const rellanos = alturasRellano(metros);
+ const peldanos = e.tipo === 'vertical' ? [en(0, recta, 0), en(0, recta, metros)]
+  : rellanos.flatMap((alto, k) => { const x = k % 2 ? -lado : lado, c = carriles[k % 2]; return [en(-x, c, k ? rellanos[k - 1] : 0), en(x, c, alto)]; });
+ const largos = peldanos.slice(1).map((q, k) => Math.hypot(q.x - peldanos[k].x, q.fuera - peldanos[k].fuera, q.alto - peldanos[k].alto)), total = largos.reduce((a, b) => a + b);
+ const dura = metros / V.sube, r = [en(0, PIE_ESCALERA, 0), ...peldanos, { ...en(0, -PIE_ESCALERA, metros), t: dura }];
+ let va = 0;
+ peldanos.forEach((q, k) => { q.t = ENTRAR_S + (dura - 2 * ENTRAR_S) * (va / total); va += largos[k] ?? 0; });
+ recorridos.set(e, r);
+ return r;
 }
 
-/** Lo que dura entera, y de ella, desde abajo, por dónde va: `entra` y `sale` (de 0 a 1) son lo que lleva de los pasos de abajo y de arriba. */
-function porDonde({ e, sube, t }: Subida): { dura: number; alto: number; entra: number; sale: number } {
- const metros = e.yArriba - e.yPie, dura = metros / V.sube, desde = sube ? t : dura - t, u = (x: number) => Math.max(0, Math.min(1, x));
- return { dura, alto: metros * u((desde - ENTRAR_S) / (dura - 2 * ENTRAR_S)), entra: u(desde / ENTRAR_S), sale: u(1 - (dura - desde) / ENTRAR_S) };
+/** Lo que dura entera, y de ella, desde abajo, por dónde va: el punto, entre cuáles está, y `entra` y `sale` (de 0 a 1), lo que lleva de los pasos de abajo y de arriba. */
+function porDonde({ e, sube, t }: Subida): { dura: number; en: Paso; de: Paso; a: Paso; entra: number; sale: number } {
+ const l = recorridoDe(e), dura = l[l.length - 1].t, desde = Math.max(0, Math.min(dura, sube ? t : dura - t)), u = (x: number) => Math.max(0, Math.min(1, x));
+ let i = 1;
+ while (i < l.length - 1 && desde >= l[i].t) i++;
+ const de = l[i - 1], a = l[i], k = u((desde - de.t) / (a.t - de.t)), va = (c: 'x' | 'fuera' | 'alto') => de[c] + (a[c] - de[c]) * k;
+ return { dura, en: { x: va('x'), fuera: va('fuera'), alto: va('alto'), t: desde }, de, a, entra: u(desde / ENTRAR_S), sale: u(1 - (dura - desde) / ENTRAR_S) };
 }
 
-/** Avanza `dt` y dice dónde están los pies. La escalera entera, a `vertical.sube` metros de altura por segundo, contando el paso de la acera a ella y de ella al tejado. */
+/** Avanza `dt` y dice dónde están los pies. */
 export function pasoSubida(x: Subida, dt: number): { p: Punto; y: number; acaba: boolean } {
  x.t += dt;
- const { e, sube } = x, { dura, alto, entra, sale } = porDonde(x);
+ const { e, sube } = x, { dura, en } = porDonde(x);
  if (x.t >= dura - 1e-9) return { p: sube ? e.arriba : e.pie, y: sube ? e.yArriba : e.yPie, acaba: true };
- const p = enTramo(e.tramo, e.s + enPeldanos(e, alto).x, EN_ESCALERA.fuera), va = (a: Punto, b: Punto, k: number): Punto => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
- return { p: sale > 0 ? va(p, e.arriba, sale) : va(e.pie, p, entra), y: e.yPie + alto, acaba: false };
+ return { p: enTramo(e.tramo, e.s + en.x, en.fuera), y: e.yPie + en.alto, acaba: false };
 }
 
-/** Cómo va el cuerpo: hacia dónde mira (de cara a los peldaños, también bajando), a cuántos metros del pie está y cuánto está agarrado a ellos, de 0 a 1. */
-export function posturaSubida(x: Subida): { rumbo: number; alto: number; agarra: number } {
- const { e, sube } = x, { alto, entra, sale } = porDonde(x), agarra = Math.min(entra, 1 - sale), { a, b } = e.tramo, { hacia } = enPeldanos(e, alto);
- return { rumbo: agarra < 1 ? e.rumbo + (sube || sale ? 0 : Math.PI) : Math.atan2((b[0] - a[0]) * hacia, (b[1] - a[1]) * hacia), alto, agarra };
+/** Cómo va el cuerpo: hacia dónde mira (en zigzag, a donde va; en la vertical, de cara a los peldaños, también bajando), a cuántos metros del pie está y cuánto está ya en ellos, de 0 a 1. */
+export type Postura = { tipo: TipoEscalera; rumbo: number; alto: number; agarra: number };
+export function posturaSubida(x: Subida): Postura {
+ const { e, sube } = x, { en, de, a, entra, sale } = porDonde(x), agarra = Math.min(entra, 1 - sale), { tipo, tramo: { a: p, b: q, largo, normal: n } } = e;
+ if (tipo === 'vertical') return { tipo, rumbo: e.rumbo + (agarra === 1 || sube || sale ? 0 : Math.PI), alto: en.alto, agarra };
+ const s = sube ? 1 : -1, x1 = (a.x - de.x) * s, z1 = (a.fuera - de.fuera) * s;
+ return { tipo, rumbo: Math.atan2(((q[0] - p[0]) / largo) * x1 + n[0] * z1, ((q[1] - p[1]) / largo) * x1 + n[1] * z1), alto: en.alto, agarra };
 }
 
 /**

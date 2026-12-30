@@ -10,7 +10,7 @@ import { alcance, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, type En
 import { corteDe, despejable, despejeEn } from '../calle/despeje.ts';
 import { Entrada } from '../calle/entrada.ts';
 import { aPieDeCalle } from '../calle/piezas.ts';
-import { Cabo, Cornisas, Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
+import { Cabo, Cornisas, LineaBorde } from '../calle/dibujoVertical.ts';
 import { AMARILLO } from '../calle/paleta.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
 import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, cabeCamara, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, puntoDeAcera, RADIO_POSTE, recintoEn, sobreCalzada, sobreLaCalle, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
@@ -704,7 +704,7 @@ test('Las escaleras y los aleros de los ajustes están en el barrio', () => {
  assert.equal(V.escaleras.length, 8);
  for (const x of V.escaleras) {
   const { t } = fachada(x.edificio, x.tramo);
-  assert.ok(x.s >= V.anchoEscalera / 2 && x.s <= t.largo - V.anchoEscalera / 2, `${x.edificio}: ${x.s} de ${t.largo}`);
+  assert.ok(x.s >= V.anchoEscalera[x.tipo] / 2 && x.s <= t.largo - V.anchoEscalera[x.tipo] / 2, `${x.edificio}: ${x.s} de ${t.largo}`);
  }
  assert.equal(V.aleros.length, 3);
  for (const x of V.aleros) {
@@ -774,7 +774,7 @@ test('escaleraAMano: de frente y a 0,9 m; de espaldas, a 2 m o a otra altura, nu
  assert.equal(escaleraAMano(m, [x, z], abajo, e.rumbo), null, 'sin escaleras');
 });
 test('Donde hay una escalera no se pinta: la zona se corre a un lado', () => {
- const { w, e, t } = conEscalera(), medio = AJUSTES.vertical.anchoEscalera / 2;
+ const { w, e, t } = conEscalera(), medio = AJUSTES.vertical.anchoEscalera[e.tipo] / 2;
  let zonas = 0;
  for (let x = 50.2; x < 60; x += 0.2) for (const buscar of [zonaParaPintar, zonaParaBoceto]) {
   const r = buscar(w, [x, 48], []);
@@ -786,7 +786,7 @@ test('Donde hay una escalera no se pinta: la zona se corre a un lado', () => {
  // Justo delante de ella, en vez de «no cabe», al lado con más sitio.
  for (const x of [54.7, 55, 55.3]) {
   const r = zonaParaPintar(w, [x, 48], []);
-  assert.ok(typeof r !== 'string' && r.sitio.tramo.indice === t.indice && Math.abs(r.sitio.s - e.s) < 3, `desde ${x}`);
+  assert.ok(typeof r !== 'string' && r.sitio.tramo.indice === t.indice && Math.abs(r.sitio.s - e.s) < medio + 2, `desde ${x}`);
  }
  const corta = crearEscalera(w, t, 3.4)!;
  w.escaleras = [corta];
@@ -796,10 +796,10 @@ test('Donde hay una escalera no se pinta: la zona se corre a un lado', () => {
  }
  w.escaleras = [e];
  // Una pieza de antes que la pisa no se retoma.
- const vieja = { id: 'v', edificio: t.edificio, tramo: t.indice, s: e.s + 1, y: 1.25, trazos: [], fecha: '' } as Pieza;
+ const vieja = { id: 'v', edificio: t.edificio, tramo: t.indice, s: e.s + medio + 0.4, y: 1.25, trazos: [], fecha: '' } as Pieza;
  for (let x = 50.2; x < 60; x += 0.2) { const r = zonaParaPintar(w, [x, 48], [vieja]); assert.ok(typeof r === 'string' || r.pieza === null); }
  // Ni deja sin zona el trozo que ocupa fuera de la franja: allí se pinta encima.
- const encimaDeLaVieja = zonaParaPintar(w, enTramo(t, e.s + 1.7, 2), [vieja], undefined, e.rumbo);
+ const encimaDeLaVieja = zonaParaPintar(w, enTramo(t, e.s + medio + 1.1, 2), [vieja], undefined, e.rumbo);
  assert.ok(typeof encimaDeLaVieja !== 'string' && Math.abs(encimaDeLaVieja.sitio.s - vieja.s) < 1.5 && encimaDeLaVieja.sitio.s > e.s, `${JSON.stringify(encimaDeLaVieja)}`);
  // Una que no la pisa se retoma, como siempre.
  const buena = { ...vieja, id: 'b', s: e.s + medio + 1.6 } as Pieza;
@@ -828,23 +828,6 @@ test('Las ocho del barrio: pie con sitio en la calle, tejado libre arriba y caí
   }
   assert.ok(mortal(e.yArriba - e.yPie));
  }
-});
-test('El dibujo: una sola malla, menos de 400 triángulos por escalera y siempre a su altura', () => {
- const d = new Escaleras(BARRIO.escaleras!), g = d.malla.geometry, por = (g.index?.count ?? g.getAttribute('position').count) / 3, v = new THREE.Vector3(), mat = new THREE.Matrix4();
- let k = 0;
- for (const e of BARRIO.escaleras!) {
-  let n = 0, techo = 0, suelo = Infinity;
-  for (; k < d.malla.count; k++, n++) {
-   d.malla.getMatrixAt(k, mat);
-   const y = v.setFromMatrixPosition(mat).y;
-   if (Math.hypot(v.x - e.pie[0], v.z - e.pie[1]) > 2) break; // la siguiente
-   suelo = Math.min(suelo, y); techo = v.set(0, AJUSTES.vertical.planta, 0).applyMatrix4(mat).y;
-  }
-  assert.ok(n * por < 400, `${n * por} triángulos`);
-  assert.ok(Math.abs(suelo - e.yPie) < 1e-3 && Math.abs(techo - e.yArriba) < 1e-3, `de ${suelo} a ${techo}`);
- }
- assert.equal(k, d.malla.count);
- d.dispose();
 });
 test('Con las salidas ya buscadas, asomarse al borde de los tejados no pone a buscar nada', () => {
  // En vez del tiempo, que depende del ordenador: cuántas veces se consulta el mapa.
@@ -1457,7 +1440,7 @@ test('Patrulla: si te mueres con ellos arriba, bajan y se van; y a quien sube o 
  const { w, arriba } = conVecino(), j: Blanco = { p: [59, 59], y: arriba }, { x, paso } = saleLaPatrulla(w, j);
  for (let t = 0; t < 20 && !x.estado.agentes[0].sube; t += 0.05) paso(j);
  assert.ok(x.estado.agentes[0].sube);
- assert.equal(fotoPolicia(x.estado, p => alturaSuelo(w, p))!.polis[0].gesto, 'trepa', 'así lo ven los demás');
+ assert.equal(fotoPolicia(x.estado, p => alturaSuelo(w, p))!.polis[0].gesto, 'corre', 'así lo ven los demás, por los peldaños');
  assert.equal(x.ceder(x.estado.agentes[0].poli!), null);
  assert.equal(x.tumbar(0, [0, 4]), false);
  x.abandonar();
@@ -1569,7 +1552,7 @@ test('Niveles: el boceto, 2 × 1,5 m, y quePintar lo lleva', () => {
  assert.deepEqual([que(true), que(true, 0), que(true, 2), que(false, 2)], [['retomar', 'ga', 0.5], ['retomar', 'ga', 0.5], ['boceto', null, 6.9], ['mano', null, 6.9]]);
 });
 test('Niveles: la franja de la escalera no se pinta en ninguno', () => {
- const { w, e, t } = conEscalera(), medio = AJUSTES.vertical.anchoEscalera / 2;
+ const { w, e, t } = conEscalera(), medio = AJUSTES.vertical.anchoEscalera[e.tipo] / 2;
  for (let nivel = 0; nivel < nivelesDe(t, e.s); nivel++) {
   let zonas = 0;
   for (let x = 50.2; x < 60; x += 0.4) {
@@ -1628,7 +1611,7 @@ test('anclajeAMano: donde no cabe la zona de pintar más pequeña no hay anclaje
  assert.ok(ancho(minimo + 0.01));
 });
 test('anclajeAMano: en la franja de una escalera no; a un lado, sí', () => {
- const { w, t } = conEscalera(), e = casa('alto', 16), medio = AJUSTES.vertical.anchoEscalera / 2;
+ const { w, t, e: { tipo } } = conEscalera(), e = casa('alto', 16), medio = AJUSTES.vertical.anchoEscalera[tipo] / 2;
  const en = (s: number) => anclajeAMano(w, enTramo(t, s, -0.6), BASE + 16, HACIA_SUR);
  assert.equal(en(5), null);
  assert.equal(en(5 + medio - 0.05), null);

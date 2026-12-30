@@ -267,9 +267,22 @@ function agarrado(w: number): Pose {
  return sube;
 }
 
-const ZANCADA = 0.8; // m que se suben con un pie y con el otro
-/** Por una escalera de incendios, a `alto` metros del pie; `peso`: cuánto está ya agarrado a ella, de 0 a 1. */
+const ZANCADA = 0.8, PELDANOS = 1.28; // m que se suben con un pie y con el otro: por una vertical y por unos peldaños
+/** Por una escalera vertical, a `alto` metros del pie; `peso`: cuánto está ya agarrado a ella, de 0 a 1. */
 export const poseEscalera = (p: Pose, alto: number, peso: number): Pose => mezclar(p, agarrado(Math.sin((alto / ZANCADA) * VUELTA)), peso);
+
+/** Peldaños arriba (o abajo) andando deprisa, de dos en dos, a `alto` metros del pie: una pierna sube al siguiente mientras la otra empuja. */
+export function poseEscalones(p: Pose, alto: number, peso: number): Pose {
+ const w = Math.sin((alto / PELDANOS) * VUELTA), sube: Pose = { ...base(), tronco: 14 * G, nuca: -6 * G };
+ for (const l of LADOS) {
+  const s = l === 'D' ? w : -w;
+  sube[`muslo${l}`] = (28 + 36 * s) * G; sube[`rodilla${l}`] = -(40 + 34 * s) * G; sube[`pie${l}`] = -4 * G;
+  sube[`brazo${l}`] = (8 - 30 * s) * G; sube[`codo${l}`] = (58 - 12 * s) * G; sube[`abre${l}`] = 7 * G;
+ }
+ return mezclar(p, sube, peso);
+}
+/** Por una escalera, según de qué tipo sea. */
+export const poseSubida = (p: Pose, { tipo, alto, agarra }: { tipo: 'zigzag' | 'vertical'; alto: number; agarra: number }): Pose => (tipo === 'zigzag' ? poseEscalones : poseEscalera)(p, alto, agarra);
 
 /** Colgado de una cuerda, de cara a la pared: los pies apoyados en ella y las manos en la cuerda. `alto`: la altura a la que va, que mueve las piernas; `peso`, de 0 a 1. */
 export function poseColgado(p: Pose, alto: number, peso: number): Pose {

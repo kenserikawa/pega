@@ -6,7 +6,7 @@ import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
 import { contornoMaqueta, Maqueta } from './maqueta.ts';
-import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, encuadreColgado, hombroAlero, hombroPared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, encuadreColgado, hombroAlero, hombroEscalera, hombroPared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
@@ -46,7 +46,7 @@ import { aleroBajo, alrededor, alturaPiso, alturaSuelo, apartar, type Mundo, cre
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
-import { Animador, mezclarPoses, poseBici, poseColgado, poseDibujo, poseEncogido, poseEscalera, poseLata, poseLevantarse, posePatinete, poseSubir, type Pose as PoseMuneco, poseReposo, poseTrepar } from './poses.ts';
+import { Animador, mezclarPoses, poseBici, poseColgado, poseDibujo, poseEncogido, poseLata, poseLevantarse, posePatinete, poseSubida, poseSubir, type Pose as PoseMuneco, poseReposo, poseTrepar } from './poses.ts';
 import { Lata } from './lata.ts';
 import { enMochila, Mochila } from './mochila.ts';
 import { Puesto } from './atuendo.ts';
@@ -1003,7 +1003,7 @@ export class Escena {
   if (falta) { falta(); this.ajustarProfundidad(); this.pedirDibujo(); return true; }
   if (!this.mundoHecho) { this.mundo(); return true; }
   const { escaleras, aleros } = this.mundoHecho;
-  if (!this.escaleras && escaleras?.length) { this.escena.add((this.escaleras = new Escaleras(escaleras)).malla); this.pedirDibujo(); return true; }
+  if (!this.escaleras && escaleras?.length) { this.escena.add((this.escaleras = new Escaleras(escaleras)).grupo); this.pedirDibujo(); return true; }
   if (!this.cornisas && aleros?.length) { this.escena.add((this.cornisas = new Cornisas(this.mundoHecho)).malla); this.pedirDibujo(); return true; }
   if (!this.muneco) { this.crearMuneco(); return true; }
   if (this.conTrafico && !this.trafico) { this.prepararTrafico(); return true; }
@@ -1247,7 +1247,7 @@ export class Escena {
   else {
    if (this.cuerda) b.pose = poseColgado(b.pose, this.cuerda.r.y, suave(this.cuerda.borde));
    const subiendo = this.subida && posturaSubida(this.subida), trepa = this.trepada ?? this.escalada;
-   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : trepa ? poseTrepar(b.pose, avance(trepa)) : subiendo ? poseEscalera(b.pose, subiendo.alto, subiendo.agarra) : lanza ? poseLata(b.pose, lanza) : gesto ? poseLata(b.pose, gesto) : b.pose);
+   this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : trepa ? poseTrepar(b.pose, avance(trepa)) : subiendo ? poseSubida(b.pose, subiendo) : lanza ? poseLata(b.pose, lanza) : gesto ? poseLata(b.pose, gesto) : b.pose);
    this.colocarMuneco();
   }
   if (!this.caida && !this.atropello) {
@@ -1320,8 +1320,8 @@ export class Escena {
   if (this.atropello) this.mirarCaida(this.atropello.vista, cerca, dt);
   const e = this.encuadre(), pies = this.pies();
   // Por un alero, la cámara va por fuera de la fachada; con un encuadre propio (pintar, pegar, la caída), el suyo.
-  const cuerda = this.cuerda && !this.atropello && !this.creacion?.entra ? hombroPared(this.cuerda.r.tramo, this.jugador.p) : null; // colgado, igual
-  const alero = cuerda ?? (tr?.a || this.creacion || this.atropello ? null : hombroAlero(cerca, pies)), lado = alero && !cuerda ? 0 : ladoLibre(cerca, pies, c.rumbo, c.cabeceo, cuerda ? { ...e, fuera: cuerda } : e), meta = alero ?? [0, 0];
+  const fachada = this.cuerda && !this.atropello && !this.creacion?.entra ? hombroPared(this.cuerda.r.tramo, this.jugador.p) : (this.subida && !this.atropello && hombroEscalera(this.subida.e, this.jugador.p)?.fuera) || null; // colgado y por los rellanos de una escalera, igual
+  const alero = fachada ?? (tr?.a || this.creacion || this.atropello ? null : hombroAlero(cerca, pies)), lado = alero && !fachada ? 0 : ladoLibre(cerca, pies, c.rumbo, c.cabeceo, fachada ? { ...e, fuera: fachada } : e), meta = alero ?? [0, 0];
   // Con «reducir movimiento», al entrar y al salir de un alero va de golpe a su sitio.
   const golpe = sinMovimiento() && (!!alero || !!this.hombro), f = this.hombro ?? [0, 0];
   this.lado = golpe ? lado : hacia(this.lado, lado, LADO_S, dt);
@@ -2716,7 +2716,7 @@ export class Escena {
  }
 
  /** El encuadre, con lo que la cámara lleva ya apartado. */
- private conHombro(e: Encuadre): Encuadre { return { ...e, lado: this.lado, ...(this.hombro && { fuera: this.hombro }) }; }
+ private conHombro(e: Encuadre): Encuadre { return { ...e, lado: this.lado, ...(this.hombro && { fuera: this.hombro }), ...(this.subida && { tras: hombroEscalera(this.subida.e, this.jugador.p)?.tras }) }; }
 
  private pies(): [number, number, number] {
   return [this.jugador.p[0], this.jugador.y, this.jugador.p[1]];

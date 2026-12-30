@@ -9,7 +9,7 @@ import { CRISTAL, TINTA } from './paleta.ts';
 import { figurasDe } from './figuras.ts';
 import type { Alrededor } from './trapo.ts';
 import { Tumbado } from './tumbado.ts';
-import { Animador, mezclarPoses, poseAturdido, poseEscalera, poseMoto, posePorra, poseTrepar } from './poses.ts';
+import { Animador, mezclarPoses, poseAturdido, poseMoto, posePorra, poseSubida, poseTrepar } from './poses.ts';
 import { posturaSubida } from './vertical.ts';
 
 const UNIFORME = '#9db0ec';
@@ -100,14 +100,14 @@ export class Policia {
   const pose = this.animador.avanzar({ velocidad: moto ? 0 : Math.hypot(a.v[0], a.v[1]), vy: a.vy, estado: a.estado, t: a.t }, dt);
   this.mareo = a.aturdido ? Math.min(1, this.mareo + 5 * dt) : Math.max(0, this.mareo - 3 * dt);
   this.reloj += dt;
-  const sube = a.sube && posturaSubida(a.sube), de = sube ? poseEscalera(pose, sube.alto, sube.agarra) : a.trepa !== undefined ? poseTrepar(pose, a.trepa) : posePorra(pose, a.porra, a.golpe);
+  const sube = a.sube && posturaSubida(a.sube), de = sube ? poseSubida(pose, sube) : a.trepa !== undefined ? poseTrepar(pose, a.trepa) : posePorra(pose, a.porra, a.golpe);
   if (a.tirado) { this.caida.poner(this.muneco, a, pose, dt, con); girarPorra(this.porra, 0); this.gorra.visible = !this.motorista; this.casco.visible = this.motorista; this.porra.visible = true; return; }
   this.caida.soltar();
   this.muneco.poner(mezclarPoses(this.mareo > 0 ? mezclarPoses(de, poseAturdido(de, this.reloj), this.mareo) : de, A_LOMOS, this.monta));
   girarPorra(this.porra, a.golpe);
   this.muneco.colocar([a.p[0], a.y, a.p[1]], a.rumbo);
   if (moto) { this.grupo.rotation.x = moto.ladeo; this.grupo.rotation.z = moto.cuesta; }
-  this.gorra.visible = !this.motorista; this.casco.visible = this.motorista; this.porra.visible = this.monta < 0.5 && !sube; // con las dos manos en los peldaños
+  this.gorra.visible = !this.motorista; this.casco.visible = this.motorista; this.porra.visible = this.monta < 0.5 && !sube; // en una escalera, guardada
  }
 
  /** Pegado a la cámara se desvanece, para no tapar la vista. */

@@ -188,23 +188,25 @@ export const AJUSTES = {
  /**
   * Jugar en alto, en metros. `planta`: lo que separa un nivel de pintar del siguiente. `caidaMortal`: caer eso o más mata. `cojea`: desde esa caída, sin llegar a la mortal, se cojea `cojera` segundos; las dos, solo si el vuelo empezó en lo alto. `apoyo`: el escalón que los pies suben andando de un tejado a otro.
   * `aviso`: a cuánto de un borde mortal se marca y suena el aire. `repisa`: un tejado más bajo con menos fondo que eso no para la caída: se pasa de largo. `entreSoplos`: segundos entre dos soplos de aire, como poco. `vistaAlta`: con los pies a más de eso sobre el suelo, la vista cuenta las alturas. `alcanceAlto`: si alguno de los dos está así de alto, un policía solo coge a quien tiene los pies a menos de eso por encima o por debajo de los suyos. `topeY`: lo más alto que se guarda algo pintado.
-  * `sube`: m/s por una escalera; `rapel`: m/s colgado. `borde`: el escalón más alto entre tejados pegados que se trepa. `alero`: lo que sale una cornisa. `hombro`: por un alero, a cuánto de la fachada va la cámara. `anchoEscalera`: la fachada que ocupa una escalera, donde no se pinta.
+  * `sube`: m/s por una escalera; `rapel`: m/s colgado. `borde`: el escalón más alto entre tejados pegados que se trepa. `alero`: lo que sale una cornisa. `hombro`: por un alero, a cuánto de la fachada va la cámara. `anchoEscalera`: la fachada que ocupa una escalera según su tipo, donde no se pinta, no se pega ni se cuelga nadie; la de zigzag, el rellano y un margen a cada lado.
+  * `rellano`: los de una escalera en zigzag, lo que salen de la fachada (`fondo`), lo que miden a lo largo de ella (`ancho`) y su grueso (`canto`). Debajo del primero quedan libres `libre` metros sobre la acera: por eso nunca está a menos de `minimo`.
   * `busca`: ms de cada fotograma para mirar si de donde se está en lo alto se puede salir.
-  * `escaleras` y `aleros`, elegidos a mano: en qué tramo de qué edificio, en qué `s` (o de `s0` a `s1`) y, los aleros, a qué `y` del pie de la pared.
+  * `escaleras` y `aleros`, elegidos a mano: en qué tramo de qué edificio, en qué `s` (o de `s0` a `s1`), de qué `tipo` es la escalera (de incendios, en zigzag con rellanos, o vertical, de gato; por defecto, vertical hasta tres plantas) y, los aleros, a qué `y` del pie de la pared.
   */
  vertical: {
-  planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, repisa: 2, entreSoplos: 4, vistaAlta: 2.5, alcanceAlto: 1.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, hombro: 1.1, sobreAlero: 1.5, anchoEscalera: 1.2,
+  planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, repisa: 2, entreSoplos: 4, vistaAlta: 2.5, alcanceAlto: 1.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, hombro: 1.1, sobreAlero: 1.5, anchoEscalera: { zigzag: 3, vertical: 1.2 },
+  rellano: { fondo: 1, ancho: 2.5, canto: 0.14, libre: 2.2, minimo: 2.6 },
   cojea: 1.6, cojera: 10, busca: 2,
   escaleras: [
-   { edificio: 'catastro:0050302VK4705A_part3', tramo: 6, s: 16 }, // 1 · Travesía de la Parada
-   { edificio: 'catastro:0053307VK4705C_part2', tramo: 2, s: 6.5 }, // 2 · Amaniel
-   { edificio: 'catastro:0353628VK4705C_part1', tramo: 1, s: 13 }, // 3 · Marqués de Santa Ana
-   { edificio: 'catastro:0557106VK4705H_part4', tramo: 3, s: 11.5 }, // 4 · Manuela Malasaña
-   { edificio: 'catastro:9755106VK3795F_part1', tramo: 4, s: 24.5 }, // 5 · Travesía del Conde Duque
-   { edificio: 'catastro:9758501VK3795H_part6', tramo: 0, s: 25 }, // 6 · Santa Cruz de Marcenado
-   { edificio: 'catastro:0451716VK4705A_part4', tramo: 1, s: 7 }, // 7 · Puebla
-   { edificio: 'catastro:0157402VK4705G_part3', tramo: 2, s: 5 }, // 8 · San Bernardo
-  ] as { edificio: string; tramo: number; s: number }[],
+   { edificio: 'catastro:0050302VK4705A_part3', tramo: 6, s: 16, tipo: 'vertical' }, // 1 · Travesía de la Parada
+   { edificio: 'catastro:0053307VK4705C_part2', tramo: 2, s: 6.5, tipo: 'vertical' }, // 2 · Amaniel
+   { edificio: 'catastro:0353628VK4705C_part1', tramo: 1, s: 13, tipo: 'zigzag' }, // 3 · Marqués de Santa Ana
+   { edificio: 'catastro:0557106VK4705H_part4', tramo: 3, s: 11.5, tipo: 'zigzag' }, // 4 · Manuela Malasaña
+   { edificio: 'catastro:9755106VK3795F_part1', tramo: 4, s: 24.5, tipo: 'zigzag' }, // 5 · Travesía del Conde Duque
+   { edificio: 'catastro:9758501VK3795H_part6', tramo: 0, s: 25, tipo: 'zigzag' }, // 6 · Santa Cruz de Marcenado
+   { edificio: 'catastro:0451716VK4705A_part4', tramo: 1, s: 7, tipo: 'zigzag' }, // 7 · Puebla
+   { edificio: 'catastro:0157402VK4705G_part3', tramo: 2, s: 5, tipo: 'zigzag' }, // 8 · San Bernardo
+  ] as { edificio: string; tramo: number; s: number; tipo: 'zigzag' | 'vertical' }[],
   aleros: [
    { edificio: 'catastro:0353631VK4705C_part1', tramo: 1, s0: 0, s1: 11.26, y: 12.8 }, // A · Marqués de Santa Ana
    { edificio: 'catastro:0353601VK4705C_part1', tramo: 1, s0: 0, s1: 6.16, y: 12.8 }, // B · Marqués de Santa Ana

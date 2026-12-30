@@ -2,6 +2,7 @@
 // El póster se guarda relativo a su tramo (edificio, lado, distancia desde el principio y altura).
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
+import { AJUSTES } from './ajustes.ts';
 import { abierto, areaConSigno } from './formas.ts';
 import { cruzaValla, edificiosAlrededor, edificiosCerca, type Mundo, type Pared3 } from './mundo.ts';
 import type { Rayo } from './superficies.ts';
@@ -91,6 +92,19 @@ export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number): [number,
  return [izq, der];
 }
 
+/** De dónde a dónde ocupan la fachada las escaleras de incendios de ese tramo. */
+export const franjasDe = (m: Mundo, t: Tramo): [number, number][] =>
+ (m.escaleras ?? []).filter(e => e.tramo.edificio === t.edificio && e.tramo.indice === t.indice).map(e => { const medio = AJUSTES.vertical.anchoEscalera[e.tipo] / 2; return [e.s - medio, e.s + medio]; });
+/** Como aLaVista, pero sin el trozo de las escaleras: lo que queda a un lado. Justo delante de una, el lado con más sitio. */
+export function aLaVistaSinEscaleras(m: Mundo, t: Tramo, s: number, hasta: number): [number, number] | null {
+ const franjas = franjasDe(m, t), vista = aLaVista(m, t, s, hasta + Math.max(0, ...franjas.map(([a, b]) => b - a)));
+ if (vista) for (const [izq, der] of franjas) {
+  const alla = s > izq && s < der ? vista[1] - der > izq - vista[0] : izq < s;
+  if (alla) vista[0] = Math.max(vista[0], der); else vista[1] = Math.min(vista[1], izq);
+ }
+ return vista;
+}
+
 /** Dónde da un rayo: a cuántos metros, el punto y hacia dónde mira la cara. */
 export type Golpe = { distancia: number; punto: [number, number, number]; normal: Punto };
 const PAREDES_CERCA = 12; // m: lo que alcanza a haber entre la cámara y un sitio a ALCANCE del muñeco
@@ -132,7 +146,7 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
  const s = Math.min(mejor.largo, Math.max(0, (p[0] - mejor.a[0]) * ux + (p[1] - mejor.a[1]) * uz));
  if (mejor.largo < lado + 2 * MARGEN) return 'no-cabe';
  // Se corre hasta quedar entero en lo que se ve de la pared (con el mismo margen que en las esquinas del tramo).
- const vista = aLaVista(m, mejor, s, lado + 2 * MARGEN), hueco = lado / 2 + MARGEN;
+ const vista = aLaVistaSinEscaleras(m, mejor, s, lado + 2 * MARGEN), hueco = lado / 2 + MARGEN;
  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) return 'tapada';
  const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1] - (mejor.terreno ?? m.terreno).cota(p[0], p[1]), lado);
  return c ? { tramo: mejor, ...c, ...conTam(tam) } : 'no-cabe';

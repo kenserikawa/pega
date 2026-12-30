@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { AJUSTES } from './ajustes.ts';
 import { despejable, ORDEN_DESPEJE } from './despeje.ts';
 import { altoAlero, type Mundo } from './mundo.ts';
-import { AMARILLO, NEGRO, TINTA } from './paleta.ts';
+import { AMARILLO, CANTO, NEGRO, SOMBRA_MESA, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 import type { Tramo } from './pared.ts';
-import { type Borde, EN_ESCALERA, enTramo, type Escalera, tramosDeEscalera } from './vertical.ts';
+import { alturasRellano, type Borde, EN_ESCALERA, enTramo, type Escalera } from './vertical.ts';
 
 const ANCHO = 0.07, BORDE = 0.03;  // m: lo amarillo, y lo oscuro que asoma a cada lado
 const SOBRE = 0.02, DELANTE = 0.004; // m sobre el tejado, y lo amarillo sobre lo oscuro
@@ -77,62 +77,140 @@ export class LineaBorde {
  dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); this.malla.material.dispose(); }
 }
 
-const PLANTA = AJUSTES.vertical.planta, MEDIO = AJUSTES.vertical.anchoEscalera / 2;
-const HIERRO = { dentro: 0.08, fuera: 0.62, canto: 0.09, peldanos: 8, huella: 0.17, tabica: 0.05 }; // m desde la pared hasta cada lado, y lo que abultan las piezas
-const PASAMANOS = { alto: 1, amarillo: 0.045, borde: 0.022, poste: 0.02 };                          // m; `amarillo` y `borde`, medio ancho y lo oscuro a cada lado
+const { planta: PLANTA, rellano: RELLANO } = AJUSTES.vertical;
+/** En zigzag, m: medio ancho de un tramo de peldaños, lo que baja y lo que abulta cada zanca, los peldaños por planta, su huella y su canto, y dónde empieza (desde el centro) el hueco del suelo por el que se sube. */
+const HIERRO = { medio: 0.22, zanca: 0.2, grueso: 0.05, peldanos: 10, huella: 0.24, tabica: 0.05, hueco: -0.35 };
+const PASAMANOS = { alto: 1, amarillo: 0.045, borde: 0.022, poste: 0.02, dentro: 0.02 };  // m; `amarillo` y `borde`, medio ancho y lo oscuro a cada lado; `dentro`, del canto del rellano a su barandilla
+const MENSULA = { x: 1.05, ancho: 0.045, baja: 0.42, sale: 0.85 };                         // m: las dos que sujetan cada rellano
+/** La vertical, m: del centro a cada larguero, lo que mide el larguero de frente y de fondo, a cuánto de la pared está, los peldaños por planta y su grueso. */
+const GATO = { medio: 0.24, frente: 0.1, fondo: 0.05, pared: 0.1, peldanos: 10, grueso: 0.035 };
 
-/**
- * Un tramo de escalera de una planta: los peldaños suben hacia +x y acaban en un rellano. x va a lo largo de la pared, y hacia arriba y z hacia fuera.
- * Son láminas de color liso, que se ven por las dos caras: con más grueso, el triple de triángulos para unas barras de pocos centímetros.
- */
-function planta(): THREE.BufferGeometry {
- type P = [number, number, number];
- const puntos: number[] = [], colores: number[] = [];
- const cara = (color: string, a: P, b: P, c: P, d: P) => { puntos.push(...a, ...b, ...c, ...a, ...c, ...d); const q = new THREE.Color(color).toArray(); for (let k = 0; k < 6; k++) colores.push(...q); };
- const { lado } = EN_ESCALERA, { dentro, fuera, canto, peldanos, huella, tabica } = HIERRO, { alto, amarillo, borde, poste } = PASAMANOS;
- /** Una barra de a hasta b, de canto: oscura por fuera y amarilla en medio. */
- const pasamanos = (a: P, b: P) => {
-  const h = [-amarillo - borde, -amarillo, amarillo, amarillo + borde], sube = ([x, y, z]: P, k: number): P => [x, y + h[k], z];
-  for (const [k, color] of [NEGRO, AMARILLO, NEGRO].entries()) cara(color, sube(a, k), sube(b, k), sube(b, k + 1), sube(a, k + 1));
- };
- for (const z of [dentro, fuera]) cara(TINTA, [-lado - canto, 0, z], [-lado, 0, z], [lado, PLANTA, z], [lado - canto, PLANTA, z]); // las zancas
- for (let k = 1; k < peldanos; k++) {
-  const x = lado * ((2 * k) / peldanos - 1) - canto / 2, y = (PLANTA * k) / peldanos, x0 = x - huella / 2, x1 = x + huella / 2;
-  cara(TINTA, [x0, y, dentro], [x1, y, dentro], [x1, y, fuera], [x0, y, fuera]);
-  cara(TINTA, [x0, y, dentro], [x0, y, fuera], [x0, y - tabica, fuera], [x0, y - tabica, dentro]);
+type P = [number, number, number];
+/** Láminas de color liso, que se ven por las dos caras. x va a lo largo de la pared, y hacia arriba y z hacia fuera. */
+class Laminas {
+ private puntos: number[] = [];
+ private colores: number[] = [];
+ cara(color: string, a: P, b: P, c: P, d: P): void {
+  this.puntos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const q = new THREE.Color(color).toArray();
+  for (let k = 0; k < 6; k++) this.colores.push(...q);
  }
- const x0 = lado - canto, y = PLANTA, b = PLANTA - tabica * 2;
- cara(TINTA, [x0, y, dentro], [MEDIO, y, dentro], [MEDIO, y, fuera], [x0, y, fuera]); // el rellano, con su canto
- cara(TINTA, [x0, y, fuera], [MEDIO, y, fuera], [MEDIO, b, fuera], [x0, b, fuera]);
- cara(TINTA, [MEDIO, y, dentro], [MEDIO, y, fuera], [MEDIO, b, fuera], [MEDIO, b, dentro]);
- pasamanos([-lado - canto, alto, fuera], [x0, y + alto, fuera]);
- pasamanos([x0, y + alto, fuera], [MEDIO, y + alto, fuera]);
- pasamanos([MEDIO, y + alto, dentro], [MEDIO, y + alto, fuera]);
- for (const [x, pie] of [[MEDIO - poste, y], [x0, y], [-canto / 2, y / 2]]) cara(TINTA, [x - poste, pie, fuera], [x + poste, pie, fuera], [x + poste, pie + alto, fuera], [x - poste, pie + alto, fuera]);
- const g = new THREE.BufferGeometry();
- g.setAttribute('position', new THREE.Float32BufferAttribute(puntos, 3));
- g.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
- return g;
+ /** Un rectángulo tumbado a la altura `y`. */
+ suelo(color: string, x0: number, x1: number, z0: number, z1: number, y: number): void { this.cara(color, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]); }
+ /** Una pared de la altura `y0` a la `y1`, de a hasta b. */
+ canto(color: string, [xa, za]: [number, number], [xb, zb]: [number, number], y0: number, y1: number): void { this.cara(color, [xa, y0, za], [xb, y0, zb], [xb, y1, zb], [xa, y1, za]); }
+ geometria(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(this.puntos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(this.colores, 3));
+  return g;
+ }
 }
 
-/** Todas las escaleras de incendios en un solo dibujo: la misma planta repetida, un tramo hacia cada lado. */
+/**
+ * Una planta de una escalera en zigzag: el tramo de peldaños sube hacia +x por su `carril` (metros desde la pared) y sale, por un hueco del suelo, a
+ * su rellano. El suelo va en azul claro por arriba y oscuro por abajo, para que se lea macizo desde los dos sitios.
+ */
+function plantaZigzag(carril: number): THREE.BufferGeometry {
+ const l = new Laminas(), { lado } = EN_ESCALERA, { medio, zanca, grueso, peldanos, huella, tabica, hueco } = HIERRO, { alto, amarillo, borde, poste, dentro } = PASAMANOS, { fondo, ancho, canto } = RELLANO;
+ const z0 = carril - medio, z1 = carril + medio, m = ancho / 2, y = PLANTA, b = y - canto, sube = PLANTA / (2 * lado);
+ /** Una barra de a hasta b, de canto: oscura por fuera y amarilla en medio, también vista desde arriba. */
+ const pasamanos = (a: P, c: P) => {
+  const h = [-amarillo - borde, -amarillo, amarillo, amarillo + borde], en = ([x, y, z]: P, k: number): P => [x, y + h[k], z];
+  for (const [k, color] of [NEGRO, AMARILLO, NEGRO].entries()) l.cara(color, en(a, k), en(c, k), en(c, k + 1), en(a, k + 1));
+  const w = Math.abs(a[0] - c[0]) > 1e-6 ? [0, 0.02] : [0.02, 0], de = ([x, y, z]: P, s: number): P => [x + w[0] * s, y + h[3], z + w[1] * s];
+  l.cara(AMARILLO, de(a, -1), de(c, -1), de(c, 1), de(a, 1));
+ };
+ // Las zancas, macizas: por fuera, por dentro y por debajo.
+ for (const [de, a] of [[z0, z0 + grueso], [z1 - grueso, z1]]) {
+  for (const z of [de, a]) l.cara(TINTA, [-lado, 0, z], [-lado + zanca / sube, 0, z], [lado, y - zanca, z], [lado, y, z]);
+  l.cara(SOMBRA_MESA, [-lado + zanca / sube, 0, de], [lado, y - zanca, de], [lado, y - zanca, a], [-lado + zanca / sube, 0, a]);
+  l.cara(TINTA, [-lado, 0, de], [lado, y, de], [lado, y, a], [-lado, 0, a]);
+ }
+ for (let k = 1; k < peldanos; k++) {
+  const h = (PLANTA * k) / peldanos, x = -lado + h / sube, x0 = x - huella / 2, x1 = x + huella / 2;
+  l.suelo(CANTO, x0, x1, z0 + grueso, z1 - grueso, h);
+  l.suelo(SOMBRA_MESA, x0, x1, z0 + grueso, z1 - grueso, h - tabica);
+  l.canto(TINTA, [x0, z0 + grueso], [x0, z1 - grueso], h - tabica, h);
+ }
+ pasamanos([-lado, alto, z1], [hueco, (hueco + lado) * sube + alto, z1]);
+ for (const x of [-lado + 0.05, (hueco - lado) / 2, hueco]) l.canto(TINTA, [x - poste, z1], [x + poste, z1], (x + lado) * sube, (x + lado) * sube + alto);
+ // El suelo: la mitad por la que no se sube, entera; la otra, menos el hueco.
+ const corte = carril < fondo / 2 ? z1 + 0.01 : z0 - 0.01, [h0, h1, e0, e1] = carril < fondo / 2 ? [0, corte, corte, fondo] : [corte, fondo, 0, corte];
+ for (const [color, h] of [[CANTO, y], [SOMBRA_MESA, b]] as const) {
+  l.suelo(color, -m, m, e0, e1, h);
+  l.suelo(color, -m, hueco, h0, h1, h);
+  l.suelo(color, lado, m, h0, h1, h);
+ }
+ for (const z of [0, fondo]) l.canto(TINTA, [-m, z], [m, z], b, y);
+ for (const x of [-m, m]) l.canto(TINTA, [x, 0], [x, fondo], b, y);
+ for (const x of [hueco, lado]) l.canto(TINTA, [x, h0], [x, h1], b, y);
+ l.canto(TINTA, [hueco, corte], [lado, corte], b, y);
+ for (const x of [-MENSULA.x, MENSULA.x]) {
+  const { ancho: w, sale, baja } = MENSULA;
+  for (const s of [-w, w]) l.cara(TINTA, [x + s, b, 0], [x + s, b, sale], [x + s, b - 0.06, sale], [x + s, b - baja, 0]);
+  l.cara(SOMBRA_MESA, [x - w, b - baja, 0], [x + w, b - baja, 0], [x + w, b - 0.06, sale], [x - w, b - 0.06, sale]);
+  l.canto(TINTA, [x - w, sale], [x + w, sale], b - 0.06, b);
+ }
+ const f = fondo - dentro, w = m - dentro;
+ pasamanos([-w, y + alto, f], [w, y + alto, f]);
+ for (const x of [-w, w]) pasamanos([x, y + alto, 0.05], [x, y + alto, f]);
+ l.canto(TINTA, [-w, f], [w, f], y + 0.5, y + 0.54);
+ for (const x of [-w, w]) l.canto(TINTA, [x, 0.05], [x, f], y + 0.5, y + 0.54);
+ for (const x of [-w + poste, -w / 2, 0, w / 2, w - poste]) l.canto(TINTA, [x - poste, f], [x + poste, f], y, y + alto);
+ for (const x of [-w, w]) for (const z of [0.07, f - poste]) l.canto(TINTA, [x, z - poste], [x, z + poste], y, y + alto);
+ return l.geometria();
+}
+
+/** Una planta de una vertical: dos largueros, con el frente amarillo de borde oscuro, y los peldaños entre ellos. */
+function plantaVertical(): THREE.BufferGeometry {
+ const l = new Laminas(), { medio, frente, fondo, pared, peldanos, grueso } = GATO, z = pared + fondo, { borde } = PASAMANOS;
+ for (const s of [-1, 1]) {
+  const x = medio * s, x0 = x - frente / 2, x1 = x + frente / 2;
+  for (const [color, a, b] of [[NEGRO, x0, x0 + borde], [AMARILLO, x0 + borde, x1 - borde], [NEGRO, x1 - borde, x1]] as const) l.canto(color, [a, z], [b, z], 0, PLANTA);
+  for (const x of [x0, x1]) l.canto(TINTA, [x, pared], [x, z], 0, PLANTA);
+  // Las patas que la sujetan a la pared.
+  for (const y of [PLANTA * 0.25, PLANTA * 0.75]) { l.canto(TINTA, [x, 0], [x, pared], y - 0.03, y + 0.03); l.suelo(TINTA, x - 0.03, x + 0.03, 0, pared, y); }
+ }
+ const w = medio - frente / 2;
+ for (let k = 0; k < peldanos; k++) {
+  const y = (PLANTA * (k + 0.5)) / peldanos;
+  l.canto(TINTA, [-w, z], [w, z], y - grueso / 2, y + grueso / 2);
+  l.suelo(CANTO, -w, w, pared, z, y + grueso / 2);
+  l.suelo(SOMBRA_MESA, -w, w, pared, z, y - grueso / 2);
+ }
+ return l.geometria();
+}
+
+/** Todas las escaleras: la misma planta repetida. Un dibujo para las verticales y dos para las de zigzag, uno por cada lado hacia el que se sube. */
 export class Escaleras {
- readonly malla: THREE.InstancedMesh;
+ readonly grupo = new THREE.Group();
+ readonly mallas: THREE.InstancedMesh[] = [];
+ private material = despejable(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 
  constructor(l: readonly Escalera[]) {
-  const sitios = l.flatMap(e => {
-   const { cuantos, primero } = tramosDeEscalera(e.yArriba - e.yPie), { a, b, largo, normal: n } = e.tramo, [x, z] = enTramo(e.tramo, e.s, 0), ux = (b[0] - a[0]) / largo, uz = (b[1] - a[1]) / largo;
-   // El de abajo se estira o se encoge para llegar justo a la acera.
-   return Array.from({ length: cuantos }, (_, k) => { const s = k % 2 ? -1 : 1, y = e.yPie + (k && primero + (k - 1) * PLANTA); return new THREE.Matrix4().set(ux * s, 0, n[0], x, 0, k ? 1 : primero / PLANTA, 0, y, uz * s, 0, n[1], z, 0, 0, 0, 1); });
-  });
-  this.malla = new THREE.InstancedMesh(planta(), despejable(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })), sitios.length);
-  this.malla.renderOrder = ORDEN_DESPEJE;
-  sitios.forEach((x, k) => this.malla.setMatrixAt(k, x));
-  this.malla.name = 'escaleras';
-  this.malla.layers.set(CAPA_TRAZOS); // como las rejas: con el contorno de cómic, unas barras tan juntas se empastarían
+  const ida: THREE.Matrix4[] = [], vuelta: THREE.Matrix4[] = [], rectas: THREE.Matrix4[] = [];
+  for (const e of l) {
+   const { a, b, largo, normal: n } = e.tramo, [x, z] = enTramo(e.tramo, e.s, 0), ux = (b[0] - a[0]) / largo, uz = (b[1] - a[1]) / largo, metros = e.yArriba - e.yPie;
+   /** De la altura `y0` a la `y1`, y hacia el otro lado con `s` −1. */
+   const planta = (s: number, y0: number, y1: number) => new THREE.Matrix4().set(ux * s, 0, n[0], x, 0, (y1 - y0) / PLANTA, 0, e.yPie + y0, uz * s, 0, n[1], z, 0, 0, 0, 1);
+   if (e.tipo === 'vertical') { const k = Math.max(1, Math.round(metros / PLANTA)); for (let i = 0; i < k; i++) rectas.push(planta(1, (metros * i) / k, (metros * (i + 1)) / k)); continue; }
+   alturasRellano(metros).forEach((y, k, l) => (k % 2 ? vuelta : ida).push(planta(k % 2 ? -1 : 1, k ? l[k - 1] : 0, y)));
+  }
+  const { carriles } = EN_ESCALERA;
+  for (const [sitios, crear] of [[ida, () => plantaZigzag(carriles[0])], [vuelta, () => plantaZigzag(carriles[1])], [rectas, plantaVertical]] as const) {
+   if (!sitios.length) continue;
+   const malla = new THREE.InstancedMesh(crear(), this.material, sitios.length);
+   sitios.forEach((x, k) => malla.setMatrixAt(k, x));
+   malla.renderOrder = ORDEN_DESPEJE;
+   malla.layers.set(CAPA_TRAZOS); // como las rejas: con el contorno de cómic, unas barras tan juntas se empastarían
+   this.mallas.push(malla);
+   this.grupo.add(malla);
+  }
+  this.grupo.name = 'escaleras';
  }
 
- dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); (this.malla.material as THREE.Material).dispose(); this.malla.dispose(); }
+ dispose(): void { this.grupo.removeFromParent(); for (const m of this.mallas) { m.geometry.dispose(); m.dispose(); } this.material.dispose(); }
 }
 
 const CORNISA = { grueso: 0.16, borde: 0.03, raya: 0.07, cada: 2 }; // m: lo que baja el canto, lo oscuro junto a lo amarillo, la raya amarilla de arriba, que es lo que se ve desde el tejado, y cada cuánto se quiebra para seguir la cuesta
