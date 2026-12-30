@@ -42,6 +42,8 @@ export const AJUSTES = {
   detencion: { ancho: 0.4, antes: 0.6, semaforo: 20 },
   flecha: { largo: 3, ancho: 0.6, antes: 6 },
  },
+ /** Al pintar, de lo que queda entre la cámara y la zona se ve `queda` (tanto por uno), hasta `margen` metros alrededor de ella y con un borde suave de `borde`. */
+ despeje: { queda: 0.1, margen: 0.2, borde: 0.05 },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */
  esquina: { cruce: 1071 },
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */

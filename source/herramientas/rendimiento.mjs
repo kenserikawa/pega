@@ -170,7 +170,7 @@ async function abrir(guardado) {
  await evaluar(`localStorage.clear(); ${guardado ? Object.entries(guardado).map(([k, v]) => `localStorage.setItem('estrato.v2:/:${k}', ${JSON.stringify(JSON.stringify(v))})`).join(';') : ''}`);
  await cdp('Page.navigate', { url: 'about:blank' });
  await cdp('Page.navigate', { url: `http://127.0.0.1:${PUERTO}/index.html${PARAMETROS && `?${PARAMETROS}`}#/3d` });
- if (!await hasta(`[...document.querySelectorAll('button')].some(b => /Bajar a la calle|^Jugar$/.test(b.textContent)) && !!window.estrato`)) throw new Error('La portada no llega: ' + errores.join('\n'));
+ if (!await hasta(`[...document.querySelectorAll('button')].some(b => /Bajar a la calle|^Jugar/.test(b.textContent)) && !!window.estrato`)) throw new Error('La portada no llega: ' + errores.join('\n'));
  // el menú, fuera: tapa la maqueta y se queda con las teclas
  await evaluar(`document.querySelector('.calle-menu-cerrar')?.click()`);
  await evaluar('__m.preparar()');

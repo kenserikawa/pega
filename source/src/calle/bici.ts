@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
+import { despejable, ORDEN_DESPEJE } from './despeje.ts';
 import { dosTonos } from './estilo.ts';
 import { unirColor } from './figuras.ts';
 import { estorbo, libre, type Mundo } from './mundo.ts';
@@ -199,7 +200,7 @@ const pedales = () => unirColor([
 
 export class Bicis {
  readonly grupo = new THREE.Group();
- private material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: dosTonos() });
+ private material = despejable(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: dosTonos() }));
  private partes: Record<Clase, Record<keyof Partes, THREE.InstancedMesh>>; private pedales: THREE.InstancedMesh;
  /** De bici y de patinete. */
  private ruedas: [THREE.InstancedMesh, THREE.InstancedMesh]; private patas: [THREE.InstancedMesh, THREE.InstancedMesh];
@@ -208,7 +209,7 @@ export class Bicis {
   this.grupo.name = 'bicis';
   const malla = (g: THREE.BufferGeometry, n: number, nombre: string) => {
    const x = new THREE.InstancedMesh(g, this.material, n);
-   x.name = nombre; x.castShadow = true; x.frustumCulled = false; x.count = 0;
+   x.name = nombre; x.renderOrder = ORDEN_DESPEJE; x.castShadow = true; x.frustumCulled = false; x.count = 0;
    this.grupo.add(x);
    return x;
   };
