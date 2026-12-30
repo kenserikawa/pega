@@ -1,6 +1,7 @@
 // Un objeto escondido con cada clase de material que solo aparece jugando (graffiti, póster, marco, signos…). Three.js compila
 // un programa por clase de material: teniéndolos en la escena al preparar la calle, ninguno se compila a mitad de partida.
 import * as THREE from 'three';
+import { despejable } from './despeje.ts';
 import { dosTonos } from './estilo.ts';
 import { crearMarco } from './marco.ts';
 import { materialPoster } from './posteres.ts';
@@ -16,6 +17,7 @@ export function crearMuestras(): THREE.Group {
  for (const m of [
   new THREE.MeshToonMaterial({ map, gradientMap, transparent: true, depthWrite: false }), // el graffiti y la vista previa del póster
   new THREE.MeshToonMaterial({ map, gradientMap }),                                       // el póster mientras se pega
+  despejable(new THREE.MeshToonMaterial({ map, gradientMap })),                           // las pegatinas en postes y señales
   new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),                  // la cola y su brillo
   new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),                                // los signos sobre la gente
  ]) {

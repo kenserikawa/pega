@@ -35,6 +35,7 @@ import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, rejaDelante, pasoLateral } from './zonas.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
+import { corteDe, despejar, ponerCorte } from './despeje.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces, SOL } from './estilo.ts';
 import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { Stamina } from './stamina.ts';
@@ -1893,10 +1894,12 @@ export class Escena {
   this.marco.position.set(...centro);
   this.marco.rotation.y = Math.atan2(normal[0], normal[1]);
   this.escena.add(this.marco);
+  ponerCorte(corteDe(sitio));
  }
 
  private quitarMarco() {
   this.verRejas(true);
+  if (!this.creacion) despejar(0); // saliendo de pintar se va con la cámara (colocarCamaraCalle)
   this.ponerPincel(null);
   if (!this.marco) return;
   this.escena.remove(this.marco);
@@ -2741,6 +2744,7 @@ export class Escena {
   this.camara.position.set(...posicion);
   this.camara.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ');
   const cr = this.creacion;
+  despejar(cr ? suave(cr.t) : 0);
   if (!cr) this.verRejas(!(this.transicion?.a && this.mirado && rejaDelante(this.aqui(), [posicion[0], posicion[2]], this.mirado, 0.4)));
   if (cr) {
    const k = suave(cr.t);
