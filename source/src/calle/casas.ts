@@ -7,7 +7,7 @@ export type Hueco = 'balcon' | 'corrido' | 'ventana' | 'mixto';
 /** Y los de las partes de PLANTAS_ALTA plantas o más. */
 export type Alta = 'ventanal' | 'franja';
 /** Lo que hay en la planta baja de un vano. */
-export type Bajo = 'portal' | 'escaparate' | 'persiana' | 'reja';
+export type Bajo = 'portal' | 'escaparate' | 'persiana' | 'reja' | 'garaje';
 export type Casa = { semilla: number; vano: number; hueco: Hueco; alta: Alta; comercial: boolean; cornisa: 1 | 2; arco: boolean };
 /** Un vano de una fachada: su centro y su ancho, en metros desde `a`. */
 export type Vano = { centro: number; ancho: number; bajo: Bajo };
@@ -58,7 +58,7 @@ export function repartirPortales(largos: number[]): number[] {
 }
 
 /** Los vanos de una fachada, de `a` a `b`: los portales repartidos a lo largo y, en el resto, lo que toque a su casa. */
-export function vanosDe(f: { a: Punto; b: Punto; semilla: number; casa: Casa; portales: number }): Vano[] {
+export function vanosDe(f: { a: Punto; b: Punto; semilla: number; casa: Casa; portales: number; /** A cuántos metros de `a` está el portón de un garaje. */ garaje?: number }): Vano[] {
  const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), n = Math.max(1, Math.round(L / f.casa.vano)), ancho = L / n;
  const rnd = azar(f.semilla), corrido = Math.floor(rnd() * 3) - 1, portales = Math.min(f.portales, n);
  const portal = new Set<number>();
@@ -67,6 +67,11 @@ export function vanosDe(f: { a: Punto; b: Punto; semilla: number; casa: Casa; po
  for (let i = 0; i < n; i++) {
   const suerte = rnd();
   vanos.push({ centro: ancho * (i + 0.5), ancho, bajo: portal.has(i) ? 'portal' : !f.casa.comercial ? 'reja' : suerte < PERSIANA ? 'persiana' : 'escaparate' });
+ }
+ if (f.garaje !== undefined) {
+  // El vado ya se situó en el centro de un vano; aquí solo se reconoce cuál es.
+  const d = f.garaje, v = vanos.find(x => Math.abs(x.centro - d) < 0.3);
+  if (v) v.bajo = 'garaje';
  }
  return vanos;
 }

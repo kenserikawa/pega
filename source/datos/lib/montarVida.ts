@@ -10,6 +10,7 @@ import { azar, hash, type Vano, vanosDe } from '../../src/calle/casas.ts';
 import { FUENTES } from '../../src/calle/fuentes.ts';
 import { obstaculosBocas } from '../../src/calle/metro.ts';
 import { MONUMENTOS, obstaculosMonumentos, pisaMonumento } from '../../src/calle/monumentos.ts';
+import { anteVado } from './vados.ts';
 import { crearMundo, libre, type Mundo, sobreCalzada, vistaLibre } from '../../src/calle/mundo.ts';
 import { tipoDeLocal } from '../../src/calle/pictogramas.ts';
 import { sitiosCarteles } from '../../src/calle/rotulos.ts';
@@ -114,6 +115,7 @@ function sitios(zona: Zona) {
   if (!dentro(p, zona.limite)) return 'fuera del barrio';
   if (!libre(mundo, p)) return 'dentro de un edificio o pegado a su pared';
   if (sobreCalzada(mundo, p)) return 'en la calzada';
+  if (anteVado(zona.vados ?? [], p)) return 'delante de un vado';
   if (conPared && paredes.en(p).some(([a, b]) => distanciaASegmento(p, a, b) < REGLAS.pared - 1e-9)) return 'a menos de 1 m de una pared';
   if (postes.en(p).some(q => lejos(p, q) < REGLAS.poste - 1e-9)) return 'pegado a una farola, una señal o un semáforo';
   if (peatonales.some(([a, b]) => distanciaASegmento(p, a, b) < REGLAS.ejePeatonal - 1e-9)) return 'en el paso del coche patrulla por una calle peatonal';
@@ -144,6 +146,7 @@ function sitios(zona: Zona) {
   const en = (x: number, z: number): Punto => [o.p[0] + x * c + z * s, o.p[1] - x * s + z * c];
   const borde = [-1, 1].flatMap(k => [-1, -0.5, 0, 0.5, 1].map(t => en(k * a, t * l))), ruedas = [-1, 1].flatMap(k => [-1, 1].map(t => en(k * 0.75, t * 1.35)));
   if (borde.some(q => !dentro(q, zona.limite))) return 'fuera del barrio';
+  if (borde.some(q => anteVado(zona.vados ?? [], q))) return 'delante de un vado';
   if (borde.some(q => !libre(mundo, q) || paredes.en(q).some(([x, y]) => distanciaASegmento(q, x, y) < pared - 1e-9))) return 'pegado a una pared';
   if (ruedas.some(q => sobreCalzada(mundo, q) !== o.hondo)) return 'con unas ruedas en la acera y otras en la calzada';
   if (borde.some(q => tramos.some(([x, y]) => distanciaASegmento(q, x, y) < eje - 1e-9))) return 'en el paso de los que circulan';
@@ -211,7 +214,7 @@ function vanosLibres(zona: Zona, mundo: Mundo): VanoLibre[] {
   if (x.tipo === 'senal' && x.soporte === 'pared') colgado.poner(x.p[0] - margen, x.p[1] - margen, x.p[0] + margen, x.p[1] + margen, x.p);
   else postes.poner(x.p[0] - alcance, x.p[1] - alcance, x.p[0] + alcance, x.p[1] + alcance, x.p);
  const r: VanoLibre[] = [];
- for (const f of fachadasACalle(zona.edificios, zona.calles)) {
+ for (const f of fachadasACalle(zona.edificios, zona.calles, undefined, zona.vados)) {
   if (f.plantas < 2) continue;
   const largo = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), u: Punto = [(f.b[0] - f.a[0]) / largo, (f.b[1] - f.a[1]) / largo], n = f.normal, vanos = vanosDe(f);
   for (const v of vanos) {

@@ -11,6 +11,7 @@ const ESQUIRLA = 0.4;         // se quitan las lenguas de calzada de menos de 0,
 const AGUJA = 0.25;           // ni islas ni puntas de acera de menos de 0,5 m de ancho
 const LIMPIEZA = 0.05;
 const AREA_MINIMA = 0.5;
+const SUELTA = 40;            // m²: un trozo de calzada más pequeño y sin unir a ninguna otra es el resto de un acceso, no una calle
 const ISLA = 0.8;             // radio de la isla de un poste
 const UNIR = 1.6;             // con el borde más cerca que esto no hay isla: la acera se ensancha hasta el poste
 const ENSANCHE = 0.45;        // cuánta acera le queda alrededor en ese caso
@@ -56,6 +57,15 @@ function restarEnPoligonos(a: Rutas, b: Rutas): Poligono[] {
  return (C.JS.PolyTreeToExPolygons(arbol) as { outer: P[]; holes: Rutas }[]).map(e => [e.outer, ...e.holes].map(anillo)).filter(p => vale(p[0])).map(p => p.filter(vale));
 }
 
+/** Sin los trozos sueltos (con sus islas) de menos de SUELTA m²: serían un boquete en la acera. */
+function sinSueltas(calzada: Rutas): Rutas {
+ const c = new C.Clipper(), arbol = new C.PolyTree();
+ c.AddPaths(calzada, C.PolyType.ptSubject, true);
+ c.Execute(UNION, arbol, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
+ const sueltas = (C.JS.PolyTreeToExPolygons(arbol) as { outer: P[]; holes: Rutas }[]).map(e => e.outer).filter(r => Math.abs(C.Clipper.Area(r)) < SUELTA * ESCALA ** 2);
+ return sueltas.length ? operar(RESTA, calzada, sueltas) : calzada;
+}
+
 const rectangulo = ([[x0, z0], [x1, z1]]: [Punto, Punto]): Rutas => [ruta([[x0, z0], [x1, z0], [x1, z1], [x0, z1]])];
 const viario = (calles: Calle[]): Rutas => operar(UNION, calles.flatMap(c => ensanchar([ruta(c.eje)], c.ancho / 2, ABIERTA)));
 
@@ -90,7 +100,7 @@ export function calcularAceras(z: { limite: Punto[]; edificios: Edificio[]; call
  const recorte = rectangulo(caja(z.limite, SUELO - 1));
  const bruta = operar(CORTE, operar(RESTA, viario(z.calles.filter(c => !c.peatonal)), edificios), recorte);
  const gruesa = ensanchar(ensanchar(bruta, -ESQUIRLA, CERRADA), ESQUIRLA + AGUJA, CERRADA);
- const calles = limpiar(ensanchar(gruesa, -AGUJA, CERRADA));
+ const calles = sinSueltas(limpiar(ensanchar(gruesa, -AGUJA, CERRADA)));
  const contorno = calles.map(anillo);
 
  // La posición de los semáforos es aproximada: el que cae en la calzada se lleva a la acera o isla más cercana de su paso.

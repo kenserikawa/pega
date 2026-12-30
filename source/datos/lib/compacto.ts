@@ -92,6 +92,7 @@ const r6 = (v: number) => Math.round(v * 1e6) / 1e6 || 0;
 export function redondearAngulos(z: Zona): Zona {
  return {
   ...z,
+  ...(z.vados && { vados: z.vados.map(v => ({ ...v, rumbo: r6(v.rumbo) })) }),
   pegables: z.pegables.map(o =>
    o.tipo === 'senal' ? { ...o, rumbo: r6(o.rumbo) }
    : o.tipo === 'semaforo' ? { ...o, coches: o.coches === null ? null : r6(o.coches), peatones: o.peatones === null ? null : r6(o.peatones) }
