@@ -4,8 +4,8 @@ import { FASES } from '../../source/src/comun/policia.ts';
 import type { DelServidor, Mas } from '../../source/src/comun/protocolo.ts';
 import { POR_MUESTRA, type Tramo } from '../../source/src/comun/recorrido.ts';
 
-/** `cuadros`: los que sigue, el suyo el primero. `donde`: su última muestra. `cada`: el ritmo que se le ha dicho. `ve`: los `quien` que ve. `huye`: tiene la policía encima. `aspecto`: lo que lleva puesto. */
-export type Presente = { quien: number; cuadros: string[]; donde: Tramo | null; cada: number; ve: number[]; huye?: boolean; aspecto?: string };
+/** `cuadros`: los que sigue, el suyo el primero. `donde`: su última muestra. `cada`: el ritmo que se le ha dicho. `ve`: los `quien` que ve. `huye`: tiene la policía encima. `aspecto`: lo que lleva puesto. `apodo`: su nombre. */
+export type Presente = { quien: number; cuadros: string[]; donde: Tramo | null; cada: number; ve: number[]; huye?: boolean; aspecto?: string; apodo?: string };
 /** `a`: el `quien` de quien lo recibe. */
 export type Envio = { a: number; m: DelServidor };
 
@@ -25,7 +25,7 @@ const vecinos = (a: Presente, b: Presente) => a.quien !== b.quien && a.cuadros.l
 /** En cm; null si de alguno no se sabe dónde está. */
 const distancia = (a: Presente, b: Presente) => (a.donde && b.donde ? Math.hypot(a.donde[1] - b.donde[1], a.donde[3] - b.donde[3]) : null);
 /** El recorrido de `de`, como lo reciben los demás. */
-const ruta = (de: Presente, tramo: Tramo, mas: Mas = {}): DelServidor => ({ t: 'ruta', quien: de.quien, tramo, ...mas, ...(de.aspecto && { aspecto: de.aspecto }) });
+const ruta = (de: Presente, tramo: Tramo, mas: Mas = {}): DelServidor => ({ t: 'ruta', quien: de.quien, tramo, ...mas, ...(de.aspecto && { aspecto: de.aspecto }), ...(de.apodo && { apodo: de.apodo }) });
 const lejos = (a: Presente, b: Presente) => (distancia(a, b) ?? 0) > LEJOS_CM;
 
 /** Cada cuántos segundos tiene que mandar `yo` su recorrido; 0, nunca. */

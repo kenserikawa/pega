@@ -1,5 +1,6 @@
 // Lo de cada cuenta que guarda Supabase: el apodo, si ha pagado, lo que lleva puesto y su racha. Cada llamada va con el token
 // de la sesión, y la base solo deja leer y cambiar lo propio (supabase/migrations).
+import { APODO } from '../comun/apodo.ts';
 import { aspectoLimpio } from '../comun/aspecto.ts';
 import { crewActiva } from '../comun/crews.ts';
 import { type Base, llamar } from './base.ts';
@@ -10,7 +11,6 @@ export type Puesto = { puesto: number; apodo: string; record: number; yo: boolea
 /** Por qué no vale un apodo: `forma`, no cumple; `cogido`, ya lo tiene otro; `fallo`, no se ha podido guardar. */
 export type NoApodo = 'forma' | 'cogido' | 'fallo';
 
-export const APODO = /^[A-Za-z0-9_]{3,16}$/;
 const esCuenta = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
 
 function leerPerfil(x: unknown): Perfil | null {

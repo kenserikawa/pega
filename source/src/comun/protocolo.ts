@@ -1,6 +1,7 @@
 // Lo que se dicen el navegador y el servidor, en JSON. Cada lado comprueba lo que le llega: lo que no se entiende es null.
 import { esObjeto, propia } from '../calle/guardado.ts';
 import type { ConN, Cuadro, Novedad } from './cuadros.ts';
+import { esApodo } from './apodo.ts';
 import { leerAspecto } from './aspecto.ts';
 import { esIdCrew, leerMarca, type Marca, type MarcaTrazo } from './marcas.ts';
 import { esNumero, leerPolicia, type PoliciaViaja } from './policia.ts';
@@ -67,8 +68,8 @@ export type DelServidor =
  /** Cada cuántos segundos hay que mandar el recorrido propio; 0, nunca: no hay nadie cerca. */
  | { t: 'ritmo'; cada: number }
  /** `quien`: un número al azar por conexión, que no dice nada de su autor. */
- /** `aspecto`: lo que lleva puesto (comun/aspecto.ts); lo pone el servidor, que es quien lo sabe. */
- | { t: 'ruta'; quien: number; tramo: Tramo; aspecto?: string } & Mas
+ /** `aspecto`: lo que lleva puesto (comun/aspecto.ts). `apodo`: su nombre, si entró con cuenta. Los pone el servidor, que es quien los sabe. */
+ | { t: 'ruta'; quien: number; tramo: Tramo; aspecto?: string; apodo?: string } & Mas
  /** `de` te ayuda: le ha tirado una lata a tu policía `poli`. */
  | { t: 'lata'; de: number; poli: number }
  | { t: 'coger'; de: number; poli: number }
@@ -206,7 +207,7 @@ export function leerDelServidor(texto: string): DelServidor | null {
   case 'no': return esId(x.id) && esTexto(x.motivo) ? { t: 'no', id: x.id, motivo: x.motivo } : null;
   case 'gente': return esCuenta(x.cuantos) ? { t: 'gente', cuantos: x.cuantos } : null;
   case 'ritmo': return RITMOS.includes(x.cada as number) ? { t: 'ritmo', cada: x.cada as number } : null;
-  case 'ruta': return esCuenta(x.quien) && leerRuta(x.tramo) ? { t: 'ruta', quien: x.quien, tramo: x.tramo as Tramo, ...leerMas(x), ...(leerAspecto(x.aspecto) && x.aspecto !== '' && { aspecto: x.aspecto as string }) } : null;
+  case 'ruta': return esCuenta(x.quien) && leerRuta(x.tramo) ? { t: 'ruta', quien: x.quien, tramo: x.tramo as Tramo, ...leerMas(x), ...(leerAspecto(x.aspecto) && x.aspecto !== '' && { aspecto: x.aspecto as string }), ...(esApodo(x.apodo) && { apodo: x.apodo }) } : null;
   case 'lata': case 'coger': return esNumero(x.de) && esNumero(x.poli) ? { t: x.t, de: x.de, poli: x.poli } : null;
   case 'dado': return esNumero(x.de) && esNumero(x.poli) && typeof x.si === 'boolean' ? { t: 'dado', de: x.de, poli: x.poli, si: x.si } : null;
   case 'sefue': return esCuenta(x.quien) ? { t: 'sefue', quien: x.quien } : null;

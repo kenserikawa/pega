@@ -1,10 +1,11 @@
 // Quién es el que llega: comprueba el token que le dio Supabase al navegador y lee su perfil. Sin la librería de Supabase: la firma
 // se comprueba con las claves públicas del proyecto, y nada de esto guarda secretos. Aparte de Cloudflare, para poder probarlo.
+import { esApodo } from '../../source/src/comun/apodo.ts';
 import { aspectoLimpio } from '../../source/src/comun/aspecto.ts';
 import { crewActiva } from '../../source/src/comun/crews.ts';
 
-/** `autor`: con lo que se firma lo que se pinta. `aspecto`: lo que lleva puesto, ya comprobado. `crew`: la suya, que está en juego. */
-export type Entrada = { si: true; autor: string; aspecto: string; crew: string } | { si: false; motivo: 'cuenta' | 'invitado' | 'crew' };
+/** `autor`: con lo que se firma lo que se pinta. `aspecto`: lo que lleva puesto, ya comprobado. `apodo`: su nombre para los demás. `crew`: la suya, que está en juego. */
+export type Entrada = { si: true; autor: string; apodo: string; aspecto: string; crew: string } | { si: false; motivo: 'cuenta' | 'invitado' | 'crew' };
 export type Opciones = {
  /** https://<proyecto>.supabase.co, sin barra al final. */
  url: string;
@@ -59,9 +60,9 @@ export class Cuentas {
   if (!r.ok) throw new Error('no se ha podido leer el perfil');
   const filas = await r.json(), perfil = Array.isArray(filas) ? filas[0] as { apodo?: unknown; aspecto?: unknown; crew?: unknown } | undefined : undefined;
   // sin apodo todavía no ha terminado de registrarse
-  if (!perfil || typeof perfil.apodo !== 'string' || !perfil.apodo) return { si: false, motivo: 'cuenta' };
+  if (!perfil || !esApodo(perfil.apodo)) return { si: false, motivo: 'cuenta' };
   const crew = crewActiva(perfil.crew);
-  return crew ? { si: true, autor: 'u:' + quien.id, aspecto: aspectoLimpio(perfil.aspecto), crew: crew.id } : { si: false, motivo: 'crew' };
+  return crew ? { si: true, autor: 'u:' + quien.id, apodo: perfil.apodo, aspecto: aspectoLimpio(perfil.aspecto), crew: crew.id } : { si: false, motivo: 'crew' };
  }
 
  /** De quién es el token, si lo ha firmado este proyecto y sigue valiendo; null si no. */

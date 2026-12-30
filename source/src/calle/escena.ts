@@ -83,6 +83,7 @@ import { dibujarRotulos, RotulosSedes } from './rotulosSedes.ts';
 import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede } from './sedes.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
+import { Nombres } from './nombres.ts';
 import type { Obra, Opinion } from './opiniones.ts';
 import { type Cuerpo, toparse } from './toparse.ts';
 import { blancoDe, type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
@@ -387,6 +388,7 @@ export class Escena {
  /** Lo último que has pintado: a eso se acerca quien te ha visto. */
  private obra: Obra | null = null;
  private frases = new Frases();
+ private nombres = new Nombres();
  private escupitajos = new Escupitajos();
  /** Quién te puede ver o te ha visto, y lo que acaba de pasar con la gente. */
  alTestigo: ((t: Transeunte | null, s: SucesoGente[]) => void) | null = null;
@@ -2903,6 +2905,7 @@ export class Escena {
   const tapado = this.quitarCalle();
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
   for (const o of tapado) o.visible = true;
+  this.nombres.dibujar(this.modo === 'calle' && !this.enLoHondo ? this.ajenos?.nombres ?? [] : [], this.camara, this.renderer);
   this.frases.dibujar(this.renderer);
   if (this.saliendo) { if (--this.saliendo) this.pedirDibujo(); else this.alSalir?.(); }
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
@@ -2966,6 +2969,7 @@ export class Escena {
   this.pegatinas.destruir();
   this.piezas.destruir();
   this.bocetos.destruir();
+  this.nombres.vaciar();
   this.frases.vaciar();
   this.escupitajos.vaciar();
   this.carteles?.destruir();
