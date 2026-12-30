@@ -65,7 +65,7 @@ import { soltarSignos } from './signos.ts';
 import { Estacion as Estacion3D } from './estacion.ts';
 import { aLaCalle, crearNoviciado, entraEn, haciaFuera, hondo, type Noviciado, saleDe } from './noviciado.ts';
 import { DibujoTrenes } from './tren.ts';
-import { aSalvo, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
+import { aSalvo, caidaEnVia, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
 import { BOCAS, type Estacion, ESTACIONES, estacionCerca, llegadaA, type NoViaja, obstaculosBocas, porQueNo } from './metro.ts';
 import type { SitioMonumento, AMedias, EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
@@ -99,7 +99,7 @@ export type Salida = { tipo: TipoSede; latas: number };
 /** Lo que pasa en un atropello: te tira, ya estás en pie (y cojo), o has muerto y vas a reaparecer. */
 export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
 /** Tirado por un coche: `t`, segundos en esta fase. Tras parar, `foto` y `de` son cómo y dónde quedó el cuerpo, y `a`, dónde se pone en pie. */
-type Atropello = { trapo: Trapo; muere: boolean; t: number; kmh: number; levanta: { foto: Foto; de: Punto; a: Punto } | null; acabado: boolean; vista: Vista };
+type Atropello = { id: number; trapo: Trapo; muere: boolean; t: number; kmh: number; levanta: { foto: Foto; de: Punto; a: Punto } | null; acabado: boolean; vista: Vista };
 /** La cámara de la caída: hacia dónde va, cómo la dejó (si ya no está así, la ha movido el jugador y manda él) y cuándo vuelve a pensarlo. */
 type Vista = { meta: { rumbo: number; cabeceo: number }; puesta: { rumbo: number; cabeceo: number }; antes: [number, number, number] | null; va: [number, number, number]; falta: number; turno: number; suya: boolean };
 const SUELO_S = 0.5, LEVANTAR_S = 2.1;      // s de quedarse en el suelo y de ponerse en pie
@@ -559,7 +559,7 @@ export class Escena {
  /** En el metro, desde el primer peldaño. */
  get bajoTierra(): boolean { return this.abajo; }
  /** Ya sin la calle a la vista: ahí arriba todo se para. */
- private get enLoHondo(): boolean { return this.abajo && hondo(this.noviciado!, this.jugador.p); }
+ get enLoHondo(): boolean { return this.abajo && hondo(this.noviciado!, this.jugador.p); }
 
  /** Pasa de la calle a la estación al pisar el primer peldaño, y al revés: ahí los dos suelos coinciden. `antes`: de dónde venía. */
  private cambiarDeSuelo(antes: Punto, dt: number) {
@@ -596,7 +596,7 @@ export class Escena {
  alTren: ((fuerza: number) => void) | null = null;
 
  /** Abajo, en la vía: por debajo del andén. */
- private get enVia(): boolean { return this.abajo && this.jugador.y < this.noviciado!.y.anden - 0.3; }
+ get enVia(): boolean { return this.abajo && this.jugador.y < this.noviciado!.y.anden - 0.3; }
 
  /** Un fotograma de los trenes. Solo circulan contigo en la estación. */
  private avanzarTrenes(dt: number): boolean {
@@ -605,15 +605,15 @@ export class Escena {
   if (!this.abajo) { if (d.grupo.visible) { d.grupo.visible = false; this.alTren?.(0); } return false; }
   d.grupo.visible = true;
   const { p } = this.jugador, a = this.atropello, enVia = this.enVia;
-  for (const { tren, que } of x.avanzar(dt, { p, enVia, caido: !!a || !!this.reaparicion }))
+  for (const { tren, que } of x.avanzar(dt, { p, enVia, caido: !!a || !!this.reaparicion || this.enPausa }))
    this.alSonido?.(que === 'abre' ? 'puertas' : 'pitido', 1 / (1 + (Math.hypot(centroDe(tren)[0] - p[0], Math.max(0, Math.abs(centroDe(tren)[1] - p[1]) - 28)) / 14) ** 2), 0);
   d.poner();
   this.alTren?.(x.ruido(p));
-  if (a && !a.levanta) a.trapo.avanzar(dt, { ...this.dondeCaer, coches: x.lista.filter(t => t.fase !== 'fuera').map(t => morroDe(t, this.noviciado!.y.via)) });
-  else if (!a && enVia && !this.trepada && !this.reaparicion) {
+  if (a && !a.levanta) a.trapo.avanzar(dt, { ...caidaEnVia(this.noviciado!), coches: x.lista.filter(t => t.fase !== 'fuera').map(t => morroDe(t, this.noviciado!.y.via)) });
+  else if (!a && enVia && !this.reaparicion && !this.enPausa) {
    const t = x.pilla(p);
    // Aunque casi no se mueva, pesa: o te tira, o (parado o recién levantado) te quita de en medio.
-   if (t && t.v > 0.5 && !this.inmune) { const kmh = Math.max(t.v * 3.6, AJUSTES.atropello.empujon); this.atropellar(this.enMarcha(t), kmh, gravedad(kmh) === 'muerto'); } else if (t) { const q = aSalvo(this.noviciado!, p); this.jugador = { ...this.jugador, p: q, y: alturaSuelo(this.aqui(), q) }; }
+   if (t && this.trepada) { if (t.v > 0.5) { this.trepada = null; const kmh = Math.max(t.v * 3.6, AJUSTES.atropello.empujon); this.atropellar(this.enMarcha(t), kmh, gravedad(kmh) === 'muerto'); } } else if (t && t.v > 0.5 && !this.inmune) { const kmh = Math.max(t.v * 3.6, AJUSTES.atropello.empujon); this.atropellar(this.enMarcha(t), kmh, gravedad(kmh) === 'muerto'); } else if (t) { const q = aSalvo(this.noviciado!, p); this.jugador = { ...this.jugador, p: q, y: alturaSuelo(this.aqui(), q) }; }
   }
   return true;
  }
@@ -624,7 +624,7 @@ export class Escena {
   if (!this.abajo || (!a && !this.desdeAnden)) { this.desdeAnden = null; return; }
   const d = (this.desdeAnden ??= { k: 0, ojo: new THREE.Vector3(), gira: new THREE.Quaternion() }), c = this.camara;
   if (a) {
-   const t = this.trenes!.lista.reduce((x, y) => (Math.abs(x.x - this.jugador.p[0]) < Math.abs(y.x - this.jugador.p[0]) ? x : y));
+   const t = this.trenes!.lista.find(x => x.id === a.id) ?? this.trenes!.lista[0];
    const { ojo, mira } = vistaDelAnden(this.noviciado!, t, this.jugador.p, this.jugador.y);
    d.ojo.set(...ojo);
    d.gira.setFromRotationMatrix(new THREE.Matrix4().lookAt(d.ojo, new THREE.Vector3(...mira), c.up));
@@ -1274,7 +1274,7 @@ export class Escena {
   this.dejarBici(true);
   if (reparto) this.soltarPizza([Math.sin(c.rumbo) * c.velocidad, Math.cos(c.rumbo) * c.velocidad]);
   this.muneco!.opacidad(1);
-  this.atropello = { trapo: new Trapo(this.muneco!.puntos(), [j.v[0], j.estado === 'aire' ? j.vy : 0, j.v[1]]), muere, t: 0, kmh, levanta: null, acabado: false, vista: { meta: { rumbo: this.calleActual.rumbo, cabeceo: -0.35 }, puesta: { ...this.calleActual }, antes: null, va: [0, 0, 0], falta: 0, turno: 0, suya: false } };
+  this.atropello = { id: c.id, trapo: new Trapo(this.muneco!.puntos(), [j.v[0], j.estado === 'aire' ? j.vy : 0, j.v[1]]), muere, t: 0, kmh, levanta: null, acabado: false, vista: { meta: { rumbo: this.calleActual.rumbo, cabeceo: -0.35 }, puesta: { ...this.calleActual }, antes: null, va: [0, 0, 0], falta: 0, turno: 0, suya: false } };
   this.cojera = 0;
   this.giro = null;
   this.brazo = new Brazo();
@@ -2092,7 +2092,8 @@ export class Escena {
   if (this.trepada || this.paso) return QUIETO;
   const puede = this.modo === 'calle' && !this.atropello && (!this.cojera || this.enVia) /* cojo, de la vía se sale como sea */ && !this.caida && !this.creacion && !this.pegado && !this.reaparicion && j.estado === 'suelo';
   // Vale tanto la reja hacia la que va como la que tiene delante de la cámara.
-  const x = puede ? vallaDelante(m, j.p, j.rumbo) ?? vallaDelante(m, j.p, this.calleActual.rumbo) : null;
+  let x = puede ? vallaDelante(m, j.p, j.rumbo) ?? vallaDelante(m, j.p, this.calleActual.rumbo) : null;
+  if (x && this.abajo && !this.enVia && this.trenes?.viene(x.a, AJUSTES.sigilo.trepar + 0.5)) x = null; // a la vía, con un tren encima, no
   if (!!x !== this.juntoAValla) { this.juntoAValla = !!x; this.alValla?.(!!x); }
   if (o.saltar || (anda && o.corre) || this.atropello) this.ponerAgachado(false);
   if (x && o.saltar) { this.dejarBici(); this.trepada = x; return QUIETO; }
@@ -2308,6 +2309,7 @@ export class Escena {
  subir(ms = 1500) {
   if (this.trepada) return;
   this.bajada = null;
+  this.alTren?.(0);
   // Desde el metro se sube por la boca más cercana: volando derecho se atravesaría el suelo.
   if (this.abajo) { const { p } = this.calleActual, lejos = (b: { p: Punto }) => Math.hypot(b.p[0] - p[0], b.p[1] - p[1]); this.calle(llegadaA(this.mundo(), [...this.noviciado!.bocas].sort((a, b) => lejos(a) - lejos(b))[0])); }
   if (this.modo === 'calle') this.ultimaCalle = { p: [...this.calleActual.p] as Punto, rumbo: this.calleActual.rumbo };

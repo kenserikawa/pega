@@ -7,16 +7,17 @@ import { crearJugador, pasoJugador } from '../calle/fisica.ts';
 import { Muneco } from '../calle/muneco.ts';
 import { poseAndar } from '../calle/poses.ts';
 import { Trapo } from '../calle/trapo.ts';
-import { alturaSuelo, apartar, cabeCamara, libre } from '../calle/mundo.ts';
+import { alturaSuelo, cabeCamara, libre } from '../calle/mundo.ts';
 import { crearNoviciado, NAVE, piezaEn } from '../calle/noviciado.ts';
 import { geometriaHojas, geometriaTren } from '../calle/tren.ts';
 import { terrenoDe } from '../calle/terreno.ts';
-import { aSalvo, centroDe, LARGO, LEJOS, morroDe, type Tren, TREN, Trenes } from '../calle/trenes.ts';
+import { aSalvo, caidaEnVia, centroDe, LARGO, LEJOS, morroDe, type Tren, TREN, Trenes } from '../calle/trenes.ts';
 import { pasoTrepar, vallaDelante } from '../calle/trepar.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const DT = 1 / 60, T = terrenoDe(zonaReal()), NADIE = { p: [77, 40] as Punto, enVia: false, caido: false };
-const con = () => { const n = crearNoviciado(T), x = new Trenes(); n.mundo.ocupa = x.ocupa; return { n, m: n.mundo, x }; };
+const N = crearNoviciado(T); // la misma para todas: solo cambian los trenes
+const con = () => { const n = N, x = new Trenes(); n.mundo.ocupa = x.ocupa; return { n, m: n.mundo, x }; };
 /** Avanza hasta que se cumpla; falla a los 200 s. */
 const hasta = (x: Trenes, si: () => boolean, j = NADIE) => { for (let t = 0; t < 200; t += DT) { if (si()) return t; x.avanzar(DT, j); } assert.fail('no llega'); };
 
@@ -131,25 +132,54 @@ test('el dibujo del tren cabe en su sitio y es ligero', () => {
  }
  assert.ok(caras < 4000, `${caras}`);
 });
-test('el cuerpo sale empujado por delante: no acaba debajo del tren ni en el túnel', () => {
- const g = Muneco.crear(new THREE.MeshToonMaterial());
- let h = g.next();
- while (!h.done) h = g.next();
- const x3 = h.value as Muneco;
- for (const k of [0, 1]) for (const lado of [-0.8, 0, 0.9]) for (const z of [88, 60, 30, 12]) {
-  const { n, m, x } = con(), o = x.lista[k], p: Punto = [o.x + lado, k ? 98 - z : z], j = { p, enVia: true, caido: false };
+
+const g3 = Muneco.crear(new THREE.MeshToonMaterial());
+let h3 = g3.next();
+while (!h3.done) h3 = g3.next();
+const M3 = h3.value as Muneco;
+/** Quien está en p, recién golpeado, y 4,5 s de caída: no sale de la vía en ningún momento. */
+function caer({ n, x }: ReturnType<typeof con>, p: Punto, rumbo: number): Trapo {
+ M3.poner(poseAndar(0.1)); M3.colocar([p[0], n.y.via, p[1]], rumbo);
+ const t = new Trapo(M3.puntos(), [0, 0, 0]), donde = caidaEnVia(n);
+ for (let s = 0; s < 4.5; s += DT) {
+  x.avanzar(DT, { p: [t.centro[0], t.centro[2]], enVia: true, caido: true });
+  t.avanzar(DT, { ...donde, coches: x.lista.filter(o => o.fase !== 'fuera').map(o => morroDe(o, n.y.via)) });
+  const [a, b, c] = t.centro;
+  assert.ok(Math.abs(a - NAVE.x) < NAVE.via && c > NAVE.z0 && c < NAVE.z1 && b > n.y.via && b < n.y.anden + 1.5, `${p}, rumbo ${rumbo}, ${s.toFixed(1)} s: ${t.centro.map(v => v.toFixed(1))}, vía a ${n.y.via.toFixed(1)}`);
+ }
+ assert.notEqual(piezaEn(n, aSalvo(n, [t.centro[0], t.centro[2]]))?.clase ?? 'escalera', 'escalera', 'se levanta fuera');
+ return t;
+}
+test('el cuerpo sale empujado por delante: no acaba debajo del tren, ni en el túnel, ni volando', () => {
+ for (const k of [0, 1]) for (const lado of [-0.8, 0, 0.9]) for (const z of [88, 60, 30, 23]) for (const rumbo of [0, 1, 2.5, 4]) {
+  const y = con(), { x } = y, o = x.lista[k], p: Punto = [o.x + lado, k ? 98 - z : z];
   x.lista[1 - k].t = -1e4;
-  hasta(x, () => x.pilla(p) === o || o.fase === 'parado', j);
-  if (o.fase === 'parado') continue; // más allá de donde para
-  x3.poner(poseAndar(0.1)); x3.colocar([p[0], n.y.via, p[1]], 1);
-  const t = new Trapo(x3.puntos(), [0, 0, 0]);
-  for (let s = 0; s < 4.5; s += DT) {
-   x.avanzar(DT, { p: [t.centro[0], t.centro[2]], enVia: true, caido: true });
-   t.avanzar(DT, { suelo: (a, b) => m.terreno.cota(a, b), apartar: (a, b, r) => apartar(m, a, b, r), coches: [morroDe(o, n.y.via)] });
-  }
-  const c = t.centro, morro = centroDe(o)[1] + o.sentido * LARGO / 2, donde = `vía ${k}, lado ${lado}, z ${z}`;
+  hasta(x, () => x.pilla(p) === o, { p, enVia: true, caido: false });
+  const c = caer(y, p, rumbo).centro, morro = centroDe(o)[1] + (o.sentido * LARGO) / 2, donde = `vía ${k}, lado ${lado}, z ${z}`;
   assert.equal(o.v, 0, donde);
   assert.ok((c[2] - morro) * o.sentido > -0.3 || Math.abs(c[0] - o.x) > TREN.medio, `${donde}: ${((c[2] - morro) * o.sentido).toFixed(1)} m del morro`);
-  assert.ok(Math.abs(c[0] - NAVE.x) < NAVE.via && c[2] > NAVE.z0 && c[2] < NAVE.z1 && c[1] < n.y.via + 1, `${donde}: ${c}`);
  }
+});
+test('al fondo de la vía, ni arranca contra ti ni te aplasta contra el muro', () => {
+ for (const k of [0, 1]) for (const d of [0.45, 1, 2, 4, 8, 12]) {
+  const quieto = con(), o = quieto.x.lista[k], p: Punto = [o.x, k ? NAVE.z1 - d : NAVE.z0 + d];
+  o.fase = 'parado'; o.s = 0;
+  for (let t = 0; t < 40; t += DT) quieto.x.avanzar(DT, { p, enVia: true, caido: false });
+  assert.equal(o.fase, 'parado', `a ${d} m del muro`);
+  // Y si se baja con el tren ya saliendo.
+  for (const rumbo of [0, 1.5, 3, 4.5]) {
+   const y = con(), q = y.x.lista[k];
+   q.fase = 'sale'; q.s = 0; q.v = 2;
+   hasta(y.x, () => y.x.pilla(p) === q, { p, enVia: true, caido: false });
+   caer(y, p, rumbo);
+  }
+ }
+});
+test('no se salta delante de un tren que llega', () => {
+ const { x } = con(), [o] = x.lista;
+ assert.equal(x.viene([80, 60], 2), false);
+ hasta(x, () => o.fase === 'entra' && o.s > -60);
+ const morro = centroDe(o)[1] - LARGO / 2;
+ assert.equal(x.viene([80, morro - 15], 2), true); assert.equal(x.viene([80, morro - 40], 2), false);
+ assert.equal(x.viene([80, morro + 5], 2), true, 'encima'); assert.equal(x.viene([84.3, morro - 5], 2), false, 'la otra vía');
 });

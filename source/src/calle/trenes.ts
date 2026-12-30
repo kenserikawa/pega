@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Casco } from './atropello.ts';
 import { libre, type Mundo, sitioDePie } from './mundo.ts';
-import type { EnElSuelo } from './trapo.ts';
+import type { Alrededor, EnElSuelo } from './trapo.ts';
 import { NAVE, type Noviciado, TUBO } from './noviciado.ts';
 
 /** `eje`: m del centro de cada vía al de la nave. `alto`, sobre el andén. `puertas`: dónde van en cada coche, y `puerta`, lo que mide de ancho. */
@@ -13,11 +13,12 @@ export const COCHES = Array.from({ length: TREN.coches }, (_, k) => (k - (TREN.c
 const PUERTAS = COCHES.flatMap(c => TREN.puertas.map(p => c + p));
 
 const RAPIDO = 14, FRENA = 1.2, ARRANCA = 1, URGENCIA = 5;   // m/s y m/s²
+const SITIO = 2.2;                                           // m entre el morro y el muro para que quepa alguien tirado
 const PARADO = 16, ABRE = 1.2, ENTRE = 24;                   // s
 const MITAD = (NAVE.z0 + NAVE.z1) / 2;
 /** De la parada a donde ya no asoma: detrás del fondo del túnel. */
 export const LEJOS = (NAVE.z1 - NAVE.z0) / 2 + TUBO.largo + LARGO / 2 + 1;
-const CUERPO = 0.27, VE = 12;                                // m: medio cuerpo, y a cuánto ve el conductor antes de arrancar
+const CUERPO = 0.27, VE = 17;                                // m: medio cuerpo, y a cuánto ve el conductor antes de arrancar: hasta el fondo de la vía
 
 /** `sentido`: hacia +z (1) o −z (−1). `s`: m de su centro a la parada, en su sentido. `puertas`: de 0, cerradas, a 1. */
 export type Tren = { id: number; sentido: 1 | -1; x: number; s: number; v: number; fase: 'fuera' | 'entra' | 'parado' | 'sale'; t: number; puertas: number };
@@ -60,7 +61,12 @@ export class Trenes {
     if (!abiertas && t.puertas > 0 && t.t < PARADO / 2) pasa.push({ tren: t, que: 'abre' });
     if (t.t >= PARADO - ABRE && t.t - dt < PARADO - ABRE) pasa.push({ tren: t, que: 'cierra' });
     if (t.t >= PARADO + 0.6 && !quieto) { t.fase = 'sale'; t.t = 0; t.puertas = 0; }
-   } else if (quieto) { t.v = Math.max(0, t.v - URGENCIA * dt); t.s += t.v * dt; } else if (t.fase === 'entra') {
+   } else if (quieto) {
+    // Con el muro detrás del caído no hay adonde empujarlo: ahí se para en seco.
+    const falta = (NAVE.z1 - NAVE.z0) / 2 - t.s - LARGO / 2;
+    t.v = j.caido && d > -2 && falta < SITIO && falta > -1 ? 0 : Math.max(0, t.v - URGENCIA * dt);
+    t.s += t.v * dt;
+   } else if (t.fase === 'entra') {
     t.v = Math.min(RAPIDO, t.v + ARRANCA * dt, Math.sqrt(2 * FRENA * Math.max(0, -t.s)) + 0.02);
     t.s = Math.min(0, t.s + t.v * dt);
     if (t.s > -0.005) { t.s = 0; t.v = 0; t.fase = 'parado'; t.t = 0; }
@@ -75,6 +81,11 @@ export class Trenes {
 
  /** El tren que se le ha echado encima a quien está en la vía. */
  pilla(p: Punto): Tren | null { return this.lista.find(t => pisa(t, p, CUERPO)) ?? null; }
+
+ /** ¿Llegará un tren a p, o seguirá encima, antes de `s` segundos? */
+ viene(p: Punto, s: number): boolean {
+  return this.lista.some(t => { const d = delante(t, p) - LARGO / 2; return t.fase !== 'fuera' && enSuVia(t, p, CUERPO) && d > -LARGO - CUERPO && d < t.v * s + (t.fase === 'sale' ? (ARRANCA * s * s) / 2 : 0) + 1; });
+ }
 
  /** El tren con una puerta abierta a mano desde el andén. */
  paraSubir(p: Punto): Tren | null {
@@ -92,6 +103,12 @@ export class Trenes {
    return n + (t.v / RAPIDO) / (1 + (lejos / 14) ** 2);
   }, 0));
  }
+}
+
+/** Con lo que choca el cuerpo caído en la vía: su suelo, los dos bordes y los dos muros. No sale de ahí: ni por el túnel ni encima del andén. */
+export function caidaEnVia(n: Noviciado): Alrededor {
+ const { x, via, z0, z1 } = NAVE, entre = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+ return { suelo: () => n.y.via, apartar: (_, [a, b], r) => [entre(a, x - via + r, x + via - r), entre(b, z0 + r, z1 - r)] };
 }
 
 /** Donde ponerse en pie en la vía sin un tren encima; si no cabe, en el andén de ese lado. */
