@@ -611,6 +611,8 @@ export class Escena {
 
  /** Abajo del todo: la gente es la de la estación. */
  private enMetro = false;
+ /** Quien te ve es un pasajero: avisa al guardia y no a la policía. */
+ get entrePasajeros(): boolean { return this.enMetro; }
  /** La del otro suelo, parada hasta que se vuelva. */
  private otraGente: Transeuntes | null = null;
  private guardia: { v: Vigilante; figura: Policia } | null = null;
@@ -895,7 +897,7 @@ export class Escena {
  }
 
  /** Lo pintado que se ve: abajo, lo de la estación; en la escalera, también lo de la calle. */
- private nivel() { return { calle: !this.enMetro, metro: this.modo === 'calle' && this.abajo }; }
+ private nivel() { return { calle: !(this.modo === 'calle' && this.abajo && this.enMetro), metro: this.modo === 'calle' && this.abajo }; }
 
  /** Enseña los graffitis y los pósters de alrededor de p; null los oculta todos. */
  private verPegado(p: Punto | null) {
@@ -1707,7 +1709,7 @@ export class Escena {
   }
   const gente = x.gente;
   for (const [id, q] of this.peatones) {
-   if (id === this.secreta || gente.some(a => a.id === id)) { q.grupo.visible = true; continue; }
+   if ((!abajo && id === this.secreta) || gente.some(a => a.id === id)) { q.grupo.visible = true; continue; }
    q.grupo.visible = false;
    this.peatones.delete(id);
    this.visor.olvidar(id);

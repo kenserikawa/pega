@@ -37,7 +37,8 @@ export const bajadasDe = (t: Tren): Punto[] => PUERTAS.map(z => [NAVE.x + t.sent
 
 /** m de su centro a p a lo largo, hacia delante. */
 const delante = (t: Tren, p: Punto) => (p[1] - MITAD) * t.sentido - t.s;
-const enSuVia = (t: Tren, p: Punto, r: number) => Math.abs(p[0] - t.x) < TREN.medio + r;
+// Solo entre los andenes: por el túnel, el tren pasa por debajo de los vestíbulos.
+const enSuVia = (t: Tren, p: Punto, r: number) => p[1] > NAVE.z0 && p[1] < NAVE.z1 && Math.abs(p[0] - t.x) < TREN.medio + r;
 const pisa = (t: Tren, p: Punto, r: number) => t.fase !== 'fuera' && enSuVia(t, p, r) && Math.abs(delante(t, p)) < LARGO / 2 + r;
 
 export class Trenes {

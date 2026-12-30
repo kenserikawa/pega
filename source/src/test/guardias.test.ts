@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { crearJugador } from '../calle/fisica.ts';
-import { cabeCamara, crearMundo, libre, ponerObstaculos, vistaLibre } from '../calle/mundo.ts';
+import { cabeCamara, crearMundo, estorbo, libre, ponerObstaculos, vistaLibre } from '../calle/mundo.ts';
 import { obstaculosBocas } from '../calle/metro.ts';
 import { ALTO, crearNoviciado, enPlanta, esDelMetro, NAVE, PUESTOS, RONDA_METRO } from '../calle/noviciado.ts';
 import { ABAJO, aLaVista, enMundo, paredEnRayo, sitioTocado, tramos } from '../calle/pared.ts';
@@ -13,7 +13,7 @@ import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
 import { bajadasDe, Trenes } from '../calle/trenes.ts';
 import { type SucesoVigilante, Vigilante } from '../calle/vigilante.ts';
-import { distanciaPintar, posterAMano, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
+import { distanciaPintar, posterAMano, puestoParaPegar, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const Z = zonaReal(), N = crearNoviciado(terrenoDe(Z)), M = N.mundo, DT = 1 / 30;
@@ -208,4 +208,28 @@ test('portero: te agarra si te pones a su alcance, te tiene un rato y luego te s
   assert.ok(Math.abs(r[1].t - r[0].t - AJUSTES.detencion) < 0.2);
   assert.ok(x.quieto || !x.teSigue);
  }
+});
+
+// ---------- arreglos de la revisión ----------
+
+test('un tren en el túnel no pilla ni estorba a quien está en el vestíbulo, que queda encima', () => {
+ const x = new Trenes(), t = x.lista[0];
+ t.fase = 'sale';
+ for (let s = -90; s <= 90; s += 1) {
+  t.s = s;
+  for (const p of [[80.5, -8.5], [82, -10], [83.5, 101], [82, 103]] as Punto[]) assert.ok(!x.pilla(p) && !x.ocupa(p, 0.25) && !x.viene(p, 3), `${p} con el tren en ${s}`);
+ }
+ t.s = 0;
+ assert.ok([80.5, 83.5].some(v => x.pilla([v, 45])), 'en la vía, sí');
+});
+test('al pintar o pegar detrás de un banco, el muñeco no se queda dentro', () => {
+ let n = 0;
+ for (const px of [75.7, 88.3]) for (let z = 1; z < 89; z += 0.5) {
+  if (estorbo(M, [px, z], 0.25)) continue; // ahí no se puede estar
+  const p: Punto = [px, z], s = posterAMano(M, p), q = zonaParaPintar(N.pintar, p, [], m => distanciaPintar(16 / 9, 60, m)), pies: Punto[] = [];
+  if (s) pies.push(puestoParaPegar(M, s.sitio, p));
+  if (typeof q !== 'string') pies.push(puestoParaPintar(N.pintar, q.sitio, p, 3).pies);
+  for (const a of pies) if (lejos(a, p) > 1e-9) { n++; assert.ok(!estorbo(M, a, 0), `${p}: los pies en ${a}`); }
+ }
+ assert.ok(n > 200, String(n));
 });

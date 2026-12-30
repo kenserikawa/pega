@@ -169,7 +169,7 @@ const DEL_VIGILANTE: Partial<Record<SucesoVigilante, string>> = {
  escapa: 'El vigilante no te sigue fuera.', echado: `El vigilante te ha echado: ${AJUSTES.vigilante.vigilado} s más atento.`,
 };
 const DEL_GUARDIA: Partial<Record<SucesoVigilante, string>> = {
- descubre: '¡Te ha visto el guardia! Corre: a la calle no te sigue.', pierde: 'El guardia te ha perdido.', escapa: 'El guardia no sale a la calle, pero ha avisado a la policía.',
+ descubre: '¡Te ha visto el guardia! Corre: a la calle no te sigue.', pierde: 'El guardia te ha perdido.', escapa: 'El guardia no te sigue a la calle.',
 };
 /** Con ?patrulla=ya, la primera llega a los 3 s de ponerse a pintar (para probarla). */
 const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') !== null;
@@ -891,16 +891,16 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const alTestigo = (t: Transeunte | null, s: SucesoGente[]) => {
   for (const { tipo } of s) {
    if (tipo === 'pasa') setNota('Sigue su camino: no va a decir nada.');
-   if (tipo === 'avisa') setNota(escena.current?.bajoTierra ? 'Ha avisado al guardia: viene hacia aquí.' : 'Ha llamado a la policía.');
+   if (tipo === 'avisa') setNota(escena.current?.entrePasajeros ? 'Ha avisado al guardia: viene hacia aquí.' : 'Ha llamado a la policía.');
    if (tipo === 'secreta') setNota('¡Es policía secreta!');
   }
   // Que alguien pueda verte solo importa si estás a ello: paseando no se dice.
   const ocupado = fase === 'crear' || escena.current?.pegando;
-  const nuevo: Testigo | null = t && (t.animo !== 'pasea' || ocupado || t.nota > 0) ? { que: t.animo === 'visto' || t.animo === 'llama' ? t.animo : 'cerca', nota: Math.round(t.nota * 10) / 10, flecha: flechaA(t.p), guardia: escena.current?.bajoTierra } : null;
+  const nuevo: Testigo | null = t && (t.animo !== 'pasea' || ocupado || t.nota > 0) ? { que: t.animo === 'visto' || t.animo === 'llama' ? t.animo : 'cerca', nota: Math.round(t.nota * 10) / 10, flecha: flechaA(t.p), guardia: escena.current?.entrePasajeros } : null;
   setTestigo(a => (JSON.stringify(a) === JSON.stringify(nuevo) ? a : nuevo));
  };
  const alSigilo = (s: SucesoVigilante[], viene: boolean, quien: QuienVigila) => {
-  for (const x of s) { const texto = quien !== 'vigilante' ? (quien === 'guardia' ? DEL_GUARDIA[x] : null) : viene && x === 'escapa' ? 'El vigilante no te sigue fuera, pero ha llamado a la policía.' : DEL_VIGILANTE[x]; if (texto) setNota(texto); }
+  for (const x of s) { const texto = quien !== 'vigilante' ? (quien !== 'guardia' ? null : viene && x === 'escapa' ? 'El guardia no te sigue a la calle, pero ha avisado a la policía.' : DEL_GUARDIA[x]) : viene && x === 'escapa' ? 'El vigilante no te sigue fuera, pero ha llamado a la policía.' : DEL_VIGILANTE[x]; if (texto) setNota(texto); }
   if (s.includes('descubre') || s.includes('atrapado')) { setFase('nada'); setElegido(null); }
   if (s.includes('echado')) setPillado(n => n + 1);
  };
