@@ -413,7 +413,8 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-aire:has(.calle-libro-cerrado) :is(.calle-teclas,.calle-pista){right:calc(min(58vw,480px) + 48px)}
 }
 /* La apertura: el libro crece desde el sitio de la tapa mientras la tapa gira sobre el lomo. Sin clase de paso no hay animación: así va con «reducir movimiento». */
-.calle-libro-abriendose,.calle-libro-cerrandose{pointer-events:none;overflow:hidden}
+.calle-libro-abriendose,.calle-libro-cerrandose{overflow:hidden}
+.calle-libro-abriendose .calle-libro-cuerpo{pointer-events:none}
 .calle-libro-abriendose::before{animation:calle-libro-velo var(--abre) both}
 .calle-libro-cerrandose::before{animation:calle-libro-velo var(--abre) reverse both}
 .calle-libro-abriendose .calle-libro-cuerpo{animation:calle-libro-crece var(--abre) cubic-bezier(.3,.7,.3,1) both}

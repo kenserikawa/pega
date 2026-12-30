@@ -24,7 +24,7 @@ export type PropsLibro = {
  /** `online`: null, como se estaba. */ alJugar: (online: boolean | null) => void; alAbrir: (motivo: Motivo) => void; alPagina: (p: Pagina) => void;
  /** Con la hoja de dibujo que se estaba viendo, si se ha visto alguna. */ alCerrar: (hoja: number | null) => void; /** Volver al mapa; sin él, no sale el botón. */ alMapa?: () => void;
  cuaderno: Hojas; crew: string | null; alCambiar: (n: number, trazos: Trazo[]) => boolean; obra: DatosObra;
- sonido: { si: boolean; al: () => void }; /** `sistema`: lo pide el sistema, y desde aquí no se quita. */ quieto: { si: boolean; sistema: boolean; al: (si: boolean) => void };
+ sonido: { si: boolean; al: () => void }; /** `sistema`: lo pide el sistema, y desde aquí no se quita. `sinGuardar`: no se ha podido guardar. */ quieto: { si: boolean; sistema: boolean; sinGuardar?: boolean; al: (si: boolean) => void };
 };
 
 /** El frente del cuaderno cerrado. Tocarlo fuera de un botón lo abre. */
@@ -80,6 +80,8 @@ export function Abierto(x: PropsLibro) {
   for (const [k, v] of [['--x', `${de.left - c.offsetLeft}px`], ['--y', `${de.top - c.offsetTop}px`], ['--sx', `${de.width / ancho}`], ['--sy', `${de.height / alto}`]]) c.style.setProperty(k, v);
  }, [paso]);
  const vivo = estaAbierto(x.estado);
+ // Se cierre como se cierre, lo que esté a medio trazar se guarda antes de que el libro empiece a encoger.
+ useLayoutEffect(() => { if (!vivo) aMedias.current(); }, [vivo]);
  useEffect(() => {
   if (!vivo) return;
   panel.current?.focus({ preventScroll: true });
@@ -92,9 +94,10 @@ export function Abierto(x: PropsLibro) {
   document.addEventListener('keydown', tecla, true);
   return () => document.removeEventListener('keydown', tecla, true);
  }, [vivo]);
- return <div ref={raiz} className={`calle-paint calle-cuaderno calle-libro calle-libro-${paso}${x.sentado ? ' calle-libro-sentado' : ''}`} role="dialog" aria-modal="true" aria-label="Tu cuaderno" inert={!vivo}
+ return <div ref={raiz} className={`calle-paint calle-cuaderno calle-libro calle-libro-${paso}${x.sentado ? ' calle-libro-sentado' : ''}`} role="dialog" aria-modal="true" aria-label="Tu cuaderno"
   style={{ '--abre': `${AJUSTES.libro.abre}ms`, '--pasa': `${AJUSTES.libro.pasa}ms` } as React.CSSProperties}>
-  <div className="calle-libro-cuerpo" ref={cuerpo}>
+  {/* Cerrándose, el libro no responde, pero sigue parando los toques: si no, un segundo clic bajaría a la calle de detrás. */}
+  <div className="calle-libro-cuerpo" ref={cuerpo} inert={!vivo}>
    <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
     <div className="calle-cuaderno-cabeza">
      <div className="calle-libro-pestanas" role="tablist" aria-label="Páginas">{PAGINAS.map(p => <button key={p} type="button" role="tab" aria-selected={p === pagina} onClick={() => pasar(p)}>{NOMBRE[p]}</button>)}</div>
@@ -105,7 +108,7 @@ export function Abierto(x: PropsLibro) {
      : <div className="calle-libro-pagina">
       <h2>Ajustes</h2>
       <Interruptor nombre="Sonido" si={x.sonido.si} al={x.sonido.al} />
-      <Interruptor nombre="Reducir movimiento" si={x.quieto.si || x.quieto.sistema} fijo={x.quieto.sistema} nota={x.quieto.sistema ? 'Lo pide tu sistema.' : undefined} al={x.quieto.al} />
+      <Interruptor nombre="Reducir movimiento" si={x.quieto.si || x.quieto.sistema} fijo={x.quieto.sistema} nota={x.quieto.sistema ? 'Lo pide tu sistema.' : x.quieto.sinGuardar ? 'No se puede guardar en este navegador: vale hasta recargar.' : undefined} al={x.quieto.al} />
       {x.cuenta && <Cuenta cuenta={x.cuenta} porEnviar={x.porEnviar} alEntrar={() => x.alJugar(true)} />}
      </div>}
    </div>

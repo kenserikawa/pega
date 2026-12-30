@@ -218,6 +218,10 @@ export class Escena {
  /** La última posición a pie de calle (al subir se guarda para volver a ella). */
  ultimaCalle: Pose | null = null;
  alCambiarModo: ((m: Modo) => void) | null = null;
+ /** Al empezar y al acabar un vuelo entre la calle y la maqueta. */
+ alVolar: ((si: boolean) => void) | null = null;
+ private volaba = false;
+ private avisarVuelo() { const si = this.volando; if (si !== this.volaba) { this.volaba = si; this.alVolar?.(si); } }
  alDibujar: ((ms: number, dibujos: number) => void) | null = null;
  /** En cada fotograma a pie de calle, lo que sale en el minimapa. */
  alMapa: ((x: EnMapa) => void) | null = null;
@@ -2521,6 +2525,7 @@ export class Escena {
   const pose = this.pendiente?.abajo && this.pendiente.estado === 'libre' ? pedida : conSitioDetras(this.mundo(), pedida, encuadrePara(this.camara.aspect));
   this.foco = [...pose.p] as Punto;
   this.bajada = { pose: { p: [...pose.p] as Punto, rumbo: pose.rumbo }, ms };
+  this.avisarVuelo();
   this.intentarBajar();
   if (this.bajada) this.programarFondo();
  }
@@ -2893,6 +2898,7 @@ export class Escena {
    this.vida.despejar(pared ? [pared[0], pared[2]] : null);
    if (!(this.modo === 'calle' && this.enLoHondo) && this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
   }
+  this.avisarVuelo();
   if (this.piezas.preparar()) this.pedirDibujo();
   const t0 = performance.now();
   for (const x of [this.piezas, this.posteres, this.pegatinas]) x.subir(this.renderer);

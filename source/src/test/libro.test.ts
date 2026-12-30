@@ -127,3 +127,10 @@ test('las tres páginas, y por qué no se puede dibujar', () => {
 test('la tapa que gira solo sale al abrir y al cerrar', () => {
  for (const [paso, si] of [['abriendose', true], ['abierto', false], ['cerrandose', true]] as const) assert.equal(libro({ estado: { paso, pagina: 'obra', desde: 'tapa' } }).includes('calle-libro-cubierta'), si);
 });
+test('sin crew no se vuelve a la hoja de la crew aunque fuera la que se veía', async () => {
+ const C = await componente('calle/Cuaderno.tsx'), h = C.pintar('Cuaderno', { cuaderno: CUADERNO_NUEVO, crew: null, alCambiar: () => true, hoja: { current: 0 } });
+ assert.match(h, /aria-label="Hoja 2, para dibujar"/); assert.doesNotMatch(h, /Pieza de/);
+});
+test('si no se puede guardar «reducir movimiento», se dice en la misma página', () => {
+ assert.match(abierto('ajustes', { quieto: { si: true, sistema: false, sinGuardar: true, al() {} } }), /vale hasta recargar/);
+});

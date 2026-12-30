@@ -240,6 +240,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [modo, setModo] = useState<Modo>('aire');
  // El cuaderno cerrado (el menú) sale al llegar, sobre la maqueta; con un enlace a un cruce (#/3d/…) se baja sin pasar por él.
  const [menu, setMenu] = useState(cruce === null);
+ /** Volando entre la calle y la maqueta la tapa se quita: ahí no se puede ni jugar ni abrir. */
+ const [vuela, setVuela] = useState(false), tapa = menu && !vuela;
  /** Abierto, el juego está en la fase «cuaderno». `noDibuja`: por qué no se puede dibujar aquí. */
  const [libro, setLibro] = useState(CERRADO), [sentado, setSentado] = useState(false), [noDibuja, setNoDibuja] = useState<string | null>(null), estaSentado = useRef(false);
  estaSentado.current = sentado;
@@ -247,7 +249,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  // «Reducir movimiento»: el del sistema o el de los ajustes del cuaderno.
  const claveLibro = claveLocal(location.pathname, 'libro');
  const [quieto, setQuieto] = useState(() => { const si = leerQuieto(almacenLocal(), claveLibro); ponerQuieto(si); return si; });
- const alQuieto = (si: boolean) => { ponerQuieto(si); setQuieto(si); if (!guardarQuieto(almacenLocal(), claveLibro, si)) setNota('No se puede guardar en este navegador: valdrá hasta recargar.'); };
+ const [sinGuardar, setSinGuardar] = useState(false), alQuieto = (si: boolean) => { ponerQuieto(si); setQuieto(si); setSinGuardar(!guardarQuieto(almacenLocal(), claveLibro, si)); };
  const [aviso, setAviso] = useState<string | null>(null);
  const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
  const [medida, setMedida] = useState<string | null>(null);
@@ -284,6 +286,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const recuperado = useRef(actual.current.modo === 'recuperado');
  const [fase, setFase] = useState<Fase>('nada'), faseActual = useRef(fase);
  faseActual.current = fase;
+ // El libro no se queda abierto si algo saca del cuaderno sin pasar por cerrarlo (en la calle compartida, que te atropellen, te descubran o te cojan).
+ useEffect(() => { if (fase !== 'cuaderno' && estaAbierto(libro)) { setLibro(l => cerrarLibro(l, sinMovimiento())); setSentado(false); } }, [fase]);
  const { graffiti, descartadas, graffitiActual, cambiar } = useGraffiti();
  const [prueba, setPrueba] = useState<ReturnType<typeof pegatinasDePrueba> | null>(null);
  const [multitud, setMultitud] = useState<ReturnType<typeof marcasDePrueba> | null>(null);
@@ -423,6 +427,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     e = new Escena(lienzo.current!, zona);
    } catch (err) { fallo(err); return; }
    e.alCambiarModo = setModo;
+   e.alVolar = setVuela;
    e.alGirar = g => aguja.current?.setAttribute('transform', `rotate(${(g * 180) / Math.PI})`);
    const { espera } = castigo.current!.ahora();
    e.sedeDePrueba = SEDE;
@@ -1290,12 +1295,12 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
   {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} />}
   {estado.tipo === 'cargando' && (carga ?? <p className="calle-mensaje" role="status">Cargando Malasaña…</p>)}
-  {estado.tipo === 'lista' && !otra && <Libro tapa={menu} estado={libro} enCalle={modo === 'calle'} parado={mundoParado({ tapa: menu, abierto: fase === 'cuaderno', enCalle: modo === 'calle', red: !!red })} sentado={sentado} noDibuja={noDibuja}
+  {estado.tipo === 'lista' && !otra && <Libro tapa={tapa} estado={libro} enCalle={modo === 'calle'} parado={mundoParado({ tapa: menu, abierto: fase === 'cuaderno', enCalle: modo === 'calle', red: !!red })} sentado={sentado} noDibuja={noDibuja}
    cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas}
    alJugar={alJugar} alAbrir={abrirLibro} alPagina={alPagina} alCerrar={cerrarCuaderno} alMapa={modo === 'calle' && AJUSTES.libro.mapaDesdeLaPausa ? volverAlMapa : undefined}
    cuaderno={cuaderno} crew={crew?.siglas ?? null} alCambiar={dibujar}
    obra={{ numero: obra.numero, calles: callesObra, hechas: obra.hechas.length, racha: racha.cuenta, record: racha.record, alOtra: () => ponerObra(otraObra(obraActual.current)) }}
-   sonido={{ si: !silencio, al: alSilencio }} quieto={{ si: quieto, sistema: loPideElSistema(), al: alQuieto }} />}
+   sonido={{ si: !silencio, al: alSilencio }} quieto={{ si: quieto, sistema: loPideElSistema(), sinGuardar, al: alQuieto }} />}
   {enCalle && fase === 'nada' && !menu && tocaCalle && !alerta && !testigo && escena.current && zona && <ObraEnCalle escena={escena.current} calles={zona.calles} calle={tocaCalle} hechas={obra.hechas.length} total={callesObra.length} racha={racha.cuenta} />}
   {enCalle && fase === 'nada' && !menu && !tocaCalle && !alerta && !testigo && racha.cuenta > 0 && <p className="calle-obra" aria-label={`Racha de ${racha.cuenta}`}><em aria-hidden="true">Racha {racha.cuenta}</em></p>}
   {enCalle && leccion && !menu && fase === 'nada' && <LeccionRejas />}

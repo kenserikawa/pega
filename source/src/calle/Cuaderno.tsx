@@ -23,10 +23,11 @@ export function aHoja(x: number, y: number, caja: { left: number; top: number; w
  * `hoja`: aquí se apunta la que se ve, para volver a ella tras pasar de página. `aMedias`: aquí se deja cómo guardar el trazo sin acabar.
  */
 export function Cuaderno({ cuaderno, crew = null, alCambiar, hoja: vista, aMedias: alSalir }: { cuaderno: Hojas; crew?: string | null; alCambiar: (n: number, trazos: Trazo[]) => boolean; hoja?: React.RefObject<number | null>; aMedias?: React.RefObject<() => void> }) {
- const [n, setN] = useState(vista?.current ?? cuaderno.ultima ?? (crew ? CREW : CREW + 1)), [color, setColor] = useState(COLORES[0]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
+ const [elegida, setN] = useState(vista?.current ?? cuaderno.ultima ?? (crew ? CREW : CREW + 1)), [color, setColor] = useState(COLORES[0]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
  const [borrar, setBorrar] = useState(false), [aviso, setAviso] = useState<string | null>(null);
  const hoja = useRef<HTMLCanvasElement>(null), encima = useRef<HTMLCanvasElement>(null);
  const curso = useRef<{ dedo: number; puntos: number[] } | null>(null), pintados = useRef<Trazo[]>([]);
+ const n = elegida === CREW && !crew ? CREW + 1 : elegida; // sin crew (al cerrar sesión), su hoja no se enseña
  const { trazos } = cuaderno.hojas[n], falta = faltaEnHoja(trazos), fija = n === CREW;
 
  // React escucha los toques en modo pasivo: para que la hoja no se desplace al dibujar, se corta aquí a mano (como en Paint).
