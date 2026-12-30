@@ -3,7 +3,7 @@ import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import { estadoLuces } from './luces.ts';
-import { cabeCamara, type Mundo } from './mundo.ts';
+import { alturaSuelo, cabeCamara, type Mundo } from './mundo.ts';
 import { seVe } from './persecucion.ts';
 import { crearRed, type Lado } from './red.ts';
 
@@ -11,8 +11,8 @@ import { crearRed, type Lado } from './red.ts';
 export type Carril = { a: Punto; b: Punto; u: Punto; largo: number; velocidad: number; barreras: number[]; sigue: Carril[]; fuera: boolean; lado: Lado };
 export type Carriles = Carril[];
 export type CocheTrafico = { id: number; p: Punto; rumbo: number; velocidad: number; modelo: number };
-/** Lo que hay alrededor: el jugador, la hora de los semáforos, el coche patrulla y, si lo acaban de atropellar, dónde está tirado. */
-export type Entorno = { p: Punto; segundos: number; patrulla?: { p: Punto; rumbo: number; velocidad: number } | null; caido?: Punto | null };
+/** Lo que hay alrededor: el jugador (y, si está en alto, la altura `y` de sus pies: desde ahí ve más calles), la hora de los semáforos, el coche patrulla y, si lo acaban de atropellar, dónde está tirado. */
+export type Entorno = { p: Punto; y?: number; segundos: number; patrulla?: { p: Punto; rumbo: number; velocidad: number } | null; caido?: Punto | null };
 
 export const MODELOS = 4;
 /** Del centro al morro. */
@@ -152,9 +152,12 @@ export class Trafico {
  /** Ese coche acaba de atropellar al jugador: solo ahora frena. */
  golpeado(id: number): void { const c = this.lista.find(x => x.id === id); if (c) { c.golpe = 2; c.manso = true; } }
 
- /** Quita los que no se ven desde `p`, a menos de 8 m de esos puntos (para dejar paso a la patrulla). */
- despejar(p: Punto, puntos: Punto[]): void {
-  this.lista = this.lista.filter(c => seVe(this.m, p, c.p, AJUSTES.trafico.lejos) || !puntos.some(q => lejos(q, c.p) < 8));
+ /** ¿Ve el jugador lo que hay en `q`, en la calle? */
+ private aLaVista(e: { p: Punto; y?: number }, q: Punto, max = AJUSTES.trafico.lejos): boolean { return seVe(this.m, e.p, q, max, e.y, e.y === undefined ? e.y : alturaSuelo(this.m, q)); }
+
+ /** Quita los que no se ven desde `p`, con los pies a la altura `y`, a menos de 8 m de esos puntos (para dejar paso a la patrulla). */
+ despejar(p: Punto, puntos: Punto[], y?: number): void {
+  this.lista = this.lista.filter(c => this.aLaVista({ p, y }, c.p) || !puntos.some(q => lejos(q, c.p) < 8));
  }
 
  vaciar(): void { this.lista = []; }
@@ -194,12 +197,12 @@ export class Trafico {
   this.lista = this.lista.filter(c => {
    const d = lejos(c.p, e.p);
    // El que ya se aleja y no se ve deja su sitio a otro que venga.
-   if (d > AJUSTES.trafico.seVa && c.id % REPASO === turno && Math.sin(c.rumbo) * (c.p[0] - e.p[0]) + Math.cos(c.rumbo) * (c.p[1] - e.p[1]) > 0 && !seVe(this.m, e.p, c.p, AJUSTES.trafico.lejos)) return false;
+   if (d > AJUSTES.trafico.seVa && c.id % REPASO === turno && Math.sin(c.rumbo) * (c.p[0] - e.p[0]) + Math.cos(c.rumbo) * (c.p[1] - e.p[1]) > 0 && !this.aLaVista(e, c.p)) return false;
    if (this.sobran.has(c.id) || d > AJUSTES.trafico.lejos || c.s >= c.acum[c.acum.length - 1] - 0.1) return false;
-   return c.parado < 12 || seVe(this.m, e.p, c.p, AJUSTES.trafico.lejos);
+   return c.parado < 12 || this.aLaVista(e, c.p);
   });
   this.sobran.clear();
-  if ((this.espera -= dt) <= 0) { this.espera = 0.3; if (this.lista.length < AJUSTES.trafico.coches && this.carriles.length) this.aparecer(e.p); }
+  if ((this.espera -= dt) <= 0) { this.espera = 0.3; if (this.lista.length < AJUSTES.trafico.coches && this.carriles.length) this.aparecer(e); }
  }
 
  /** Uno nuevo donde no se le vea y, a ser posible, de camino hacia el jugador. */
@@ -215,7 +218,8 @@ export class Trafico {
   return r;
  }
 
- private aparecer(p: Punto) {
+ private aparecer(e: Entorno) {
+  const { p } = e;
   const { aparece: [min, max], cerca: aqui, niebla } = AJUSTES.trafico;
   const cerca = this.carriles.filter(c => lejos(c.a, p) < max + c.largo && c.u[0] * (p[0] - c.a[0]) + c.u[1] * (p[1] - c.a[1]) > 0);
   if (!cerca.length) return;
@@ -225,7 +229,7 @@ export class Trafico {
    const de = k < 30 && buenos.length ? buenos : cerca, c = de[Math.floor(this.azar() * de.length)], t = this.azar() * c.largo;
    const q: Punto = [c.a[0] + c.u[0] * t, c.a[1] + c.u[1] * t], d = lejos(p, q);
    if (d < min || d > (k < 20 ? aqui : max) || (de === cerca && (p[0] - q[0]) * c.u[0] + (p[1] - q[1]) * c.u[1] < 0)) continue;
-   if (c.barreras.some(b => b > t && b - t < LINEA + c.velocidad ** 2 / (2 * AJUSTES.trafico.frena)) || this.lista.some(x => lejos(x.p, q) < 18) || this.cebras.some(x => lejos(x, q) < 5) || seVe(this.m, p, q, niebla)) continue;
+   if (c.barreras.some(b => b > t && b - t < LINEA + c.velocidad ** 2 / (2 * AJUSTES.trafico.frena)) || this.lista.some(x => lejos(x.p, q) < 18) || this.cebras.some(x => lejos(x, q) < 5) || this.aLaVista(e, q, niebla)) continue;
    const nuevo = this.poner(c, t) as Interno;
    this.alargar(nuevo, p);
    // La cebra puede estar en el tramo siguiente: que tenga sitio para frenar.
@@ -334,7 +338,7 @@ export class Trafico {
   if (estorbo && estorbo.id >= 0 && ((estorbo.mutuo && c.id < estorbo.id && c.cede > BLOQUEO) || (estorbo.cruza && c.parado > CORRO))) {
    // Si no se le ve, el que estorba se quita de en medio; si se le ve, se le deja atrás aunque se rocen.
    const o = this.lista.find(x => x.id === estorbo.id);
-   if (o && !seVe(this.m, e.p, o.p, AJUSTES.trafico.lejos)) this.sobran.add(o.id); else c.pasa = estorbo.id;
+   if (o && !this.aLaVista(e, o.p)) this.sobran.add(o.id); else c.pasa = estorbo.id;
   }
  }
 

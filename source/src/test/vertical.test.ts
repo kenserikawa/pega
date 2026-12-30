@@ -10,16 +10,18 @@ import { alcance, camaraDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, hombroAl
 import { Cornisas, Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
 import { AMARILLO } from '../calle/paleta.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
-import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, cabeCamara, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
+import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, cabeCamara, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, puntoDeAcera, RADIO_POSTE, recintoEn, sobreCalzada, sobreLaCalle, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
+import { fotoPolicia } from '../calle/red/fotoPolicia.ts';
 import { NOMBRES, type Puntos, Trapo } from '../calle/trapo.ts';
 import { type Tramo, tramos } from '../calle/pared.ts';
 import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, mortal, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { crearCarriles, Trafico } from '../calle/trafico.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
 import { MUROS } from '../calle/soportes.ts';
@@ -1160,4 +1162,319 @@ test('Las cornisas: un solo dibujo de pocas caras, a ras de donde se pisa', () =
   assert.ok(Array.from({ length: g.count }, (_, k) => k).some(k => Math.hypot(g.getX(k) - px, g.getZ(k) - pz) < 0.01 && Math.abs(c.getX(k) - amarillo.r) + Math.abs(c.getY(k) - amarillo.g) + Math.abs(c.getZ(k) - amarillo.b) < 1e-3), `${x.tramo.edificio}, ${s}`);
  }
  d.dispose();
+});
+
+// ---------- la policía sube ----------
+
+const { policia: POLI, vertical: ALTO } = AJUSTES, planos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+type Blanco = { p: Punto; y: number; v?: Punto };
+/** Uno de 16 m con escalera en la fachada que da a z = 40 y, pegado a él, otro de `alto`. */
+function conVecino(alto = 17.5) {
+ const { t } = conEscalera(), w = crearMundo({ ...ZONA, edificios: [casa('alto', 16), caja4('vecino', 60, 50, 75, 60, alto)] }), e = crearEscalera(w, t, 5)!;
+ w.escaleras = [e];
+ return { w, e, arriba: e.yArriba };
+}
+/** Dos policías que bajan de un coche parado en `coche`, y quien está en `j`, a la vista de ellos hasta entonces. */
+function dePatrulla(w: Mundo, j: Blanco, coche: Punto = [55, 40]) {
+ const x = new Persecucion(w, j.p, POLI, true, j.y);
+ x.mirar(j.p, 0, true, j.y);
+ x.bajar({ p: coche, rumbo: Math.PI / 2 }, [], null, [1, 2]);
+ return x;
+}
+/** En el tejado, o en la escalera. */
+const bienPuesto = (w: Mundo, a: Jugador & { sube?: Subida }) => a.sube !== undefined || !sobreLaCalle(w, a.p, a.y) || !!edificioBajo(w, a.p, a.y);
+/** Persigue `s` segundos como mucho a quien está donde diga `donde`. En cada paso, además de lo que mire `cada`, nadie anda por el aire. */
+function perseguir(w: Mundo, x: Persecucion, s: number, donde: (t: number) => Blanco, cada: (t: number) => void = () => {}) {
+ for (let t = 0; t < s; t += 0.05) {
+  const { p, y, v } = donde(t), r = x.avanzar(0.05, p, v ?? [0, 0], y);
+  x.agentes.forEach((a, k) => assert.ok(bienPuesto(w, a), `el ${k}, en el aire en ${a.p} a ${a.y}, a los ${t.toFixed(2)} s`));
+  cada(t);
+  if (r) return { r, t };
+ }
+ return { r: null, t: s };
+}
+/** Vuelven al coche. Devuelve lo que tardan. */
+function volver(w: Mundo, x: Persecucion, max = 90) {
+ let t = 0;
+ for (; t < max && !x.volver(0.05); t += 0.05) x.agentes.forEach(a => assert.ok(bienPuesto(w, a), `${a.p} a ${a.y}`));
+ return t;
+}
+
+test('Policía: va al pie de la escalera, sube en lo que tarda el jugador y lo coge arriba', () => {
+ const { w, e, arriba } = conVecino(), j = { p: [55, 57] as Punto, y: arriba }, x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ let entra = 0, sale = 0, pie: Punto | null = null;
+ const { r } = perseguir(w, x, POLI.maximo, () => j, t => {
+  const a = x.agentes[0];
+  if (a.sube && !entra) { entra = t; pie = a.p; }
+  if (entra && !sale && !a.sube) sale = t;
+ });
+ assert.equal(r, 'atrapado');
+ assert.ok(entra > 0 && planos(pie!, e.pie) < 1, `entra a los ${entra} s por ${pie}`);
+ assert.ok(Math.abs(sale - entra - 16 / ALTO.sube) < 0.2, `${sale - entra} s`);
+ assert.ok(x.agentes.some(a => Math.abs(a.y - arriba) < 1e-9 && planos(a.p, j.p) < POLI.alcance));
+});
+test('Policía: arriba trepa un borde de 1,5 m en lo que tarda una reja, y lo coge en el otro tejado', () => {
+ const { w, arriba } = conVecino(), j = { p: [70, 55] as Punto, y: arriba + 1.5 }, x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ let trepa = 0;
+ const { r } = perseguir(w, x, POLI.maximo, () => j, () => { if (x.agentes[0].trepa !== undefined) trepa += 0.05; });
+ assert.equal(r, 'atrapado');
+ assert.ok(Math.abs(trepa - AJUSTES.sigilo.trepar) < 0.1, `${trepa} s`);
+});
+test('Policía: un borde de más de 2 m no lo sube, y se queda en su tejado', () => {
+ const { w, arriba } = conVecino(18.2), j = { p: [62, 55] as Punto, y: arriba + 2.2 }, x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ const { r } = perseguir(w, x, POLI.maximo + 5, () => j);
+ assert.equal(r, 'perdido');
+ assert.ok(x.agentes.every(a => a.y <= arriba + 1e-9));
+});
+test('Policía: mientras sube ni ve ni coge, y que nadie te vea entonces no cuenta para perderlos', () => {
+ const { w, e, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ let enella = 0;
+ // Se le pone al lado, a su misma altura, mientras los dos suben.
+ const { r } = perseguir(w, x, 14, () => { const a = x.agentes.find(q => q.sube); return a && x.agentes.every(q => q.sube) ? { p: a.p, y: a.y } : { p: [55, 50.5], y: arriba }; }, () => { if (x.agentes.every(q => q.sube)) enella += 0.05; });
+ assert.ok(enella > POLI.sinVerte, `${enella} s los dos en ella`);
+ assert.notEqual(r, 'perdido');
+ assert.ok(e);
+});
+test('Policía: los dos suben, uno detrás de otro y sin atravesarse', () => {
+ const { w, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ let juntos = 0, cerca2 = Infinity;
+ perseguir(w, x, 16, () => ({ p: [55, 59], y: arriba }), () => {
+  const [a, b] = x.agentes;
+  if (a.sube && b.sube) { juntos++; cerca2 = Math.min(cerca2, Math.hypot(planos(a.p, b.p), a.y - b.y)); }
+ });
+ assert.ok(juntos > 20, `${juntos}`);
+ assert.ok(cerca2 > 1.8, `a ${cerca2} m`);
+});
+test('Policía: a quien está en un tejado sin escalera lo esperan al pie, quietos, y acaba porque no lo ven', () => {
+ const w = crearMundo({ ...ZONA, edificios: [casa('solo', 16)] }), x = dePatrulla(w, { p: [55, 50.5], y: BASE + 16 });
+ const { r, t } = perseguir(w, x, 60, k => (k < 6 ? { p: [55, 50.3], y: BASE + 16 } : { p: [55, 56], y: BASE + 16 }));
+ assert.equal(r, 'perdido');
+ assert.ok(x.sinVerte >= POLI.sinVerte && t < 6 + POLI.sinVerte + 0.5, `${t} s`);
+ for (const a of x.agentes) assert.ok(!sobreLaCalle(w, a.p, a.y) && a.p[1] < 50 && a.p[1] > 47 && Math.hypot(...a.v) < 0.01, `${a.p}, a ${a.v}`);
+});
+test('Policía: si te ven tirarte a la calle, el que ya subía da media vuelta y vuelve a por ti', () => {
+ const { w, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ let salta = false, alto = 0;
+ const { r } = perseguir(w, x, 30, () => { salta ||= (x.agentes[0].sube?.t ?? 0) > 1.4 && !x.agentes[1].sube; return salta ? { p: [40, 25], y: BASE } : { p: [55, 50.5], y: arriba }; }, () => { alto = Math.max(alto, x.agentes[0].y); });
+ assert.ok(salta && alto > BASE + 1.5 && alto < BASE + 8, `${alto}`);
+ assert.equal(r, 'atrapado');
+ assert.ok(x.agentes.every(a => a.y < BASE + 0.1));
+});
+test('Policía: si te tiras sin que te vean, siguen subiendo, te pierden y bajan', () => {
+ const { w, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ const { r, t } = perseguir(w, x, 60, k => (k < 6 ? { p: [59, 59], y: arriba } : { p: [120, 120], y: BASE }));
+ assert.equal(r, 'perdido');
+ assert.ok(t < 6 + POLI.sinVerte + 0.2, `${t} s: en la calle ya cuenta`);
+ assert.ok(x.agentes.some(a => a.sube));
+ assert.ok(volver(w, x) < 40);
+ assert.equal(x.agentes.length, 0);
+});
+test('Policía: si lo pierden arriba, bajan por la escalera y vuelven al coche; ninguno se queda en el tejado', () => {
+ const { w, arriba } = conVecino(), x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ let yendo = true;
+ const { r } = perseguir(w, x, 60, () => { yendo &&= !x.agentes.every(a => a.y === arriba); return yendo ? { p: [59, 59], y: arriba } : { p: [150, 100], y: BASE }; });
+ assert.equal(r, 'perdido');
+ assert.ok(x.agentes.some(a => sobreLaCalle(w, a.p, a.y)));
+ let bajan = 0;
+ for (let t = 0; t < 60 && !x.volver(0.05); t += 0.05) { bajan = Math.max(bajan, x.agentes.filter(a => a.sube && !a.sube.sube).length); x.agentes.forEach(a => assert.ok(bienPuesto(w, a))); }
+ assert.ok(bajan > 0);
+ assert.equal(x.agentes.length, 0);
+});
+test('Policía: por un alero no pasa', () => {
+ const { t } = conEscalera(), alto = caja4('medio', 60, 50, 70, 60, 24), w = crearMundo({ ...ZONA, edificios: [casa('alto', 16), alto, caja4('otro', 70, 50, 80, 60, 16)] }), e = crearEscalera(w, t, 5)!;
+ w.escaleras = [e];
+ ponerAleros(w, tramos(alto, w.terreno), [{ edificio: 'medio', tramo: 0, s0: 0, s1: 10, y: 16 }]);
+ const x = dePatrulla(w, { p: [55, 50.5], y: e.yArriba });
+ // Espera a que suban, y se va por él al tejado de enfrente, donde se le ve desde el borde.
+ let desde = Infinity;
+ const { r } = perseguir(w, x, 60, k => {
+  if (desde === Infinity && x.agentes.every(a => a.y === e.yArriba)) desde = k;
+  const s = Math.min(1, Math.max(0, k - desde) / 6);
+  return desde === Infinity ? { p: [50.6, 59.4], y: e.yArriba } : s < 0.05 ? { p: [59.6, 49.7], y: e.yArriba } : { p: [60 + 11 * s, s < 1 ? 49.7 : 51], y: e.yArriba };
+ }, () => x.agentes.forEach(a => assert.ok(a.p[0] < 60.1, `${a.p}`)));
+ assert.equal(r, 'perdido');
+});
+test('Policía: por mucho que corras por el borde o saltes de un tejado a otro, nunca sale de uno al vacío', () => {
+ const { w, arriba } = conVecino(), r = azar(5);
+ for (let vez = 0; vez < 12; vez++) {
+  const x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+  let j: Blanco = { p: [55, 55], y: arriba }, meta: Punto = [55, 55], subidos = false;
+  // En cuanto suben, da vueltas por fuera del borde: detrás de él se irían al vacío.
+  perseguir(w, x, 30, () => {
+   subidos ||= x.agentes.some(a => a.y === arriba);
+   if (subidos && planos(j.p, meta) < 0.5) meta = [48 + 29 * r(), 48 + 14 * r()];
+   const d = planos(j.p, meta) || 1, v: Punto = subidos ? [((meta[0] - j.p[0]) / d) * 7.5, ((meta[1] - j.p[1]) / d) * 7.5] : [0, 0];
+   return j = { p: [j.p[0] + v[0] * 0.05, j.p[1] + v[1] * 0.05], y: arriba + 1, v };
+  });
+ }
+});
+test('Policía: en moto, la deja al pie y sube andando; al volver, la recoge', () => {
+ const { w, arriba } = conVecino(), x = new Persecucion(w, [55, 50.5], POLI, true, arriba), motos = [{ p: [20, 40] as Punto, rumbo: Math.PI / 2 }, { p: [17, 40] as Punto, rumbo: Math.PI / 2 }];
+ x.mirar([55, 50.5], 0, true, arriba);
+ x.bajar(motos[0], [], motos, [1, 2]);
+ let sube = false;
+ const { r } = perseguir(w, x, POLI.maximo, () => ({ p: [55, sube ? 57 : 50.5], y: arriba }), () => x.agentes.forEach(a => { sube ||= !!a.sube; assert.ok(!a.sube || !a.moto!.montada); }));
+ assert.equal(r, 'atrapado');
+ const subio = x.agentes.find(a => a.y === arriba)!;
+ assert.ok(planos(subio.moto!.p, [55, 49]) < 8 && !subio.moto!.montada, `${subio.moto!.p}`);
+ let monta = false;
+ for (let t = 0; t < 90 && !x.volver(0.05); t += 0.05) monta ||= x.agentes.every(a => a.moto?.montada);
+ assert.ok(monta); assert.equal(x.agentes.length, 0);
+});
+test('Policía: arriba lo reducen sin que nadie se ponga en el aire; el que no ha llegado no le pega', () => {
+ const { w, arriba } = conVecino(), j: Blanco = { p: [50.3, 50.3], y: arriba }, x = dePatrulla(w, { p: [55, 50.5], y: arriba });
+ assert.equal(perseguir(w, x, POLI.maximo, () => j).r, 'atrapado');
+ let golpes = 0;
+ for (let t = 0; t < AJUSTES.detencion; t += 0.05) {
+  x.reducir(0.05, j.p);
+  for (const a of x.agentes) { assert.ok(bienPuesto(w, a), `${a.p}`); if (a.golpe > 0.9) { golpes++; assert.ok(Math.abs(a.y - arriba) < 0.01 && planos(a.p, j.p) < 1.3, `${a.p} a ${a.y}`); } }
+ }
+ assert.ok(golpes > 0);
+ assert.ok(volver(w, x) < 60);
+});
+test('Policía: el vigilante de un recinto no sube, y bajo tierra no hay escaleras que valgan', () => {
+ const { w, arriba } = conVecino();
+ for (const [m2, trepan] of [[w, false], [{ ...w, techo: () => 100 }, true]] as [Mundo, boolean][]) {
+  const x = new Persecucion(m2, [55, 50.5], POLI, trepan, arriba);
+  x.desde(crearJugador(m2, [55, 48], 0));
+  for (let t = 0; t < 15; t += 0.05) { x.avanzar(0.05, [55, 56], [0, 0], arriba); assert.ok(!x.agentes[0].sube); }
+ }
+});
+test('Policía: en la calle, con las escaleras puestas y sabiendo las alturas, corre exactamente igual', () => {
+ const r = azar(11), con = { ...BARRIO }, sin: Mundo = { ...BARRIO, escaleras: undefined, aleros: undefined };
+ assert.equal(con.escaleras!.length, 8);
+ for (const e of con.escaleras!) for (let vez = 0; vez < 3; vez++) {
+  const cerca2 = () => { for (;;) { const q: Punto = [e.pie[0] + 30 * (r() - 0.5), e.pie[1] + 30 * (r() - 0.5)]; if (libre(sin, q)) return q; } };
+  const de = cerca2(), el = cerca2(), meta = cerca2(), x = new Persecucion(sin, de), y = new Persecucion(con, de, POLI, true, alturaSuelo(con, de));
+  x.desde(crearJugador(sin, el, 0)); y.desde(crearJugador(con, el, 0));
+  let j = crearJugador(sin, de, 0);
+  for (let t = 0; t < 12; t += 0.05) {
+   const d = planos(j.p, meta) || 1;
+   j = pasoJugador(sin, j, { dir: d < 0.5 ? [0, 0] : [(meta[0] - j.p[0]) / d, (meta[1] - j.p[1]) / d], corre: true, saltar: false }, 0.05);
+   const a = x.avanzar(0.05, j.p, j.v), b = y.avanzar(0.05, j.p, j.v, j.y);
+   assert.equal(a, b);
+   assert.deepEqual([x.agentes[0].p, x.agentes[0].y, x.sinVerte], [y.agentes[0].p, y.agentes[0].y, y.sinVerte]);
+   if (a) break;
+  }
+ }
+});
+
+test('Policía: aunque te pierdan de vista en la escalera suben, y arriba adivinan hacia dónde echaste a andar', () => {
+ // Detrás de una caseta de 3 m: desde lo alto de la escalera no se le ve.
+ const { t } = conEscalera(), w = crearMundo({ ...ZONA, edificios: [caja4('largo', 50, 50, 90, 60, 16), caja4('caseta', 58, 50, 62, 57, 19)] }), e = crearEscalera(w, { ...t, edificio: 'largo' }, 5)!;
+ w.escaleras = [e];
+ const x = dePatrulla(w, { p: e.pie, y: e.yPie }, [20, 40]), sube: Subida = { e, sube: true, t: 0 };
+ let j: Blanco = { p: e.pie, y: e.yPie }, fuera = false, vueltas = 0, antes = true;
+ const camino: Punto[] = [[55, 58.5], [70, 58.5]];
+ const { r } = perseguir(w, x, POLI.maximo, () => {
+  if (!fuera) { const q = pasoSubida(sube, 0.05); fuera = q.acaba; return j = q; }
+  const q = camino[0], d = q ? planos(j.p, q) : 0;
+  if (q && d < 0.31) camino.shift(); else if (q) j = { p: [j.p[0] + ((q[0] - j.p[0]) / d) * 0.3, j.p[1] + ((q[1] - j.p[1]) / d) * 0.3], y: e.yArriba };
+  return j;
+ }, () => { const s = x.agentes[0].sube; if (s) { if (s.sube !== antes) vueltas++; antes = s.sube; } });
+ assert.equal(r, 'atrapado');
+ assert.equal(vueltas, 0, 'sin subir y bajar una y otra vez');
+});
+test('Policía: en las ocho escaleras de verdad, a quien sube y echa a correr por los tejados lo siguen hasta arriba, sin salirse, y luego bajan todos', () => {
+ const r = azar(3), alto = (p: Punto) => alturaPiso(BARRIO, p, Infinity);
+ let cogidos = 0;
+ for (const e of BARRIO.escaleras!) {
+  const x = dePatrulla(BARRIO, { p: e.pie, y: e.yPie }, puntoDeAcera(BARRIO, enTramo(e.tramo, e.s, 1.5))!), sube: Subida = { e, sube: true, t: 1 };
+  let j = encima(BARRIO, e.arriba, e.yArriba), fuera = false, hacia = r() * 7;
+  const { r: fin } = perseguir(BARRIO, x, POLI.maximo, () => {
+   if (!fuera) { const q = pasoSubida(sube, 0.05); fuera = q.acaba; return q; }
+   // Anda sin rumbo por el tejado; de él no se cae.
+   const q = pasoJugador(BARRIO, j, ir([Math.sin(hacia), Math.cos(hacia)]), 0.05);
+   if (q.estado === 'suelo' && q.y === alto(q.p) && Math.abs(q.y - j.y) < 0.3 && planos(q.p, j.p) > 0.01) j = q; else { hacia = r() * 7; j = { ...j, v: [0, 0] }; }
+   return j;
+  });
+  if (fin === 'atrapado') cogidos++;
+  assert.ok(volver(BARRIO, x) < 60, e.tramo.edificio);
+  assert.equal(x.agentes.length, 0);
+ }
+ assert.ok(cogidos >= 6, `${cogidos} de 8`);
+});
+
+/** Una patrulla con la ruta por la calle de z = 40, ya persiguiendo a quien está en `j`. */
+function saleLaPatrulla(w: Mundo, j: Blanco) {
+ const x = new Patrulla(w, () => ({ puntos: [[-20, 40], [130, 40]], largo: 150, cruce: 75 }), () => 0);
+ assert.equal(x.llamar(j.p, j.y), true);
+ const paso = (q: Blanco & { caido?: boolean }) => x.avanzar(0.05, { v: [0, 0], creando: false, ...q });
+ for (let t = 0; t < 30 && x.estado.fase !== 'persecucion'; t += 0.05) paso(j);
+ assert.equal(x.estado.fase, 'persecucion');
+ return { x, paso };
+}
+test('Patrulla: a quien llaman desde el centro de una azotea, donde no se le ve, van a buscarlo arriba; y al acabar no queda nadie', () => {
+ const { w, arriba } = conVecino(), j: Blanco = { p: [55, 59], y: arriba }, { x, paso } = saleLaPatrulla(w, j);
+ let fin: string[] = [];
+ for (let t = 0; t < 30 && !fin.length; t += 0.05) { fin = paso(j).filter(s => s === 'atrapado' || s === 'escapas'); assert.ok(x.estado.agentes.length === 2); }
+ assert.deepEqual(fin, ['atrapado']);
+ for (let t = 0; t < 120 && !x.libreDelTodo; t += 0.05) paso({ p: [120, 120], y: BASE });
+ assert.equal(x.libreDelTodo, true);
+});
+test('Patrulla: si te mueres con ellos arriba, bajan y se van; y a quien sube o está arriba no se le presta a nadie', () => {
+ const { w, arriba } = conVecino(), j: Blanco = { p: [59, 59], y: arriba }, { x, paso } = saleLaPatrulla(w, j);
+ for (let t = 0; t < 20 && !x.estado.agentes[0].sube; t += 0.05) paso(j);
+ assert.ok(x.estado.agentes[0].sube);
+ assert.equal(fotoPolicia(x.estado, p => alturaSuelo(w, p))!.polis[0].gesto, 'trepa', 'así lo ven los demás');
+ assert.equal(x.ceder(x.estado.agentes[0].poli!), null);
+ assert.equal(x.tumbar(0, [0, 4]), false);
+ x.abandonar();
+ for (let t = 0; t < 120 && !x.libreDelTodo; t += 0.05) { paso({ p: [120, 120], y: BASE }); x.estado.agentes.forEach(a => assert.ok(bienPuesto(w, a))); }
+ assert.equal(x.libreDelTodo, true);
+});
+test('Patrulla: el secreta y el que te echa otro jugador también suben, y bajan antes de irse', () => {
+ const { w, arriba } = conVecino(), j: Blanco = { p: [55, 57], y: arriba }, el = crearJugador(w, [55, 47], 0);
+ for (const secreta of [true, false]) {
+  const x = new Patrulla(w, () => null, () => 0);
+  assert.ok(secreta ? x.secreta(el, [55, 50.5], arriba) : x.prestar(el, 7, [55, 50.5], arriba));
+  let subio = false, suelto = null;
+  for (let t = 0; t < 10; t += 0.05) { x.avanzar(0.05, { p: [59, 59], y: arriba, v: [0, 0], creando: false }); subio ||= !!x.estado.agentes[0]?.sube; }
+  assert.ok(subio);
+  x.abandonar();
+  for (let t = 0; t < 90 && !x.libreDelTodo; t += 0.05) { x.avanzar(0.05, { p: [120, 120], y: BASE, v: [0, 0], creando: false }); x.estado.agentes.forEach(a => assert.ok(bienPuesto(w, a))); }
+  assert.equal(x.libreDelTodo, true);
+  if (secreta) { suelto = x.soltar(); assert.ok(suelto && !suelto.sube && !sobreLaCalle(w, suelto.p, suelto.y) && libre(w, suelto.p)); }
+  assert.ok(j);
+ }
+});
+
+test('Una caída mortal gana a la detención: no te cogen en el último metro y medio, y te matas', () => {
+ const { w, arriba } = conVecino(), { x } = saleLaPatrulla(w, { p: [59, 48], y: BASE });
+ const vuela = (de: number) => { let j: Jugador = { ...encima(w, [59, 49.4], de), estado: 'aire', cima: de, deAlto: true }; while (j.y > BASE + 1) j = pasoJugador(w, j, QUIETO, 1 / 120); return j; };
+ const mata = vuela(arriba), cojea = vuela(BASE + 5);
+ assert.equal(caidaMortalEnCurso(w, mata), true);
+ assert.equal(caidaMortalEnCurso(w, cojea), false);
+ assert.equal(caidaMortalEnCurso(w, { ...mata, deAlto: false }), false, 'un salto en la calle');
+ assert.equal(caidaMortalEnCurso(w, { ...mata, estado: 'suelo' }), false);
+ assert.equal(caidaMortalEnCurso({ ...w, techo: () => 100 }, mata), false, 'bajo tierra');
+ // Con los policías encima.
+ const paso = (j: Jugador) => x.avanzar(0.05, { p: j.p, y: j.y, v: [0, 0], creando: false, caido: caidaMortalEnCurso(w, j) });
+ for (let t = 0; t < 3; t += 0.05) assert.ok(!paso(mata).includes('atrapado'));
+ assert.ok(Math.min(...x.estado.agentes.map(a => planos(a.p, mata.p))) < POLI.alcance);
+ assert.equal(x.estado.fase, 'persecucion');
+ assert.ok(paso(cojea).includes('atrapado'), 'si no mata, sí');
+});
+
+test('Tráfico: desde un tejado no aparecen ni se esfuman coches a la vista; en la calle, los mismos de siempre', () => {
+ // Una casa de 16 m y, delante, una fila baja que desde la calle tapa los carriles de z = 100.
+ const zona: Zona = { ...ZONA, limite: [[-250, -250], [250, -250], [250, 250], [-250, 250], [-250, -250]], edificios: [caja4('alto', 0, 50, 10, 60, 16), caja4('bajo', -200, 70, 200, 75, 4)], calles: [{ ...ZONA.calles[0], eje: [[-300, 100], [300, 100]] }], aceras: [] };
+ const w = crearMundo(zona), carriles = crearCarriles(zona, w), p: Punto = [5, 59.5], y = BASE + 16;
+ assert.ok(carriles.length > 0);
+ /** Los que aparecen o se quitan a la vista de unos ojos en `p` a la altura `ojos`. */
+ const vistos = (sabe?: number) => {
+  const x = new Trafico(w, carriles, azar(9)), a = AJUSTES.trafico;
+  let antes = new Map<number, Punto>(), n = 0;
+  for (let t = 0; t < 120; t += 0.05) {
+   x.avanzar(0.05, { p, y: sabe, segundos: 5 });
+   const hay = new Map(x.coches.map(c => [c.id, c.p] as [number, Punto]));
+   for (const [id, q] of [...hay].filter(([k]) => !antes.has(k)).concat([...antes].filter(([k]) => !hay.has(k)))) if (id >= 0 && planos(p, q) < Math.min(a.niebla, a.lejos) - 5 && seVe(w, p, q, 500, y, alturaSuelo(w, q))) n++;
+   antes = hay;
+  }
+  return n;
+ };
+ assert.ok(vistos() > 0, 'sin la altura, sí');
+ assert.equal(vistos(y), 0);
+ const lista = (sabe?: number) => { const x = new Trafico(w, carriles, azar(4)), q: Punto = [5, 40]; for (let t = 0; t < 60; t += 0.05) x.avanzar(0.05, { p: q, y: sabe, segundos: 5 }); return x.coches.map(c => [c.id, c.p, c.velocidad]); };
+ assert.deepEqual(lista(alturaSuelo(w, [5, 40])), lista());
 });

@@ -41,7 +41,7 @@ import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { BocasMetro, dibujarRotulosMetro, huecoDe } from './bocas.ts';
-import { aleroBajo, alrededor, alturaPiso, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, libre, moverCuerpo, ponerObstaculos, recintoEn, salidaDe, sitioDePie, sobreCalzada } from './mundo.ts';
+import { aleroBajo, alrededor, alturaPiso, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, libre, moverCuerpo, ponerObstaculos, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
@@ -69,7 +69,7 @@ import { Estacion as Estacion3D } from './estacion.ts';
 import { aLaCalle, crearNoviciado, enPlanta, entraEn, esDelMetro, haciaFuera, hondo, type Noviciado, RONDA_METRO, saleDe } from './noviciado.ts';
 import { Portero } from './portero.ts';
 import { Cornisas, Escaleras, LineaBorde } from './dibujoVertical.ts';
-import { alturaBorde, bordeCerca, bordeDelante, calentarSalidas, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, type Escalada, escaleraAMano, pasoBorde, pasoSubida, ponerAleros, ponerEscaleras, porCaida, posturaSubida, type Subida } from './vertical.ts';
+import { alturaBorde, bordeCerca, bordeDelante, caidaMortalEnCurso, calentarSalidas, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, type Escalada, escaleraAMano, pasoBorde, pasoSubida, ponerAleros, ponerEscaleras, porCaida, posturaSubida, type Subida } from './vertical.ts';
 import type { Partida, Situacion } from './partida.ts';
 import { DibujoTrenes } from './tren.ts';
 import { aSalvo, bajadasDe, caidaEnVia, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
@@ -1366,6 +1366,8 @@ export class Escena {
  get enPlenaCaida(): boolean { return enPlenaCaida(this.aqui(), this.jugador); }
  /** Tirado o levantándose tras un atropello. */
  get atropellado(): boolean { return !!this.atropello; }
+ /** Tirado, o cayendo a matarse: ya no lo coge nadie. */
+ private get perdido(): boolean { return !!this.atropello || caidaMortalEnCurso(this.aqui(), this.jugador); }
 
  /** Un paso de buscar por dónde circulan los coches (entero tarda décimas de segundo). */
  private prepararTrafico(): Trafico | null {
@@ -1386,7 +1388,7 @@ export class Escena {
   if (this.enMetro) return r;
   if (e && e.fase !== 'detenido') {
    const caza = e.fase === 'persecucion';
-   e.agentes.forEach((a, k) => { if (!a.tirado && !a.moto?.montada) r.push({ id: POLICIA - k, p: a.p, animo: 'confuso', firme: !caza || a.trepa !== undefined, brinco: caza ? AJUSTES.topar.brinco : 0 }); });
+   e.agentes.forEach((a, k) => { if (!a.tirado && !a.moto?.montada && !this.arriba(a)) r.push({ id: POLICIA - k, p: a.p, animo: 'confuso', firme: !caza || a.trepa !== undefined, brinco: caza ? AJUSTES.topar.brinco : 0 }); });
    for (const w of e.motos ?? []) for (const d of [-0.6, 0, 0.6]) r.push({ id: MOTO, p: [w.p[0] + Math.sin(w.rumbo) * d, w.p[1] + Math.cos(w.rumbo) * d], animo: 'confuso', firme: true });
   }
   this.vigilantes.forEach(({ v }, k) => { if (v.fase !== 'reduce') r.push({ id: VIGILANTE - k, p: v.agente.p, animo: 'confuso', firme: true }); });
@@ -1402,9 +1404,12 @@ export class Escena {
   else if (id !== MOTO) this.patrulla?.empujar(POLICIA - id, d);
  }
 
+ /** ¿Está en una escalera o en un tejado? Ahí no estorba a los de la calle. */
+ private arriba(a: Agente): boolean { return !!a.sube || sobreLaCalle(this.mundo(), a.p, a.y); }
+
  /** Los policías, al correr, se abren paso entre la gente. */
  private abrirsePaso(agentes: readonly Agente[]) {
-  for (const a of agentes) if (!a.tirado && a.trepa === undefined) for (const g of this.transeuntes?.gente ?? []) {
+  for (const a of agentes) if (!a.tirado && a.trepa === undefined && !this.arriba(a)) for (const g of this.transeuntes?.gente ?? []) {
    const dx = g.p[0] - a.p[0], dz = g.p[1] - a.p[1], d = Math.hypot(dx, dz), hondo = AJUSTES.topar.radio - d;
    if (hondo > 0 && g.animo !== 'caido') this.transeuntes!.empujar(g.id, d > 1e-6 ? [(dx / d) * hondo, (dz / d) * hondo] : [hondo, 0]);
   }
@@ -1463,9 +1468,9 @@ export class Escena {
   if (!this.conTrafico || !this.muneco) { this.avanzarCuerpo(dt); return; }
   const m = this.mundo(), t = this.trafico ?? this.prepararTrafico(), p = this.jugador.p, suya = this.patrulla?.estado.coche ?? null;
   if (!t) { this.avanzarCuerpo(dt); return; }
-  // En el suelo, detenido o con el juego en pausa: los coches se paran antes de pisarlo.
-  const caido: Punto | null = this.atropello || this.caida > 0 || this.enPausa ? p : null;
-  t.avanzar(dt, { p, segundos: this.reloj / 1000, patrulla: suya, caido });
+  // En el suelo, detenido o con el juego en pausa: los coches se paran antes de pisarlo. En lo alto, ni se enteran.
+  const caido: Punto | null = (this.atropello || this.caida > 0 || this.enPausa) && !this.enAlto ? p : null;
+  t.avanzar(dt, { p, y: this.enAlto ? this.jugador.y : undefined, segundos: this.reloj / 1000, patrulla: suya, caido });
   if (this.patrulla) this.patrulla.hueco = (q, rumbo) => t.hueco(q, rumbo, caido);
   const coches: (EnMarcha & { id: number })[] = [...t.coches, ...(suya && !this.patrulla?.estado.motos ? [{ ...suya, id: -1 }] : [])];
   let empuja = false;
@@ -2254,7 +2259,7 @@ export class Escena {
   const x = this.patrulla;
   if (!x) return false;
   const p = this.calleActual.p;
-  const sucesos = x.avanzar(dt, { p, y: this.altura, v: this.jugador.v, creando: !!this.creacion?.entra && !this.abajo, caido: !!this.atropello, bici: !!this.bici }), e = x.estado, ahora = this.reloj;
+  const sucesos = x.avanzar(dt, { p, y: this.altura, v: this.jugador.v, creando: !!this.creacion?.entra && !this.abajo, caido: this.perdido, bici: !!this.bici }), e = x.estado, ahora = this.reloj;
   // Pasado el susto, vuelve a llevar las de siempre; las que haya cogido de más se quedan.
   // Si se las han quitado, no: hasta que junte otras tantas o escape. Ayudando a otro, tampoco, hasta que acabe lo suyo.
   const l = rellenarLatas(this.latas, this.castigado, e.fase, sucesos, !!this.atropello?.muere, !this.ayuda.rellena);
@@ -2262,7 +2267,7 @@ export class Escena {
   if (l.latas !== this.latas) this.alLatas?.(this.latas = l.latas);
   this.abrirsePaso(e.agentes);
   // Lo que no se ve se quita de su camino.
-  if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino);
+  if (sucesos.includes('aviso')) this.trafico?.despejar(p, x.camino, this.enAlto ? this.jugador.y : undefined);
   if (this.coche) {
    this.coche.grupo.visible = !!e.coche && !e.motos;
    if (e.coche && !e.motos) this.coche.poner(e.coche, ahora, !sinMovimiento(), !e.agentes.length);
@@ -2526,7 +2531,7 @@ export class Escena {
   this.vigilantes.forEach(({ v, figura }, k) => {
    if (!v.teSigue && Math.hypot(v.agente.p[0] - j.p[0], v.agente.p[1] - j.p[1]) > VIGILANTE_LEJOS) { figura.grupo.visible = false; return; }
    cerca = true;
-   const s = v.avanzar(dt, { p: j.p, y: this.altura, v: j.v, recinto, agachado: this.agachado, caido: !!this.atropello });
+   const s = v.avanzar(dt, { p: j.p, y: this.altura, v: j.v, recinto, agachado: this.agachado, caido: this.perdido });
    if (s.includes('atrapado')) { this.patrulla?.abandonar(); this.tumbar(v.puestos); }
    if (v.detenido !== null) this.encoger(v.detenido, [v.agente]);
    if (s.includes('echado')) {

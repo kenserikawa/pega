@@ -125,6 +125,10 @@ export const porCaida = (j: { caida?: number; deAlto?: boolean }): 'cojo' | 'mue
 /** Por encima de la calle, donde no hay coches, gente, rejas ni bicis: en un tejado, o cayendo de él hasta que toca el suelo. */
 export const enLoAlto = (m: Mundo, j: { p: Punto; y: number; cima?: number }): boolean => sobreLaCalle(m, j.p, j.cima ?? j.y);
 
+/** Cayendo de lo alto y, si nada cambia, a matarse: ya no lo salva que lo cojan. */
+export const caidaMortalEnCurso = (m: Mundo, j: { p: Punto; y: number; cima?: number; deAlto?: boolean; estado: Jugador['estado'] }): boolean =>
+ j.estado === 'aire' && !!j.deAlto && !m.techo && mortal(metrosCaidos(Math.max(j.cima ?? j.y, j.y), alturaPiso(m, j.p, j.y)));
+
 /** En el aire por encima de la calle: hasta tocar suelo no se empieza a pintar, a pegar ni a subir a la vista aérea, que librarían de la caída. Un salto en la calle no cuenta. */
 export const enPlenaCaida = (m: Mundo, j: { p: Punto; y: number; cima?: number; estado: Jugador['estado'] }): boolean => j.estado === 'aire' && enLoAlto(m, j);
 
@@ -239,6 +243,47 @@ export function escaleraAMano(m: Mundo, p: Punto, y: number, rumbo: number): { e
  return null;
 }
 
+/** Media vuelta a media escalera, sin moverse del sitio. */
+export function darMediaVuelta(x: Subida): void { x.t = (x.e.yArriba - x.e.yPie) / V.sube - x.t; x.sube = !x.sube; }
+
+/** La escalera en la que están esos pies, ni en el pie ni ya en el tejado. */
+export function enEscalera(m: Mundo, p: Punto, y: number): Escalera | null {
+ for (const e of m.escaleras ?? []) {
+  const { a, b, largo, normal: n } = e.tramo, x = p[0] - a[0], z = p[1] - a[1], fuera = x * n[0] + z * n[1];
+  if (y > e.yPie + V.apoyo && y < e.yArriba - 1e-6 && fuera > -PIE_ESCALERA && fuera < PIE_ESCALERA + V.apoyo && Math.abs((x * (b[0] - a[0]) + z * (b[1] - a[1])) / largo - e.s) < V.anchoEscalera / 2) return e;
+ }
+ return null;
+}
+
+const islas = new WeakMap<Escalera, Set<Edificio>>();
+/** Los tejados a los que se va y de los que se vuelve a pie desde lo alto de una escalera, trepando bordes y sin contar los aleros: hasta donde llega la policía. */
+export function islaDe(m: Mundo, e: Escalera): Set<Edificio> {
+ const ya = islas.get(e);
+ if (ya) return ya;
+ const isla = new Set<Edificio>(), suyo = edificioBajo(m, e.arriba, e.yArriba), alto = (x: Edificio) => m.terreno.base(x) + x.altura;
+ if (suyo) isla.add(suyo);
+ for (const x of isla) for (let k = 0; k + 1 < x.planta.length; k++) {
+  const { a, u, n, l } = ladoDe(x, k), de = alto(x);
+  for (let s = Math.min(CUADRO, l) / 2; s < l; s += CUADRO) {
+   const en = (fuera: number): Punto => [a[0] + u[0] * s + n[0] * fuera, a[1] + u[1] * s + n[1] * fuera], otro = edificioBajo(m, en(PEGADO), Infinity);
+   if (!otro || isla.has(otro) || Math.abs(alto(otro) - de) > V.borde) continue;
+   const baja = alto(otro) < de, abajo = en(baja ? PEGADO : -PEGADO), piso = Math.min(de, alto(otro));
+   if (!libre(m, abajo, true, piso)) continue;
+   if (Math.abs(alto(otro) - de) <= V.apoyo ? libre(m, en(baja ? -PEGADO : PEGADO), true, Math.max(de, alto(otro))) : bordeDelante(m, abajo, piso, baja ? Math.atan2(-n[0], -n[1]) : Math.atan2(n[0], n[1]))) isla.add(otro);
+  }
+ }
+ islas.set(e, isla);
+ return isla;
+}
+
+/** Las escaleras por las que se llega a donde están esos pies: la que pisan o las de la isla de su tejado. Por un alero, las de los tejados a los que da. */
+export function escalerasA(m: Mundo, p: Punto, y: number): Escalera[] {
+ const en = enEscalera(m, p, y);
+ if (en) return [en];
+ const x = aleroBajo(m, p, y), e = x ? null : edificioBajo(m, p, y), de = x ? enPuntas(m, x.alero) : e ? [e] : [];
+ return de.length ? (m.escaleras ?? []).filter(q => de.some(t => islaDe(m, q).has(t))) : [];
+}
+
 /** Los tramos de peldaños de una escalera de `alto` metros: hay un rellano cada planta contando desde el tejado, y el de abajo mide lo que sobre. */
 export function tramosDeEscalera(alto: number): { cuantos: number; primero: number } {
  const cuantos = Math.max(1, Math.round(alto / V.planta));
@@ -280,6 +325,7 @@ export function posturaSubida(x: Subida): { rumbo: number; alto: number; agarra:
 export function* calentarSalidas(m: Mundo): Generator<void> {
  const tejados = new Set((m.escaleras ?? []).flatMap(e => edificioBajo(m, e.arriba, e.yArriba) ?? []));
  const aleros = (m.aleros ?? []).map(x => ({ x, da: enPuntas(m, x) }));
+ for (const e of m.escaleras ?? []) { islaDe(m, e); yield; }
  for (const e of tejados) for (let k = 0; k + 1 < e.planta.length; k++) {
   if (!k) for (const { x, da } of aleros) if (da.includes(e)) {
    da.forEach(otro => tejados.add(otro));

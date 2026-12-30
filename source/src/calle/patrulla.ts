@@ -2,9 +2,10 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import { alturaSuelo, libre, type Mundo, recintoEn, salidaDe, sobreCalzada } from './mundo.ts';
+import { alturaSuelo, libre, type Mundo, recintoEn, salidaDe, sobreCalzada, sobreLaCalle } from './mundo.ts';
 import type { Jugador } from './fisica.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
+import { escalerasA } from './vertical.ts';
 
 /** El recorrido del coche. `cruce`: a cuántos metros del principio para. `lentos`: qué tramos son de calle peatonal. */
 export type Ruta = { puntos: Punto[]; largo: number; cruce: number; lentos?: boolean[] };
@@ -133,7 +134,7 @@ export type EstadoPatrulla = {
  quedan: number;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
-/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello (mientras tanto no lo detienen) y si va en bici. */
+/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello o cayendo para matarse (mientras tanto no lo detienen) y si va en bici. */
 type Quien = { p: Punto; y?: number; v: Punto; creando: boolean; caido?: boolean; bici?: boolean };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
@@ -244,7 +245,7 @@ export class Patrulla {
  /** Otro jugador se lleva al policía `poli`. null: no se le da, porque es el último o porque no está para correr. */
  ceder(poli: number): Agente | null {
   const a = this.fase === 'persecucion' && !this.deCalle && this.caza!.agentes.length > 1 ? this.caza!.agentes.find(x => x.poli === poli) : undefined;
-  return a && !a.aturdido && !a.tirado && a.trepa === undefined && !a.moto ? this.caza!.quitar(poli) : null;
+  return a && !a.aturdido && !a.tirado && a.trepa === undefined && !a.moto && !a.sube && !sobreLaCalle(this.m, a.p, a.y) ? this.caza!.quitar(poli) : null;
  }
 
  /** El policía `poli` deja a otro jugador y va a por ti, que estás en `p` con los pies a la altura `y`, desde `j`. Devuelve si se le recibe. */
@@ -362,7 +363,7 @@ export class Patrulla {
   if (this.deCalle) {
    // El secreta sale de donde se haya colado, y se le pasa el golpe, antes de volver a ser uno más.
    const a = this.caza?.agentes[0] ?? null;
-   if (a && (a.aturdido || a.trepa !== undefined || recintoEn(this.m, a.p) !== null) && !this.caza!.volver(dt)) return;
+   if (a && (a.aturdido || a.trepa !== undefined || this.caza!.enAlto || recintoEn(this.m, a.p) !== null) && !this.caza!.volver(dt)) return;
    this.libre = this.caza?.agentes[0] ?? a; this.caza = null; this.deCalle = false; this.polis = [];
   }
   if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) { c.parada = null; this.darLaVuelta(c); } } }
@@ -449,13 +450,15 @@ export class Patrulla {
 
  /** Sale de modo que, al acabar la cuenta, esté parado cerca de `p`, donde los pies están a la altura `y`. Si la ruta se queda corta, espera en el extremo. false si no puede llegar. */
  private salir(p: Punto, y?: number): boolean {
-  const ruta = this.rutaDe(p);
+  // A quien está en un tejado se llega por el pie de su escalera.
+  const esc = y !== undefined && sobreLaCalle(this.m, p, y) ? escalerasA(this.m, p, y)[0] : undefined, sitio = esc?.pie ?? p, ySitio = esc?.yPie ?? y;
+  const ruta = this.rutaDe(sitio);
   if (!ruta) return false;
   // Por un lado u otro al azar, si los dos dan para llegar en marcha; si no, por el más largo.
   const antes = ruta.cruce, despues = ruta.largo - ruta.cruce;
   const r = { ...((Math.min(antes, despues) >= SITIO ? this.azar() < 0.5 : antes >= despues) ? ruta : alReves(ruta)) };
   // Sin echarse encima: para un poco antes, mientras se siga viendo el sitio y se pueda pisar.
-  for (let d = r.cruce - 0.5; lejos(enRuta(r, r.cruce).p, p) < AJUSTES.coche.para && d >= 0 && libre(this.m, enRuta(r, d).p) && this.veDesde(enRuta(r, d).p, p, y); d -= 0.5) r.cruce = d;
+  for (let d = r.cruce - 0.5; lejos(enRuta(r, r.cruce).p, sitio) < AJUSTES.coche.para && d >= 0 && libre(this.m, enRuta(r, d).p) && this.veDesde(enRuta(r, d).p, sitio, ySitio); d -= 0.5) r.cruce = d;
   const parada = r.cruce;
   this.enMotos = this.enBici || (this.conMotos > 0 && this.azar() < this.conMotos);
   this.polis = [this.numero(), this.numero()];
@@ -464,8 +467,9 @@ export class Patrulla {
   this.bloqueado = 0;
   this.caza = new Persecucion(this.m, p, undefined, undefined, y);
   // Entre la calle y un recinto se va trepando; si no hace falta, se rodean las rejas.
-  const para = enRuta(r, parada).p, trepan = recintoEn(this.m, p) !== recintoEn(this.m, para);
-  this.aPie = this.veDesde(para, p, y) ? null : { g: buscarAndando(this.m, p, ANDANDO_MAX, q => lejos(q, para) < CELDA, q => Math.max(0, lejos(q, para) - CELDA), q => libre(this.m, q, !trepan)), hallado: null };
+  const para = enRuta(r, parada).p, trepan = recintoEn(this.m, sitio) !== recintoEn(this.m, para);
+  const aLaVista = this.veDesde(para, sitio, ySitio);
+  this.aPie = aLaVista && (!esc || this.veDesde(para, p, y)) ? null : { g: buscarAndando(this.m, sitio, ANDANDO_MAX, q => lejos(q, para) < CELDA, q => Math.max(0, lejos(q, para) - CELDA), q => libre(this.m, q, !trepan)), hallado: aLaVista ? [sitio] : null };
   let d = parada, queda = this.cuenta;
   while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d, parada) * PASO); queda -= PASO; }
   this.coche = { r, d, velocidad: crucero(r, d, parada), parada, quieto: Math.max(0, queda), atras: r.largo - parada < Math.min(SITIO, parada) };

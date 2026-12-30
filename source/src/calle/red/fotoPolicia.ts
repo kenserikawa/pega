@@ -11,7 +11,7 @@ export type Foto = { fase: Fase; secreta: boolean; polis: Quieta<Hace>[]; vehicu
 function hace(a: Agente, detenido: boolean): Hace {
  if (a.tirado) return a.levanta === undefined ? 'tirado' : 'levanta';
  if (a.aturdido) return 'aturdido';
- if (a.trepa !== undefined) return 'trepa';
+ if (a.trepa !== undefined || a.sube) return 'trepa';
  if (a.moto?.montada) return 'moto';
  if (a.golpe > 0 || (detenido && a.porra > 0.5)) return 'golpea';
  return a.porra > 0.5 ? 'porra' : 'corre';
