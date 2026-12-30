@@ -17,7 +17,7 @@ npm run deploy       # publica
 npm run serve        # prueba en local: http://localhost:8080
 ```
 
-Solo se publican `index.html`, `assets/` y `third-party/`. Si añades algo en la raíz que no deba publicarse, añádelo a `exclude` en `dirploy.config.json`.
+Solo se publican `index.html`, `metrics/`, `privacy/` (la política de privacidad, que pide Google para el inicio de sesión), `service/` (las condiciones del servicio, ídem), `assets/` y `third-party/`. Si cambian los datos que se guardan o los proveedores, hay que cambiar también `privacy/index.html`. Si añades algo en la raíz que no deba publicarse, añádelo a `exclude` en `dirploy.config.json`.
 
 No actives GitHub Pages en este repositorio: su URL sería también `kenserikawa.github.io/pega/` y taparía la versión desplegada con dirploy.
 

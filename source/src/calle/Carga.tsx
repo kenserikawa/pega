@@ -6,4 +6,9 @@ import React from 'react';
 export const Carga = () => <div className="calle-carga">
  <img src="./assets/og.png" alt="" width="1200" height="630" />
  <p className="calle-mensaje" role="status">Cargando Malasaña…</p>
+ <div className="calle-carga-que">
+  <h1>Paint &amp; Run</h1>
+  <p>Paint &amp; Run es un juego gratuito para pintar y pegar pósters por Malasaña en 3D sin que te pille la patrulla. Con tu cuenta de Google puedes jugar online.</p>
+  <p><a href="./privacy/">Política de privacidad</a> · <a href="./service/">Condiciones del servicio</a></p>
+ </div>
 </div>;
