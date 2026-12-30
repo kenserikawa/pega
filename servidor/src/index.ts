@@ -84,6 +84,7 @@ export class Zona extends DurableObject<Env> {
    clave: claveDe(env),
    ...(cuentas && { cuentas: (token: string) => cuentas.entrar(token), calleDe: (p: Punto) => calleEn(zona.calles, p), vale: (crew: string) => crewActiva(crew) !== null }),
    ahora: () => Date.now(),
+   reloj: { poner: (f, ms) => setTimeout(f, ms), quitar: id => clearTimeout(id as number) },
    conexiones: () => this.abiertas(),
   });
   this.apuntar(`despierta con ${sockets.length} conexiones`);

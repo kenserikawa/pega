@@ -154,7 +154,7 @@ class Servidor {
     try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
    },
   };
-  this.abrir = () => new Barrio(sql, ZONA, { clave: opciones.clave ?? null, maxCuadro: opciones.maxCuadro, ahora: () => reloj.ms, conexiones: () => this.dentro, azar: () => 1 });
+  this.abrir = () => new Barrio(sql, ZONA, { clave: opciones.clave ?? null, maxCuadro: opciones.maxCuadro, ahora: () => reloj.ms, conexiones: () => this.dentro, azar: () => 1, reloj });
   this.barrio = this.abrir();
  }
  /** El objeto se cae, con todas sus conexiones: queda la base de datos. */
@@ -166,9 +166,26 @@ class Servidor {
   return e as unknown as WebSocket;
  };
  cortar() { for (const c of [...this.dentro]) c.cortar(); }
- /** Las marcas aceptadas, en orden. */
+ /** El objeto se cae sin tiempo de guardar nada. */
+ caer() {
+  const { barrio } = this;
+  barrio.guardar = () => {}; // el que tenía sus temporizadores ya no existe
+  this.reiniciar();
+ }
+ /** Las marcas aceptadas, en orden, guardadas o por guardar. */
  guardadas(): string[] {
-  return (this.db.prepare("SELECT id FROM marcas WHERE tipo NOT IN ('quita') ORDER BY n").all() as { id: string }[]).map(f => f.id);
+  this.barrio.guardar();
+  return this.enBase();
+ }
+ /** Las que están en la base. */
+ enBase(): string[] {
+  const lee = (sql: string) => this.db.prepare(sql).all() as Record<string, string>[], n = new Map<string, number>();
+  for (const f of lee("SELECT n, id FROM marcas WHERE tipo <> 'quita'")) n.set(f.id, Number(f.n));
+  for (const f of lee('SELECT datos FROM lotes')) for (const x of JSON.parse(f.datos) as { n: number; marca: { id: string } }[]) n.set(x.marca.id, x.n);
+  const cuadros = new Map<string, string>();
+  for (const f of lee('SELECT cuadro, datos FROM cuadros ORDER BY cuadro, parte')) cuadros.set(f.cuadro, (cuadros.get(f.cuadro) ?? '') + f.datos);
+  for (const texto of cuadros.values()) for (const t of (JSON.parse(texto) as { trazos: { id: string; n: number }[] }).trazos) n.set(t.id, t.n);
+  return [...n].sort((x, y) => x[1] - y[1]).map(([id]) => id);
  }
 }
 
@@ -311,6 +328,7 @@ test('lo pintado sin conexión se envía al volver, una sola vez y en orden', as
  assert.equal(s.guardadas().length, 5);
  assert.equal(n.de('marca').length, 5);
  assert.deepEqual(trazosDe(n.v), ids(marcas));
+ await n.pasa(3000);
  assert.deepEqual([n.v.pendientes, (await n.almacen.pendientes()).length], [0, 0]);
  // primero, qué hay; después, lo pendiente
  assert.deepEqual(n.enviados.slice(0, 2).map(m => m.t), ['hola', 'ver']);
@@ -332,6 +350,75 @@ test('si se corta entre enviar y «hecho», no sale dos veces', async () => {
  assert.deepEqual(trazosDe(n.v), [t.id]);
  assert.ok(n.vistas.every(v => trazosDe(v).length === 1));
  assert.equal(n.v.pendientes, 0);
+});
+
+const pendientes = async (n: Navegador) => ids(await n.almacen.pendientes());
+
+test('un trazo hecho sigue en el almacén hasta que el servidor lo guarda, y no cuenta como pendiente', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ await n.red.marcar(t);
+ await n.pasa(10_000);
+ assert.deepEqual([s.enBase(), await pendientes(n), n.v.pendientes], [[], [t.id], 0]);
+ await n.pasa(23_000);
+ assert.deepEqual([s.enBase(), await pendientes(n)], [[t.id], []]);
+ assert.equal(n.de('marca').length, 1);
+});
+
+test('si el servidor se cae antes de guardar, se reenvía, y nadie lo ve dos veces ni deja de verlo su autor', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), otro = await new Navegador(s).entra(), pieza = idMarca('g'), t = [trazo(pieza), trazo(pieza)];
+ await n.red.marcar(t[0]);
+ await n.pasa(35_000);
+ await n.red.marcar(t[1]);
+ await n.pasa(1000);
+ assert.deepEqual(trazosDe(otro.v), ids(t));
+ n.olvidar();
+ s.caer();
+ assert.deepEqual(s.enBase(), [t[0].id]);
+ await n.pasa(10_000);
+ assert.deepEqual(n.de('marca').map(m => m.marca.id), [t[1].id]);
+ assert.ok(n.vistas.every(v => trazosDe(v).length === 2));
+ assert.deepEqual([trazosDe(otro.v), s.guardadas()], [ids(t), ids(t)]);
+ await n.pasa(5000);
+ assert.deepEqual([await pendientes(n), n.v.pendientes], [[], 0]);
+});
+
+test('recargar antes de que se guarde no lo pierde, aunque el servidor también se caiga', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ await n.red.marcar(t);
+ await n.pasa(3000);
+ const otra = n.recarga();
+ s.caer();
+ await otra.entra();
+ await otra.pasa(40_000);
+ assert.deepEqual([s.enBase(), trazosDe(otra.v), await pendientes(otra)], [[t.id], [t.id], []]);
+});
+
+test('si se corta entre guardar y avisar, no se duplica', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+ await n.red.marcar(t);
+ s.pierde = m => m.t === 'guardado';
+ await n.pasa(32_000);
+ assert.deepEqual([s.enBase(), await pendientes(n)], [[t.id], [t.id]]);
+ s.pierde = null;
+ s.cortar();
+ await n.pasa(10_000);
+ assert.deepEqual([s.guardadas(), trazosDe(n.v), await pendientes(n)], [[t.id], [t.id], []]);
+});
+
+test('borrar una pieza sin guardar y caerse a mitad: no vuelve', async () => {
+ for (const pierde of ['ida', 'vuelta']) {
+  const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
+  await n.red.marcar(t);
+  await n.pasa(1000);
+  if (pierde === 'ida') s.traga = m => m.t === 'quitar'; else s.pierde = m => m.t === 'hecho';
+  await n.red.quitar(idEnCalle(A, t.pieza));
+  await n.pasa(1000);
+  s.traga = s.pierde = null;
+  s.caer();
+  await n.pasa(10_000);
+  assert.deepEqual([trazosDe(n.v), await pendientes(n), n.v.pendientes], [[], [], 0], pierde);
+  assert.deepEqual(trazosDe((await new Navegador(s).entra()).v), [], pierde);
+ }
 });
 
 test('recargar no pierde lo pendiente', async () => {
@@ -368,7 +455,7 @@ test('si el servidor dice que no, se retira y se avisa', async () => {
  await n.red.marcar(trazo(pieza));
  // el mismo graffiti, en otro sitio de la pared
  await n.red.marcar(trazo(pieza, { s: 9 }));
- await n.pasa(5000);
+ await n.pasa(35_000);
  assert.deepEqual([trazosDe(n.v).length, n.v.pendientes, n.avisos.length], [1, 0, 1]);
  assert.equal((await n.almacen.pendientes()).length, 0);
  n.avisos = [];
@@ -414,6 +501,7 @@ test('sin cupo se queda en mi calle y se reintenta pasada la espera', async () =
  await n.red.marcar(t);
  await n.pasa(1000);
  assert.ok(s.guardadas().includes(t.id));
+ await n.pasa(35_000);
  // ni volver a conectar lo adelanta
  s.cortar();
  await n.pasa(60_000);
@@ -440,7 +528,7 @@ test('si el servidor no ha podido guardar, se reintenta al minuto', async () => 
  const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g')), error = console.error;
  console.error = () => {};
  try {
-  s.fallar = /INSERT INTO marcas/;
+  s.fallar = /INTO ajustes/;
   await n.red.marcar(t);
   await n.pasa(1000);
  } finally { console.error = error; }
@@ -1207,7 +1295,7 @@ test('con dos pestañas, la segunda también se entera de que el servidor es otr
  const reloj = new RelojFalso(), s = new Servidor(reloj), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
  const m = await new Navegador(s, { almacen: n.almacen, secreto: n.secreto }).entra();
  await n.red.marcar(t);
- await n.pasa(3000);
+ await n.pasa(35_000);
  const nuevo = new Servidor(reloj);
  s.sustituto = nuevo;
  s.cortar();

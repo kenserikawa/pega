@@ -98,6 +98,8 @@ export class Compartido {
  private cola: EnCola[] = [];
  /** Hecho, pero el cuadro que se tiene aún no lo dice: sigue a la vista hasta que llegue algo de ese cuadro. */
  private confirmadas: EnCola[] = [];
+ /** Trazos hechos que el servidor aún no ha guardado, por su id, con su n: siguen en el almacén y, si se corta, se reenvían. */
+ private porAsegurar = new Map<string, { e: EnCola; n: number }>();
  private mias = new Set<string>();
  private orden = 0;
  private enVuelo = new Map<Clase, string>();
@@ -447,6 +449,10 @@ export class Compartido {
 
  private alEstado(e: EstadoRed) {
   if (e !== 'conectada') this.alMoverse(null);
+  if (this.porAsegurar.size) {
+   this.cola = [...this.cola, ...[...this.porAsegurar.values()].map(x => x.e)].sort((a, b) => a.p.orden - b.p.orden);
+   this.porAsegurar.clear();
+  }
   this.estado = e;
   this.turno++;
   this.gente = 0;
@@ -505,6 +511,7 @@ export class Compartido {
   switch (m.t) {
    case 'hola': void this.identificar(m.servidor); return;
    case 'gente': this.gente = m.cuantos; this.cambio(); return;
+   case 'guardado': this.asegurados(m.hasta); return;
    case 'calles': this.recibirCalles(m); return;
    case 'firma': void this.recibirFirma(m.id, m.imagen); return;
    case 'cuadro': this.recibirCuadro(m); break;
@@ -536,7 +543,14 @@ export class Compartido {
   const { p } = e;
   if (m.t === 'hecho') {
    if (m.calle) this.alTerminar(m.calle);
-   return this.confirmar(e, m.novedad);
+   if (!('quitar' in p)) return this.confirmar(e, m.novedad, m.pronto);
+   // lo borrado sale de pendientes ya, y antes que su borrado: si no, otra pestaña podría reenviarlo
+   for (const [id, x] of this.porAsegurar) if (x.e.cuadro === e.cuadro && x.e.de === e.de && x.e.p.orden < p.orden) {
+    this.porAsegurar.delete(id);
+    this.porSoltar.push(id);
+   }
+   this.confirmar(e, m.novedad);
+   return this.volcar();
   }
   // no está en el servidor, y su dueño ya no la quiere
   if (this.condenada(e)) return this.sacar(e);
@@ -589,10 +603,10 @@ export class Compartido {
  }
 
  /** Hecho. Deja de estar pendiente en el mismo cambio en que entra en el cuadro, para que no parpadee. */
- private confirmar(e: EnCola, novedad: Extract<DelServidor, { t: 'hecho' }>['novedad']) {
+ private confirmar(e: EnCola, novedad: Extract<DelServidor, { t: 'hecho' }>['novedad'], pronto?: number) {
   this.dejar(e);
-  this.porSoltar.push(e.p.id);
-  this.guardarPronto();
+  if (pronto !== undefined) this.porAsegurar.set(e.p.id, { e, n: pronto });
+  else this.soltar(e.p.id);
   // borrado, ya no hay que seguir enseñando lo que se confirmó antes
   if ('quitar' in e.p) this.confirmadas = this.confirmadas.filter(x => x.cuadro !== e.cuadro || x.de !== e.de);
   if (novedad && this.avanza(e.cuadro, novedad)) return this.sabido(e.cuadro);
@@ -602,6 +616,20 @@ export class Compartido {
   this.confirmadas.push(e);
   // si ya se estaba al día no va a llegar nada que lo aclare: se vuelve a preguntar
   if (this.alDia.has(e.cuadro)) this.faltaVer = true;
+ }
+
+ /** Ya está en el servidor: deja de estar pendiente. */
+ private soltar(id: string) {
+  this.porSoltar.push(id);
+  this.guardarPronto();
+ }
+
+ private asegurados(hasta: number) {
+  for (const [id, { n }] of this.porAsegurar) {
+   if (n > hasta) continue;
+   this.porAsegurar.delete(id);
+   this.soltar(id);
+  }
  }
 
  /** Aplica una novedad si no falta ninguna de las anteriores. */

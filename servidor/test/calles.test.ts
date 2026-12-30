@@ -32,14 +32,16 @@ class Base implements Sql {
  enCalles() { const n = this.dichas.filter(s => /^(INSERT INTO|DELETE FROM) calles/.test(s)).length; this.dichas = []; return n; }
 }
 class Mundo {
- ahora = Date.UTC(2026, 11, 30, 10); base = new Base(); conexiones: Cliente[] = []; fallos: unknown[] = []; maxCuadro: number | undefined;
+ ahora = Date.UTC(2026, 11, 30, 10); alarma: (() => void) | null = null; base = new Base(); conexiones: Cliente[] = []; fallos: unknown[] = []; maxCuadro: number | undefined;
  retiradas = new Set<string>();
  barrio = this.abrir();
  abrir(): Barrio {
-  return new Barrio(this.base, ZONA, { clave: null, ahora: () => this.ahora, conexiones: () => this.conexiones, azar: () => 1, maxCuadro: this.maxCuadro, calleDe, vale: c => !this.retiradas.has(c),
+  return new Barrio(this.base, ZONA, { clave: null, ahora: () => this.ahora, conexiones: () => this.conexiones, azar: () => 1, maxCuadro: this.maxCuadro, calleDe,
+   reloj: { poner: f => this.alarma = f, quitar: () => { this.alarma = null; } }, vale: c => !this.retiradas.has(c),
    cuentas: async token => { const [autor, crew] = token.split(':'); return { si: true, autor, aspecto: '', crew }; } });
  }
- despertar() { this.barrio = this.abrir(); }
+ /** Con el temporizador puesto no se puede dormir: antes guarda. */
+ despertar() { const f = this.alarma; this.alarma = null; f?.(); this.barrio = this.abrir(); }
  async entra(quien: string, ...cuadros: string[]) {
   const c = new Cliente(this);
   this.conexiones.push(c);
@@ -54,7 +56,8 @@ class Cliente implements Conexion {
  private mundo: Mundo;
  constructor(mundo: Mundo) { this.mundo = mundo; }
  guardarFicha() {}
- cerrar() {}
+ cerrada = false;
+ cerrar() { this.cerrada = true; }
  enviar(m: DelServidor) {
   const texto = JSON.stringify(m);
   try { assert.deepEqual(leerDelServidor(texto), JSON.parse(texto)); } catch (e) { this.mundo.fallos.push(e); }
@@ -67,7 +70,7 @@ class Cliente implements Conexion {
   if (this.mundo.fallos.length) throw this.mundo.fallos[0];
   return this.dicho.slice(antes);
  }
- async marca(marca: MarcaTrazo) { const [r] = await this.manda({ t: 'marca', marca }); return r as Extract<DelServidor, { t: 'hecho' }>; }
+ async marca(marca: MarcaTrazo) { const r = (await this.manda({ t: 'marca', marca })).find(m => m.t !== 'guardado'); return r as Extract<DelServidor, { t: 'hecho' }>; }
  quita(de: string, cuadro = A) { return this.manda({ t: 'quitar', id: 'q' + de, de, cuadro }); }
  /** Los avisos de calles desde la última vez. */
  avisos() { const l = this.dicho.filter(m => m.t === 'calles'); this.dicho = []; return l.map(({ todas, duenas, crew }) => (todas ? { todas, crew, duenas } : duenas)); }
@@ -217,15 +220,25 @@ test('lo que cuesta: pintar no toca las calles, terminar escribe una fila y entr
  assert.ok(!m.base.dichas.some(s => /FROM calles/.test(s)));
 });
 
-test('si falla al escribir, la calle se queda como estaba', async t => {
+for (const guardados of [true, false]) test(`si falla al escribir, la calle se queda como estaba, con los trazos ${guardados ? 'ya guardados' : 'aún sin guardar'}`, async t => {
  t.mock.method(console, 'error', () => {});
- const m = new Mundo(), ana = await m.entra('ana:zero', A), g = idMarca('g'), exec = m.base.exec.bind(m.base);
- for (const y of ALTURAS) await ana.marca(trazo(g, y));
+ const m = new Mundo(), g = idMarca('g'), exec = m.base.exec.bind(m.base), rayas = ALTURAS.map(y => trazo(g, y));
+ let ana = await m.entra('ana:zero', A);
+ for (const r of rayas) await ana.marca(r);
+ if (guardados) m.despertar();
  ana.avisos();
  m.base.exec = (s, ...v) => { if (/INTO calles/.test(s)) throw new Error('fallo de prueba'); return exec(s, ...v); };
  const firma = trazo(g, 0, { fin: { crew: 'zero', piezas: [g] } });
  assert.equal((await ana.marca(firma)).t, 'cupo');
  m.base.exec = exec;
+ if (!guardados) {
+  // con algo sin guardar se corta a todos: al volver, cada cual lo reenvía antes que su firma
+  assert.ok(ana.cerrada);
+  m.conexiones = [];
+  ana = await m.entra('ana:zero', A);
+  for (const r of rayas) await ana.marca(r);
+  ana.avisos();
+ }
  assert.deepEqual(cuenta(await ana.marca(firma)), { zero: 1 });
  assert.deepEqual(ana.avisos(), [{ 'Calle A': 'zero' }]);
 });
