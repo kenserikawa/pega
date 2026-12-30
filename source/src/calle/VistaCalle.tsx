@@ -42,6 +42,7 @@ import { Menu } from './Menu.tsx';
 import { Sonidos } from './sonido.ts';
 import { normal } from './teclado.ts';
 import { Castigo } from './castigo.ts';
+import { guardarPartida, leerPartida } from './partida.ts';
 import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
 import { marcasDePrueba, pegatinasDePrueba } from './prueba.ts';
@@ -70,6 +71,8 @@ type Elegido = { tipo: 'poster' | 'pegatina' | 'pieza'; id: string; comun?: bool
 type Guardado = 'guardado' | 'lleno' | 'sin-guardar';
 
 function almacenLocal(): Storage | null { try { return localStorage; } catch { return null; } }
+function almacenPestana(): Storage | null { try { return sessionStorage; } catch { return null; } }
+const CLAVE_PARTIDA = claveLocal(location.pathname, 'partida');
 
 /**
  * Lo pegado en este navegador. `guardar` escribe y, si se pudo (o si no hay almacenamiento), lo da por bueno:
@@ -369,7 +372,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alCambiarModo = setModo;
    e.alGirar = g => aguja.current?.setAttribute('transform', `rotate(${(g * 180) / Math.PI})`);
    const antes = castigo.current!.alCargar();
-   if (antes.cogido) cambiarRacha(perderRacha);
+   const partida = leerPartida(almacenPestana(), almacenLocal(), CLAVE_PARTIDA), cae = !!partida && partida.estado !== 'libre';
+   if (antes.cogido || cae) { const r = cambiarRacha(perderRacha); if (cae) rachaPerdida.current = r; } // el cartel sale al bajar
+   // El guardia no sale en la alerta de la patrulla: la zona vigilada, solo si acaba de pasar.
+   if (partida?.estado === 'cogido' && !antes.cogido && Date.now() - partida.t < 60_000) castigo.current!.vigilar(partida.p, AJUSTES.vigilada);
    e.sedeDePrueba = SEDE;
    e.alPerder = x => manejadores.current.alPerder(x);
    e.alSalir = () => setSalida(x => x && { ...x, fuera: true });
@@ -425,6 +431,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     c.alTrazo = t => manejadores.current.alTrazo(t);
     c.alBoquilla = n => manejadores.current.alBoquilla(n);
     controles.current = c;
+    if (partida) e.retomar(partida);
     escena.current = e;
     setEstado({ tipo: 'lista' });
    }, fallo);
@@ -439,7 +446,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!c) { setAviso('Ese cruce todavía no está en 3D.'); return; }
   setAviso(null);
   // Con #/3d/<id> la escena empieza en el aire y baja sola al cruce.
-  if (escena.current) escena.current.bajarA(poseDeCruce(escena.current, escena.current.mundo(), zona, c));
+  // Al recargar, el enlace es el mismo con el que se empezó: se sigue donde se estaba.
+  if (escena.current) escena.current.bajarA(escena.current.sigueEn(cruce) ?? poseDeCruce(escena.current, escena.current.mundo(), zona, c));
  }, [cruce, estado.tipo, zona]);
 
  const comunes = compartida?.vista;
@@ -584,6 +592,15 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const t = setInterval(mirar, 250);
   return () => clearInterval(t);
  }, [fase, modo, graffiti, comunes?.piezas, idsPendientes]);
+ // Cada segundo, y al irse: recargar o cerrar no cambia dónde se está ni libra de nada.
+ useEffect(() => {
+  if (estado.tipo !== 'lista') return;
+  const guardar = () => { const x = escena.current?.situacion; if (x) guardarPartida(almacenPestana(), almacenLocal(), CLAVE_PARTIDA, x, cruce); };
+  const alEsconder = () => { if (document.visibilityState === 'hidden') guardar(); };
+  const t = setInterval(() => { if (document.visibilityState === 'visible') guardar(); }, 1000);
+  addEventListener('pagehide', guardar); document.addEventListener('visibilitychange', alEsconder);
+  return () => { clearInterval(t); removeEventListener('pagehide', guardar); document.removeEventListener('visibilitychange', alEsconder); };
+ }, [estado.tipo, cruce]);
  // La vigilancia va con la hora real: al bajar a la calle, o si cambia en otra pestaña, se pone al día.
  useEffect(() => {
   if (estado.tipo !== 'lista' || modo !== 'calle') return;
@@ -966,7 +983,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
 
  // ---------- con el teclado ----------
- const subir = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else escena.current?.subir(); };
+ const subir = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else if (escena.current?.perseguido) setNota(escena.current.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN); else escena.current?.subir(); };
  const quererPegar = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else if (!noSePuede()) empezarAPegar(); };
  const agacharse = () => escena.current?.agacharse();
  const usarBici = () => escena.current?.usarBici();

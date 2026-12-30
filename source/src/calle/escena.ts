@@ -63,8 +63,9 @@ import type { Visto } from './red/reproductor.ts';
 import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
 import { Estacion as Estacion3D } from './estacion.ts';
-import { aLaCalle, crearNoviciado, entraEn, esDelMetro, haciaFuera, hondo, type Noviciado, RONDA_METRO, saleDe } from './noviciado.ts';
+import { aLaCalle, crearNoviciado, enPlanta, entraEn, esDelMetro, haciaFuera, hondo, type Noviciado, RONDA_METRO, saleDe } from './noviciado.ts';
 import { Portero } from './portero.ts';
+import type { Partida, Situacion } from './partida.ts';
 import { DibujoTrenes } from './tren.ts';
 import { aSalvo, bajadasDe, caidaEnVia, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
 import { BOCAS, type Estacion, ESTACIONES, estacionCerca, llegadaA, type NoViaja, obstaculosBocas, porQueNo } from './metro.ts';
@@ -1034,11 +1035,13 @@ export class Escena {
   const b = this.bajada;
   if (!b || !this.listoEn(b.pose.p)) return;
   this.bajada = null;
+  // Al metro no se llega volando.
+  if (this.pendiente?.abajo && this.pendiente.estado === 'libre') { this.calle(b.pose); this.alLlegar(); return; }
   this.ponerJugador(b.pose);
   const destino = new THREE.Object3D();
   destino.position.set(...this.camaraAhora().posicion);
   destino.rotation.set(0, b.pose.rumbo + Math.PI, 0, 'YXZ');
-  this.volar(destino.position, destino.quaternion, b.ms, () => this.calle(b.pose));
+  this.volar(destino.position, destino.quaternion, b.ms, () => { this.calle(b.pose); this.alLlegar(); });
   this.muneco!.grupo.visible = true; // ya está de pie esperando
  }
 
@@ -2449,11 +2452,87 @@ export class Escena {
   * el vuelo espera a que lo esté (se hace en segundo plano): así ni el vuelo ni el aterrizaje se atascan.
   */
  bajarA(pedida: Pose, ms = 2500) {
-  const pose = conSitioDetras(this.mundo(), pedida, encuadrePara(this.camara.aspect));
+  const x = this.pendiente;
+  if (x && x.estado !== 'libre') {
+   // Recargar no libra: se baje donde se baje, se sale por la puerta de la comisaría o del hospital.
+   const sede = sortearSede(x.p, Math.random, x.estado === 'cogido' ? this.sedeDePrueba ?? undefined : x.estado);
+   x.estado = sede.tipo;
+   this.suPuerta = puertaDe(this.mundo(), sede);
+   pedida = this.suPuerta ? { p: this.suPuerta.sale, rumbo: this.suPuerta.rumbo } : { p: sitioDePie(this.mundo(), x.p), rumbo: x.rumbo };
+  } else if (x && pedida !== this.ultimaCalle) this.pendiente = null; // se ha elegido otro sitio
+  const pose = this.pendiente?.abajo && this.pendiente.estado === 'libre' ? pedida : conSitioDetras(this.mundo(), pedida, encuadrePara(this.camara.aspect));
   this.foco = [...pose.p] as Punto;
   this.bajada = { pose: { p: [...pose.p] as Punto, rumbo: pose.rumbo }, ms };
   this.intentarBajar();
   if (this.bajada) this.programarFondo();
+ }
+
+ // ---------- seguir donde se dejó ----------
+
+ /** Lo que hay que devolverle al jugador en cuanto baje a la calle, tras recargar. */
+ private pendiente: Partida | null = null;
+ private suPuerta: Puerta | null = null;
+
+ /** Cómo está el jugador, para seguir igual si se recarga; null mientras vuela o si aún no ha bajado. */
+ get situacion(): Situacion | null {
+  const u = this.ultimaCalle, comun = { latas: this.latas, castigado: this.castigado };
+  if (this.pendiente || this.volando) return null;
+  if (this.modo !== 'calle') return u && { ...comun, p: u.p, rumbo: u.rumbo, abajo: false, estado: 'libre', cojera: 0, stamina: 1, llamando: null };
+  const { p } = this.jugador, { rumbo } = this.calleActual, a = this.atropello, r = this.reaparicion, g = this.guardia?.v, llega = r?.llega;
+  const perseguido = (!!this.patrulla && this.patrulla.estado.fase !== 'calma') || this.perseguido;
+  const avisan = this.transeuntes?.gente.some(x => x.animo === 'llama') || (this.abajo && (!!this.chivatazo || !!g?.avisado));
+  return {
+   ...comun, p: llega?.p ?? [p[0], p[1]], rumbo: llega?.rumbo ?? rumbo, abajo: this.abajo && !llega,
+   estado: a?.muere ? 'hospital' : r && !llega ? r.puerta?.sede.tipo ?? 'comisaria' : perseguido ? 'cogido' : 'libre',
+   cojera: a ? AJUSTES.atropello.cojera : this.cojera, stamina: this.stamina.valor, llamando: avisan ? [this.lugarDelito[0], this.lugarDelito[1]] : null,
+  };
+ }
+
+ /** Al cargar la web: las latas, ya; lo demás, al bajar. */
+ retomar(x: Partida): void {
+  const abajo = x.abajo && !!this.noviciado?.piezas.some(q => enPlanta(q.planta, x.p));
+  this.pendiente = { ...x, abajo };
+  this.ultimaCalle = { p: x.p, rumbo: x.rumbo };
+  this.castigado = x.castigado;
+  this.alLatas?.(this.latas = x.latas);
+ }
+ /** La partida que se va a retomar es la de ese cruce: recargar no cuenta como seguir su enlace. */
+ sigueEn(cruce: number): Pose | null { return this.pendiente?.cruce === cruce ? this.ultimaCalle : null; }
+
+ private alLlegar(): void {
+  const x = this.pendiente;
+  this.pendiente = null;
+  if (!x) return;
+  if (x.estado !== 'libre') {
+   const tipo = x.estado === 'hospital' ? 'hospital' : 'comisaria', antes = this.latas;
+   if (this.suPuerta) this.salirPor(this.suPuerta);
+   this.suPuerta = null;
+   this.latas = Math.min(antes, AJUSTES.sedes.latas[tipo]);
+   this.castigado = true;
+   this.alLatas?.(this.latas);
+   this.mochila?.llenar(this.latas);
+   this.alPerder?.({ tipo, latas: antes - this.latas });
+   return;
+  }
+  if (x.abajo) {
+   const n = this.noviciado!, m = n.mundo, enVia = m.terreno.cota(...x.p) < n.y.anden - 0.3, p = enVia ? aSalvo(n, x.p) : sitioDePie(m, x.p);
+   this.abajo = true;
+   this.jugador = crearJugador(m, p, x.rumbo);
+   this.calleActual.p = [p[0], p[1]];
+   this.muneco?.colocar(this.pies(), x.rumbo);
+   this.lado = ladoLibre(m, this.pies(), x.rumbo, 0, this.encuadre());
+   this.distancia = alcance(m, this.pies(), x.rumbo, 0, { ...this.encuadre(), lado: this.lado }).comoda;
+   this.colocarCamaraCalle();
+   this.cambiarDeGente();
+  }
+  this.cojera = x.cojera;
+  this.stamina.valor = x.stamina;
+  this.alStamina?.(x.stamina, false);
+  // Quien estaba llamando ha tenido tiempo de sobra.
+  if (!x.llamando) return;
+  this.lugarDelito = x.llamando;
+  if (this.enMetro) this.chivatazo = { t: 1, p: x.llamando };
+  else this.prepararPatrulla().llamar(salidaDe(this.mundo(), x.llamando) ?? x.llamando);
  }
 
  /** Sube volando a la vista aérea. */
