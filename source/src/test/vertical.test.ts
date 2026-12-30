@@ -185,6 +185,23 @@ test('La rendija entre dos casas pegadas se pisa: ni se cae por ella ni para', (
   assert.equal(alturaPiso(w, [49.99, 55], ARRIBA), alturaSuelo(w, [49.99, 55]), 'el borde de fuera no es una rendija');
  }
 });
+test('Un salto cortado (un atropello) no cuenta en la caída del siguiente', () => {
+ // El terreno baja de 20 m a 0 hacia z = 200.
+ const w = crearMundo({ ...ZONA, edificios: [], relieve: { ...ZONA.relieve!, cotas: Array.from({ length: 25 }, (_, k) => [2000, 2000, 1000, 0, 0][Math.floor(k / 5)]) } });
+ let j = crearJugador(w, [30, 20], 0);
+ for (let k = 0; k < 20; k++) j = pasoJugador(w, j, ir([0, 0], false, k === 0), 1 / 60);
+ assert.equal(j.estado, 'aire');
+ const abajo: Punto = [30, 190], y = alturaSuelo(w, abajo);
+ assert.ok(j.y - y > 10, 'el segundo, mucho más abajo');
+ // Como lo deja escena.ts en el suelo: una copia con otro estado.
+ const cortado: Jugador = { ...j, p: abajo, y, v: [0, 0], vy: 0, estado: 'suelo', t: 0 };
+ for (const espera of [0, 30]) {
+  let i = cortado;
+  for (let k = 0; k < espera; k++) i = pasoJugador(w, i, QUIETO, 1 / 60);
+  const { j: cae } = hastaCaer(w, pasoJugador(w, i, ir([0, 0], false, true), 1 / 60), QUIETO);
+  assert.ok(cae.caida! > 0.4 && cae.caida! <= 0.5, `${cae.caida}`);
+ }
+});
 test('Bajo tierra no se cae ni se mide la caída', () => {
  const metro: Mundo = { ...m, techo: () => 100 };
  let j = crearJugador(metro, [30, 55], 0);

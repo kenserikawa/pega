@@ -41,6 +41,8 @@ export function pasoJugador(m: Mundo, j: Jugador, o: Orden, dt: number): Jugador
 
 function avanzar(m: Mundo, r: Jugador, o: Orden, dt: number) {
  r.t += dt;
+ // Un vuelo cortado sin aterrizar (un atropello) no cuenta en el siguiente.
+ if (r.estado !== 'aire' && r.cima !== undefined) r.cima = undefined;
  // La velocidad se acerca a la pedida; en el aire, casi nada: se conserva la inercia.
  const quiere = Math.hypot(o.dir[0], o.dir[1]) > 0, v = o.velocidad ?? (o.corre ? CORRER : ANDAR);
  const dx = o.dir[0] * v - r.v[0], dz = o.dir[1] * v - r.v[1], falta = Math.hypot(dx, dz);
