@@ -57,6 +57,13 @@ test('no se da si no está para correr', () => {
  s.secreta(poli(), PARED); sin(s);
 });
 
+test('no se da si ya va una lata hacia él: le da, y no se pierde', () => {
+ const x = perseguida(), [a, b] = x.estado.agentes.map(q => q.poli!);
+ assert.equal(x.ceder(a, [null, a]), null);
+ assert.equal(x.aturdirA(a, 10), true);
+ assert.equal(x.ceder(b, [null, a])?.poli, b, 'el otro, sí');
+});
+
 test('el prestado tarda un instante en arrancar, llega y detiene; de uniforme y sin coche', () => {
  const x = prestada(), e = x.estado, de = e.agentes[0].p;
  assert.deepEqual([e.fase, e.secreta, e.coche, e.motos, e.polis, e.agentes[0].poli], ['persecucion', false, null, null, [77], 77]);
@@ -144,4 +151,14 @@ test('si el coche se va cuando ya iba hacia él, se aleja: no se quita delante d
   assert.ok(x.libreDelTodo && t <= AJUSTES.cebo.seVa + 0.1, `${t} s`);
   assert.ok(lejos(ultimo, PARED) > 15, `se quita a ${lejos(ultimo, PARED)} m`);
  }
+});
+
+test('recibirlo ya en el suelo, con el coche del otro a la vista: vuelve a él', () => {
+ const x = nueva(), casa: Punto = [POLI[0] + 6, POLI[1]];
+ assert.equal(x.prestar(poli(), 77, PARED, casa), true);
+ x.abandonar();
+ let ultimo = x.estado.agentes[0].p;
+ correr(x, 61, PARED, {}, () => { ultimo = x.estado.agentes[0]?.p ?? ultimo; return x.libreDelTodo; });
+ assert.ok(x.libreDelTodo);
+ assert.ok(lejos(ultimo, casa) < 1.5, `a ${lejos(ultimo, casa)} m`);
 });

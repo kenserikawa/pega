@@ -7,7 +7,7 @@ import type { PistaVista, Visto } from './red/reproductor.ts';
 
 type Pista = PistaVista<Hace>;
 const { puente: PUENTE, ajuste: AJUSTE } = AJUSTES.cebo;
-const HUECO = 0.4, PARA = 2; // s que se le espera entre un recorrido y otro; m del otro jugador a los que se para el cedido
+const HUECO = 2, PARA = 2; // s que se le espera entre un recorrido y otro: a quien se lo lleva, si no va deprisa, se le ve segundo y medio más por detrás; m del otro jugador a los que se para el cedido
 const { velocidad: CORRE, reaccion: ARRANCA } = AJUSTES.policia;
 const corto = (g: number) => Math.atan2(Math.sin(g), Math.cos(g));
 

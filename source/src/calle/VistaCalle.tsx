@@ -1047,7 +1047,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
 
  // ---------- con el teclado ----------
- const subir = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else if (escena.current?.perseguido) setNota(escena.current.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN); else escena.current?.subir(); };
+ const subir = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta || escena.current?.esperaPoli) setNota(EN_ALERTA); else if (escena.current?.perseguido) setNota(escena.current.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN); else escena.current?.subir(); };
  const quererPegar = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else if (!noSePuede()) empezarAPegar(); };
  const agacharse = () => escena.current?.agacharse();
  const usarBici = () => escena.current?.usarBici();

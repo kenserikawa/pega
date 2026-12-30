@@ -47,8 +47,15 @@ test('un hueco corto entre los dos no se nota; uno largo, sí', () => {
  assert.ok(unir(r, [alguien(1, 0, pista(8, 6)), alguien(2, 30, pista(7, 9))]).get(7)!.x > 9.9);
  const s = new Relevo();
  unir(s, [alguien(1, 0, pista(7, 10), pista(8, 6))]);
- for (let i = 0; i < 26; i++) unir(s, [alguien(1, 0, pista(8, 6))]);
+ for (let i = 0; i < 121; i++) unir(s, [alguien(1, 0, pista(8, 6))]);
  assert.equal(unir(s, [alguien(1, 0, pista(8, 6))]).has(7), false);
+});
+
+test('a quien se lo lleva se le ve más por detrás: el policía espera en su sitio hasta que sale en el suyo', () => {
+ const r = new Relevo();
+ unir(r, [alguien(1, 0, pista(7, 10), pista(8, 6)), alguien(2, 30)]);
+ for (let i = 0; i < 108; i++) { const p = unir(r, [alguien(1, 0, pista(8, 6)), alguien(2, 30)]).get(7); assert.deepEqual([p?.x, p?.velocidad], [10, 0], `a los ${i} fotogramas`); }
+ assert.ok(unir(r, [alguien(1, 0, pista(8, 6)), alguien(2, 30, pista(7, 9))]).get(7)!.x > 9.9);
 });
 
 test('si se van todos, o su dueño se desconecta, no se queda ninguno', () => {

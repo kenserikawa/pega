@@ -19,8 +19,8 @@ export type Animo = 'pasea' | 'visto' | 'llama' | 'pasa' | 'va' | 'mira' | 'opin
 export type Transeunte = Jugador & { id: number; animo: Animo; nota: number; telefono: number; dicho: Dicho | null; aturdido?: number; empujon?: Punto; levanta?: number };
 /** visto: se ha dado cuenta. pasa, llama, secreta: lo que decide. avisa: ha terminado de llamar. opina: empieza a decirlo. escupe: hacia `blanco`. */
 export type SucesoGente = { tipo: 'visto' | 'pasa' | 'llama' | 'avisa' | 'secreta' | 'opina' | 'escupe'; quien: Transeunte; blanco?: Blanco };
-/** `delinque`: está pintando, pegando o colándose. `agachado`: se le ve de menos lejos. `atento`: no hay ya una patrulla en marcha. `obra`: la última que has pintado, y `pintando` si sigues con ella. `obras`: las de alrededor. */
-type Jugando = { p: Punto; delinque: boolean; agachado?: boolean; atento: boolean; obra?: Obra | null; pintando?: boolean; obras?: readonly Obra[] };
+/** `delinque`: está pintando, pegando o colándose. `agachado`: se le ve de menos lejos. `atento`: no hay ya una patrulla en marcha. `espera`: puede que venga un policía de otro jugador, y hasta saberlo ni se dan cuenta ni deciden. `obra`: la última que has pintado, y `pintando` si sigues con ella. `obras`: las de alrededor. */
+type Jugando = { p: Punto; delinque: boolean; agachado?: boolean; atento: boolean; espera?: boolean; obra?: Obra | null; pintando?: boolean; obras?: readonly Obra[] };
 
 const { gente: G, publico: P, topar: T, latas: L } = AJUSTES;
 const TURNOS = 3;                // de búsqueda del camino por fotograma y persona
@@ -141,10 +141,11 @@ export class Transeuntes {
   const a = x.a = { ...x.a }, di = (tipo: SucesoGente['tipo']) => sucesos.push({ tipo, quien: a });
   x.t += dt;
   if (a.animo === 'confuso' || a.animo === 'caido') { this.fueraDeSi(x, dt); return; }
+  if (j.espera && (a.animo === 'visto' || a.animo === 'llama')) x.t -= dt;
   if (x.visita && !this.sigue(x.visita.obra, j)) this.dejar(x);
   if (a.animo === 'pasea') {
    if ((x.mira -= dt) <= 0) { x.mira = 0.1; x.ve = this.puedeVer(a, j.p, j.agachado); this.curiosear(x, j); }
-   a.nota = Math.max(0, Math.min(1, a.nota + (x.ve && j.delinque && j.atento ? dt / G.darseCuenta : -dt / 3)));
+   a.nota = Math.max(0, Math.min(1, a.nota + (x.ve && j.delinque && j.atento && !j.espera ? dt / G.darseCuenta : -dt / 3)));
    if (a.animo === 'pasea' && a.nota >= 1) { a.animo = 'visto'; x.t = 0; di('visto'); }
   } else if (!j.atento && (a.animo !== 'pasa' || x.visita)) { this.dejar(x); a.animo = 'pasa'; } // ya hay policía: no se mete
   else if (a.animo === 'visto' && x.t >= G.visto) {
