@@ -1,6 +1,6 @@
 # Online barato: pintar sin parar gastando lo mínimo
 
-Estado: pendiente del visto bueno de Ken. Base: `main` e9ba9c2, con las crews dentro.
+Estado: aprobado por Ken el 30-12-2026, opción 1. Los cambios de detalle están al principio del plan. Base: `main` e9ba9c2, con las crews dentro.
 
 ## Para qué
 
