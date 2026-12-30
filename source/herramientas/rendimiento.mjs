@@ -34,7 +34,7 @@ const dir = mkdtempSync(join(tmpdir(), 'estrato-rendimiento-'));
 
 await build({
  entryPoints: [join(RAIZ, 'source/src/main.tsx')], bundle: true, minify: false, format: 'esm', splitting: true, outdir: join(dir, 'assets'),
- entryNames: 'estrato', chunkNames: 'estrato-[name]', define: { 'process.env.NODE_ENV': '"production"', 'process.env.SERVIDOR': '""' }, target: 'chrome120', logLevel: 'error',
+ entryNames: 'estrato', chunkNames: 'estrato-[name]', define: { 'process.env.NODE_ENV': '"production"', 'process.env.SERVIDOR': '""', 'process.env.SUPABASE_URL': '""', 'process.env.SUPABASE_CLAVE': '""' }, target: 'chrome120', logLevel: 'error',
  nodePaths: [join(AQUI, 'source/node_modules')],
  plugins: [{ name: 'a-mano', setup(b) {
   b.onLoad({ filter: /[\\/]calle[\\/]escena\.ts$/ }, a => {

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
+import type { Calle, Edificio, Punto, Vado } from '../../datos/lib/tipos.ts';
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import { adornoDe, azar, type Casa, casaDe, hash, parcela, PLANTAS_ALTA, repartirPortales, vanosDe, type Vano } from './casas.ts';
 import { abierto, areaConSigno } from './geometria.ts';
@@ -13,6 +13,8 @@ import { LLANO, type Terreno } from './terreno.ts';
 export type Fachada = { a: Punto; b: Punto; normal: Punto; plantas: number; semilla: number;
  /** La casa (la parcela) a la que pertenece y cuántos de sus portales dan a esta pared. */
  casa: Casa; portales: number;
+ /** A cuántos metros de `a` está el portón de un garaje, si lo hay. */
+ garaje?: number;
  /** Con relieve: el terreno y la altura desde la que se cuentan las plantas. */
  cuesta?: { terreno: Terreno; base: number } };
 
@@ -21,6 +23,8 @@ export const CAPA_TRAZOS = 1;
 
 const MINIMO = 2.5, MARGEN_CALLE = 10, CELDA = 50, COSENO = 0.5;
 const ALTO_PLANTA = 3.2;
+/** El portón de un garaje: su alto y, según el vano, la mitad de su ancho. */
+export const PORTON = 2.5, medioPorton = (vano: number): number => vano / 2 - 0.2;
 const ALTO_BAJO = 2.8;         // hasta aquí llegan puertas y escaparates: por encima puede ir otra fila de ventanas
 /** Los trazos van a FUERA de la pared y tienen ANCHO_TRAZO de grosor, en metros (miran siempre a la cámara). */
 export const FUERA = 0.03, ANCHO_TRAZO = 0.045;
@@ -76,8 +80,9 @@ function daACalle(m: Punto, n: Punto, cerca: Segmento[]): boolean {
 }
 
 /** Paredes de al menos 2,5 m cuya normal exterior apunta a una calle cercana. */
-export function fachadasACalle(edificios: Edificio[], calles: Calle[], t: Terreno = LLANO): Fachada[] {
- const r = rejilla(calles);
+export function fachadasACalle(edificios: Edificio[], calles: Calle[], t: Terreno = LLANO, vados: readonly Vado[] = []): Fachada[] {
+ // El hueco de delante de un portón también es calle: sin él, las casas de al lado de una rampa se quedarían en blanco.
+ const r = rejilla([...calles, ...vados.map((v, i): Calle => ({ id: `vado:${i}`, nombre: '', eje: [v.p, [v.p[0] + Math.sin(v.rumbo) * 6, v.p[1] + Math.cos(v.rumbo) * 6]], ancho: 4, sentido: 'doble', peatonal: false }))]);
  const fachadas: Fachada[] = [], casas = new Map<string, { casa: Casa; fachadas: Fachada[] }>();
  for (const e of edificios) {
   const anillo = abierto(e.planta);
@@ -103,6 +108,16 @@ export function fachadasACalle(edificios: Edificio[], calles: Calle[], t: Terren
  for (const c of casas.values()) {
   const portales = repartirPortales(c.fachadas.map(f => Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1])));
   c.fachadas.forEach((f, i) => { f.portales = portales[i]; });
+ }
+ for (const v of vados) {
+  const n: Punto = [Math.sin(v.rumbo), Math.cos(v.rumbo)];
+  let mejor: Fachada | null = null, dMejor = 0.2;
+  for (const f of fachadas) {
+   if (f.normal[0] * n[0] + f.normal[1] * n[1] < 0.99) continue;
+   const d = distanciaASegmento(v.p, f.a, f.b);
+   if (d < dMejor) { mejor = f; dMejor = d; }
+  }
+  if (mejor) mejor.garaje = Math.hypot(v.p[0] - mejor.a[0], v.p[1] - mejor.a[1]);
  }
  return fachadas;
 }
@@ -160,6 +175,11 @@ function escribirTrazos(f: Fachada, segmento: Segmento, cristal?: AlCristal) {
    seg(c - 0.17, h + 1, c - 0.17, h + 2.4); seg(c + 0.17, h + 1, c + 0.17, h + 2.4);
    seg(c - medio, h + 0.9, c + medio, h + 0.9);
    cristal?.(c - 0.5, h + 1, c + 0.5, h + 2.4, false);
+  } else if (v.bajo === 'garaje') {
+   // El portón: seis paños de chapa, del suelo al dintel.
+   const w = medioPorton(v.ancho);
+   marco(c - w, h, c + w, h + PORTON);
+   for (let k = 1; k < 6; k++) seg(c - w, h + (PORTON * k) / 6, c + w, h + (PORTON * k) / 6);
   } else {
    const w = Math.min(1.1, medio - 0.25), y0 = h + 0.15, y1 = h + 2.6;
    rect(c - w, y0, c + w, y1);
@@ -176,7 +196,7 @@ function escribirTrazos(f: Fachada, segmento: Segmento, cristal?: AlCristal) {
  // Los machones de la planta baja (la pared entre hueco y hueco), a la altura a la que se pinta: el zócalo y, según la casa, juntas,
  // ladrillo o azulejo, y alguna humedad. Con otro azar, para que lo de arriba no cambie. Lo pintado va por delante y lo tapa.
  const bajo = azar(casa.semilla ^ 0x2545f491)(), estilo: Bajos = bajo < BAJOS.junta ? 'junta' : bajo < BAJOS.junta + BAJOS.ladrillo ? 'ladrillo' : bajo < BAJOS.junta + BAJOS.ladrillo + BAJOS.azulejo ? 'azulejo' : 'liso';
- const mancha = azar(f.semilla ^ 0x1b873593), medioHueco = (v: Vano) => (v.bajo === 'portal' ? Math.min(0.75, v.ancho / 2 - 0.2) : v.bajo === 'reja' ? 0.5 : Math.min(1.1, v.ancho / 2 - 0.25));
+ const mancha = azar(f.semilla ^ 0x1b873593), medioHueco = (v: Vano) => (v.bajo === 'portal' ? Math.min(0.75, v.ancho / 2 - 0.2) : v.bajo === 'reja' ? 0.5 : v.bajo === 'garaje' ? medioPorton(v.ancho) : Math.min(1.1, v.ancho / 2 - 0.25));
  // En las casas de viviendas el zócalo ya lo lleva cada ventana.
  const zocalo = casa.comercial ? ZOCALO : 0.9;
  for (let i = 0; i <= vanos.length; i++) {

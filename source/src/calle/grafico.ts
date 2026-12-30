@@ -12,6 +12,7 @@ import type { Materiales } from './estilo.ts';
 import { BORDILLO, Malla, agrupar, geometriaBordillos, geometriaEdificios, pasosPoligonos, pasosSuelo, ponerCebras, trocear, perforar } from './geometria.ts';
 import { type Tramo, construirObjetos } from './objetos.ts';
 import { pasosPintura } from './pintura.ts';
+import { geometriaRebajes, ponerMarcas } from './vados.ts';
 import { type Terreno, terrenoDe } from './terreno.ts';
 import { CAPA_TRAZOS, type Fachada, fachadasACalle } from './trazos.ts';
 
@@ -80,7 +81,7 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
  if (hay) {
   const acera = yield* pasosPoligonos(zona.aceras, t);
   yield;
-  yield* suelo([acera, geometriaBordillos(zona.aceras, t)], m.suelo);
+  yield* suelo([acera, geometriaBordillos(zona.aceras, t), ...(zona.vados?.length ? [geometriaRebajes(zona.vados, zona.aceras, t)] : [])], m.suelo);
  }
  for (const grupo of agrupar(zona.edificios, e => e.planta[0], LADO_TROZO).values()) {
   poner(malla(geometriaEdificios(grupo, t), m.edificio, { proyecta: true, recibe: true }));
@@ -102,6 +103,7 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
  const pintura = new Malla();
  ponerCebras(pintura, zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)), t);
  yield;
+ if (hay && zona.vados) ponerMarcas(pintura, zona.vados, zona.aceras, t);
  yield* pasosPintura(pintura, zona, t, vallas, privado, huecos, bandas);
  const pintado = pintura.geometria();
  if (!vacia(pintado)) poner(malla(pintado, m.cebra, { recibe: true }));
@@ -135,7 +137,7 @@ export function montarObjetos(g: Grafico, t: TrozoObjetos, m: Materiales, atlas:
 
 /** Las fachadas que dan a la calle, por trozo, para los trazos: se calculan la primera vez. */
 export function prepararTrazos(g: Grafico, zona: Zona): TrozoTrazos[] {
- g.trazos ??= [...agrupar(fachadasACalle(zona.edificios, zona.calles, g.terreno), f => [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], LADO_TROZO)]
+ g.trazos ??= [...agrupar(fachadasACalle(zona.edificios, zona.calles, g.terreno, zona.vados), f => [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], LADO_TROZO)]
   .map(([k, fachadas]): TrozoTrazos => ({ caja: cajaDeClave(k), fachadas, objeto: null }));
  return g.trazos;
 }

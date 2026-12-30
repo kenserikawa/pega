@@ -835,7 +835,7 @@ export class Escena {
   this.escena.add(this.carteles.malla);
   const puertas = SEDES.map(s => puertaDe(this.mundo(), s)).filter(x => x !== null);
   this.sedes = puertas.map(x => ({ p: x.sale, tipo: x.sede.tipo }));
-  this.rotulosSedes = new RotulosSedes(puertas, dibujarRotulos());
+  this.rotulosSedes = new RotulosSedes(puertas, dibujarRotulos(), this.zona.vados, this.grafico.terreno);
   this.escena.add(this.rotulosSedes.malla);
   if (this.modo === 'calle') { this.carteles.ver(this.calleActual.p); this.rotulosSedes.ver(this.calleActual.p); this.pedirDibujo(); }
  }
