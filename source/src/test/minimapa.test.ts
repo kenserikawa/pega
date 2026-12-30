@@ -56,3 +56,7 @@ test('mapa ampliado: cada pieza a medias dice cuánto lleva y cuánto le queda',
  assert.equal(textoAMedias({ valor: 0.62, queda: 5 }), '62 % · 0:05');
  assert.equal(textoAMedias({ valor: 0.699, queda: 59.6 }), '69 % · 1:00');
 });
+test('minimapa: de los demás jugadores, solo los que caen dentro', () => {
+ const l = [{ p: [10, ALCANCE] as Punto, cuerpo: 1 }, { p: [30, -40] as Punto, cuerpo: 2 }];
+ assert.deepEqual(chapasCerca([0, 0], l), [l[1]]);
+});

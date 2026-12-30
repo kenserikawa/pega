@@ -2935,6 +2935,8 @@ export class Escena {
    bicis: this.bicis.filter((_, k) => k !== suya),
    sedes: this.sedes,
    aMedias: this.aMedias,
+   // abajo no se sabe por dónde van
+   jugadores: this.enLoHondo ? [] : this.vistos.map(v => ({ p: [v.x, v.z], cuerpo: v.rumbo })),
    policias: [...(e?.fase === 'persecucion' ? e.agentes : []), ...this.vigilantes.filter(x => x.v.teSigue).map(x => x.v.agente), ...(this.guardia?.v.teSigue ? [this.guardia.v.agente] : [])].map(a => a.p),
   };
  }
