@@ -11,7 +11,7 @@ export type Accion = 'mapa' | 'pegar' | 'pintar' | 'quitar' | 'pegar-aqui' | 'fi
  */
 export const AEREA_DESDE_LA_CALLE = false;
 
-const COLORES = 7;
+const COLORES = 8;
 const TECLAS: Record<Momento, Record<string, Accion>> = {
  aire: { m: 'mapa' },
  calle: { e: 'pegar', f: 'pintar', c: 'agacharse', q: 'lanzar', b: 'bici', x: 'dejar', l: 'cuaderno', t: 'metro', m: AEREA_DESDE_LA_CALLE ? 'mapa' : 'plano', Delete: 'quitar', Escape: 'cancelar' },

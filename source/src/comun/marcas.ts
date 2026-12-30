@@ -15,8 +15,10 @@ const REDONDEO = 0.001; // m: las medidas se guardan al centímetro, pero la cue
 type Pared = { edificio: string; tramo: number; s: number; y: number };
 export type MarcaPoster = { tipo: 'poster'; id: string; firma: string; giro: number } & Pared & ConTam;
 export type MarcaPegatina = { tipo: 'pegatina'; id: string; firma: string; objeto: string; parte: string; cara: number; u: number; v: number; giro: number } & ConTam;
+/** El trazo con el que se cierra una pieza terminada: la firma de su crew. `piezas`: las que la forman, la suya y sus capas (calle/pisado.ts). */
+export type Fin = { crew: string; piezas: string[] };
 /** `pieza`: a qué graffiti pertenece. Lleva el sitio entero de su pieza. */
-export type MarcaTrazo = { tipo: 'trazo'; id: string; pieza: string; ancho: number; alto: number; color: string; grosor: number; puntos: number[] } & Pared;
+export type MarcaTrazo = { tipo: 'trazo'; id: string; pieza: string; ancho: number; alto: number; color: string; grosor: number; puntos: number[]; fin?: Fin } & Pared;
 export type Marca = MarcaPoster | MarcaPegatina | MarcaTrazo;
 
 // prefijo y 16 bytes en base64url; la firma, 'f' y los 32 del SHA-256
@@ -45,6 +47,15 @@ function cabeEnPieza({ ancho, alto, grosor, puntos }: Medidas & Trazo): boolean 
 /** Lo que hay del punto anterior al que empieza en `i`. */
 const tramo = (p: number[], i: number) => Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
 
+export const esIdCrew = (x: unknown): x is string => casa(x, /^[a-z]{2,8}$/);
+/** La suya y ocho capas. */
+const MAX_FIN = 9;
+function leerFin(x: unknown, pieza: string): Fin | null {
+ if (!esObjeto(x) || !esIdCrew(x.crew) || !Array.isArray(x.piezas) || x.piezas.length > MAX_FIN) return null;
+ const piezas = Array.from(x.piezas);
+ return piezas.every(p => casa(p, ID.pieza)) && new Set(piezas).size === piezas.length && piezas.includes(pieza) ? { crew: x.crew, piezas: piezas as string[] } : null;
+}
+
 /** Una copia solo con los campos conocidos, o null si no es válida. */
 export function leerMarca(x: unknown): Marca | null {
  if (!esObjeto(x) || !propia(x, 'tipo')) return null;
@@ -59,12 +70,15 @@ export function leerMarca(x: unknown): Marca | null {
  // el único que puede faltar: sin él, es del tamaño de siempre
  if (tipo !== 'trazo' && propia(x, 'tam')) m.tam = x.tam;
  if (!casa(m.id, ID[tipo])) return null;
+ let fin: Fin | null = null;
  if (tipo === 'trazo') {
   // cada número ocupa al menos dos bytes: una lista más larga no cabe, y así ni se recorre
   if (!Array.isArray(m.puntos) || m.puntos.length > LIMITES.trazoBytes / 2) return null;
   m.puntos = Array.from(m.puntos); // los huecos pasan a undefined, que no vale
   if (!casa(m.pieza, ID.pieza) || !esSitioPieza(m) || !esMedida(m.ancho) || !esMedida(m.alto) || !esTrazo(m) || !cabeEnPieza(m as unknown as MarcaTrazo)) return null;
+  if (propia(x, 'fin') && !(fin = leerFin(x.fin, String(x.pieza)))) return null;
  } else if (!casa(m.firma, ID.firma) || !(tipo === 'poster' ? esSitioPoster(m) : esSitioPegatina(m))) return null;
+ if (fin) Object.assign(m, { fin });
  return new TextEncoder().encode(JSON.stringify(m)).length <= LIMITES.trazoBytes ? m as Marca : null;
 }
 

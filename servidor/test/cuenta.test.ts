@@ -22,7 +22,7 @@ async function par(alg: 'ES256' | 'RS256', kid: string) {
 const DATOS = { iss: `${URL_}/auth/v1`, aud: 'authenticated', role: 'authenticated', sub: ID, email: 'Ana@Example.com', exp: AHORA / 1000 + 600 };
 
 /** Una Supabase que da las claves y un perfil, y apunta lo que se le pide. */
-function supabase(claves: object[], perfil: object[] | null = [{ apodo: 'ana', aspecto: '120' }]) {
+function supabase(claves: object[], perfil: object[] | null = [{ apodo: 'ana', aspecto: '120', crew: 'zero' }]) {
  const pedidas: { url: string; headers?: Record<string, string> }[] = [];
  let ahora = AHORA;
  const o = {
@@ -39,9 +39,9 @@ function supabase(claves: object[], perfil: object[] | null = [{ apodo: 'ana', a
 test('un token bueno entra con su cuenta y su aspecto, en ES256 y en RS256', async () => {
  for (const alg of ['ES256', 'RS256'] as const) {
   const k = await par(alg, 'k1'), s = supabase([k.jwk]), token = await k.firmar(DATOS);
-  assert.deepEqual(await new Cuentas(s.o).entrar(token), { si: true, autor: 'u:' + ID, aspecto: '120' }, alg);
+  assert.deepEqual(await new Cuentas(s.o).entrar(token), { si: true, autor: 'u:' + ID, aspecto: '120', crew: 'zero' }, alg);
   assert.equal(s.pedidas[0].url, `${URL_}/auth/v1/.well-known/jwks.json`);
-  assert.equal(s.pedidas[1].url, `${URL_}/rest/v1/perfiles?select=apodo,aspecto&id=eq.${ID}`);
+  assert.equal(s.pedidas[1].url, `${URL_}/rest/v1/perfiles?select=apodo,aspecto,crew&id=eq.${ID}`);
   assert.deepEqual(s.pedidas[1].headers, { apikey: PUBLICABLE, authorization: `Bearer ${token}` });
  }
 });
@@ -90,7 +90,7 @@ test('sin perfil o sin apodo no se entra; un aspecto que no existe se queda en n
  for (const perfil of [[], [{ apodo: null, aspecto: '' }], [{ apodo: '', aspecto: '' }]])
   assert.deepEqual(await new Cuentas(supabase([k.jwk], perfil).o).entrar(token), { si: false, motivo: 'cuenta' });
  for (const aspecto of ['999', 'zzz', null, 7, '1'])
-  assert.deepEqual(await new Cuentas(supabase([k.jwk], [{ apodo: 'ana', aspecto }]).o).entrar(token), { si: true, autor: 'u:' + ID, aspecto: '' });
+  assert.deepEqual(await new Cuentas(supabase([k.jwk], [{ apodo: 'ana', aspecto, crew: 'zero' }]).o).entrar(token), { si: true, autor: 'u:' + ID, aspecto: '', crew: 'zero' });
 });
 
 test('si Supabase no contesta, lanza: no es que la cuenta no valga', async () => {
@@ -115,4 +115,9 @@ test('las claves se piden una vez, se renuevan a los 10 minutos y antes si llega
  s.pasar(10 * 60_000);
  assert.ok(await c.comprobar(t1));
  assert.equal(claves(), 3);
+});
+
+test('sin crew, o con una que no existe, no se entra', async () => {
+ const k = await par('ES256', 'k1'), token = await k.firmar(DATOS);
+ for (const crew of [null, undefined, '', 'nada']) assert.deepEqual(await new Cuentas(supabase([k.jwk], [{ apodo: 'ana', aspecto: '', crew }]).o).entrar(token), { si: false, motivo: 'crew' });
 });

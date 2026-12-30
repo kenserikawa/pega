@@ -1,6 +1,7 @@
 // El minimapa, el nombre de la calle y el mapa ampliado que se abre al tocarlo. Cambian en cada fotograma: se dibujan directamente, sin pasar por React.
 import React, { useEffect, useRef } from 'react';
 import type { Punto } from '../../datos/lib/tipos.ts';
+import { crewActiva } from '../comun/crews.ts';
 import type { Escena } from './escena.ts';
 import { calleEn, DIBUJO_AGUA, DIBUJO_BICI, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, DIBUJO_PILON, DIBUJO_PINCEL, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
 import { BOCAS } from './metro.ts';
@@ -9,23 +10,28 @@ import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
 const bocasDe = (e: Escena) => (e.zona.id === 'malasana' ? BOCAS.map(b => b.p) : []);
 
-export function MinimapaCalle({ escena, visible, alAbrir }: { escena: Escena; visible: boolean; alAbrir: () => void }) {
- const lienzo = useRef<HTMLCanvasElement>(null), rotulo = useRef<HTMLSpanElement>(null);
+/** `duenas`: de qué crew es cada calle, jugando online. */
+export function MinimapaCalle({ escena, visible, duenas, alAbrir }: { duenas?: Record<string, string>; escena: Escena; visible: boolean; alAbrir: () => void }) {
+ const lienzo = useRef<HTMLCanvasElement>(null), rotulo = useRef<HTMLSpanElement>(null), rotular = useRef(() => {}), suyas = useRef(duenas ?? {}), mapa = useRef<Minimapa | null>(null);
+ suyas.current = duenas ?? {};
  useEffect(() => {
-  const { edificios, limite, calles } = escena.zona, mapa = new Minimapa(lienzo.current!, { edificios, limite, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena) });
+  const { edificios, limite, calles } = escena.zona, m = mapa.current = new Minimapa(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena) });
   const quieto = matchMedia('(prefers-reduced-motion: reduce)');
   let mirado: Punto | null = null, calle: string | null = null, abajo = false;
+  m.tenir(suyas.current);
+  rotular.current = () => { const crew = !abajo && calle && crewActiva(suyas.current[calle]); if (rotulo.current) rotulo.current.textContent = (abajo ? 'Metro Noviciado' : calle ?? '') + (crew ? ` · ${crew.siglas}` : ''); };
   escena.alMapa = x => {
-   mapa.dibujar(x, quieto.matches ? null : performance.now() / 1000);
+   m.dibujar(x, quieto.matches ? null : performance.now() / 1000);
    if (!!x.planta === abajo && mirado && Math.hypot(x.p[0] - mirado[0], x.p[1] - mirado[1]) < 1) return;
    abajo = !!x.planta;
    mirado = [x.p[0], x.p[1]];
    calle = calleEn(calles, x.p, calle);
-   if (rotulo.current) rotulo.current.textContent = abajo ? 'Metro Noviciado' : calle ?? '';
+   rotular.current();
   };
   escena.pedirDibujo();
-  return () => { escena.alMapa = null; };
+  return () => { escena.alMapa = null; mapa.current = null; };
  }, [escena]);
+ useEffect(() => { if (mapa.current?.tenir(duenas ?? {})) { rotular.current(); escena.pedirDibujo(); } }, [escena, duenas]);
  return <div className="calle-mapa" style={{ visibility: visible ? undefined : 'hidden' }}>
   <button type="button" aria-label="Ampliar el mapa" onClick={e => { if (e.detail) e.currentTarget.blur(); alAbrir(); }}><canvas ref={lienzo} aria-hidden="true" /></button><span ref={rotulo} />
  </div>;
@@ -38,13 +44,15 @@ const Bici = ({ mochila }: { mochila?: boolean }) => <svg viewBox={`${-RADIO_BIC
 const Sede = ({ tipo }: { tipo: TipoSede }) => <svg viewBox="-15 -15 30 30" aria-hidden="true"><circle r="14" fill={COLOR_SEDE[tipo]} /><path d={DIBUJO_SEDE[tipo]} fill="#fff" stroke="none" /></svg>;
 
 /** El barrio a pantalla completa. Se arrastra si no cabe entero. `viaje`: abierto desde una boca de metro, para elegir a cuál se va. */
-export function MapaAmpliado({ escena, enPausa, alCerrar, viaje }: { escena: Escena; enPausa: boolean; alCerrar: () => void; viaje?: Viaje }) {
+export function MapaAmpliado({ escena, enPausa, duenas, alCerrar, viaje }: { duenas?: Record<string, string>; escena: Escena; enPausa: boolean; alCerrar: () => void; viaje?: Viaje }) {
  const lienzo = useRef<HTMLCanvasElement>(null), cerrar = useRef<HTMLButtonElement>(null), mapa = useRef<MapaGrande | null>(null);
- const colocar = useRef<(() => void) | null>(null);
+ const colocar = useRef<(() => void) | null>(null), suyas = useRef(duenas ?? {});
+ suyas.current = duenas ?? {};
  const dibujar = () => { mapa.current?.dibujar(escena.enMapa, enPausa || matchMedia('(prefers-reduced-motion: reduce)').matches ? null : performance.now() / 1000); colocar.current?.(); };
  useEffect(() => {
   const { edificios, limite, calles } = escena.zona;
   mapa.current = new MapaGrande(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena) }, escena.enMapa.p);
+  mapa.current.tenir(suyas.current);
   cerrar.current?.focus({ preventScroll: true });
   const o = new ResizeObserver(dibujar); // dibuja también al empezar
   o.observe(lienzo.current!);
@@ -52,6 +60,7 @@ export function MapaAmpliado({ escena, enPausa, alCerrar, viaje }: { escena: Esc
   const t = enPausa ? undefined : setInterval(dibujar, 100);
   return () => { o.disconnect(); clearInterval(t); mapa.current = null; };
  }, [escena, enPausa]);
+ useEffect(() => { if (mapa.current?.tenir(duenas ?? {})) dibujar(); }, [duenas]);
  const dedo = useRef<{ id: number; x: number; y: number } | null>(null);
  const suelta = (e: React.PointerEvent) => { if (e.pointerId === dedo.current?.id) dedo.current = null; };
  return <div className="calle-plano" role="dialog" aria-modal="true" aria-label={viaje ? 'Metro: ¿a qué estación?' : 'Mapa de Malasaña'}>

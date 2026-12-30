@@ -10,6 +10,8 @@ export class Turno {
  private pedido = 0;
  private soltarlo: (() => void) | null = null;
  private estado: DeQuien = 'libre';
+ /** Hasta que se suelta de verdad el candado anterior: si no, el siguiente lo encontraría cogido por esta misma pestaña. */
+ private suelto: Promise<unknown> = Promise.resolve();
 
  /** Sin candados (navegadores antiguos), juegan todas. */
  constructor(candados: Pick<LockManager, 'request'> | undefined = globalThis.navigator?.locks) { this.candados = candados; }
@@ -26,15 +28,16 @@ export class Turno {
  }
 
  private tomar(como: LockOptions) {
-  if (!this.candados) return this.poner('mio');
+  const { candados } = this;
+  if (!candados) return this.poner('mio');
   this.soltarlo?.();
   this.soltarlo = null;
   const n = ++this.pedido;
-  this.candados.request(NOMBRE, como, l => {
+  this.suelto = this.suelto.then(() => (n !== this.pedido ? undefined : candados.request(NOMBRE, como, l => {
    if (n !== this.pedido) return;
    this.poner(l ? 'mio' : 'otra');
    if (l) return new Promise<void>(r => { this.soltarlo = r; });
-  }).catch(() => { if (n === this.pedido) this.poner('otra'); }); // se lo han quitado
+  }))).catch(() => { if (n === this.pedido) this.poner('otra'); }); // se lo han quitado
  }
 
  private poner(d: DeQuien) {

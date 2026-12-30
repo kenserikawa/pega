@@ -2,6 +2,7 @@
 import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
+import { CREWS, type Crew, crewActiva, inicial } from '../comun/crews.ts';
 import type { Clase } from './bici.ts';
 import { AMARILLO, BLANCO, CALZADA, CANTO, NEGRO, PRIVADO, SOMBRA, TINTA } from './paleta.ts';
 import { apunto } from './pendientes.ts';
@@ -22,7 +23,7 @@ export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto
  planta?: readonly { clase: string; planta: Punto[] }[] };
 /** Una pieza empezada: lo que lleva, de 0 a 1, y los segundos que le quedan. */
 export type AMedias = { p: Punto; valor: number; queda: number };
-export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[]; metros: readonly Punto[] };
+export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[]; metros: readonly Punto[]; calles: Calle[] };
 /** `fuente`: lleva el dibujo de una fuente y no el de un busto. */
 export type SitioMonumento = { p: Punto; fuente: boolean };
 
@@ -61,7 +62,7 @@ const cajasDe = (edificios: Edificio[]): Caja[] => edificios.map(e => {
 });
 
 /** El plano, con el norte arriba, desde la esquina (x0, z0) hasta llenar `g`, a `k` píxeles por metro. `recorta`: solo el barrio, sin las casas de fuera. */
-function pintarSuelo(g: CanvasRenderingContext2D, plano: Plano, cajas: Caja[], x0: number, z0: number, k: number, recorta = false) {
+function pintarSuelo(g: CanvasRenderingContext2D, plano: Plano, cajas: Caja[], x0: number, z0: number, k: number, recorta = false, duenas: Record<string, string> = {}) {
  const { width, height } = g.canvas, x1 = x0 + width / k, z1 = z0 + height / k;
  const poligono = (a: Punto[]) => { a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); };
  g.setTransform(1, 0, 0, 1, 0, 0);
@@ -78,12 +79,61 @@ function pintarSuelo(g: CanvasRenderingContext2D, plano: Plano, cajas: Caja[], x
   if (z < z0 - CASILLA || z > z1 + CASILLA) return;
   for (let i = 0, x = r.x0; i + 1 < f.length; x += f[i] + f[i + 1], i += 2) g.fillRect((x + f[i] - 0.5) * CASILLA, z - CASILLA / 2, f[i + 1] * CASILLA, CASILLA * 1.2);
  });
+ tenirCalles(g, plano.calles, duenas);
  g.fillStyle = TINTA;
  g.beginPath();
  for (const c of cajas) if (c.x1 >= x0 && c.x0 <= x1 && c.z1 >= z0 && c.z0 <= z1) poligono(c.e.planta);
  g.fill(); g.fill(); // la segunda vez tapa las rendijas entre casas pegadas
  if (recorta) g.restore();
 }
+
+/** El color con el que se tiñe la calle de cada crew. */
+export const TINTE: Record<string, string> = Object.fromEntries(CREWS.map(c => [c.id, c.color]));
+const CORTA = 30; // m: en un trozo más corto que este no cabe otra chapa
+const largoDe = (eje: Punto[]) => eje.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - eje[i - 1][0], q[1] - eje[i - 1][1]) : 0), 0);
+
+/** El punto de la calle a esa parte de su largo, de 0 a 1. */
+function aLoLargo(eje: Punto[], parte: number): Punto {
+ let falta = largoDe(eje) * parte;
+ for (let i = 1; i < eje.length; i++) {
+  const [a, b] = [eje[i - 1], eje[i]], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (d > 0 && falta <= d) return [a[0] + ((b[0] - a[0]) * falta) / d, a[1] + ((b[1] - a[1]) * falta) / d];
+  falta -= d;
+ }
+ return eje[eje.length - 1];
+}
+/** Si una chapa en `q` pisaría un nombre, a `k` px por metro. */
+const pisa = (q: Punto, { p, giro, ancho }: Letrero, k: number): boolean => {
+ const dx = (q[0] - p[0]) * k, dz = (q[1] - p[1]) * k, c = Math.cos(giro), s = Math.sin(giro);
+ return Math.abs(dx * c + dz * s) < ancho / 2 + 9 && Math.abs(dz * c - dx * s) < 14;
+};
+
+/** Dónde va la inicial de la crew en cada calle con dueña: en mitad de cada trozo que no sea muy corto, o más allá si ahí hay un nombre. */
+export function chapasDeCalles(calles: Calle[], duenas: Record<string, string>, nombres: Letrero[] = [], k = 1): { p: Punto; crew: Crew }[] {
+ return calles.flatMap(({ nombre, eje }) => {
+  const crew = crewActiva(duenas[nombre]);
+  if (!crew || largoDe(eje) < CORTA) return [];
+  const sitios = [0.5, 0.25, 0.75, 0.12, 0.88].map(x => aLoLargo(eje, x));
+  return [{ p: sitios.find(q => !nombres.some(l => pisa(q, l, k))) ?? sitios[0], crew }];
+ });
+}
+/** Tiñe la calzada de las calles con dueña; las casas van encima. */
+function tenirCalles(g: CanvasRenderingContext2D, calles: Calle[], duenas: Record<string, string>) {
+ g.lineJoin = g.lineCap = 'round';
+ for (const { nombre, eje, ancho } of calles) {
+  const crew = crewActiva(duenas[nombre]);
+  if (!crew) continue;
+  g.beginPath(); eje.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
+  g.strokeStyle = TINTE[crew.id]; g.lineWidth = Math.max(5, ancho); g.stroke();
+ }
+}
+/** La inicial, con el color de su crew de fondo: negra o blanca, la que se lea. */
+function chapaCrew(g: CanvasRenderingContext2D, q: Punto, crew: Crew, radio: number, u: number) {
+ punto(g, q, radio, crew.color, BLANCO, u);
+ g.fillStyle = crew.color === NEGRO ? BLANCO : NEGRO; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${radio * 1.35 * u}px ui-monospace,Consolas,monospace`;
+ g.fillText(inicial(crew), q[0], q[1] + 0.5 * u);
+}
+const iguales = (a: Record<string, string>, b: Record<string, string>) => a === b || (Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v));
 
 function punto(g: CanvasRenderingContext2D, [a, b]: Punto, radio: number, relleno: string, borde: string, u: number) {
  g.beginPath(); g.arc(a, b, radio * u, 0, 2 * Math.PI);
@@ -209,12 +259,21 @@ export class Minimapa {
   this.cajas = cajasDe(plano.edificios);
  }
 
+ private duenas: Record<string, string> = {};
+ private chapas: { p: Punto; crew: Crew }[] = [];
+ /** De qué crew es cada calle. Si no cambia nada no se vuelve a pintar; devuelve si ha cambiado. */
+ tenir(duenas: Record<string, string>): boolean {
+  if (iguales(duenas, this.duenas)) return false;
+  this.duenas = duenas; this.chapas = chapasDeCalles(this.plano.calles, duenas); this.centro = null;
+  return true;
+ }
+
  /** El plano de alrededor, con el norte arriba: se pinta una vez y luego solo se gira y se mueve. */
  private pintarTrozo(p: Punto) {
   const r = ALCANCE + SOBRA, k = this.escala;
   this.centro = [p[0], p[1]];
   this.trozo.width = this.trozo.height = Math.ceil(2 * r * k);
-  pintarSuelo(this.trozo.getContext('2d')!, this.plano, this.cajas, p[0] - r, p[1] - r, k);
+  pintarSuelo(this.trozo.getContext('2d')!, this.plano, this.cajas, p[0] - r, p[1] - r, k, false, this.duenas);
  }
 
  /** `t`: segundos, para el parpadeo de la policía; null sin movimiento. */
@@ -236,6 +295,7 @@ export class Minimapa {
   g.restore();
 
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
+  for (const c of x.planta ? [] : this.chapas) if (Math.hypot(c.p[0] - x.p[0], c.p[1] - x.p[1]) < ALCANCE) chapaCrew(g, en(c.p), c.crew, 6.5, u);
   for (const m of x.planta ? [] : this.plano.monumentos) { const q = en(m.p); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, m.fuente, 9.5, u); }
   for (const p of this.plano.metros) { const q = en(p); if (Math.hypot(q[0], q[1]) < R) chapaMetro(g, q, 9.5, u); }
   if (!x.planta) for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
@@ -262,7 +322,8 @@ const LETRA = 11, AIRE = 14; // px: el tamaño de los nombres y lo que se dejan 
 const OTRA_VEZ = 420;       // px entre dos letreros de la misma calle
 const LADO_MAX = 4000;      // px del plano pintado: más, algunos móviles no lo dan
 
-export type Letrero = { nombre: string; p: Punto; giro: number };
+/** `ancho`: lo que ocupa, en px. */
+export type Letrero = { nombre: string; p: Punto; giro: number; ancho: number };
 
 /** Los nombres que caben a `k` px por metro, sobre su calle y sin pisarse; las calles más largas, primero. `mide`: lo que ocupa un texto, en px. */
 export function letreros(calles: Calle[], k: number, mide: (t: string) => number): Letrero[] {
@@ -283,7 +344,7 @@ export function letreros(calles: Calle[], k: number, mide: (t: string) => number
    if (giro > Math.PI / 2) giro -= Math.PI; else if (giro <= -Math.PI / 2) giro += Math.PI; // nunca boca abajo
    const n = Math.ceil(w / LETRA), ocupa = Array.from({ length: n + 1 }, (_, j): Punto => { const s = (j / n - 0.5) * w; return [p[0] * k + s * Math.cos(giro), p[1] * k + s * Math.sin(giro)]; });
    if (ocupa.some(o => puestos.some(q => Math.hypot(o[0] - q[0], o[1] - q[1]) < AIRE))) continue;
-   puestos.push(...ocupa); suyos.push(p); salen.push({ nombre, p, giro });
+   puestos.push(...ocupa); suyos.push(p); salen.push({ nombre, p, giro, ancho: w });
   }
  }
  return salen;
@@ -297,17 +358,26 @@ export function centrar(c: number, desde: number, hasta: number, visible: number
 /** El barrio a pantalla completa, con el norte arriba y los nombres de las calles. Se dibuja al abrirlo, al arrastrarlo y al cambiar de tamaño. */
 export class MapaGrande {
  private lienzo: HTMLCanvasElement;
- private plano: Plano & { calles: Calle[] };
+ private plano: Plano;
  private fondo = document.createElement('canvas');
  private caja: { x0: number; z0: number; x1: number; z1: number };
  private centro: Punto;
  private k = 0;            // px de interfaz por metro
  private pintado = 0;      // px del fondo por metro
+ private duenas: Record<string, string> = {};
+ private chapas: { p: Punto; crew: Crew }[] = [];
 
- constructor(lienzo: HTMLCanvasElement, plano: Plano & { calles: Calle[] }, centro: Punto) {
+ constructor(lienzo: HTMLCanvasElement, plano: Plano, centro: Punto) {
   this.lienzo = lienzo; this.plano = plano; this.centro = [centro[0], centro[1]];
   const xs = plano.limite.map(p => p[0]), zs = plano.limite.map(p => p[1]), M = 70; // m de margen: los nombres del borde sobresalen
   this.caja = { x0: Math.min(...xs) - M, z0: Math.min(...zs) - M, x1: Math.max(...xs) + M, z1: Math.max(...zs) + M };
+ }
+
+ /** Como en el minimapa. */
+ tenir(duenas: Record<string, string>): boolean {
+  if (iguales(duenas, this.duenas)) return false;
+  this.duenas = duenas; this.k = 0;
+  return true;
  }
 
  arrastrar(dx: number, dy: number) { if (this.k) this.centro = [this.centro[0] - dx / this.k, this.centro[1] - dy / this.k]; }
@@ -322,10 +392,11 @@ export class MapaGrande {
   const { x0, z0, x1, z1 } = this.caja, e = Math.min(k * densidad, LADO_MAX / Math.max(x1 - x0, z1 - z0)), g = this.fondo.getContext('2d')!, u = e / k;
   this.k = k; this.pintado = e;
   this.fondo.width = Math.ceil((x1 - x0) * e); this.fondo.height = Math.ceil((z1 - z0) * e);
-  pintarSuelo(g, this.plano, cajasDe(this.plano.edificios), x0, z0, e, true);
+  pintarSuelo(g, this.plano, cajasDe(this.plano.edificios), x0, z0, e, true, this.duenas);
   const letra = (px: number) => { g.font = `700 ${px}px system-ui,sans-serif`; };
   letra(LETRA);
   const salen = letreros(this.plano.calles, k, t => g.measureText(t).width).filter(l => dentro(l.p, this.plano.limite));
+  this.chapas = chapasDeCalles(this.plano.calles, this.duenas, salen, k).filter(c => dentro(c.p, this.plano.limite));
   letra(LETRA * u);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4 * u; g.strokeStyle = BLANCO; g.fillStyle = NEGRO;
   for (const { nombre, p, giro } of salen) {
@@ -347,6 +418,7 @@ export class MapaGrande {
   g.fillStyle = CANTO; g.fillRect(0, 0, pw, ph);
   const escala = (k * u) / this.pintado;
   g.drawImage(this.fondo, ...en([x0, z0]), this.fondo.width * escala, this.fondo.height * escala);
+  for (const c of this.chapas) chapaCrew(g, en(c.p), c.crew, 7, u);
   for (const m of this.plano.monumentos) chapaMonumento(g, en(m.p), m.fuente, 14, u);
   for (const p of this.plano.metros) chapaMetro(g, en(p), 14, u);
   for (const s of x.sedes) chapaSede(g, en(s.p), s.tipo, 16, u);
