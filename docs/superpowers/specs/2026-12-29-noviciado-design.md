@@ -93,3 +93,10 @@ Cada parte se prueba y se enseña a Ken antes de la siguiente. No se publica nad
 - Pruebas: el suelo coincide en la línea de los dos mundos; se va andando de una boca a otra por los dos andenes; no se atraviesa ningún muro; nadie de la calle entra en el hueco; perseguido no se puede bajar; el tren atropella solo en marcha y en la vía; el guardia llega a cualquier punto.
 - En Chrome, escritorio y móvil simulado: el recorrido entero, la bajada sin saltos de cámara y los fps.
 - Queda para Ken: un móvil de verdad.
+
+## Resultado de la parte 3 (30-12-2026)
+
+- Cada muro es un edificio fino con su propio suelo (`Pared3`): sirve para pintar, para pegar y para tapar la vista a la gente y a los guardias. Los de escaleras, vía y taquillas solo tapan.
+- La gente es otra instancia de `Transeuntes`, que se cambia al llegar abajo del todo; la de la calle se queda parada. Si arriba alguien estaba llamando cuando bajas, se lo dice al guardia.
+- El guardia de dentro es un `Vigilante` con opciones (recinto propio, ritmo, salta vallas); los de las entradas, `Portero`.
+- En la calle compartida, abajo no se pinta ni se pega: el servidor no sabe de esos muros.

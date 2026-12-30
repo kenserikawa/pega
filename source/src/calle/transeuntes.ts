@@ -43,7 +43,7 @@ const a0 = (x: number, meta: number, d: number) => x + Math.max(-d, Math.min(d, 
 const delante = (o: Obra): Punto => [o.p[0] + o.normal[0] * 0.5, o.p[1] + o.normal[1] * 0.5];
 
 /** Cuánta gente toca alrededor de p: más cuanto más ancha es la calle. */
-export const cuantosEn = (m: Mundo, p: Punto): number => Math.max(G.min, Math.min(G.max, Math.round(anchoCalle(m, p) * G.porMetro)));
+export const cuantosEn = (m: Mundo, p: Punto): number => m.gente?.cuantos ?? Math.max(G.min, Math.min(G.max, Math.round(anchoCalle(m, p) * G.porMetro)));
 
 /** Lo que hace quien te ha visto, según un número al azar de 0 a 1. */
 export function decidir(suerte: number): 'pasa' | 'llama' | 'secreta' {
@@ -148,7 +148,8 @@ export class Transeuntes {
    if (a.animo === 'pasea' && a.nota >= 1) { a.animo = 'visto'; x.t = 0; di('visto'); }
   } else if (!j.atento && (a.animo !== 'pasa' || x.visita)) { this.dejar(x); a.animo = 'pasa'; } // ya hay policía: no se mete
   else if (a.animo === 'visto' && x.t >= G.visto) {
-   const que = decidir(this.suerte ?? this.azar());
+   let que = decidir(this.suerte ?? this.azar());
+   if (que === 'secreta' && this.m.gente) que = 'llama'; // en el metro no hay secretas: se avisa al guardia
    a.animo = que === 'llama' ? 'llama' : 'pasa';
    x.t = 0;
    di(que);
@@ -274,7 +275,7 @@ export class Transeuntes {
   return d < G.ve * (agachado ? AJUSTES.sigilo.veAgachado : 1) && (d < 1.5 || Math.abs(corto(hacia(a.p, p) - a.rumbo)) < G.angulo * GRADO) && seVe(this.m, a.p, p, G.ve);
  }
 
- private acera(p: Punto): boolean { return libre(this.m, p) && !sobreCalzada(this.m, p) && !pegadoAPoste(this.m, p, 0.55) && !estorbo(this.m, p, 0.45); }
+ private acera(p: Punto): boolean { return libre(this.m, p) && (this.m.gente?.vale(p) ?? true) && !sobreCalzada(this.m, p) && !pegadoAPoste(this.m, p, 0.55) && !estorbo(this.m, p, 0.45); }
 
  /** De frente si se puede; si no, lo que menos se desvíe y siga siendo acera, sin echarse encima de nadie. */
  private elegir(x: Interno, jugador: Punto): number {
@@ -297,6 +298,22 @@ export class Transeuntes {
   return mejor;
  }
 
+ /** Se bajan de un tren por esas puertas, andando hacia `rumbo`, hasta los que caben en la estación; a quien está al lado no se le aparece nadie delante. */
+ bajan(puertas: readonly Punto[], rumbo: number, yo: Punto): void {
+  const l = puertas.filter(q => lejos(q, yo) > 7 && this.acera(q) && this.todos.every(x => lejos(x.a.p, q) > 1));
+  for (let faltan = this.cuantos - this.todos.length; faltan > 0 && l.length; faltan--) {
+   const [q] = l.splice(Math.floor(this.azar() * l.length), 1);
+   this.meter(crearJugador(this.m, q, rumbo));
+  }
+ }
+
+ /** Se deja de mirar a esta gente (el jugador cambia de suelo): lo que estuvieran haciendo por ti se queda en nada. Devuelve si alguien iba a avisar. */
+ cortar(): boolean {
+  let avisaba = false;
+  for (const x of this.todos) if (x.a.animo === 'llama' || x.a.animo === 'visto') { avisaba ||= x.a.animo === 'llama'; this.dejar(x); x.a = { ...x.a, animo: 'pasa', nota: 0 }; x.t = 0; }
+  return avisaba;
+ }
+
  private hueco(): number { for (let id = 0; ; id++) if (!this.fuera.has(id) && !this.todos.some(x => x.a.id === id)) return id; }
 
  /** Quita a los que ya quedan lejos y trae a otros, donde no se los vea aparecer (al principio, donde sea). */
@@ -306,9 +323,9 @@ export class Transeuntes {
   const alEmpezar = this.t < 1;
   for (let k = 0; k < (alEmpezar ? 12 : 2) && this.todos.length + this.fuera.size < this.cuantos; k++) {
    const g = this.azar() * 2 * Math.PI, d = (alEmpezar ? 10 : 22) + this.azar() * (G.lejos - 24);
-   const [q] = [...puntosDeAcera(this.m, [p[0] + Math.sin(g) * d, p[1] + Math.cos(g) * d], 0)];
+   const l = this.m.gente?.sitios, a = l?.[Math.floor(this.azar() * l.length)], [q] = l ? (a && lejos(a, p) > (alEmpezar ? 6 : 12) && lejos(a, p) < G.lejos ? [a] : []) : [...puntosDeAcera(this.m, [p[0] + Math.sin(g) * d, p[1] + Math.cos(g) * d], 0)];
    if (!q || !this.acera(q) || this.todos.some(x => lejos(x.a.p, q) < 3) || (!alEmpezar && seVe(this.m, p, q, 60))) continue;
-   if (this.azar() > anchoCalle(this.m, q) * G.porMetro / G.max) continue; // en las calles anchas, más
+   if (!l && this.azar() > anchoCalle(this.m, q) * G.porMetro / G.max) continue; // en las calles anchas, más
    this.meter(crearJugador(this.m, q, hacia(q, p) + (this.azar() - 0.5)));
   }
  }

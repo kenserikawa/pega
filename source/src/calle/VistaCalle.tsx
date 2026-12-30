@@ -5,7 +5,7 @@ import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
 import { Brujula } from './Brujula.tsx';
 import { Controles } from './controles.ts';
-import { Escena, type Modo, type SucesoAtropello, type Salida } from './escena.ts';
+import { Escena, type Modo, type QuienVigila, type SucesoAtropello, type Salida } from './escena.ts';
 import { claveLocal, conFirma, conPegatina, conPoster, deOtraPestana, escribir, GIRO_MAX, GIRO_PEGATINA, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Pegatina, type Poster, sinPegatina, sinPoster } from './guardado.ts';
 import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type HojaEnPared, type Testigo } from './Crear.tsx';
 import type { SucesoGente, Transeunte } from './transeuntes.ts';
@@ -30,6 +30,7 @@ import { Cuaderno } from './Cuaderno.tsx';
 import { hojaParaPintar, usables } from './cuaderno.ts';
 import { quePintar, siguienteQue, trasTrazo } from './intento.ts';
 import { calleEn } from './minimapa.ts';
+import { esDelMetro } from './noviciado.ts';
 import { alPintar, alRetomar, cabeOtraCapa, cerrar, conPendiente, conTrazos, dondeVa, type EnCalle, laDe, pasar, type Pendiente } from './pendientes.ts';
 import { deFrente, loQueSeVe, suyas } from './pisado.ts';
 import { useBocetos } from './useBocetos.ts';
@@ -162,10 +163,13 @@ const MARCAS = (['punto', 'silueta'] as const).find(v => v === new URLSearchPara
 const SIN_TRAFICO = new URLSearchParams(location.search).get('trafico') === 'no';
 const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) || 0;
 const EN_EL_SUELO = 'Espera a levantarte.';
-const TREPANDO = 'Espera a bajar de la reja.', TE_SIGUEN = 'Te persigue el vigilante.', BAJO_TIERRA = 'Aquí abajo todavía no se puede pintar ni pegar.';
+const TREPANDO = 'Espera a bajar de la reja.', TE_SIGUEN = 'Te persigue el vigilante.', TE_SIGUE_GUARDIA = 'Te persigue el guardia.', BAJO_TIERRA = 'En la calle compartida todavía no se puede pintar ni pegar en el metro.', EN_LA_VIA = 'Sube antes al andén.';
 const DEL_VIGILANTE: Partial<Record<SucesoVigilante, string>> = {
  descubre: '¡Te ha visto el vigilante! Sal por una reja.', pierde: 'El vigilante te ha perdido.',
  escapa: 'El vigilante no te sigue fuera.', echado: `El vigilante te ha echado: ${AJUSTES.vigilante.vigilado} s más atento.`,
+};
+const DEL_GUARDIA: Partial<Record<SucesoVigilante, string>> = {
+ descubre: '¡Te ha visto el guardia! Corre: a la calle no te sigue.', pierde: 'El guardia te ha perdido.', escapa: 'El guardia no sale a la calle, pero ha avisado a la policía.',
 };
 /** Con ?patrulla=ya, la primera llega a los 3 s de ponerse a pintar (para probarla). */
 const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') !== null;
@@ -398,7 +402,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alBici = setBici;
    e.alMetro = setMetro;
    e.alAgacharse = setAgachado;
-   e.alSigilo = (s, viene) => manejadores.current.alSigilo(s, viene);
+   e.alSigilo = (s, viene, quien) => manejadores.current.alSigilo(s, viene, quien);
+   e.alGuardia = () => setNota('Han avisado al guardia: viene hacia aquí.');
+   e.alVigilada = (p, cuenta) => castigo.current?.vigilar(p, cuenta);
    if (ATROPELLO || MEDIR) (window as unknown as { estrato: Escena }).estrato = e;
    e.suerteTestigo = SUERTE_TESTIGO;
    e.opinionFija = OPINION;
@@ -571,8 +577,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (!e || !c || (antes && Math.hypot(c.p[0] - antes[0], c.p[1] - antes[1]) < 0.3 && Math.abs(c.rumbo - antes[2]) < 0.1)) return;
    antes = [c.p[0], c.p[1], c.rumbo];
    const q = dondePintar();
-   setParaPintar(e.bajoTierra ? 'lejos' : typeof q === 'string' ? q : q.que === 'retomar' ? 'seguir' : 'nueva');
-   setAMano(!e.bajoTierra && (!!posterAMano(e.mundo(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.mundo(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current)));
+   setParaPintar(e.bajoTierra && red ? 'lejos' : typeof q === 'string' ? q : q.que === 'retomar' ? 'seguir' : 'nueva');
+   setAMano(!(e.bajoTierra && red) && (!!posterAMano(e.aqui(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.aqui(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current)));
   };
   mirar();
   const t = setInterval(mirar, 250);
@@ -615,11 +621,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (suTam !== tamActual.current) {
     // Al cambiar de tamaño se queda donde está; si ahí ya no cabe, se propone otro sitio.
     suTam = tamActual.current;
-    const blanco = propuesta && !propuesta.camino ? cambiarTamano(e.mundo(), propuesta.blanco, c.p, suTam) : null;
+    const blanco = propuesta && !propuesta.camino ? cambiarTamano(e.aqui(), propuesta.blanco, c.p, suTam) : null;
     if (elegida.current) elegida.current = blanco;
     propuesta = blanco && { ...propuesta!, blanco };
    }
-   propuesta = e.bajoTierra ? null : proponer(e.mundo(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta, suTam);
+   propuesta = e.bajoTierra && red ? null : proponer(e.aqui(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta, suTam);
    const blanco = propuesta?.blanco ?? null, camino = propuesta?.camino ?? null;
    if (blanco !== elegida.current) elegida.current = null; // lo tocado ha quedado lejos o detrás de un edificio
    if (blanco !== antes) {
@@ -769,14 +775,14 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const idNuevo = (sitio: Sitio) => (red ? red.idDe(marcasDeTrazo(idMarca('g'), sitioDePieza(sitio), UN_PUNTO)[0]) : nuevoId('g'));
  const dondePintar = (hoja = hojaDe(), desde: Pintando['desde'] = aqui()) => {
   const e = escena.current!;
-  return quePintar(e.mundo(), desde, lasPiezas(), new Set(pendientesActual.current.lista.flatMap(suyas)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide));
+  return quePintar(e.paraPintar(), desde, lasPiezas(), new Set(pendientesActual.current.lista.flatMap(suyas)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide));
  };
  const aqui = (): Pintando['desde'] => { const c = escena.current!.calleActual; return { p: [c.p[0], c.p[1]], rumbo: c.rumbo }; };
  /** La quita de las que están a medias; lo pintado se queda. */
  const dejarla = (id: string) => { const p = laDe(pendientesActual.current.lista, id); if (p) cambiarPendientes(x => cerrar(x, p.id)); };
  /** Trepando o con el vigilante detrás no se pinta ni se pega: lo dice y devuelve true. */
  const noSePuede = () => {
-  const e = escena.current, por = e?.trepando ? TREPANDO : e?.perseguido ? TE_SIGUEN : e?.bajoTierra ? BAJO_TIERRA : null;
+  const e = escena.current, por = e?.trepando ? TREPANDO : e?.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : e?.bajoTierra && red ? BAJO_TIERRA : e?.enVia ? EN_LA_VIA : null;
   if (por) setNota(por);
   return !!por;
  };
@@ -841,7 +847,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   let guardado = true;
   if (pasa === 'sigue') {
    const { centro } = enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, SEPARACION), p: [number, number] = [centro[0], centro[2]];
-   guardado = cambiarPendientes(l => alPintar(l.lista.some(y => y.id === x.intento) ? l : conPendiente(l, { id: x.intento, boceto, valor, queda: AJUSTES.pendientes.caduca, p, calle: calleEn(zona?.calles ?? [], p) ?? '' }), x.intento, valor, en), x.intento);
+   guardado = cambiarPendientes(l => alPintar(l.lista.some(y => y.id === x.intento) ? l : conPendiente(l, { id: x.intento, boceto, valor, queda: AJUSTES.pendientes.caduca, p, calle: esDelMetro(x.sitio.tramo.edificio) ? 'Metro Noviciado' : calleEn(zona?.calles ?? [], p) ?? '' }), x.intento, valor, en), x.intento);
    if (!guardado) setNota('No queda espacio: esta pieza a medias perderá su boceto al recargar.');
   } else {
    cambiarPendientes(l => cerrar(l, x.intento));
@@ -885,16 +891,16 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const alTestigo = (t: Transeunte | null, s: SucesoGente[]) => {
   for (const { tipo } of s) {
    if (tipo === 'pasa') setNota('Sigue su camino: no va a decir nada.');
-   if (tipo === 'avisa') setNota('Ha llamado a la policía.');
+   if (tipo === 'avisa') setNota(escena.current?.bajoTierra ? 'Ha avisado al guardia: viene hacia aquí.' : 'Ha llamado a la policía.');
    if (tipo === 'secreta') setNota('¡Es policía secreta!');
   }
   // Que alguien pueda verte solo importa si estás a ello: paseando no se dice.
   const ocupado = fase === 'crear' || escena.current?.pegando;
-  const nuevo: Testigo | null = t && (t.animo !== 'pasea' || ocupado || t.nota > 0) ? { que: t.animo === 'visto' || t.animo === 'llama' ? t.animo : 'cerca', nota: Math.round(t.nota * 10) / 10, flecha: flechaA(t.p) } : null;
+  const nuevo: Testigo | null = t && (t.animo !== 'pasea' || ocupado || t.nota > 0) ? { que: t.animo === 'visto' || t.animo === 'llama' ? t.animo : 'cerca', nota: Math.round(t.nota * 10) / 10, flecha: flechaA(t.p), guardia: escena.current?.bajoTierra } : null;
   setTestigo(a => (JSON.stringify(a) === JSON.stringify(nuevo) ? a : nuevo));
  };
- const alSigilo = (s: SucesoVigilante[], viene: boolean) => {
-  for (const x of s) { const texto = viene && x === 'escapa' ? 'El vigilante no te sigue fuera, pero ha llamado a la policía.' : DEL_VIGILANTE[x]; if (texto) setNota(texto); }
+ const alSigilo = (s: SucesoVigilante[], viene: boolean, quien: QuienVigila) => {
+  for (const x of s) { const texto = quien !== 'vigilante' ? (quien === 'guardia' ? DEL_GUARDIA[x] : null) : viene && x === 'escapa' ? 'El vigilante no te sigue fuera, pero ha llamado a la policía.' : DEL_VIGILANTE[x]; if (texto) setNota(texto); }
   if (s.includes('descubre') || s.includes('atrapado')) { setFase('nada'); setElegido(null); }
   if (s.includes('echado')) setPillado(n => n + 1);
  };
@@ -994,7 +1000,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   cambiarRacha(r => sumarPieza(r, { id: x.intento, vale: true }));
   // La del marcador solo cuenta lo pintado online y con sesión, y la lleva la base. La que ya se cerró en otro aparato no cuenta otra vez.
   if (red && miCuenta.dentro) void (sincro.current?.cerrar(x.intento) ?? Promise.resolve(null)).then(si => { if (si !== false) miCuenta.pieza(); });
-  if (!zona || !tocaCalle) return;
+  if (!zona || !tocaCalle || esDelMetro(x.sitio.tramo.edificio)) return; // lo del metro no es de la calle de arriba
   const { centro } = enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, SEPARACION);
   const r = avanzarObra(obraActual.current, callesObra.length, { id: x.intento, vale: true, lejos: haciaCalle(zona.calles, tocaCalle, [centro[0], centro[2]])?.d ?? null });
   if (r.paso !== 'hecha' && r.paso !== 'terminada') return;
@@ -1044,7 +1050,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!e || (fase !== 'nada' && !menu)) return;
   if (modo === 'calle') {
    const p = e.calleActual.p;
-   const no = e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO : e.perseguido ? TE_SIGUEN : alerta ? EN_ALERTA : bici === 'montado' ? 'Bájate de la bici para dibujar.' : !e.enSuelo ? 'Espera a tocar el suelo.'
+   const no = e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO : e.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : alerta ? EN_ALERTA : bici === 'montado' ? 'Bájate de la bici para dibujar.' : !e.enSuelo ? 'Espera a tocar el suelo.'
     : sobreCalzada(e.aqui(), [p[0], p[1]]) ? 'En la carretera no: súbete a la acera.' : e.enVia ? 'En la vía no: súbete al andén.' : null;
    if (no !== null) { if (menu) cerrarMenu(); if (no) setNota(no); return; }
   }

@@ -313,7 +313,7 @@ export class Persecucion {
   const { p } = x.a, k = Math.min(l, REJA);
   if (!cruzaValla(this.m, p, [p[0] + dir[0] * k, p[1] + dir[1] * k])) return null;
   const v = vallaDelante(this.m, p, Math.atan2(dir[0], dir[1]));
-  return v && this.dos.every(o => o === x || !o.trepada || lejos(o.trepada.a, v.a) >= HUECO_REJA) ? v : null;
+  return v && !this.m.peligro?.(v.a) && this.dos.every(o => o === x || !o.trepada || lejos(o.trepada.a, v.a) >= HUECO_REJA) ? v : null;
  }
 
  /** Una vez arriba no se para: aturdido o no, acaba de pasar. */

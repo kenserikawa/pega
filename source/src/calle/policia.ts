@@ -14,6 +14,12 @@ import { Animador, mezclarPoses, poseAturdido, poseMoto, posePorra, poseTrepar }
 const UNIFORME = '#9db0ec';
 /** El del vigilante de un recinto: que no se confunda con la policía. */
 export const UNIFORME_VIGILANTE = '#c9a36a';
+/** El del guardia del metro: de negro y con chaleco. No es el amarillo vivo de lo que se puede tocar en el juego. */
+export const UNIFORME_GUARDIA = '#34343f';
+const piezasChaleco = (): [THREE.BufferGeometry, string][] => {
+ const aro = (r: number, alto: number, y: number, color: string): [THREE.BufferGeometry, string] => [new THREE.CylinderGeometry(r, r * 1.02, alto, 16).scale(1, 1, 1.22).translate(0, y, 0), color];
+ return [aro(0.126, 0.36, -0.03, '#c08a1e'), aro(0.129, 0.035, -0.02, '#ffffff'), aro(0.129, 0.035, -0.12, '#ffffff')];
+};
 /** El eje en que la porra gira dentro de la mano (el del codo). */
 const BISAGRA = new THREE.Vector3(0, Math.sin(ABIERTOS), Math.cos(ABIERTOS));
 
@@ -73,6 +79,12 @@ export class Policia {
   this.muneco.hueso('cabeza').add(gorra, casco);
   this.muneco.hueso('manoD').add(porra);
   this.cosas.push(gorra, casco, porra);
+  if (color === UNIFORME_GUARDIA) {
+   const chaleco = new THREE.Mesh(f.suelta('chaleco', piezasChaleco), f.cosas);
+   chaleco.name = 'chaleco'; chaleco.castShadow = true;
+   this.muneco.hueso('pecho').add(chaleco);
+   this.cosas.push(chaleco);
+  }
  }
 
  get grupo(): THREE.Group { return this.muneco.grupo; }

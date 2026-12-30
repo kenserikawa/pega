@@ -31,8 +31,13 @@ export type Obstaculo = { p: Punto; r: number };
 type Celda = { edificios: Edificio[]; cajas: number[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[]; vallas: Segmento[]; obstaculos?: Obstaculo[] };
 /** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de FRANJA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
-/** `dentro`, `techo` y `sube`, solo bajo tierra: fuera de ahí no hay suelo que pisar, hasta qué altura se cabe, y los metros que suben los pies al pasar una valla (los tornos son más bajos que las rejas). `ocupa`: lo que se mueve y tapa el paso y la cámara (los trenes). */
-export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[]; dentro?: (p: Punto) => boolean; techo?: (p: Punto) => number; sube?: number; ocupa?: (p: Punto, r: number) => boolean };
+/** `dentro`, `techo` y `sube`, solo bajo tierra: fuera de ahí no hay suelo que pisar, hasta qué altura se cabe, y los metros que suben los pies al pasar una valla (los tornos son más bajos que las rejas). `gente`: por dónde anda, sin aceras. `peligro`: ahí no se salta ahora (viene un tren). `ocupa`: lo que se mueve y tapa el paso y la cámara (los trenes). */
+export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[]; dentro?: (p: Punto) => boolean; techo?: (p: Punto) => number; sube?: number; ocupa?: (p: Punto, r: number) => boolean; gente?: Paseo; peligro?: (p: Punto) => boolean };
+
+/** Dónde está y por dónde pasea la gente cuando no hay aceras: los sitios en que puede aparecer, cuánta hay y qué suelo le vale. */
+export type Paseo = { sitios: readonly Punto[]; cuantos: number; vale: (p: Punto) => boolean };
+/** Una pared con su propio suelo (las de la estación). `caras`: cuántos de sus lados, desde el primero, admiten pintura; los demás solo tapan. */
+export type Pared3 = Edificio & { terreno?: Terreno; caras?: number };
 
 /** Un número y no un texto: se pregunta cientos de veces por fotograma. */
 export const clave = (i: number, j: number) => (i + 0x8000) * 0x10000 + j + 0x8000;
@@ -96,6 +101,11 @@ export function crearMundo(zona: Zona, vallas: Valla[] = [], recintos: Recinto[]
  for (const x of zona.pegables) enCeldas(celdas, ...cajaSegmento(x.p, x.p, POSTE), c => c.postes.push(x.p));
  for (const [a, b] of vallas) enCeldas(celdas, ...cajaSegmento(a, b, JUNTO_A_VALLA), c => c.vallas.push({ a, b, r: RADIO }));
  return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras), terreno, recintos };
+}
+
+/** Lo que tapa la vista y, si tiene caras, donde se pinta. No para el cuerpo: para eso, ponerParedes. */
+export function ponerEdificios(m: Mundo, l: readonly Edificio[]): void {
+ for (const e of l) { const c = caja(e.planta, 0); enCeldas(m.celdas, c[0], c[1], x => { x.edificios.push(e); x.cajas.push(c[0][0], c[0][1], c[1][0], c[1][1]); }); }
 }
 
 /** Paredes sueltas, sin edificio detrás. `alto`: por encima pasa la cámara. */

@@ -74,7 +74,7 @@ function tras(m: Mundo, desde: Punto, sitio: Sitio): boolean {
 
 export function posterAMano(m: Mundo, desde: Punto, tam?: Tam): { sitio: Sitio; metros: number } | null {
  for (const x of aMano(m, desde)) {
-  const sitio = sitioTocado(m, desde, [x.p[0], m.terreno.cota(...x.p) + ALTURA_POSTER, x.p[1]], x.t.normal, tam);
+  const sitio = sitioTocado(m, desde, [x.p[0], (x.t.terreno ?? m.terreno).cota(...x.p) + ALTURA_POSTER, x.p[1]], x.t.normal, tam);
   if (!sitio || typeof sitio === 'string') continue;
   // Al no caber donde se tocó, se corre a lo largo de la pared: que siga estando a mano.
   const { a, b, largo } = sitio.tramo, k = sitio.s / largo;

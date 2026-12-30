@@ -10,7 +10,7 @@ export function ObraEnCalle({ escena, calles, calle, hechas, total, racha }: { e
  const [x, setX] = useState<{ giro: number; metros: number } | null>(null);
  useEffect(() => {
   const mirar = () => {
-   const p = escena.enMapa.p, h = haciaCalle(calles, calle, p);
+   const p = escena.enMapa.p, h = escena.bajoTierra ? null : haciaCalle(calles, calle, p);
    if (!h) { setX(null); return; }
    const metros = h.d <= AJUSTES.obra.cerca ? 0 : Math.max(10, Math.round(h.d / 10) * 10);
    // En octavos de vuelta: la flecha no tiembla al andar.

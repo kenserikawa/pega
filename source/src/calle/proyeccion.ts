@@ -8,6 +8,7 @@ import { medidas, type Trazo } from './graffiti.ts';
 import { BLANCO, NEGRO, TINTA } from './paleta.ts';
 import { enMundo, SEPARACION, type Sitio } from './pared.ts';
 import { DETRAS, lienzoDe, PX } from './piezas.ts';
+import { esDelMetro } from './noviciado.ts';
 import { suavizar } from './spray.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
@@ -77,8 +78,8 @@ export class Proyecciones {
  }
 
  /** `siempre`: el que se está pintando, que se ve también con la cámara lejos. */
- ver(desde: Punto | null, siempre: string | null): void {
-  for (const { id, malla } of this.puestos.values()) malla.visible = !!desde && (id === siempre || Math.hypot(malla.position.x - desde[0], malla.position.z - desde[1]) <= AJUSTES.pendientes.seVe);
+ ver(desde: Punto | null, siempre: string | null, nivel = { calle: true, metro: true }): void {
+  for (const { id, malla, sitio } of this.puestos.values()) malla.visible = !!desde && (esDelMetro(sitio.tramo.edificio) ? nivel.metro : nivel.calle) && (id === siempre || Math.hypot(malla.position.x - desde[0], malla.position.z - desde[1]) <= AJUSTES.pendientes.seVe);
   this.ordenar();
  }
 
