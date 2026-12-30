@@ -6,6 +6,7 @@
   "scripts": {
     "serve": "python3 -m http.server 8080",
     "build": "npm --prefix source ci && npm --prefix source run build",
+    "gastos": "node --disable-warning=ExperimentalWarning --experimental-strip-types servidor/gastos/abrir.ts",
     "deploy": "dirploy",
     "deploy:dry": "dirploy --dry-run"
   },
