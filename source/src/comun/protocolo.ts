@@ -2,11 +2,11 @@
 import { esObjeto, propia } from '../calle/guardado.ts';
 import type { ConN, Cuadro, Novedad } from './cuadros.ts';
 import { leerAspecto } from './aspecto.ts';
-import { esIdCrew, leerMarca, type Marca } from './marcas.ts';
+import { esIdCrew, leerMarca, type Marca, type MarcaTrazo } from './marcas.ts';
 import { esNumero, leerPolicia, type PoliciaViaja } from './policia.ts';
 import { leerRuta, type Tramo } from './recorrido.ts';
 
-/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. 4: las crews y sus calles. */
+/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. 4: las crews y sus calles. 5: los trazos se contestan antes de guardarlos (`pronto`, «guardado») y pueden ir juntos («marcas»). */
 export const VERSION = 5;
 
 /** Lo que puede acompañar a un recorrido. `cada`: cada cuántos segundos se manda. `policia`: la que tiene encima. */
@@ -21,6 +21,8 @@ export type DelNavegador =
  /** `imagen`: en base64, sin «data:». */
  | { t: 'firma'; id: string; imagen: string }
  | { t: 'marca'; marca: Marca }
+ /** Varios trazos de una vez, por orden; a cada uno se le contesta por su cuenta. `malas`: los ids de los que no se entienden, y lo pone quien lee. */
+ | { t: 'marcas'; marcas: MarcaTrazo[]; malas?: string[] }
  /** `id`: el de la petición. `de`: el del póster, la pegatina o la pieza. */
  | { t: 'quitar'; id: string; de: string; cuadro: string }
  /** Por dónde se ha ido desde el recorrido anterior. */
@@ -53,6 +55,8 @@ export type DelServidor =
    calle?: ComoQueda }
  /** Todo lo tuyo hasta esa n está ya en la base. */
  | { t: 'guardado'; hasta: number }
+ /** Queda poco cupo del día: los trazos, juntos cada tantos segundos; 0, al momento. */
+ | { t: 'ahorro'; segundos: number }
  /** De qué crew es cada calle; vacío, de nadie. `todas`: las que tienen dueña, y sustituye a lo de antes; si no, solo las que cambian. */
  | { t: 'calles'; todas: boolean; duenas: Record<string, string>; crew?: string }
  /** `espera`: segundos hasta que merezca la pena volver a enviarlo, por cupo o porque ahora no se ha podido guardar. */
@@ -70,6 +74,8 @@ export type DelServidor =
  | { t: 'dado'; de: number; poli: number; si: boolean }
  | { t: 'sefue'; quien: number };
 
+/** Lo que cabe en un «marcas»: trazos, y letras entre todos. */
+export const JUNTAS = { trazos: 50, letras: 60_000 };
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
 const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, BITS_128 = /^[\w-]{22}$/;
 const RITMOS = [0, 0.5, 2, 4, 10];
@@ -122,6 +128,17 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
   case 'marca': {
    const marca = leerMarca(x.marca);
    return marca && { t: 'marca', marca };
+  }
+  case 'marcas': {
+   if (!Array.isArray(x.marcas) || !x.marcas.length || x.marcas.length > JUNTAS.trazos) return null;
+   const marcas: MarcaTrazo[] = [], malas: string[] = [];
+   for (const y of x.marcas) {
+    const marca = leerMarca(y);
+    if (marca?.tipo === 'trazo') marcas.push(marca);
+    else if (esObjeto(y) && esId(y.id)) malas.push(y.id);
+    else return null;
+   }
+   return { t: 'marcas', marcas, ...(malas.length && { malas }) };
   }
   case 'quitar': return esId(x.id) && esId(x.de) && esCuadro(x.cuadro) ? { t: 'quitar', id: x.id, de: x.de, cuadro: x.cuadro } : null;
   default: return null;
@@ -180,6 +197,7 @@ export function leerDelServidor(texto: string): DelServidor | null {
    return esId(x.id) && (x.cuadro === '' || esCuadro(x.cuadro)) ? { t: 'hecho', id: x.id, cuadro: x.cuadro, novedad: leerNovedad(x.novedad), ...(esCuenta(x.pronto) && { pronto: x.pronto }), ...(calle && { calle }) } : null;
   }
   case 'guardado': return esCuenta(x.hasta) ? { t: 'guardado', hasta: x.hasta } : null;
+  case 'ahorro': return esCuenta(x.segundos) && x.segundos <= 60 ? { t: 'ahorro', segundos: x.segundos } : null;
   case 'calles': return typeof x.todas === 'boolean' && esObjeto(x.duenas) && Object.values(x.duenas).every(esDuena) && (x.crew === undefined || esIdCrew(x.crew))
    ? { t: 'calles', todas: x.todas, duenas: x.duenas as Record<string, string>, ...(x.crew !== undefined && { crew: x.crew as string }) } : null;
   case 'cupo': return esId(x.id) && esCuenta(x.espera) ? { t: 'cupo', id: x.id, espera: x.espera } : null;

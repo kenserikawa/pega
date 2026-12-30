@@ -10,16 +10,23 @@ const tramo = (x: number, t = 0) => escribirRuta([{ t, x, y: 0, z: 10, rumbo: 0,
 const nuevo = (quien: number, x: number, sabido = false): Presente => ({ quien, cuadros: alrededor([x, 10]), donde: sabido ? tramo(x) : null, cada: 0, ve: [] });
 const para = (r: ReturnType<typeof repartir>, a: number) => r.filter(e => e.a === a).map(e => e.m);
 
-test('el ritmo: según quién haya cerca y lo gastado hoy', () => {
+test('el ritmo: según lo cerca que haya alguien y lo gastado hoy', () => {
  const yo = nuevo(1, 10, true);
  assert.equal(ritmoDe(yo, [], 0), 0);
  assert.equal(ritmoDe(yo, [nuevo(2, 900, true)], 0), 0);
  assert.equal(ritmoDe(yo, [nuevo(2, 390)], 0), 2);         // no se sabe dónde está
- assert.equal(ritmoDe(yo, [nuevo(2, 311, true)], 0), 10);  // a 301 m
- assert.equal(ritmoDe(yo, [nuevo(2, 309, true)], 0), 2);   // a 299 m
- assert.equal(ritmoDe(yo, [nuevo(2, 309, true)], 49_999), 2);
- assert.equal(ritmoDe(yo, [nuevo(2, 309, true)], 50_000), 4);
- assert.equal(ritmoDe(yo, [nuevo(2, 309, true)], 80_000), 0);
+ // a cuántos metros, y lo que toca con 0, 50.000, 65.000 y 80.000
+ for (const [m, ...toca] of [[20, 2, 2, 4, 0], [79, 2, 2, 4, 0], [81, 4, 10, 10, 0], [299, 4, 10, 10, 0], [301, 10, 10, 10, 0]])
+  assert.deepEqual([0, 50_000, 65_000, 80_000].map(g => ritmoDe(yo, [nuevo(2, 10 + m, true)], g)), toca, `a ${m} m`);
+ assert.deepEqual([49_999, 64_999, 79_999].map(g => ritmoDe(yo, [nuevo(2, 109, true)], g)), [4, 10, 10]);
+ assert.equal(ritmoDe(yo, [nuevo(2, 210, true), nuevo(3, 20, true)], 0), 2); // manda el más cercano
+});
+
+test('entre 60 y 80 m se queda en el ritmo que lleve', () => {
+ const a = (cada: number, m: number) => ritmoDe({ ...nuevo(1, 10, true), cada }, [nuevo(2, 10 + m, true)], 0);
+ assert.deepEqual([59, 61, 79, 81].map(m => a(2, m)), [2, 2, 2, 4]);
+ assert.deepEqual([59, 61, 79, 81].map(m => a(4, m)), [2, 4, 4, 4]);
+ assert.deepEqual([59, 61, 79].map(m => a(10, m)), [2, 4, 4]);
 });
 
 test('quien está sin ver nada no entra en la cuenta', () => {

@@ -10,7 +10,7 @@ import { type ComoQueda, type DelNavegador, type DelServidor, idDePeticion, leer
 import type { Punto } from '../../source/datos/lib/tipos.ts';
 import { type Indice, posicionDe } from '../../source/src/comun/sitio.ts';
 import type { Entrada } from './cuenta.ts';
-import { coger, dado, type Envio, lata, mover, type Presente, repartir } from './vecinos.ts';
+import { coger, dado, type Envio, JUNTOS, lata, mover, type Presente, repartir } from './vecinos.ts';
 
 /** Una sentencia por llamada. `transaccion` lo deshace todo si `f` lanza. */
 export interface Sql {
@@ -31,7 +31,9 @@ export type Ficha = { autor: string | null; cuadros: string[]; ip: string;
  /** Las filas que ha hecho leer en esa hora. */
  leido?: { hora: number; filas: number };
  /** Los trazos de su autor en esa hora, también los de sus otras conexiones. A la base van al irse: escribirlos con cada uno costaría más que guardarlos. */
- trazos?: { hora: number; van: number } };
+ trazos?: { hora: number; van: number };
+ /** Se le ha dicho que mande los trazos juntos. */
+ ahorra?: boolean };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
 type Opciones = { clave: string | null; ahora: () => number; conexiones: () => Conexion[];
@@ -78,6 +80,7 @@ const MAX_PRESENTES = 50;               // los que se ven unos a otros; los dem�
 /** Las piezas terminadas que cuentan, por persona y hora. */
 const MAX_PIEZAS = 60;
 const MIN_CELDAS = AJUSTES.boceto.ocupa * AJUSTES.boceto.columnas * AJUSTES.boceto.filas;
+const AHORRO = 10;                    // segundos entre un envío de trazos y otro, con el cupo casi gastado
 const REINTENTO = 60;                  // segundos, si no se ha podido guardar
 const HORA = 3_600_000, DIA = 24 * HORA;
 
@@ -270,12 +273,18 @@ export class Barrio {
   this.alCerrar(c);
  }
 
+ private masTarde(c: Conexion, id: string, error: unknown) {
+  this.quejarse(error);
+  this.enviar(c, { t: 'cupo', id, espera: REINTENTO });
+ }
+ /** Ni el mensaje recibido ni quién lo manda. */
+ private quejarse(error: unknown) { console.error('No se ha podido atender un mensaje:', error instanceof Error ? error.message : 'error desconocido'); }
+
  private fallo(c: Conexion, texto: string, error: unknown) {
-  // ni el mensaje recibido ni quién lo manda
-  console.error('No se ha podido atender un mensaje:', error instanceof Error ? error.message : 'error desconocido');
   const id = idDePeticion(texto);
-  if (id) this.enviar(c, { t: 'cupo', id, espera: REINTENTO });
-  else this.echar(c); // sin saber qué se ha perdido, que vuelva a empezar
+  if (id) this.masTarde(c, id, error);
+  else this.quejarse(error);
+  if (!id) this.echar(c); // sin saber qué se ha perdido, que vuelva a empezar
  }
 
  /** A una conexión rota no se le puede mandar nada, y las demás tienen que seguir recibiendo. */
@@ -335,13 +344,32 @@ export class Barrio {
    }
    case 'firmas': return this.leyendo(c, () => this.mandarFirmas(c, m.ids));
    case 'firma': return this.enviar(c, await this.guardarFirma(autor, m.id, m.imagen));
-   case 'marca': return this.contestar(c, this.marcar(autor, m.marca, c.ficha.crew));
+   case 'marca':
+    this.avisarAhorro(c);
+    return this.contestar(c, this.marcar(autor, m.marca, c.ficha.crew));
+   case 'marcas':
+    this.avisarAhorro(c);
+    for (const id of m.malas ?? []) this.enviar(c, { t: 'no', id, motivo: 'formato' });
+    for (const marca of m.marcas) {
+     if (this.estado(c).expulsada) return;
+     try { this.contestar(c, this.marcar(autor, marca, c.ficha.crew)); } catch (error) { this.masTarde(c, marca.id, error); }
+    }
+    return;
    case 'quitar': return this.contestar(c, this.quitar(autor, m.id, m.de, m.cuadro));
    case undefined: {
     const id = idDePeticion(texto);
     if (id) this.enviar(c, { t: 'no', id, motivo: 'formato' });
    }
   }
+ }
+
+ /** Al pasar por el último tramo del cupo del día, y al empezar otro día. */
+ private avisarAhorro(c: Conexion) {
+  const ahorra = this.gastado >= JUNTOS;
+  if (ahorra === !!c.ficha.ahorra) return;
+  c.ficha.ahorra = ahorra;
+  c.guardarFicha();
+  this.enviar(c, { t: 'ahorro', segundos: ahorra ? AHORRO : 0 });
  }
 
  /** Lo que más lee: a quien pasa de su tope en una hora se le echa. Va en la ficha, para que dormirse no lo ponga a cero. */
@@ -377,6 +405,7 @@ export class Barrio {
   c.ficha.autor = autor;
   c.guardarFicha();
   this.enviar(c, { t: 'hola', servidor });
+  this.avisarAhorro(c);
   if (c.ficha.crew) this.enviar(c, { t: 'calles', todas: true, crew: c.ficha.crew, duenas: this.duenas() });
   this.contarGente();
  }

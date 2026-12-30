@@ -2,9 +2,9 @@
 // uno que aún no ha confirmado. Se dibuja al momento, se guarda, se envía cuando se puede y se reenvía sin repetirlo.
 import type { Punto } from '../../../datos/lib/tipos.ts';
 import { alrededor, avanzar, cuadroDe, type Novedad, type Seguido, vacio } from '../../comun/cuadros.ts';
-import { idMarca, leerMarca, type Marca } from '../../comun/marcas.ts';
+import { idMarca, leerMarca, type Marca, type MarcaTrazo } from '../../comun/marcas.ts';
 import type { DeDirecto } from './directo.ts';
-import type { ComoQueda, DelNavegador, DelServidor } from '../../comun/protocolo.ts';
+import { type ComoQueda, type DelNavegador, type DelServidor, JUNTAS } from '../../comun/protocolo.ts';
 import { type Indice, posicionDe } from '../../comun/sitio.ts';
 import type { Pieza, Trazo } from '../graffiti.ts';
 import type { Pegatina, Poster } from '../guardado.ts';
@@ -23,7 +23,7 @@ export type Vista = {
  estado: EstadoRed; gente: number; pendientes: number; esperandoCupo: boolean;
 };
 
-/** Lo que gasta cada cosa: cada clase tiene su cupo, y va de una en una para que llegue en orden. */
+/** Lo que gasta cada cosa: cada clase tiene su cupo, y va de una en una para que llegue en orden; los trazos que se acumulan, juntos. */
 type Clase = 'pegar' | 'trazos' | 'quitar' | 'firmas';
 const GUARDAR_MS = 2000;
 const OCULTA_MS = 250;
@@ -102,7 +102,10 @@ export class Compartido {
  private porAsegurar = new Map<string, { e: EnCola; n: number }>();
  private mias = new Set<string>();
  private orden = 0;
- private enVuelo = new Map<Clase, string>();
+ private enVuelo = new Map<Clase, Set<string>>();
+ /** Con poco cupo, cada cuánto salen los trazos (ms), y desde cuándo pueden salir otra vez. */
+ private ahorro = 0;
+ private proximos = 0;
  /** Hasta cuándo no hay cupo. */
  private cerrado: Record<Clase, number> = { pegar: 0, trazos: 0, quitar: 0, firmas: 0 };
  private avisadoCupo = false;
@@ -351,7 +354,7 @@ export class Compartido {
   if (this.identificado && this.faltaVer && this.nueve.length && this.nueve.every(k => this.cuadros.has(k))) this.ver();
   if (this.visto && this.repasado && this.conexion.espera() === 0) this.enviarCola();
   this.pedirFirmas();
-  const ahora = this.reloj.ahora(), esperas = Object.values(this.cerrado).map(t => t - ahora).concat(this.conexion.espera()).filter(ms => ms > 0);
+  const ahora = this.reloj.ahora(), esperas = Object.values(this.cerrado).map(t => t - ahora).concat(this.conexion.espera(), this.proximos - ahora).filter(ms => ms > 0);
   if (esperas.length) this.despertador = this.reloj.poner(() => {
    this.enviar();
    this.cambio();
@@ -378,13 +381,21 @@ export class Compartido {
  }
 
  private enviarCola() {
-  const ahora = this.reloj.ahora(), delante = new Set<string>();
+  const ahora = this.reloj.ahora(), delante = new Set<string>(), juntos: EnCola[] = [], conJuntos = new Set<string>();
+  let letras = 0, caben = !this.enVuelo.has('trazos') && this.proximos <= ahora;
   for (const e of this.cola) {
    const { p } = e, clase = claseDe(p), lugar = idEnCalle(e.cuadro, e.de);
    // lo de una misma cosa, en orden: si no, borrarla podría llevarse lo que se pinte después
    if (delante.has(lugar)) continue;
+   if (clase === 'trazos') {
+    // si lo que hay delante son trazos que salen ahora, va con ellos
+    letras += JSON.stringify(p).length;
+    caben &&= juntos.length < JUNTAS.trazos && (!juntos.length || letras <= JUNTAS.letras);
+    if (caben && (this.condenada(e) || this.cerrado.trazos <= ahora)) { juntos.push(e); conJuntos.add(lugar); } else delante.add(lugar);
+    continue;
+   }
    delante.add(lugar);
-   if (e.duda) continue;
+   if (e.duda || conJuntos.has(lugar)) continue;
    if (this.enVuelo.has(clase)) continue;
    // si detrás va su borrado, no espera a tener cupo ni firma: solo hace falta saber si llegó
    if (!this.condenada(e)) {
@@ -399,6 +410,24 @@ export class Compartido {
    }
    void this.mandar(e, clase, p.id, 'quitar' in p ? { t: 'quitar', id: p.id, de: p.quitar, cuadro: p.cuadro } : { t: 'marca', marca: p.marca });
   }
+  if (juntos.length) void this.mandarTrazos(juntos);
+ }
+
+ /** Como `mandar`, con todos los trazos que esperan: uno solo casi siempre, y muchos al volver de un corte. */
+ private async mandarTrazos(lista: EnCola[]) {
+  const { turno } = this;
+  this.enVuelo.set('trazos', new Set(lista.map(e => e.p.id)));
+  const siguen = await this.conAlmacen(a => Promise.all(lista.map(e => a.sigue(e.p.id, true))));
+  if (turno !== this.turno) return;
+  const salen = lista.filter((e, i) => siguen[i] && this.cola.includes(e)), marcas = salen.map(e => (e.p as { marca: MarcaTrazo }).marca);
+  for (const e of salen) e.p.enviada = true;
+  const fuera = salen.length > 0 && this.conexion.enviar(marcas.length > 1 ? { t: 'marcas', marcas } : { t: 'marca', marca: marcas[0] });
+  if (fuera) {
+   this.enVuelo.set('trazos', new Set(salen.map(e => e.p.id)));
+   this.proximos = this.ahorro && this.reloj.ahora() + this.ahorro;
+  } else this.enVuelo.delete('trazos');
+  lista.forEach((e, i) => { if (!siguen[i] && this.cola.includes(e)) this.confirmar(e, null); });
+  if (salen.length < lista.length || (!fuera && this.conexion.espera() > 0)) this.enviar();
  }
 
  /**
@@ -407,7 +436,7 @@ export class Compartido {
   */
  private async mandar(e: EnCola, clase: Clase, id: string, m: DelNavegador) {
   const { turno } = this, entera = clase !== 'firmas';
-  this.enVuelo.set(clase, id);
+  this.enVuelo.set(clase, new Set([id]));
   // lo ya hecho sale de pendientes antes que su borrado: si no, otra pestaña podría reenviarlo después
   if (clase === 'quitar' && this.porSoltar.length) this.volcar();
   const sigue = await this.conAlmacen(a => a.sigue(e.p.id, entera ? true : undefined));
@@ -459,6 +488,7 @@ export class Compartido {
   this.visto = this.repasado = this.identificado = false;
   this.faltaVer = true;
   this.enVuelo.clear();
+  this.ahorro = this.proximos = 0;
   this.pedidos.clear();
   this.alDia.clear();
   this.firmas.otraConexion();
@@ -512,13 +542,14 @@ export class Compartido {
    case 'hola': void this.identificar(m.servidor); return;
    case 'gente': this.gente = m.cuantos; this.cambio(); return;
    case 'guardado': this.asegurados(m.hasta); return;
+   case 'ahorro': this.ahorro = m.segundos * 1000; if (!this.ahorro) this.proximos = 0; break;
    case 'calles': this.recibirCalles(m); return;
    case 'firma': void this.recibirFirma(m.id, m.imagen); return;
    case 'cuadro': this.recibirCuadro(m); break;
    case 'ritmo': case 'ruta': case 'sefue': case 'lata': case 'coger': case 'dado': this.alMoverse(m); return;
    case 'novedad': this.esperar(m.cuadro, m.novedad); if (this.avanza(m.cuadro, m.novedad)) this.sabido(m.cuadro); break;
    case 'hecho': case 'cupo': case 'no': {
-    for (const [clase, id] of this.enVuelo) if (id === m.id) this.enVuelo.delete(clase);
+    for (const [clase, van] of this.enVuelo) if (van.delete(m.id) && !van.size) this.enVuelo.delete(clase);
     const e = this.cola.find(x => x.p.id === m.id);
     if (e) this.contestada(e, m);
     else if (m.id[0] === 'f') this.contestadaFirma(m);

@@ -53,7 +53,7 @@ export class Directo {
   this.cada = cada;
   this.grabador.ritmo(cada);
   // el de quien no dice el suyo, y el de las marcas: las hace gente que no huye, aunque uno huya
-  if (cada) this.reproductor.retraso = retrasoDe(cada === 4 ? 4 : 2);
+  if (cada) this.reproductor.retraso = retrasoDe(cada >= 4 ? 4 : 2);
  }
 
  /** Lo que tienen que esperar las marcas de los demás para no salir antes que su muñeco (ms). */

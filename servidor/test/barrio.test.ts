@@ -435,6 +435,37 @@ test('si falla al guardar, se corta a todos para que lo reenvíen, y no se dice 
  assert.deepEqual(enLotes(m), [x.id]);
 });
 
+test('varios trazos en un mensaje: cada uno con su respuesta, y si uno no vale los demás entran', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A), pieza = idMarca('g');
+ const t = [trazo(pieza), trazo(pieza, { s: 9 }), trazo(pieza)], mala = { ...trazo(pieza), color: 'rojo' };
+ ana.olvidar();
+ await ana.manda(JSON.stringify({ t: 'marcas', marcas: [t[0], mala, t[1], t[2]] }));
+ assert.deepEqual(ana.mensajes.map(x => [x.t, 'id' in x && x.id]), [['no', mala.id], ['hecho', t[0].id], ['no', t[1].id], ['hecho', t[2].id]]);
+ assert.deepEqual(ids(berta.cuadro(A).trazos), [t[0].id, t[2].id]);
+ // ni vacío, ni más de 50, ni otra cosa que trazos
+ for (const marcas of [[], Array.from({ length: 51 }, () => trazo(pieza)), [7]]) assert.equal(leerDelNavegador(JSON.stringify({ t: 'marcas', marcas })), null);
+ assert.deepEqual(leerDelNavegador(JSON.stringify({ t: 'marcas', marcas: [t[0], poster('f' + 'x'.repeat(43))], malas: ['inventada'] }))!.t, 'marcas');
+});
+
+test('volver con 200 trazos no es ir con prisa', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ for (let k = 0; k < 4; k++) { const pieza = idMarca('g'); await ana.manda({ t: 'marcas', marcas: Array.from({ length: 50 }, () => trazo(pieza)) }); }
+ assert.deepEqual([ana.cerrada, ana.cuadro(A).trazos.length], [false, 200]);
+});
+
+test('con 90.000 mensajes se pide que los trazos salgan juntos, y al día siguiente ya no', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ m.base.exec("INSERT INTO ajustes (clave, valor) VALUES ('gasto', ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor", JSON.stringify({ dia: Math.floor(m.ahora / DIA), mensajes: 90_000, leidas: 0, escritas: 0 }));
+ m.despertar();
+ for (let i = 0; i < 2; i++) await ana.marca(trazo(idMarca('g')));
+ assert.deepEqual(ana.de('ahorro'), [{ t: 'ahorro', segundos: 10 }]);
+ assert.deepEqual((await m.cliente().entra()).de('ahorro'), [{ t: 'ahorro', segundos: 10 }]);
+ m.ahora += DIA;
+ for (let i = 0; i < 2; i++) await ana.marca(trazo(idMarca('g')));
+ assert.deepEqual(ana.de('ahorro').at(-1), { t: 'ahorro', segundos: 0 });
+ assert.equal(ana.de('ahorro').length, 2);
+});
+
 test('un trazo reenviado que ya no cabía en su pieza no vuelve a entrar', async () => {
  const m = new Mundo(), pieza = idMarca('g'), { trazos } = await pintar(m, pieza, LIMITES.porPieza);
  const primero = m.conexiones[0], ana = await m.cliente().entra(A);
@@ -1067,6 +1098,17 @@ test('con más de 40 MB en memoria se sueltan cuadros, y se vuelven a leer', asy
  assert.deepEqual(leidos, [0, 1, 2, 3, 4, 5, 1].map(i => `${i},9`));
 });
 
+test('un cuadro con trazos sin guardar no se suelta de la memoria', async () => {
+ const m = new Mundo(), relleno = 'x'.repeat(8 * 2 ** 20 - 6000), c = await m.cliente().entra(A), t = trazo(idMarca('g'));
+ for (let i = 0; i < 6; i++) m.base.exec('INSERT INTO cuadros VALUES (?, 0, 1, ?)', `${i},9`, `{"posters":[],"pegatinas":[],"trazos":[],"x":"${relleno}"}`);
+ await c.marca(t);
+ assert.equal(m.base.cuenta('lotes'), 0);
+ for (let i = 0; i < 6; i++) { c.vistos.set(`${i},9`, { n: 1, cuadro: vacio() }); await c.mira(`${i},9`); }
+ assert.deepEqual(ids((await m.cliente().entra(A)).cuadro(A).trazos), [t.id]);
+ m.reiniciar();
+ assert.deepEqual(ids((await m.cliente().entra(A)).cuadro(A).trazos), [t.id]);
+});
+
 test('lo que se escribe también cuenta para los 40 MB', async () => {
  // cinco cuadros leídos dejan sitio para tres trazos de 8 KB en otro, y no para cinco
  const m = new Mundo(), leidos: string[] = [], pieza = idMarca('g'), cabeza = '{"posters":[],"pegatinas":[],"trazos":[],"x":"';
@@ -1299,7 +1341,7 @@ test('la persona 51 pega y pinta, pero ni se ve ni ve a nadie; cuando se va otra
 test('con el cupo casi gastado se apagan los muñecos, y se sigue pudiendo pintar', async () => {
  const m = new Mundo(), ana = await m.cliente().entra(A), berta = await m.cliente().entra(A);
  m.azar = () => 0;
- while (m.barrio.gastado < 50_000) m.barrio.contar();
+ while (m.barrio.gastado < 65_000) m.barrio.contar();
  await ana.manda({ t: 'ruta', tramo: por(10) });
  while (m.barrio.gastado < 80_000) m.barrio.contar();
  m.azar = () => 1;

@@ -326,7 +326,7 @@ test('lo pintado sin conexión se envía al volver, una sola vez y en orden', as
  await n.pasa(61_000);
  assert.deepEqual(s.guardadas().filter(id => id[0] === 't'), ids(marcas));
  assert.equal(s.guardadas().length, 5);
- assert.equal(n.de('marca').length, 5);
+ assert.deepEqual([n.de('marca').length, n.de('marcas').map(m => m.marcas.length)], [1, [4]]); // el póster, y los trazos juntos
  assert.deepEqual(trazosDe(n.v), ids(marcas));
  await n.pasa(3000);
  assert.deepEqual([n.v.pendientes, (await n.almacen.pendientes()).length], [0, 0]);
@@ -353,6 +353,59 @@ test('si se corta entre enviar y «hecho», no sale dos veces', async () => {
 });
 
 const pendientes = async (n: Navegador) => ids(await n.almacen.pendientes());
+
+test('lo que se pinta sin conexión sale junto, en orden y sin adelantar a su borrado', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), otro = await new Navegador(s).entra();
+ await n.pasa(11_000);
+ s.caido = true;
+ s.cortar();
+ await n.pasa();
+ const piezas = [0, 1, 2].map(() => idMarca('g')), t = Array.from({ length: 120 }, (_, i) => trazo(piezas[i % 3], { s: 5 + 5 * (i % 3) }));
+ for (const x of t) await n.red.marcar(x);
+ n.olvidar();
+ s.caido = false;
+ await n.pasa(70_000);
+ assert.deepEqual(n.de('marcas').map(m => m.marcas.length), [50, 50, 20]);
+ assert.equal(n.de('marca').length, 0);
+ assert.deepEqual([s.guardadas(), n.v.pendientes], [ids(t), 0]);
+ assert.equal(trazosDe(otro.v).length, 120);
+});
+
+test('con buena red cada trazo sale solo y al momento', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), pieza = idMarca('g');
+ for (let i = 0; i < 5; i++) { await n.red.marcar(trazo(pieza)); await n.pasa(500); }
+ assert.deepEqual([n.de('marca').length, n.de('marcas').length], [5, 0]);
+});
+
+test('lo que se pinta tras borrar una pieza sin contestar no adelanta al borrado', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), pieza = idMarca('g'), t = [trazo(pieza), trazo(pieza), trazo(pieza)];
+ await n.red.marcar(t[0]);
+ await n.pasa(1000);
+ n.olvidar();
+ const borrado = n.red.quitar(idEnCalle(A, pieza));
+ void n.red.marcar(t[1]);
+ void n.red.marcar(t[2]);
+ await borrado;
+ await n.pasa(1000);
+ assert.deepEqual(n.enviados.map(m => m.t), ['quitar', 'marcas']);
+ assert.deepEqual([s.guardadas().filter(id => id !== t[0].id), trazosDe(n.v)], [ids(t.slice(1)), ids(t.slice(1))]);
+});
+
+test('con poco cupo los trazos salen juntos cada 10 s, y luego vuelven a salir solos', async () => {
+ const s = new Servidor(), n = await new Navegador(s).entra(), pieza = idMarca('g');
+ s.dentro[0].enviar({ t: 'ahorro', segundos: 10 });
+ await n.pasa();
+ for (let i = 0; i < 20; i++) { await n.red.marcar(trazo(pieza)); await n.pasa(1000); }
+ await n.pasa(10_000);
+ assert.ok(n.de('marca').length + n.de('marcas').length <= 4);
+ assert.deepEqual([trazosDe(n.v).length, s.guardadas().length], [20, 20]);
+ await n.red.marcar(trazo(pieza));
+ await n.pasa(500);
+ await n.red.marcar(trazo(pieza));
+ s.dentro[0].enviar({ t: 'ahorro', segundos: 0 });
+ await n.pasa(500);
+ assert.equal(s.guardadas().length, 22);
+});
 
 test('un trazo hecho sigue en el almacén hasta que el servidor lo guarda, y no cuenta como pendiente', async () => {
  const s = new Servidor(), n = await new Navegador(s).entra(), t = trazo(idMarca('g'));
