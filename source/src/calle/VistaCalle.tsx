@@ -62,6 +62,7 @@ import { guardadoSinEnviar, useCompartido } from './red/useCompartido.ts';
 import type { ComoQueda } from '../comun/protocolo.ts';
 import { useCuenta } from '../cuenta/useCuenta.ts';
 import { useSincro } from '../cuenta/useSincro.ts';
+import { unaVez } from './unaVez.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
 /** Aviso: que lo que se ponga lo verán todos. Pegar: nada, el Paint (primera firma o cambiarla) o apuntando a una pared o a un objeto. Crear: pintando un graffiti. */
@@ -232,6 +233,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
  const [medida, setMedida] = useState<string | null>(null);
  const [nota, setNota] = useState<string | null>(null);
+ /** Para lo que pasa a menudo: se cuenta la primera vez de la partida y luego se calla. */
+ const [notaUnaVez] = useState(() => unaVez(setNota));
  // Los avisos largos duran más, para que dé tiempo a leerlos.
  useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), Math.max(3000, nota.length * 70)); return () => clearTimeout(t); }, [nota]);
  const controles = useRef<Controles | null>(null), aguja = useRef<SVGGElement>(null);
@@ -416,14 +419,14 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alBlanco = setBlanco;
    e.alAyuda = que => { if (que === 'te-han-visto') { setFase('nada'); setElegido(null); } setNota(DE_AYUDA[que]); };
   e.alGolpe = (que, con, olvida, policia) => {
-   if (policia) setNota(`¡Policía al suelo! Tarda ${Math.round(AJUSTES.topar.inconsciente + AJUSTES.topar.levanta)} s en levantarse.`);
-   else if (olvida) setNota('Se le ha olvidado lo que ha visto: ya no llama a nadie.');
-   else if (que === 'caido') setNota(con === 'bici' ? 'Atropello: ha quedado inconsciente.' : 'Inconsciente: no se acordará de nada.');
-   else if (con === 'lata') setNota(`¡Le has dado! Confuso ${AJUSTES.latas.aturde} s.`);
+   if (policia) notaUnaVez('policia-suelo', `¡Policía al suelo! Tarda ${Math.round(AJUSTES.topar.inconsciente + AJUSTES.topar.levanta)} s en levantarse.`);
+   else if (olvida) notaUnaVez('olvida', 'Se le ha olvidado lo que ha visto: ya no llama a nadie.');
+   else if (que === 'caido') notaUnaVez(con === 'bici' ? 'caido-bici' : 'caido', con === 'bici' ? 'Atropello: ha quedado inconsciente.' : 'Inconsciente: no se acordará de nada.');
+   else if (con === 'lata') notaUnaVez('confuso', `¡Le has dado! Confuso ${AJUSTES.latas.aturde} s.`);
   };
-  e.alLatazo = da => setNota(da ? `¡Le has dado! Aturdido ${AJUSTES.latas.aturde} s.` : 'Has fallado.');
-   e.alCogerLata = (n, cae) => setNota(cae ? `No cabe otra: se te ha caído una (llevas ${n}).` : `Lata a la mochila: llevas ${n}.`);
-   e.alPerderLata = n => setNota(`Ibas hasta arriba: se te ha caído una lata (llevas ${n}).`);
+  e.alLatazo = da => notaUnaVez(da ? 'aturdido' : 'fallo', da ? `¡Le has dado! Aturdido ${AJUSTES.latas.aturde} s.` : 'Has fallado.');
+   e.alCogerLata = (n, cae) => notaUnaVez(cae ? 'no-cabe-lata' : 'lata', cae ? `No cabe otra: se te ha caído una (llevas ${n}).` : `Lata a la mochila: llevas ${n}.`);
+   e.alPerderLata = n => notaUnaVez('pierde-lata', `Ibas hasta arriba: se te ha caído una lata (llevas ${n}).`);
    e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
    e.alSpray = g => sonidos.current?.rociar(g);
     e.alTren = f => sonidos.current?.traqueteo(f);
@@ -927,7 +930,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
  const alTestigo = (t: Transeunte | null, s: SucesoGente[]) => {
   for (const { tipo } of s) {
-   if (tipo === 'pasa') setNota('Sigue su camino: no va a decir nada.');
+   if (tipo === 'pasa') notaUnaVez('pasa', 'Sigue su camino: no va a decir nada.');
    if (tipo === 'avisa') setNota('Ha llamado a la policía.');
    if (tipo === 'secreta') setNota('¡Es policía secreta!');
   }
@@ -953,7 +956,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   // ya con el golpe: recargar durante la caída no la salva
   if (mata) rachaPerdida.current = cambiarRacha(perderRacha);
   if (x === 'cae') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); }
-  if (x === 'cojo') setNota(`Atropellado a ${v} km/h: cojeas ${AJUSTES.atropello.cojera} s, sin correr ni saltar.`);
+  if (x === 'cojo') notaUnaVez('cojo', `Atropellado a ${v} km/h: cojeas ${AJUSTES.atropello.cojera} s, sin correr ni saltar.`);
  };
  useEffect(() => {
   if (!ATROPELLO || modo !== 'calle' || estado.tipo !== 'lista') return;
@@ -965,7 +968,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!e) return;
   if (s.includes('pillado')) setFase('nada');
   if (s.includes('atrapado')) setFase('nada');
-  if (s.includes('aviso') && x.motos) setNota('¡Vienen en moto! No saltan las rejas con ella.');
+  if (s.includes('aviso') && x.motos) notaUnaVez('motos', '¡Vienen en moto! No saltan las rejas con ella.');
   if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
   const c = castigo.current!, peligro = x.fase !== 'calma';
   // Solo en la calle compartida: en local el tiempo está parado mientras se dibuja.
