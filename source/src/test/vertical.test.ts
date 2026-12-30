@@ -439,6 +439,23 @@ test('A menos de medio metro en planta y con mucha altura de por medio, decide l
  assert.equal(seVen(crearMundo({ ...ZONA, edificios: [casa('a', 12), caja4('c', 50, 60, 60, 70, 14.6)] }), [55, 59.9], ARRIBA, [55, 60.3], BASE + 14.6), false);
 });
 
+/** Un tejado de 16 m que acaba en x = 50 y, por ese lado, otro de `alto` m con `fondo` m hacia fuera; detrás, la calle. */
+const conRepisa = (fondo: number, alto: number) => crearMundo({ ...ZONA, edificios: [casa('a', 16), caja4('repisa', 50 - fondo, 50, 50, 60, alto)] });
+test('bordeCerca: una repisa estrecha no para la caída, y avisa; un tejado de 2 m de fondo o más, sí', () => {
+ const avisa = (fondo: number, alto: number) => bordeCerca(conRepisa(fondo, alto), [50.6, 55], BASE + 16);
+ for (const fondo of [0.5, 1, 1.9]) assert.deepEqual(avisa(fondo, 13), { a: AL_BORDE[0], b: AL_BORDE[1] }, `${fondo} m de fondo`);
+ for (const fondo of [2, 3]) assert.equal(avisa(fondo, 13), null, `${fondo} m de fondo`);
+ // Tras la repisa, otro tejado a una altura que no mata.
+ assert.equal(bordeCerca(crearMundo({ ...ZONA, edificios: [casa('a', 16), caja4('repisa', 49, 50, 50, 60, 13), caja4('otro', 40, 50, 49, 60, 9)] }), [50.6, 55], BASE + 16), null);
+ // Y tras ella, la pared de uno más alto.
+ assert.equal(bordeCerca(crearMundo({ ...ZONA, edificios: [casa('a', 16), caja4('repisa', 49, 50, 50, 60, 13), caja4('alto', 40, 50, 49, 60, 20)] }), [50.6, 55], BASE + 16), null);
+});
+test('bordeCerca: una tira al mismo nivel es el mismo tejado, y avisa su borde y no la junta', () => {
+ const w = conRepisa(0.8, 16.1);
+ assert.deepEqual(bordeCerca(w, [50.1, 55], BASE + 16)!.a[0], 49.2);
+ assert.equal(bordeCerca(w, [50.6, 55], BASE + 16), null);
+});
+
 // ---------- en la escena ----------
 
 test('Andar por el tejado y salir de él: con 12 m muere, con 3 no', () => {

@@ -26,6 +26,16 @@ function ladoDe(e: Edificio, k: number): { a: Punto; b: Punto; u: Punto; n: Punt
 }
 const enLado = (p: Punto, a: Punto, u: Punto, l: number) => Math.max(0, Math.min(l, (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1]));
 
+/** ¿Se mata quien sale de un tejado a la altura `piso` por `q`, hacia `n`? Una repisa estrecha no lo para: cuenta lo que haya más allá. Lo que está al mismo nivel no es una repisa: es el mismo tejado. */
+function matan(m: Mundo, q: Punto, n: Punto, piso: number): boolean {
+ for (let t = FUERA; ; t = Math.min(t + CADA, V.repisa - 0.01)) {
+  const o: Punto = [q[0] + n[0] * t, q[1] + n[1] * t], cae = metrosCaidos(piso, alturaPiso(m, o, Infinity));
+  if (cae < -V.apoyo) return false; // una pared
+  if (mortal(cae)) return true;
+  if ((t === FUERA && cae <= V.apoyo) || t >= V.repisa - 0.01) return false;
+ }
+}
+
 /** Estando en un tejado, el borde más cercano a menos de `aviso` metros con una caída mortal al otro lado. */
 export function bordeCerca(m: Mundo, p: Punto, y: number): { a: Punto; b: Punto } | null {
  if (!edificioBajo(m, p, y)) return null;
@@ -41,8 +51,7 @@ export function bordeCerca(m: Mundo, p: Punto, y: number): { a: Punto; b: Punto 
    for (let s = s0 - Math.floor(V.aviso / CADA) * CADA; s <= s0 + V.aviso; s += CADA) {
     const q: Punto = [a[0] + u[0] * s, a[1] + u[1] * s], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
     if (s < 0 || s > l || d >= cerca) continue;
-    const o: Punto = [q[0] + n[0] * FUERA, q[1] + n[1] * FUERA];
-    if (alturaPiso(m, o, Infinity) <= piso + V.apoyo && mortal(metrosCaidos(piso, alturaPiso(m, o, piso)))) { mejor = { a, b }; cerca = d; }
+    if (matan(m, q, n, piso)) { mejor = { a, b }; cerca = d; }
    }
   }
  }
