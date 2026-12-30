@@ -18,6 +18,7 @@ const JUNTO_A_CALLE = 6;      // para bajar, a 6 m o menos del borde de una call
 const JUNTO_A_VALLA = 1;      // para trepar, se miran las que quedan a 1 m
 const POSTE = 2;              // la pose de un cruce queda a 2 m o más de cualquier poste
 const JUNTO_A_POSTE = 1;      // al bajar, a 1 m o más de un poste (las islas pequeñas solo tienen sitio para él)
+const GRIETA = 0.2;           // m a cada lado: entre dos casas pegadas el catastro deja rendijas de hasta 15 cm, que se pisan
 const PISADA = { radio: 0.35, puntos: 24 }; // la altura de los ojos es la media de este círculo: el bordillo se sube en 0,7 m
 const VISTA = { paso: 0.5, maximo: 60, minimo: 8, rMin: 6, rMax: 25 }; // minimo: al bajar, una pared más cerca tapa la vista
 
@@ -58,6 +59,11 @@ const enPlanta = (c: Celda, k: number, p: Punto) => {
 const tejado = (m: Mundo, e: Edificio) => m.terreno.base(e) + e.altura;
 /** La altura de los pies con la que se miran tejados y paredes: sin `y`, o bajo tierra, ninguno queda por debajo. */
 const piesA = (m: Mundo, y?: number) => (y === undefined || m.techo ? -Infinity : y);
+/** ¿Van los pies por encima de rejas, postes y obstáculos de la calle? (Primero la cota sin bordillo, que cuesta mucho menos.) */
+function sobreLaCalle(m: Mundo, p: Punto, y?: number): boolean {
+ const pies = piesA(m, y), { vistaAlta } = AJUSTES.vertical;
+ return pies > -Infinity && pies - m.terreno.cota(p[0], p[1]) + BORDILLO > vistaAlta && pies - alturaSuelo(m, p) > vistaAlta;
+}
 
 function enCeldas(m: Map<number, Celda>, [x0, z0]: Punto, [x1, z1]: Punto, poner: (c: Celda) => void) {
  for (let i = Math.floor(x0 / CELDA); i <= Math.floor(x1 / CELDA); i++)
@@ -139,14 +145,14 @@ export function cercaDelLimite(m: Mundo, p: Punto): boolean {
  return false;
 }
 
-/** Fuera de los edificios, a 0,4 m o más de toda pared y dentro del límite (o a menos de 25 m de él). Sin `rejas`, como si no las hubiera: para quien las trepa. Con `y`, la altura de los pies, tampoco estorban los edificios y paredes que quedan debajo. */
+/** Fuera de los edificios, a 0,4 m o más de toda pared y dentro del límite (o a menos de 25 m de él). Sin `rejas`, como si no las hubiera: para quien las trepa. Con `y`, la altura de los pies, tampoco estorban los edificios y paredes que quedan debajo, ni las rejas desde bien alto. */
 export function libre(m: Mundo, p: Punto, rejas = true, y?: number): boolean {
  if ((m.dentro && !m.dentro(p)) || m.ocupa?.(p, 0.27)) return false;
  const c = celdaDe(m, p), pies = piesA(m, y);
  if (c) {
   for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p) && tejado(m, c.edificios[k]) > pies + AJUSTES.vertical.apoyo) return false;
   for (const s of c.paredes) if (s.alto > pies + s.escalon && rozaPared(p, s, RADIO)) return false;
-  if (rejas) for (const s of c.vallas) if (rozaPared(p, s, RADIO)) return false;
+  if (rejas && c.vallas.length && !sobreLaCalle(m, p, y)) for (const s of c.vallas) if (rozaPared(p, s, RADIO)) return false;
  }
  return cercaDelLimite(m, p);
 }
@@ -225,15 +231,38 @@ export function hondoEn(m: Mundo, p: Punto): number {
 /** Altura del suelo bajo los pies. */
 export const alturaSuelo = (m: Mundo, p: Punto): number => m.terreno.cota(p[0], p[1]) - hondoEn(m, p);
 
-/** Lo que pisan unos pies a la altura `y`: el tejado más alto bajo p que no les quede por encima de un escalón; si no hay, el suelo. */
-export function alturaPiso(m: Mundo, p: Punto, y: number): number {
- const c = celdaDe(m, p), pies = piesA(m, y);
- let alto = -Infinity;
+/** El del tejado más alto justo bajo p que no les quede a los pies por encima de un escalón. */
+function tejadoEn(m: Mundo, p: Punto, pies: number): Edificio | null {
+ const c = celdaDe(m, p);
+ let alto = -Infinity, e: Edificio | null = null;
  if (c) for (let k = 0; k < c.edificios.length; k++) {
+  if (!enPlanta(c, k, p)) continue;
   const t = tejado(m, c.edificios[k]);
-  if (t > alto && t <= pies + AJUSTES.vertical.apoyo && enPlanta(c, k, p)) alto = t;
+  if (t > alto && t <= pies + AJUSTES.vertical.apoyo) { alto = t; e = c.edificios[k]; }
  }
- return alto > -Infinity ? alto : alturaSuelo(m, p);
+ return e;
+}
+
+/** El edificio cuyo tejado pisan unos pies a la altura `y`; null si no hay ninguno. En la rendija entre dos, el más bajo. */
+export function edificioBajo(m: Mundo, p: Punto, y: number): Edificio | null {
+ const pies = piesA(m, y);
+ if (pies === -Infinity) return null;
+ const e = tejadoEn(m, p, pies);
+ if (e || !sobreLaCalle(m, p, y)) return e;
+ for (let k = 0; k < 4; k++) {
+  const x = Math.cos((k * Math.PI) / 4) * GRIETA, z = Math.sin((k * Math.PI) / 4) * GRIETA, q: Punto = [p[0] + x, p[1] + z], r: Punto = [p[0] - x, p[1] - z];
+  const a = tejadoEn(m, q, pies), b = tejadoEn(m, r, pies);
+  if (a && b) return tejado(m, a) < tejado(m, b) ? a : b;
+  // El otro lado puede ser la pared de uno más alto: la rendija sigue siendo del bajo.
+  if ((a && tejadoEn(m, r, Infinity)) || (b && tejadoEn(m, q, Infinity))) return a ?? b;
+ }
+ return null;
+}
+
+/** Lo que pisan unos pies a la altura `y`: el tejado de `edificioBajo`; si no hay, el suelo. */
+export function alturaPiso(m: Mundo, p: Punto, y: number): number {
+ const e = edificioBajo(m, p, y);
+ return e ? tejado(m, e) : alturaSuelo(m, p);
 }
 
 /** Avanza en pasos de 0,5 m como mucho; si choca, prueba solo en x y luego solo en z (se desliza por la pared). */
@@ -257,12 +286,12 @@ function proyectar(p: Punto, a: Punto, b: Punto): Punto {
  return [a[0] + vx * t, a[1] + vz * t];
 }
 
-/** Saca p de los postes y de las paredes que pisa, hasta quedar justo a su radio. Con `y`, no de las paredes que quedan por debajo de los pies. */
+/** Saca p de los postes y de las paredes que pisa, hasta quedar justo a su radio. Con `y`, no de las paredes que quedan por debajo de los pies, ni de lo que hay en la calle desde bien alto. */
 function empujar(m: Mundo, p: Punto, pared = RADIO, poste = RADIO_POSTE, y?: number): Punto {
  const pies = piesA(m, y);
  let q = p;
  for (let vez = 0; vez < 4; vez++) {
-  const c = celdaDe(m, q);
+  const c = celdaDe(m, q), alto = sobreLaCalle(m, q, y);
   let tocado = false;
   const fuera = (de: Punto, radio: number) => {
    const dx = q[0] - de[0], dz = q[1] - de[1], d = Math.hypot(dx, dz);
@@ -272,9 +301,11 @@ function empujar(m: Mundo, p: Punto, pared = RADIO, poste = RADIO_POSTE, y?: num
    q = d > 1e-9 ? [de[0] + (dx / d) * r, de[1] + (dz / d) * r] : [de[0] + r, de[1]];
   };
   for (const s of c?.paredes ?? []) if (s.alto > pies + s.escalon && !fueraDeCaja(q, s.a, s.b, pared)) fuera(proyectar(q, s.a, s.b), pared);
-  for (const s of c?.vallas ?? []) if (!fueraDeCaja(q, s.a, s.b, pared)) fuera(proyectar(q, s.a, s.b), pared);
-  for (const x of c?.postes ?? []) fuera(x, poste);
-  for (const o of c?.obstaculos ?? []) fuera(o.p, o.r + poste - GROSOR_POSTE);
+  if (!alto) {
+   for (const s of c?.vallas ?? []) if (!fueraDeCaja(q, s.a, s.b, pared)) fuera(proyectar(q, s.a, s.b), pared);
+   for (const x of c?.postes ?? []) fuera(x, poste);
+   for (const o of c?.obstaculos ?? []) fuera(o.p, o.r + poste - GROSOR_POSTE);
+  }
   if (!tocado) break;
  }
  return q;
@@ -285,9 +316,10 @@ export function apartar(m: Mundo, antes: Punto, p: Punto, radio: number): Punto 
  const q = empujar(m, p, radio, radio + 0.06);
  return enEdificio(m, q) && !enEdificio(m, antes) ? antes : q;
 }
-/** El sitio más cercano a p donde cabe de pie el jugador. */
-export function sitioDePie(m: Mundo, p: Punto): Punto {
- const vale = (q: Punto) => libre(m, q) && !pegadoAPoste(m, q, RADIO_POSTE) && !cruzaValla(m, p, q), cerca = empujar(m, p);
+/** El sitio más cercano a p donde cabe de pie el jugador. Con `y`, la altura de los pies, en un tejado. */
+export function sitioDePie(m: Mundo, p: Punto, y?: number): Punto {
+ const alto = y !== undefined && sobreLaCalle(m, p, y), cerca = empujar(m, p, RADIO, RADIO_POSTE, y);
+ const vale = (q: Punto) => libre(m, q, true, y) && (alto ? !!edificioBajo(m, q, y!) : !pegadoAPoste(m, q, RADIO_POSTE) && !cruzaValla(m, p, q));
  if (vale(cerca)) return cerca;
  for (let r = 0.25; r <= 6; r += 0.25) for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, q: Punto = [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r]; if (vale(q)) return q; }
  return p;
@@ -303,7 +335,7 @@ export function moverCuerpo(m: Mundo, desde: Punto, delta: Punto, y?: number): P
  // entonces colarse a través del obstáculo. Quien ya está dentro (le ha llegado encima) sí puede andar para salir.
  const dentro = (q: Punto) => estorbo(m, q, RADIO_POSTE - GROSOR_POSTE);
  let p: Punto = [desde[0], desde[1]];
- const vale = (q: Punto) => libre(m, q, true, y) && !pegadoAPoste(m, q, RADIO_POSTE) && (!dentro(q) || dentro(p));
+ const vale = (q: Punto) => libre(m, q, true, y) && (sobreLaCalle(m, q, y) || (!pegadoAPoste(m, q, RADIO_POSTE) && (!dentro(q) || dentro(p))));
  for (let i = 0; i < n; i++) {
   // En el borde del barrio (o en un rincón) el empujón no basta: como mover, se prueba solo en x y luego solo en z.
   const dx = delta[0] / n, dz = delta[1] / n;
