@@ -3,7 +3,7 @@
 // o la primera tecla; calla con la pestaña oculta y con el silencio puesto, que se recuerda.
 import { AJUSTES } from './ajustes.ts';
 
-export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda';
+export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda' | 'puertas' | 'pitido';
 /** Dónde se recuerda el silencio: aparte de lo pintado y lo pegado (estrato.v2:…), que no se toca. */
 export const CLAVE_SILENCIO = 'agua.silencio';
 const { sonido: S } = AJUSTES;
@@ -26,6 +26,7 @@ export class Sonidos {
  private salida: GainNode | null = null;
  private ruido: AudioBuffer | null = null;
  private spray: { fuente: AudioBufferSourceNode; filtro: BiquadFilterNode; gana: GainNode } | null = null;
+ private tren: Sonidos['spray'] = null;
  private rocia = 0;
  private callado: boolean;
  private almacen: Almacen;
@@ -71,7 +72,7 @@ export class Sonidos {
   const c = this.ctx;
   if (!c) return;
   if (this.enDiferido) return;
-  if (this.oculta() || this.callado) { this.cortar(); if (c.state === 'running') void c.suspend(); } else if (c.state === 'suspended') void c.resume();
+  if (this.oculta() || this.callado) { this.cortar(); this.pararTren(); if (c.state === 'running') void c.suspend(); } else if (c.state === 'suspended') void c.resume();
  }
 
  /** Pone o quita el silencio, y lo recuerda. */
@@ -131,6 +132,14 @@ export class Sonidos {
    this.soplo(t, da ? 0.09 : 0.04, da ? 420 : 1500, 1.4, da ? 1.6 : 0.7);
    this.tin(t, da ? 880 : 2500, da ? 0.16 : 0.06, da ? 0.4 : 0.2);
    this.tin(t + (da ? 0.012 : 0.14), da ? 1330 : 2900, da ? 0.1 : 0.05, da ? 0.2 : 0.12);
+  } else if (s === 'puertas') {
+   // Las puertas del tren: el aire y las hojas que corren.
+   this.soplo(t, 0.35, [2600, 900], 0.8, 0.5 * fuerza);
+   this.soplo(t + 0.3, 0.7, [260, 180], 1.2, 0.7 * fuerza);
+  } else if (s === 'pitido') {
+   // Van a cerrarse: tres avisos cortos.
+   for (let k = 0; k < 3; k++) this.tin(t + k * 0.24, 1180, 0.15, 0.3 * fuerza);
+   this.soplo(t + 0.75, 0.6, [180, 260], 1.2, 0.7 * fuerza);
   } else {
    // El tapón: sale y entra.
    this.soplo(t, 0.012, 3800, 1.5, 0.45, 'highpass');
@@ -157,6 +166,31 @@ export class Sonidos {
   this.spray.filtro.frequency.setTargetAtTime(x.hz, t, 0.01); this.spray.filtro.Q.setTargetAtTime(x.q, t, 0.01);
   this.spray.gana.gain.setTargetAtTime(S.siseo.fuerza * x.fuerza, t, 0.012);
  }
+ /** El rodar de los trenes, de 0 (nada) a 1. Se puede llamar en cada fotograma. */
+ traqueteo(fuerza: number): void {
+  if (fuerza < 0.01 || !this.suena) { this.pararTren(); return; }
+  const c = this.ctx!, t = c.currentTime;
+  if (!this.tren) {
+   const fuente = c.createBufferSource(), filtro = c.createBiquadFilter(), gana = c.createGain();
+   fuente.buffer = this.ruido; fuente.loop = true;
+   filtro.type = 'lowpass'; filtro.Q.value = 1.1;
+   gana.gain.setValueAtTime(0.0001, t);
+   fuente.connect(filtro).connect(gana).connect(this.salida!);
+   fuente.start(t);
+   this.tren = { fuente, filtro, gana };
+  }
+  this.tren.filtro.frequency.setTargetAtTime(110 + 420 * fuerza, t, 0.08);
+  this.tren.gana.gain.setTargetAtTime(1.3 * fuerza, t, 0.08);
+ }
+ private pararTren(): void {
+  const s = this.tren;
+  this.tren = null;
+  if (!s || !this.ctx) return;
+  const t = this.ctx.currentTime;
+  s.gana.gain.cancelScheduledValues(t); s.gana.gain.setTargetAtTime(0, t, 0.05);
+  s.fuente.stop(t + 0.4);
+ }
+
  /** Se suelta: el siseo se apaga en un momento, sin chasquido. */
  private cortar(): void {
   const s = this.spray;
@@ -167,5 +201,5 @@ export class Sonidos {
   s.fuente.stop(t + 0.1);
  }
 
- destruir(): void { this.cortar(); void this.ctx?.close(); this.ctx = null; }
+ destruir(): void { this.cortar(); this.pararTren(); void this.ctx?.close(); this.ctx = null; }
 }

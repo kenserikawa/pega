@@ -64,6 +64,8 @@ import type { Muestra } from '../comun/recorrido.ts';
 import { soltarSignos } from './signos.ts';
 import { Estacion as Estacion3D } from './estacion.ts';
 import { aLaCalle, crearNoviciado, entraEn, haciaFuera, hondo, type Noviciado, saleDe } from './noviciado.ts';
+import { DibujoTrenes } from './tren.ts';
+import { aSalvo, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
 import { BOCAS, type Estacion, ESTACIONES, estacionCerca, llegadaA, type NoViaja, obstaculosBocas, porQueNo } from './metro.ts';
 import type { SitioMonumento, AMedias, EnMapa } from './minimapa.ts';
 import { Policia, UNIFORME_VIGILANTE } from './policia.ts';
@@ -521,7 +523,13 @@ export class Escena {
   */
  async montar(): Promise<void> {
   const ciudad = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null, this.bocas ? BOCAS.map(huecoDe) : []);
-  const hacer = () => { this.noviciado = crearNoviciado(this.grafico.terreno); this.escena.add((this.estacion = new Estacion3D(this.noviciado)).raiz); };
+  const hacer = () => { this.noviciado = crearNoviciado(this.grafico.terreno); this.escena.add((this.estacion = new Estacion3D(this.noviciado)).raiz);
+   const { anden, via } = this.noviciado.y;
+   this.trenes = new Trenes();
+   this.noviciado.mundo.ocupa = this.trenes.ocupa;
+   this.estacion.raiz.add((this.dibujoTrenes = new DibujoTrenes(this.trenes, anden, via)).grupo);
+   this.dibujoTrenes.grupo.visible = false;
+  };
   const bocas = this.bocas, pasos = (function* () { yield* ciudad; if (bocas) { yield* bocas.pasos(); hacer(); } })();
   const t = performance.now();
   for (let hecho = false; !hecho;) {
@@ -579,6 +587,56 @@ export class Escena {
   this.alOjo?.(null);
  }
  private avisado = false;
+
+ // ---------- los trenes ----------
+
+ private trenes: Trenes | null = null;
+ private dibujoTrenes: DibujoTrenes | null = null;
+ /** Lo fuerte que se oyen los trenes, de 0 a 1; en cada fotograma, abajo. */
+ alTren: ((fuerza: number) => void) | null = null;
+
+ /** Abajo, en la vía: por debajo del andén. */
+ private get enVia(): boolean { return this.abajo && this.jugador.y < this.noviciado!.y.anden - 0.3; }
+
+ /** Un fotograma de los trenes. Solo circulan contigo en la estación. */
+ private avanzarTrenes(dt: number): boolean {
+  const x = this.trenes, d = this.dibujoTrenes;
+  if (!x || !d) return false;
+  if (!this.abajo) { if (d.grupo.visible) { d.grupo.visible = false; this.alTren?.(0); } return false; }
+  d.grupo.visible = true;
+  const { p } = this.jugador, a = this.atropello, enVia = this.enVia;
+  for (const { tren, que } of x.avanzar(dt, { p, enVia, caido: !!a || !!this.reaparicion }))
+   this.alSonido?.(que === 'abre' ? 'puertas' : 'pitido', 1 / (1 + (Math.hypot(centroDe(tren)[0] - p[0], Math.max(0, Math.abs(centroDe(tren)[1] - p[1]) - 28)) / 14) ** 2), 0);
+  d.poner();
+  this.alTren?.(x.ruido(p));
+  if (a && !a.levanta) a.trapo.avanzar(dt, { ...this.dondeCaer, coches: x.lista.filter(t => t.fase !== 'fuera').map(t => morroDe(t, this.noviciado!.y.via)) });
+  else if (!a && enVia && !this.trepada && !this.reaparicion) {
+   const t = x.pilla(p);
+   // Aunque casi no se mueva, pesa: o te tira, o (parado o recién levantado) te quita de en medio.
+   if (t && t.v > 0.5 && !this.inmune) { const kmh = Math.max(t.v * 3.6, AJUSTES.atropello.empujon); this.atropellar(this.enMarcha(t), kmh, gravedad(kmh) === 'muerto'); } else if (t) { const q = aSalvo(this.noviciado!, p); this.jugador = { ...this.jugador, p: q, y: alturaSuelo(this.aqui(), q) }; }
+  }
+  return true;
+ }
+ /** Atropellado por un tren, el cuerpo queda contra el morro y detrás no cabe la cámara: se le mira desde el andén, por delante. `k`: de 0, la cámara de siempre, a 1. */
+ private desdeAnden: { k: number; ojo: THREE.Vector3; gira: THREE.Quaternion } | null = null;
+ private mirarDesdeElAnden(dt: number) {
+  const a = this.atropello;
+  if (!this.abajo || (!a && !this.desdeAnden)) { this.desdeAnden = null; return; }
+  const d = (this.desdeAnden ??= { k: 0, ojo: new THREE.Vector3(), gira: new THREE.Quaternion() }), c = this.camara;
+  if (a) {
+   const t = this.trenes!.lista.reduce((x, y) => (Math.abs(x.x - this.jugador.p[0]) < Math.abs(y.x - this.jugador.p[0]) ? x : y));
+   const { ojo, mira } = vistaDelAnden(this.noviciado!, t, this.jugador.p, this.jugador.y);
+   d.ojo.set(...ojo);
+   d.gira.setFromRotationMatrix(new THREE.Matrix4().lookAt(d.ojo, new THREE.Vector3(...mira), c.up));
+   this.muneco!.opacidad(1);
+  }
+  d.k = sinMovimiento() ? (a ? 1 : 0) : Math.max(0, Math.min(1, d.k + (a ? dt : -dt) / 0.45));
+  if (!d.k && !a) { this.desdeAnden = null; return; }
+  c.position.lerp(d.ojo, suave(d.k));
+  c.quaternion.slerp(d.gira, suave(d.k));
+  c.updateMatrixWorld();
+ }
+ private enMarcha(t: Tren): EnMarcha & { id: number } { return { id: t.id, p: centroDe(t), rumbo: rumboDe(t), velocidad: t.v }; }
  /** Quiere bajar al metro con la policía detrás. */
  alMetroCerrado: ((no: NoViaja) => void) | null = null;
 
@@ -930,7 +988,7 @@ export class Escena {
   if (this.creacion?.entra || this.reaparicion || this.caida > 0 || this.dibuja.meta || this.dibuja.k > 0.4) o = QUIETO;
   this.cojera = Math.max(0, this.cojera - dt);
   this.inmune = Math.max(0, this.inmune - dt);
-  if (this.atropello) o = QUIETO; else if (this.cojera) o = cojear(o);
+  if (this.atropello) o = QUIETO; else if (this.cojera) o = { ...cojear(o), saltar: o.saltar && this.enVia && this.juntoAValla }; // de la vía al andén, sí
   o = this.sigilo(o);
   const habia = this.stamina.valor, antes = this.moviendose;
   this.moviendose = !!(o.dir[0] || o.dir[1]);
@@ -945,6 +1003,7 @@ export class Escena {
   this.cambiarDeSuelo(antesDe.p, dt);
   const hondo = this.enLoHondo;
   if (!hondo) { this.toparGente(venia); this.avanzarTrafico(dt); }
+  const circulan = this.avanzarTrenes(dt);
   const andando = this.avanzarCreacion(dt) || this.avanzarPegado(dt) || this.avanzarPegatina(dt), j = this.jugador;
   c.p = [j.p[0], j.p[1]];
   this.girarCamara(dt);
@@ -1001,7 +1060,7 @@ export class Escena {
   this.ponerBicis();
   this.mirarBocas();
   const ruedan = !hondo && this.avanzarLatasCalle(dt), pizza = !hondo && this.avanzarPizza(dt);
-  return ronda || ruedan || pizza || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !quieta(this.dibuja) || sigue;
+  return circulan || ronda || ruedan || pizza || vigila || !!this.trepada || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !quieta(this.dibuja) || sigue;
  }
 
  private girarCamara(dt: number) {
@@ -1030,6 +1089,7 @@ export class Escena {
   else libre = alcance(cerca, pies, c.rumbo, c.cabeceo, conLado);
   this.distancia = acercar(Math.min(this.distancia, e.distancia), libre, dt);
   this.colocarCamaraCalle();
+  this.mirarDesdeElAnden(dt);
   this.visor.mirar(this.camara);
   return this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
@@ -1180,8 +1240,8 @@ export class Escena {
 
  /** El suelo y las paredes con los que choca un cuerpo sin fuerzas. */
  private dondeCaer: Alrededor = {
-  suelo: (x, z) => this.grafico.terreno.cota(x, z) - (sobreCalzada(this.mundo(), [x, z]) ? BORDILLO : 0),
-  apartar: (antes, q, r) => apartar(this.mundo(), antes, q, r),
+  suelo: (x, z) => this.aqui().terreno.cota(x, z) - (sobreCalzada(this.aqui(), [x, z]) ? BORDILLO : 0),
+  apartar: (antes, q, r) => apartar(this.aqui(), antes, q, r),
  };
 
  /** Los coches van 14 cm bajo la acera solo en la calzada: en las calles peatonales el suelo está a ras. */
@@ -1226,7 +1286,7 @@ export class Escena {
 
  /** Pone al muñeco donde va el cuerpo; ya quieto, se levanta o, si ha muerto, reaparece. */
  private avanzarAtropello(a: Atropello, dt: number) {
-  const m = this.mundo(), x = this.muneco!;
+  const m = this.aqui(), x = this.muneco!, enPie = (p: Punto) => (this.abajo ? aSalvo(this.noviciado!, p) : sitioDePie(m, p));
   a.t += dt;
   if (!a.levanta) {
    // La cámara sale de aquí: a un palmo de las paredes, para que tenga por dónde.
@@ -1237,14 +1297,14 @@ export class Escena {
    if (a.muere) {
     if (!a.acabado && a.t >= CAIDA.muerto && (a.trapo.quieto || a.t >= CAIDA.muertoMaximo)) {
      a.acabado = true;
-     this.llevarASede(sitioDePie(m, p), p, 'hospital');
+     this.llevarASede(enPie(p), p, 'hospital');
      this.alAtropello?.('muerto', a.kmh);
     }
    } else if (a.t >= CAIDA.minimo && (a.trapo.quieto || a.t >= CAIDA.maximo)) {
     // Echado sobre el lado derecho, la cabeza queda a la derecha de hacia donde mira.
     const { arriba } = ejes(a.trapo.puntos);
     this.jugador.rumbo = Math.atan2(arriba[2], -arriba[0]);
-    a.levanta = { foto: x.foto(), de: p, a: sitioDePie(m, p) };
+    a.levanta = { foto: x.foto(), de: p, a: enPie(p) };
     a.t = 0;
    }
    this.calleActual.p = [p[0], p[1]];
@@ -1360,7 +1420,9 @@ export class Escena {
  }
 
  private mirarBocas() {
-  const e = this.zona.id === 'malasana' && !this.enLoHondo ? estacionCerca(this.jugador.p) : null;
+  // En el andén, con las puertas abiertas delante; arriba, junto a una boca.
+  const { p } = this.jugador, sube = this.enLoHondo && !this.enVia && !!this.trenes?.paraSubir(p);
+  const e = this.zona.id !== 'malasana' ? null : this.enLoHondo ? (sube ? ESTACIONES.find(x => x.id === 'noviciado')! : null) : estacionCerca(p);
   if (e !== this.bocaDicha) this.alMetro?.(this.bocaDicha = e);
  }
 
@@ -2028,7 +2090,7 @@ export class Escena {
  private sigilo(o: Orden): Orden {
   const m = this.aqui(), j = this.jugador, anda = !!(o.dir[0] || o.dir[1]);
   if (this.trepada || this.paso) return QUIETO;
-  const puede = this.modo === 'calle' && !this.atropello && !this.cojera && !this.caida && !this.creacion && !this.pegado && !this.reaparicion && j.estado === 'suelo';
+  const puede = this.modo === 'calle' && !this.atropello && (!this.cojera || this.enVia) /* cojo, de la vía se sale como sea */ && !this.caida && !this.creacion && !this.pegado && !this.reaparicion && j.estado === 'suelo';
   // Vale tanto la reja hacia la que va como la que tiene delante de la cámara.
   const x = puede ? vallaDelante(m, j.p, j.rumbo) ?? vallaDelante(m, j.p, this.calleActual.rumbo) : null;
   if (!!x !== this.juntoAValla) { this.juntoAValla = !!x; this.alValla?.(!!x); }
@@ -2612,6 +2674,7 @@ export class Escena {
   this.vida.destruir();
   this.monumentos.destruir();
   this.bocas?.dispose();
+  this.dibujoTrenes?.dispose();
   this.estacion?.dispose();
   this.quitarMarco();
   this.coche?.dispose();
