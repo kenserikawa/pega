@@ -152,6 +152,11 @@ export const AJUSTES = {
   */
  vigilante: { corre: 8, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
  /**
+  * Los guardias del metro. El de dentro es como el vigilante, más lento (`corre`, `cansado`); si alguien le avisa va a `acude` m/s, mira allí `mira` segundos y durante `avisado` te reconoce con verte.
+  * Los de las entradas suben a `sube` m/s cuando te persiguen a menos de `cerca` metros, no se alejan más de `radio` de la escalera y te cogen a `alcance`; si te ven pintar a `ve` metros, avisan al de dentro.
+  */
+ guardia: { corre: 7.2, cansado: 5.4, acude: 3.4, mira: 6, avisado: 45, sube: 3.6, cerca: 40, radio: 3, alcance: 0.9, ve: 10 },
+ /**
   * Las bicis: se cogen a `alcance` metros. Van a `velocidad` m/s y, corriendo con stamina, a `esprinta`. `rodada`: lo que acelera, frena y pierde sola (m/s²), y lo que
   * gira, `gira` rad/s como mucho y menos cuanto más deprisa (`agarre`, m/s² de lado); `radio`: los metros de la curva más cerrada.
   */

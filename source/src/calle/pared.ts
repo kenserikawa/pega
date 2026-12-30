@@ -3,7 +3,7 @@
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { abierto, areaConSigno } from './formas.ts';
-import { cruzaValla, edificiosAlrededor, edificiosCerca, type Mundo } from './mundo.ts';
+import { cruzaValla, edificiosAlrededor, edificiosCerca, type Mundo, type Pared3 } from './mundo.ts';
 import type { Rayo } from './superficies.ts';
 import { conTam, type ConTam, ladoPoster, type Tam } from './tamano.ts';
 import { LLANO, type Terreno } from './terreno.ts';
@@ -32,16 +32,16 @@ export type Medidas = { ancho: number; alto: number };
 
 /** Un tramo por lado de la planta; la normal hacia fuera, como en geometriaEdificios. Los lados de largo 0 se saltan sin descontar el índice. */
 export function tramos(e: Edificio, terreno: Terreno = LLANO): Tramo[] {
- const anillo = abierto(e.planta);
+ const anillo = abierto(e.planta), { terreno: suyo = terreno, caras = anillo.length } = e as Pared3;
  if (anillo.length < 3) return [];
  const sg = areaConSigno(anillo) >= 0 ? 1 : -1;
  const r: Tramo[] = [];
- for (let i = 0; i < anillo.length; i++) {
+ for (let i = 0; i < Math.min(caras, anillo.length); i++) {
   const a = anillo[i], b = anillo[(i + 1) % anillo.length];
   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
   if (!l) continue;
   // + 0 convierte el -0 en 0.
-  r.push({ edificio: e.id, indice: i, a, b, normal: [(sg * dz) / l + 0, (-sg * dx) / l + 0], largo: l, altura: e.altura, ...(!terreno.llano && { terreno }) });
+  r.push({ edificio: e.id, indice: i, a, b, normal: [(sg * dz) / l + 0, (-sg * dx) / l + 0], largo: l, altura: e.altura, ...(!suyo.llano && { terreno: suyo }) });
  }
  return r;
 }
@@ -97,7 +97,7 @@ export function paredEnRayo(m: Mundo, desde: Punto, { origen: o, dir: d }: Rayo,
    if (t <= 0 || (mejor && t >= mejor.distancia)) continue;
    const x = o[0] + d[0] * t, y = o[1] + d[1] * t, z = o[2] + d[2] * t, dx = b[0] - a[0], dz = b[1] - a[1];
    const k = ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz);
-   if (k < 0 || k > 1 || y > altura + m.terreno.cota(x, z)) continue;
+   if (k < 0 || k > 1 || y > altura + ((e as Pared3).terreno ?? m.terreno).cota(x, z)) continue;
    mejor = { distancia: t, punto: [x, y, z], normal };
   }
  return mejor;
@@ -122,7 +122,7 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
  // Se corre hasta quedar entero en lo que se ve de la pared (con el mismo margen que en las esquinas del tramo).
  const vista = aLaVista(m, mejor, s, lado + 2 * MARGEN), hueco = lado / 2 + MARGEN;
  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) return 'tapada';
- const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1] - m.terreno.cota(p[0], p[1]), lado);
+ const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1] - (mejor.terreno ?? m.terreno).cota(p[0], p[1]), lado);
  return c ? { tramo: mejor, ...c, ...conTam(tam) } : 'no-cabe';
 }
 

@@ -3,7 +3,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
-import { cabeCamara, clave, cruzaValla, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
+import { cabeCamara, clave, cruzaValla, estorbo, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { esMuro } from './soportes.ts';
@@ -74,7 +74,7 @@ function tras(m: Mundo, desde: Punto, sitio: Sitio): boolean {
 
 export function posterAMano(m: Mundo, desde: Punto, tam?: Tam): { sitio: Sitio; metros: number } | null {
  for (const x of aMano(m, desde)) {
-  const sitio = sitioTocado(m, desde, [x.p[0], m.terreno.cota(...x.p) + ALTURA_POSTER, x.p[1]], x.t.normal, tam);
+  const sitio = sitioTocado(m, desde, [x.p[0], (x.t.terreno ?? m.terreno).cota(...x.p) + ALTURA_POSTER, x.p[1]], x.t.normal, tam);
   if (!sitio || typeof sitio === 'string') continue;
   // Al no caber donde se tocó, se corre a lo largo de la pared: que siga estando a mano.
   const { a, b, largo } = sitio.tramo, k = sitio.s / largo;
@@ -211,6 +211,12 @@ export function distanciaPintar(aspecto: number, fov: number, zona: Medidas): nu
  return aspecto > 1.2 ? Math.max(d, A_UN_PASO + (zona.ancho / 2 + A_UN_LADO + MEDIO_CUERPO) / ancho) : d;
 }
 
+/** El primer sitio en que cabe el muñeco, mejor si no es dentro de un banco o un árbol; si ninguno, donde está. */
+function dondeQuepa(m: Mundo, desde: Punto, sitios: Punto[]): Punto {
+ const l = sitios.filter(p => libre(m, p) && !cruzaValla(m, desde, p));
+ return l.find(p => !estorbo(m, p, 0.05)) ?? l[0] ?? [desde[0], desde[1]];
+}
+
 /** La cámara, a dónde mira (el centro de la zona) y dónde se planta el muñeco. `rumbo`: de frente a la pared, hacia donde mira él. */
 export type Puesto = { camara: [number, number, number]; mira: [number, number, number]; rumbo: number; pies: Punto };
 
@@ -222,7 +228,8 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
  const borde = medidas(sitio).ancho / 2, l = borde + A_UN_LADO, z = A_UN_PASO;
- const pies = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)].find(p => libre(m, p) && !cruzaValla(m, desde, p)) ?? [desde[0], desde[1]];
+ const sitios = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)];
+ const pies = dondeQuepa(m, desde, sitios);
  const rumbo = Math.atan2(-n[0], -n[1]), mira: [number, number, number] = [centro[0], centro[1], centro[2]];
  for (const lado of [1, -1]) {
   const [x, y, z] = camaraPintar(distancia, lado), c = en(x, z);
@@ -254,11 +261,7 @@ export function pasoLateral(x: number, mano: number, dt: number): number {
 /** Dónde se planta para pegar un póster: a un paso de la pared y a su izquierda si cabe, para no taparlo; si no cabe en ningún lado, donde está. */
 export function puestoParaPegar(m: Mundo, sitio: Sitio, desde: Punto): Punto {
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
- for (const [x, z] of [[-0.5, 0.5], [-0.5, 0.65], [-0.25, 0.5], [0.5, 0.5], [0.5, 0.65], [0, 0.5], [0, 0.7]]) {
-  const p: Punto = [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
-  if (libre(m, p) && !cruzaValla(m, desde, p)) return p;
- }
- return [desde[0], desde[1]];
+ return dondeQuepa(m, desde, [[-0.5, 0.5], [-0.5, 0.65], [-0.25, 0.5], [0.5, 0.5], [0.5, 0.65], [0, 0.5], [0, 0.7]].map(([x, z]): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z]));
 }
 
 const A_UN_PASO_OBJETO = 0.55, VUELTA = Math.PI / 12;

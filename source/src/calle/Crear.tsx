@@ -73,13 +73,14 @@ export function AvisoPatrulla({ alerta: a }: { alerta: Alerta }) {
 }
 
 /** `que`: puede verte, te ha visto o está llamando. `nota`: de 0 a 1, lo que lleva de darse cuenta. `flecha`: dónde está, en pantalla. */
-export type Testigo = { que: 'cerca' | 'visto' | 'llama'; nota: number; flecha: number };
+export type Testigo = { que: 'cerca' | 'visto' | 'llama'; nota: number; flecha: number; /** En el metro: a quien llaman es al guardia. */ guardia?: boolean };
 const DE_TESTIGO: Record<Testigo['que'], string> = { cerca: 'Alguien puede verte', visto: 'Te han visto', llama: 'Está llamando a la policía' };
 
 export function AvisoTestigo({ testigo: t }: { testigo: Testigo }) {
+ const dice = t.que === 'llama' && t.guardia ? 'Está avisando al guardia' : DE_TESTIGO[t.que];
  return <div className={t.que === 'cerca' ? 'calle-alerta calle-testigo' : 'calle-alerta calle-testigo calle-visto'}>
-  <span className="calle-oculto" role="status">{DE_TESTIGO[t.que]}</span>
-  <span aria-hidden="true"><span className="calle-flecha" style={{ transform: `rotate(${t.flecha}rad)` }}>↑</span> {DE_TESTIGO[t.que]}</span>
+  <span className="calle-oculto" role="status">{dice}</span>
+  <span aria-hidden="true"><span className="calle-flecha" style={{ transform: `rotate(${t.flecha}rad)` }}>↑</span> {dice}</span>
   {t.que === 'cerca' && <span className="calle-viendo" aria-hidden="true"><span style={{ transform: `scaleX(${t.nota})` }} /></span>}
  </div>;
 }

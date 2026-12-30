@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Pegable, Punto } from '../../datos/lib/tipos.ts';
 import type { Escena } from '../calle/escena.ts';
 import { crearMundo } from '../calle/mundo.ts';
+import { crearNoviciado } from '../calle/noviciado.ts';
 import type { Sitio } from '../calle/pared.ts';
 import { ESCULTURAS } from '../calle/soportes.ts';
 import type { SitioObjeto } from '../calle/superficies.ts';
@@ -21,7 +22,7 @@ function montar({ z = 47, y = 1.5, pegables = [] as Pegable[], pared = true, peg
  camara.position.set(55, y, z); camara.lookAt(55, y, 50);
  const ciudad = pared ? [new THREE.Mesh(new THREE.BoxGeometry(10, 9.6, 10).translate(55, 4.8, 55))] : [];
  const tocable = (id: string, d: number | null) => () => (d === null ? null : { id, distancia: d });
- const escena = { modo: 'calle', volando: false, pegando: false, camara, zona, mundo: () => mundo, grafico: { ciudad, terreno: mundo.terreno }, calleActual: { p, rumbo: 0, cabeceo: 0 },
+ const escena = { modo: 'calle', volando: false, pegando: false, camara, zona, mundo: () => mundo, aqui: () => mundo, bajoTierra: false, grafico: { ciudad, terreno: mundo.terreno }, calleActual: { p, rumbo: 0, cabeceo: 0 },
   pegatinas: { tocada: tocable('s1', pegatina) }, posteres: { tocado: tocable('p1', poster) }, piezas: { tocada: () => null }, monumentos: { tocada: () => null as { de: string; punto: THREE.Vector3; distancia: number } | null },
   alPaso: null as ((dt: number) => boolean) | null, avanzarCalle: () => false, despertar() {}, dejarDeMirar() {} };
  const lienzo = Object.assign(new EventTarget(), { setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }) });
@@ -164,4 +165,17 @@ test('pegar: en una escultura, donde da el dedo; con algo delante, no; y de lejo
  m.tocar();
  assert.equal(m.objetos.length, 1);
  assert.match(m.avisos[0], /acércate/);
+});
+test('en el metro: se pega en el muro del andén, y lo de la calle, que está encima, no se toca', () => {
+ for (const [poster, espera] of [[1.5, 'p1'], [9, null]] as const) {
+  const a = montar({ pegables: [farola([76, 40])], pegatina: 1, poster }), n = crearNoviciado(a.escena.grafico.terreno), y = n.y.anden + 1.5;
+  Object.assign(a.escena, { aqui: () => n.mundo, bajoTierra: true, calleActual: { p: [77, 40], rumbo: -Math.PI / 2, cabeceo: 0 } });
+  a.escena.camara.position.set(78, y, 40); a.escena.camara.lookAt(75, y, 40);
+  a.tocar();
+  assert.deepEqual(a.tocados, [espera]); // el póster de delante del muro, sí; el que queda detrás, no
+  a.c.modoPegar = true; a.tocar();
+  assert.equal(a.objetos.length, 0);
+  assert.equal(a.paredes[0].tramo.edificio.split(':')[2], 'anden-oeste');
+  assert.ok(Math.abs(a.paredes[0].y - 1.5) < 1e-6);
+ }
 });

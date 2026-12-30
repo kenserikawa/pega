@@ -3,6 +3,7 @@
 // Pueden ser de mucha gente y estar unas encima de otras: las más cercanas van enteras (cada lienzo son de 3 a 6 MB), las
 // siguientes en pequeño (16 veces menos) y las demás no se dibujan ni gastan memoria.
 import * as THREE from 'three';
+import { esDelMetro } from './noviciado.ts';
 import type { Obra } from './opiniones.ts';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { subirTrozos, type Tarjeta, type Trozo } from './atlas.ts';
@@ -223,7 +224,11 @@ export class Piezas {
   return [...this.obras.values()].filter(o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) <= radio);
  }
 
- ver(desde: Punto | null): void {
+ /** Qué se enseña: lo de la calle, lo del metro o, en la escalera, los dos. */
+ nivel = { calle: true, metro: false };
+
+ ver(desde: Punto | null, nivel = this.nivel): void {
+  if (nivel.calle !== this.nivel.calle || nivel.metro !== this.nivel.metro) { this.nivel = nivel; this.repartidoEn = null; }
   this.desde = desde ? [desde[0], desde[1]] : null;
   const r = this.repartidoEn;
   if (desde && (!r || Math.hypot(desde[0] - r[0], desde[1] - r[1]) > REPARTIR)) {
@@ -327,7 +332,7 @@ export class Piezas {
  /** Metros desde donde se está; infinito si no se enseña ninguna. */
  private aDistancia({ tramo, s, y }: Sitio): number {
   const d = this.desde;
-  if (!d) return Infinity;
+  if (!d || !(esDelMetro(tramo.edificio) ? this.nivel.metro : this.nivel.calle)) return Infinity;
   const { centro } = enMundo(tramo, s, y, 0);
   return Math.hypot(centro[0] - d[0], centro[2] - d[1]);
  }
