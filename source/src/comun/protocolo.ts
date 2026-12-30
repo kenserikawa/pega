@@ -20,9 +20,10 @@ export type DelNavegador =
  | { t: 'firmas'; ids: string[] }
  /** `imagen`: en base64, sin «data:». */
  | { t: 'firma'; id: string; imagen: string }
- | { t: 'marca'; marca: Marca }
+ /** `otra`: ya se había enviado, y lo que dijo el servidor entonces (el `pronto` de su «hecho»), o 0 si no se sabe. Así no vuelve lo borrado. */
+ | { t: 'marca'; marca: Marca; otra?: number }
  /** Varios trazos de una vez, por orden; a cada uno se le contesta por su cuenta. `malas`: los ids de los que no se entienden, y lo pone quien lee. */
- | { t: 'marcas'; marcas: MarcaTrazo[]; malas?: string[] }
+ | { t: 'marcas'; marcas: MarcaTrazo[]; otras?: Record<string, number>; malas?: string[] }
  /** `id`: el de la petición. `de`: el del póster, la pegatina o la pieza. */
  | { t: 'quitar'; id: string; de: string; cuadro: string }
  /** Por dónde se ha ido desde el recorrido anterior. */
@@ -127,7 +128,7 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
   case 'firma': return esId(x.id) && esTexto(x.imagen) ? { t: 'firma', id: x.id, imagen: x.imagen } : null;
   case 'marca': {
    const marca = leerMarca(x.marca);
-   return marca && { t: 'marca', marca };
+   return marca && { t: 'marca', marca, ...(esCuenta(x.otra) && { otra: x.otra }) };
   }
   case 'marcas': {
    if (!Array.isArray(x.marcas) || !x.marcas.length || x.marcas.length > JUNTAS.trazos) return null;
@@ -138,7 +139,8 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
     else if (esObjeto(y) && esId(y.id)) malas.push(y.id);
     else return null;
    }
-   return { t: 'marcas', marcas, ...(malas.length && { malas }) };
+   const otras = esObjeto(x.otras) ? Object.fromEntries(marcas.flatMap(({ id }) => { const n = (x.otras as Record<string, unknown>)[id]; return esCuenta(n) ? [[id, n]] : []; })) : {};
+   return { t: 'marcas', marcas, ...(Object.keys(otras).length && { otras }), ...(malas.length && { malas }) };
   }
   case 'quitar': return esId(x.id) && esId(x.de) && esCuadro(x.cuadro) ? { t: 'quitar', id: x.id, de: x.de, cuadro: x.cuadro } : null;
   default: return null;

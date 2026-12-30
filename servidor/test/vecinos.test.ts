@@ -82,6 +82,11 @@ test('al despertar, con solo lo guardado, sigue igual', () => {
 const conPolicia = (fase: Fase, n = 1) => ({ cada: 2, policia: escribirPolicia({ fase, secreta: false, polis: [], vehiculos: Array.from({ length: n }, (_, id) => ({ id, clase: 'coche', muestras: [{ t: 0, x: 1, y: 0, z: 2, rumbo: 0, gesto: 'con' }] })) }) });
 const huyendo = (cada = 2): Presente => ({ ...nuevo(1, 10, true), huye: true, cada });
 
+test('a quien huye se le cuenta cada 2 s ya desde los 300 m, para que llegue sin retraso', () => {
+ for (const [m, ...toca] of [[299, 2, 2, 4, 0], [100, 2, 2, 4, 0], [301, 10, 10, 10, 0]])
+  assert.deepEqual([0, 50_000, 65_000, 80_000].map(g => ritmoDe(huyendo(), [nuevo(2, 10 + m, true)], g)), toca, `a ${m} m`);
+});
+
 test('quien huye con alguien cerca cuenta por dónde va cada medio segundo; los demás, como siempre', () => {
  for (const [cada, x, gastado, sale] of [[2, 59, 0, 0.5], [2, 61, 0, 2], [0.5, 79, 0, 0.5], [0.5, 81, 0, 2], [2, 59, 49_999, 0.5], [2, 59, 50_000, 2], [0.5, 59, 79_999, 2], [2, 59, 80_000, 0]])
   assert.equal(ritmoDe(huyendo(cada), [nuevo(2, x, true)], gastado), sale, `a ${x - 10} m, con ${gastado}`);

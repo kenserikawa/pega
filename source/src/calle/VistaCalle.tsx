@@ -337,7 +337,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  useEffect(() => {
   if (!menu || red || !miCuenta.dentro) return;
   let vivo = true;
-  void guardadoSinEnviar().then(n => { if (vivo) setGuardadas(n); });
+  void guardadoSinEnviar(miCuenta.id ?? '').then(n => { if (vivo) setGuardadas(n); });
   return () => { vivo = false; };
  }, [menu, red, miCuenta.dentro]);
  const sincro = useSincro(miCuenta, !!red, { local, avisar });

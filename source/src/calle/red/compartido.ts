@@ -8,7 +8,7 @@ import { type ComoQueda, type DelNavegador, type DelServidor, JUNTAS } from '../
 import { type Indice, posicionDe } from '../../comun/sitio.ts';
 import type { Pieza, Trazo } from '../graffiti.ts';
 import type { Pegatina, Poster } from '../guardado.ts';
-import type { Almacen, Pendiente } from './almacen.ts';
+import { type Almacen, type Pendiente, sinEnviar } from './almacen.ts';
 import { type Conexion, type EstadoRed, RELOJ, type Reloj } from './conexion.ts';
 import { Firmas } from './firmas.ts';
 import { cuadroDeId, type EnCola, grupo, idDeMarca, idEnCalle, Mostrado, todas } from './mostrado.ts';
@@ -56,6 +56,10 @@ export function alFotograma(f: () => void, reloj: Reloj = RELOJ): void {
  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(una);
 }
 
+/** Lo que se dice al servidor de lo que ya había salido; undefined si es la primera vez. */
+const otra = (antes: Pendiente | null) => (antes?.enviada || antes?.hecha ? antes.hecha ?? 0 : undefined);
+const conOtra = (n: number | undefined) => (n === undefined ? {} : { otra: n });
+
 export class Compartido {
  alCambiar: (v: Vista) => void = () => {};
  alAvisar: (texto: string) => void = () => {};
@@ -69,6 +73,7 @@ export class Compartido {
  retraso: () => number = () => 0;
  private esperan = new Set<string>();
  private almacen: Almacen;
+ private cuenta: string;
  private conexion: Conexion;
  private zona: Indice;
  private reloj: Reloj;
@@ -124,8 +129,10 @@ export class Compartido {
  private porSoltar: string[] = [];
  private guardado: unknown = null;
 
- constructor(almacen: Almacen, conexion: Conexion, zona: Indice, { reloj = RELOJ, fotograma = alFotograma }:
- { reloj?: Reloj; fotograma?: (f: () => void) => void } = {}) {
+ /** `cuenta`: la de quien juega. Lo que dejó pendiente otra en este navegador espera a que vuelva la suya. */
+ constructor(almacen: Almacen, conexion: Conexion, zona: Indice, { reloj = RELOJ, fotograma = alFotograma, cuenta = '' }:
+ { reloj?: Reloj; fotograma?: (f: () => void) => void; cuenta?: string } = {}) {
+  this.cuenta = cuenta;
   this.almacen = almacen;
   this.conexion = conexion;
   this.zona = zona;
@@ -157,7 +164,7 @@ export class Compartido {
 
  /** Se ve ya; la promesa acaba cuando está guardada. `imagen`: la firma como data URL, si es póster o pegatina. */
  async marcar(m: Marca, imagen?: string): Promise<void> {
-  const e = this.enCola({ orden: this.siguiente(), id: m.id, marca: m });
+  const e = this.enCola({ orden: this.siguiente(), id: m.id, marca: m, ...this.deMi() });
   if (!e) return this.alAvisar(TEXTOS.sitio);
   if (this.cola.some(x => x.p.id === m.id)) return;
   const firma = firmaDe(e.p), mia = idEnCalle(e.cuadro, m.id);
@@ -180,7 +187,7 @@ export class Compartido {
  async quitar(id: string, aunqueNoSeVea = false): Promise<void> {
   const cuadro = cuadroDeId(id), de = idDeMarca(id);
   // entra ya en la cola, en su sitio: lo que se ponga ahí a partir de ahora va detrás, y se queda
-  const q: EnCola = { p: { orden: this.siguiente(), id: 'q' + idMarca('p').slice(1), quitar: de, cuadro }, cuadro, de, duda: true };
+  const q: EnCola = { p: { orden: this.siguiente(), id: 'q' + idMarca('p').slice(1), quitar: de, cuadro, ...this.deMi() }, cuadro, de, duda: true };
   const anterior = (x: EnCola) => x.cuadro === cuadro && x.de === de && x.p.orden < q.p.orden;
   this.cola.push(q);
   this.cambio(cuadro);
@@ -202,6 +209,8 @@ export class Compartido {
   this.enviar();
   await this.fila;
  }
+
+ private deMi() { return this.cuenta ? { cuenta: this.cuenta } : {}; }
 
  private siguiente(): number { return this.orden = Math.max(this.orden + 1, this.reloj.ahora()); }
 
@@ -258,7 +267,7 @@ export class Compartido {
   this.servidor = servidor;
   for (const id of mias) this.mias.add(id);
   for (const p of pendientes) {
-   if (this.cola.some(e => e.p.id === p.id)) continue;
+   if (this.cola.some(e => e.p.id === p.id) || (p.cuenta && p.cuenta !== this.cuenta)) continue;
    const e = this.enCola(p);
    if (e) this.cola.push(e);
    else void this.conAlmacen(a => a.quitarPendiente(p.id)); // ya no cabe en la zona
@@ -329,7 +338,7 @@ export class Compartido {
   this.enviar(); // las firmas que falten se piden cuando ya se sabe cuáles son todas
   this.alCambiar({
    posters, pegatinas, piezas, firmas: this.firmas.todas(), calles: this.calles, crew: this.crew, estado: this.estado, gente: this.gente,
-   pendientes: this.cola.length, esperandoCupo: this.esperandoCupo(),
+   pendientes: this.cola.filter(e => sinEnviar(e.p)).length, esperandoCupo: this.esperandoCupo(),
   });
  }
 
@@ -420,8 +429,9 @@ export class Compartido {
   const siguen = await this.conAlmacen(a => Promise.all(lista.map(e => a.sigue(e.p.id, true))));
   if (turno !== this.turno) return;
   const salen = lista.filter((e, i) => siguen[i] && this.cola.includes(e)), marcas = salen.map(e => (e.p as { marca: MarcaTrazo }).marca);
+  const otras = Object.fromEntries(lista.flatMap((e, i) => { const n = otra(siguen[i]); return n === undefined ? [] : [[e.p.id, n]]; }));
   for (const e of salen) e.p.enviada = true;
-  const fuera = salen.length > 0 && this.conexion.enviar(marcas.length > 1 ? { t: 'marcas', marcas } : { t: 'marca', marca: marcas[0] });
+  const fuera = salen.length > 0 && this.conexion.enviar(marcas.length > 1 ? { t: 'marcas', marcas, ...(Object.keys(otras).length && { otras }) } : { t: 'marca', marca: marcas[0], ...conOtra(otras[marcas[0].id]) });
   if (fuera) {
    this.enVuelo.set('trazos', new Set(salen.map(e => e.p.id)));
    this.proximos = this.ahorro && this.reloj.ahora() + this.ahorro;
@@ -444,7 +454,7 @@ export class Compartido {
   const esta = this.cola.includes(e);
   if (esta && sigue) {
    if (entera) e.p.enviada = true;
-   if (this.conexion.enviar(m)) return;
+   if (this.conexion.enviar(m.t === 'marca' ? { ...m, ...conOtra(otra(sigue)) } : m)) return;
   }
   this.enVuelo.delete(clase);
   if (esta && !sigue) this.confirmar(e, null);
@@ -580,6 +590,12 @@ export class Compartido {
     this.porAsegurar.delete(id);
     this.porSoltar.push(id);
    }
+   void this.conAlmacen(async a => {
+    for (const x of await a.pendientes()) {
+     const y = 'marca' in x && x.orden < p.orden && this.enCola(x);
+     if (y && y.cuadro === e.cuadro && y.de === e.de) await a.quitarPendiente(x.id);
+    }
+   });
    this.confirmar(e, m.novedad);
    return this.volcar();
   }
@@ -636,8 +652,11 @@ export class Compartido {
  /** Hecho. Deja de estar pendiente en el mismo cambio en que entra en el cuadro, para que no parpadee. */
  private confirmar(e: EnCola, novedad: Extract<DelServidor, { t: 'hecho' }>['novedad'], pronto?: number) {
   this.dejar(e);
-  if (pronto !== undefined) this.porAsegurar.set(e.p.id, { e, n: pronto });
-  else this.soltar(e.p.id);
+  if (pronto !== undefined) {
+   e.p.hecha = pronto;
+   this.porAsegurar.set(e.p.id, { e, n: pronto });
+   void this.conAlmacen(a => a.hecha(e.p.id, pronto));
+  } else this.soltar(e.p.id);
   // borrado, ya no hay que seguir enseñando lo que se confirmó antes
   if ('quitar' in e.p) this.confirmadas = this.confirmadas.filter(x => x.cuadro !== e.cuadro || x.de !== e.de);
   if (novedad && this.avanza(e.cuadro, novedad)) return this.sabido(e.cuadro);

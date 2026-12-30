@@ -95,9 +95,16 @@ type Abierto = {
  tapadas: Puesta[];
  /** Los trazos de después de `hasta` que no tienen fila propia: los de su fila en `lotes` y, al final, los que están por guardar. */
  lote: DeLote[];
+ /** Todo lo que se ha quitado aquí, si ha hecho falta leerlo: las marcas, y por autor y pieza, la n del último borrado. */
+ quitas?: Quitas;
  /** Lo que ocupa en memoria, y lo que ocuparía hecho (sin las tapadas), en caracteres. */
  peso: number; texto: number;
 };
+type Quitas = { ids: Set<string>; piezas: Map<string, number> };
+function sumarQuita(q: Quitas, n: number, de: string, autor: string, quita: string[]) {
+ for (const id of quita) q.ids.add(id);
+ if (de) q.piezas.set(`${autor} ${de}`, Math.max(n, q.piezas.get(`${autor} ${de}`) ?? 0));
+}
 type DeLote = { n: number; autor: string; fecha: number; marca: Marca };
 type Puesta = { autor: string; n: number; marca: Marca };
 /** Lo gastado hoy, y qué día se repasaron las firmas. */
@@ -156,6 +163,8 @@ export class Barrio {
  /** Lo repartido que aún no está en la base: en qué cuadros, desde qué n, cuánto y de quién. Se guarda todo a la vez. */
  private porGuardar = { cuadros: new Set<string>(), desde: 0, trazos: 0, letras: 0, autores: new Set<string>() };
  private alarma: unknown = null;
+ /** La última vez no se pudo guardar en grupo: hasta que se pueda, cada trazo se guarda antes de aceptarlo, y si falla solo espera su autor. */
+ private probar = false;
  /** Lo que se acaba de guardar, por decir a sus autores. */
  private guardado: { hasta: number; autores: Set<string> } | null = null;
 
@@ -346,13 +355,13 @@ export class Barrio {
    case 'firma': return this.enviar(c, await this.guardarFirma(autor, m.id, m.imagen));
    case 'marca':
     this.avisarAhorro(c);
-    return this.contestar(c, this.marcar(autor, m.marca, c.ficha.crew));
+    return this.contestar(c, this.marcar(autor, m.marca, c.ficha.crew, m.otra));
    case 'marcas':
     this.avisarAhorro(c);
     for (const id of m.malas ?? []) this.enviar(c, { t: 'no', id, motivo: 'formato' });
     for (const marca of m.marcas) {
      if (this.estado(c).expulsada) return;
-     try { this.contestar(c, this.marcar(autor, marca, c.ficha.crew)); } catch (error) { this.masTarde(c, marca.id, error); }
+     try { this.contestar(c, this.marcar(autor, marca, c.ficha.crew, m.otras?.[marca.id])); } catch (error) { this.masTarde(c, marca.id, error); }
     }
     return;
    case 'quitar': return this.contestar(c, this.quitar(autor, m.id, m.de, m.cuadro));
@@ -403,6 +412,9 @@ export class Barrio {
   const servidor = this.quienSoy(); // si falla la base, que vuelva a conectar
   if (this.estado(c).expulsada) return;
   c.ficha.autor = autor;
+  // si ya está dentro con otra conexión, su cuenta de trazos es la misma
+  const suya = this.dentro().find(x => x.ficha.autor === autor && x.ficha.trazos);
+  if (suya) c.ficha.trazos = suya.ficha.trazos;
   c.guardarFicha();
   this.enviar(c, { t: 'hola', servidor });
   this.avisarAhorro(c);
@@ -486,7 +498,7 @@ export class Barrio {
   if (duenas) for (const una of this.dentro()) if (una.ficha.crew) this.enviar(una, { t: 'calles', todas: false, duenas });
  }
 
- private marcar(autor: string, marca: Marca, crew?: string): Resultado {
+ private marcar(autor: string, marca: Marca, crew?: string, otra?: number): Resultado {
   const { id } = marca, no = (motivo: string): Resultado => ({ respuesta: { t: 'no', id, motivo } });
   const p = posicionDe(this.zona, marca);
   if (!p) return no('sitio');
@@ -495,6 +507,7 @@ export class Barrio {
    const a = this.abrir(cuadro), ya = a.deQuien.get(id);
    if (ya) return ya.autor === autor ? { respuesta: this.conPronto(hecho, ya.n) } : no('ajena');
    if (a.tapadas.some(t => t.marca.id === id && t.autor === autor)) return { respuesta: hecho }; // llegó, y ya no cabe: que no vuelva a entrar
+   if (otra !== undefined && this.seFue(cuadro, a, autor, marca, otra)) return { respuesta: hecho };
    if (marca.tipo === 'trazo') {
     const otro = a.vivo.trazos.find(t => t.pieza === marca.pieza);
     if (otro && !mismoSitio(otro, marca)) return no('pieza');
@@ -520,7 +533,7 @@ export class Barrio {
    });
    if (marca.tipo !== 'trazo') { if (a.sueltas.length >= SUELTAS) this.rehacer(cuadro, a); }
    // las calles dicen qué piezas cuentan: no pueden ir por delante de sus trazos
-   else if (cuenta || this.tocadas.size || this.porGuardar.trazos >= GUARDAR.trazos || this.porGuardar.letras >= GUARDAR.letras) this.volcar();
+   else if (cuenta || this.tocadas.size || this.probar || this.porGuardar.trazos >= GUARDAR.trazos || this.porGuardar.letras >= GUARDAR.letras) this.volcar();
    const queda = this.conPronto(hecho, novedad.n);
    return { respuesta: cuenta ? { ...queda, calle: this.comoQueda(cuenta) } : queda, reparto: { cuadro, novedad, antes }, duenas: c };
   });
@@ -537,11 +550,11 @@ export class Barrio {
    quita.push(m.marca.id);
   }
   const novedad = { n: this.siguiente(), quita };
-  this.apuntar(cuadro, novedad.n, 'quita', '', '', JSON.stringify({ quita }));
+  this.apuntarQuita(cuadro, a, novedad.n, '', '', quita);
   for (const id of quita) a.deQuien.delete(id);
   aplicar(a.vivo, novedad);
   a.n = novedad.n;
-  this.rehacer(cuadro, a);
+  this.rehacer(cuadro, a, true);
   return novedad;
  }
 
@@ -559,7 +572,7 @@ export class Barrio {
     return { respuesta: hecho };
    }
    const novedad = { n: this.siguiente(), quita: mias.map(m => m.id) };
-   this.apuntar(cuadro, novedad.n, 'quita', de, autor, JSON.stringify({ quita: novedad.quita }));
+   this.apuntarQuita(cuadro, a, novedad.n, de, autor, novedad.quita);
    for (const m of novedad.quita) {
     this.sql.exec('UPDATE marcas SET datos = NULL WHERE cuadro = ? AND n = ?', cuadro, a.deQuien.get(m)!.n);
     a.deQuien.delete(m);
@@ -575,6 +588,21 @@ export class Barrio {
  private apuntar(cuadro: string, n: number, tipo: string, id: string, autor: string, datos: string) {
   this.sql.exec('INSERT INTO marcas (cuadro, n, tipo, id, autor, fecha, datos) VALUES (?, ?, ?, ?, ?, ?, ?)',
    cuadro, n, tipo, id, autor, this.opciones.ahora(), datos);
+ }
+
+ private apuntarQuita(cuadro: string, a: Abierto, n: number, de: string, autor: string, quita: string[]) {
+  this.apuntar(cuadro, n, 'quita', de, autor, JSON.stringify({ quita }));
+  if (a.quitas) sumarQuita(a.quitas, n, de, autor, quita);
+ }
+
+ /** Una marca que se reenvía y que ya estuvo y se quitó, o que es de una pieza que su autor borró después de hacerla. Lo quitado se lee solo si hace falta. */
+ private seFue(cuadro: string, a: Abierto, autor: string, marca: Marca, n: number): boolean {
+  if (!a.quitas) {
+   a.quitas = { ids: new Set(), piezas: new Map() };
+   for (const f of this.sql.exec("SELECT n, id, autor, datos FROM marcas WHERE cuadro = ? AND tipo = 'quita' AND datos IS NOT NULL", cuadro))
+    sumarQuita(a.quitas, Number(f.n), String(f.id), String(f.autor), (JSON.parse(String(f.datos)) as { quita: string[] }).quita);
+  }
+  return a.quitas.ids.has(marca.id) || (n > 0 && n < (a.quitas.piezas.get(`${autor} ${grupo(marca)}`) ?? 0));
  }
 
  private conPronto(hecho: Extract<DelServidor, { t: 'hecho' }>, n: number): Extract<DelServidor, { t: 'hecho' }> {
@@ -614,7 +642,7 @@ export class Barrio {
    if (a.sueltas.length >= SUELTAS) this.rehacer(k, a);
    else this.ponerLote(k, a.lote[a.lote.length - 1].n, a.lote);
   }
-  this.guardado = { hasta: this.n, autores };
+  this.guardado = { hasta: this.n, autores: new Set([...this.guardado?.autores ?? [], ...autores]) }; // en una escritura puede haber dos
   this.vaciar();
  }
 
@@ -643,11 +671,12 @@ export class Barrio {
    this.aligerar();
    const { guardado } = this;
    this.guardado = null;
+   if (guardado) this.probar = false;
    if (guardado) for (const c of this.dentro()) if (guardado.autores.has(c.ficha.autor!)) this.enviar(c, { t: 'guardado', hasta: guardado.hasta });
    return r;
   } catch (error) {
    this.guardado = null;
-   if (habia) this.abandonar(); else this.vaciar();
+   if (habia) { this.probar = true; this.abandonar(); } else this.vaciar();
    if (cuadro !== null) this.abiertos.delete(cuadro);
    this.n = this.tope = 0;
    this.calles = null;
@@ -850,7 +879,7 @@ export class Barrio {
  }
 
  /** Guarda el cuadro como está ahora, borra las filas de lo tapado y deja de tener novedades sueltas. */
- private rehacer(k: string, a: Abierto) {
+ private rehacer(k: string, a: Abierto, apuntadas = false) {
   const conAutor = <T extends { id: string }>(lista: T[]) => lista.map(m => ({ ...m, autor: a.deQuien.get(m.id)!.autor }));
   // solo ASCII: cada carácter es un byte y se puede cortar por cualquier sitio
   const texto = JSON.stringify({ posters: conAutor(a.vivo.posters), pegatinas: conAutor(a.vivo.pegatinas), trazos: conAutor(a.vivo.trazos) })
@@ -861,6 +890,9 @@ export class Barrio {
     k, i, a.n, texto.slice(i * PARTE, (i + 1) * PARTE));
   this.sql.exec('DELETE FROM cuadros WHERE cuadro = ? AND parte >= ?', k, partes);
   for (const { n } of a.tapadas) this.sql.exec('DELETE FROM marcas WHERE cuadro = ? AND n = ?', k, n);
+  // las que han salido por un tope y no por un borrado, para que tampoco vuelvan; en el sitio de una de ellas
+  const salen = apuntadas ? [] : a.tapadas.map(t => t.marca.id);
+  if (salen.length) this.apuntarQuita(k, a, a.tapadas[0].n, '', '', salen);
   if (a.lote.length) this.ponerLote(k, a.n, []);
   a.lote = [];
   a.hasta = a.n;
@@ -910,8 +942,9 @@ export class Barrio {
  private aligerar() {
   let peso = 0;
   for (const a of this.abiertos.values()) peso += a.peso;
+  const ultimo = [...this.abiertos.keys()].at(-1);
   for (const [k, a] of this.abiertos) {
-   if (peso <= EN_MEMORIA || this.abiertos.size === 1) return;
+   if (peso <= EN_MEMORIA || k === ultimo) return;
    if (this.porGuardar.cuadros.has(k)) continue; // lo suyo solo está aquí
    this.abiertos.delete(k);
    peso -= a.peso;

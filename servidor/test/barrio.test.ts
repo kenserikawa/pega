@@ -840,6 +840,72 @@ test('el tope de trazos sobrevive a dormirse y a reconectar, y con dos conexione
  assert.equal(await hastaElTope(await ana.vuelve().entra()), 500);
 });
 
+test('abrir otra conexión antes de cerrar la primera no estrena cupo de trazos', async () => {
+ const m = new Mundo();
+ let c = await m.cliente().entra(), total = 0;
+ for (let v = 0; v < 3; v++) {
+  total += await hastaElTope(c);
+  const otra = await c.vuelve().entra();
+  c.sale();
+  c = otra;
+ }
+ assert.equal(total, 1500);
+});
+
+test('un cuadro recién abierto no se suelta aunque los demás estén por guardar', async () => {
+ const m = new Mundo(), relleno = 'x'.repeat(8 * 2 ** 20 - 6000);
+ for (let i = 0; i < 7; i++) m.base.exec('INSERT INTO cuadros VALUES (?, 0, 1, ?)', `${i},0`, `{"posters":[],"pegatinas":[],"trazos":[],"x":"${relleno}"}`);
+ m.base.exec("INSERT INTO ajustes VALUES ('n', '1')");
+ const zona = indiceDe({ edificios: Array.from({ length: 7 }, (_, i) => edificio(`e${i}`, caja4(10 + 200 * i, 10, 110 + 200 * i, 110))), pegables: [] });
+ Object.assign(m.barrio, { zona });
+ Object.assign((m.barrio as unknown as { opciones: object }).opciones, { maxCuadro: 20 * 2 ** 20 });
+ const c = await m.cliente().entra(), hechos: string[] = [];
+ for (const i of [0, 1, 2, 3, 4, 5, 6, 6]) { const t = trazo(idMarca('g'), { edificio: `e${i}` }); assert.equal((await c.marca(t))?.t, 'hecho'); hechos.push(t.id); }
+ m.pasa(31_000);
+ const todo = m.base.exec('SELECT datos FROM lotes').map(f => String(f.datos)).join('');
+ assert.deepEqual([c.cerrada, hechos.filter(id => !todo.includes(id))], [false, []]);
+});
+
+test('si no se puede guardar, se corta una sola vez: después cada trazo espera por su cuenta y los demás siguen', async t => {
+ callar(t);
+ const m = new Mundo(), ana = await m.cliente().entra(A);
+ await ana.marca(trazo(idMarca('g')));
+ const exec = m.base.exec.bind(m.base);
+ let falla = true;
+ m.base.exec = (sql, ...v) => { if (falla && /INTO lotes/.test(sql)) throw new Error('disco'); return exec(sql, ...v); };
+ m.pasa(31_000);
+ assert.equal(ana.cerrada, true);
+ ana.sale();
+ const otra = await ana.vuelve().entra(A), berta = await m.cliente().entra(A);
+ for (let i = 0; i < 2; i++) { assert.equal((await otra.marca(trazo(idMarca('g'))))?.t, 'cupo'); m.pasa(31_000); }
+ assert.deepEqual([otra.cerrada, berta.cerrada], [false, false]);
+ falla = false;
+ assert.equal((await otra.marca(trazo(idMarca('g'))))?.pronto, undefined, 'el primero se guarda ya');
+ assert.ok((await otra.marca(trazo(idMarca('g'))) as { pronto?: number }).pronto, 'y desde ahí, otra vez en grupo');
+});
+
+test('lo que se quitó no vuelve al reenviarlo, ni tras rehacer el cuadro; lo que nunca llegó, sí entra', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), pieza = idMarca('g'), t = trazo(pieza), nuevo = trazo(pieza);
+ const n = ((await ana.marca(t)) as { pronto: number }).pronto;
+ await ana.quita(pieza);
+ m.reiniciar();
+ const otra = await ana.vuelve().entra(A);
+ for (const [marca, ya, quedan] of [[t, 0, 0], [t, n, 0], [trazo(pieza), n, 0], [nuevo, 0, 1]] as const) {
+  otra.olvidar();
+  await otra.manda({ t: 'marca', marca, otra: ya });
+  assert.deepEqual([otra.mensajes[0].t, (await deCero(m)).trazos.length], ['hecho', quedan]);
+ }
+ // lo que sale por el tope de la pieza tampoco
+ const g = idMarca('g'), primero = trazo(g, { s: 20 });
+ await otra.marca(primero);
+ for (let i = 0; i < LIMITES.porPieza + 60; i++) await otra.marca(trazo(g, { s: 20 }));
+ m.reiniciar();
+ const tarde = await ana.vuelve().entra(A);
+ await tarde.manda({ t: 'marca', marca: primero, otra: 0 });
+ const quedan = (await deCero(m)).trazos.filter(x => x.pieza === g);
+ assert.deepEqual([quedan.length, quedan.some(x => x.id === primero.id)], [LIMITES.porPieza, false]);
+});
+
 test('firmas: 5 por día', async () => {
  const m = new Mundo(), autor = await m.cliente().entra();
  for (let i = 0; i < 5; i++) await autor.conFirma(png(256, 100, i));

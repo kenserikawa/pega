@@ -36,7 +36,8 @@ export function ritmoDe(yo: Presente, otros: readonly Presente[], gastado: numbe
  // si se huye, que se vea casi en el sitio: así se puede ayudar
  if (yo.huye && v.some(o => (distancia(yo, o) ?? Infinity) <= (yo.cada === DEPRISA ? SE_ALEJA_CM : AL_LADO_CM))) return gastado < DESPACIO ? DEPRISA : 2;
  const cerca = v.some(o => (distancia(yo, o) ?? 0) <= (yo.cada >= 4 ? CERCA_CM : DEJA_CERCA_CM));
- if (cerca) return gastado < MAS_DESPACIO ? 2 : 4;
+ // a quien huye se le empieza a ver bien antes de que llegue: el retraso baja poco a poco, y para ayudarle o hacer de cebo tiene que ser corto
+ if (cerca || yo.huye) return gastado < MAS_DESPACIO ? 2 : 4;
  return gastado < DESPACIO ? 4 : 10;
 }
 
