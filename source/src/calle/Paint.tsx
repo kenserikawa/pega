@@ -1,5 +1,6 @@
 // El Paint de la firma (recuperado del mapa 2D): lienzo de 512 × 512 px que se muestra al tamaño que quepa,
 // siete colores y color libre, pincel, goma, deshacer (24 pasos), borrar todo y grosor. La firma será el póster.
+import { COLORES, NOMBRES } from './paleta.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { LIMITES } from '../comun/marcas.ts';
 import { MAX_IMAGEN } from './guardado.ts';
@@ -7,8 +8,7 @@ import { MAX_IMAGEN } from './guardado.ts';
 export const LADO_LIENZO = 512;
 /** El grosor se elige como en el lienzo de 220 px del 2D y se escala al de 512. */
 const ESCALA = LADO_LIENZO / 220;
-export const COLORES = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3'];
-export const NOMBRES = ['Negro', 'Crema', 'Lima', 'Coral', 'Violeta', 'Menta', 'Azul'];
+export { COLORES, NOMBRES };
 const PASOS = 24;
 
 /**

@@ -9,7 +9,7 @@ test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y
  assert.deepEqual(['e', 'f', 'Delete', 'r', '1'].map(k => accionDe(k, 'calle')), ['pegar', 'pintar', 'quitar', null, null]);
  assert.deepEqual(['e', 'Enter', 'r', 't', 'Escape', 'f', 'm'].map(k => accionDe(k, 'apuntar')), ['pegar-aqui', 'pegar-aqui', 'firma', 'tamano', 'cancelar', null, null]);
  assert.deepEqual(['q', 'e', 'z', 'x', 'f', 'Escape', 'm'].map(k => accionDe(k, 'crear')), ['color-antes', 'color-despues', 'fino', 'grueso', 'cancelar', 'cancelar', null]);
- assert.deepEqual(['1', '7', '0', '8'].map(k => accionDe(k, 'crear')), [{ color: 0 }, { color: 6 }, null, null]);
+ assert.deepEqual(['1', '8', '0', '9'].map(k => accionDe(k, 'crear')), [{ color: 0 }, { color: 7 }, null, null]);
  assert.deepEqual(['m', 'e'].map(k => accionDe(k, 'aire')), ['mapa', null]);
  for (const c of ['calle', 'apuntar', 'crear', 'aire'] as const) for (const k of ['w', 'a', 's', 'd', ' ', 'Shift', 'ArrowUp', 'ArrowLeft']) assert.equal(accionDe(k, c), null, `${c} ${k}`);
 });

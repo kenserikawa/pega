@@ -9,3 +9,6 @@ export const PRIVADO = CANTO;
 export const AMARILLO = '#ffd23f', NEGRO = '#16151c';
 /** El cristal de ventanas y escaparates: oscuro, con un poco de cielo reflejado. */
 export const CRISTAL = '#18234f', CIELO = '#5d74c4';
+/** Los botes de spray, para «Pintar», el cuaderno y la firma. */
+export const COLORES = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3', '#2fb457'];
+export const NOMBRES = ['Negro', 'Crema', 'Lima', 'Coral', 'Violeta', 'Menta', 'Azul', 'Verde'];
