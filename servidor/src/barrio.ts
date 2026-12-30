@@ -29,7 +29,9 @@ export type Ficha = { autor: string | null; cuadros: string[]; ip: string;
  /** Si se le ve por la calle: null hasta que dice dónde está, o si ya hay demasiada gente. */
  presente: Presente | null;
  /** Las filas que ha hecho leer en esa hora. */
- leido?: { hora: number; filas: number } };
+ leido?: { hora: number; filas: number };
+ /** Los trazos de su autor en esa hora, también los de sus otras conexiones. A la base van al irse: escribirlos con cada uno costaría más que guardarlos. */
+ trazos?: { hora: number; van: number } };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
 type Opciones = { clave: string | null; ahora: () => number; conexiones: () => Conexion[];
@@ -237,6 +239,7 @@ export class Barrio {
   if (e.cerrada) return;
   e.cerrada = true;
   if (!c.ficha.autor) return;
+  this.apuntarTrazos(c.ficha);
   this.contarGente();
   if (c.ficha.presente) this.animar(repartir);
   if (this.dentro().length) return;
@@ -472,7 +475,7 @@ export class Barrio {
    const datos = JSON.stringify(marca);
    const max = this.opciones.maxCuadro ?? MAX_CUADRO, ocupa = datos.length + SOBRE;
    if (ocupa > max * (1 - HUECO)) return no('lleno');
-   const espera = this.agotadas('escritas') || this.gastar(autor, marca.tipo === 'trazo' ? 'trazos' : 'pegar', cuenta !== null);
+   const espera = this.agotadas('escritas') || (marca.tipo === 'trazo' ? this.gastarTrazo(autor, cuenta !== null) : this.gastar(autor, 'pegar'));
    if (espera) return { respuesta: { t: 'cupo', id, espera } };
    const antes = a.texto + ocupa > max ? this.hacerSitio(cuadro, a, max * (1 - HUECO) - ocupa) : undefined;
    if (marca.tipo !== 'trazo') this.volcar();
@@ -732,13 +735,42 @@ export class Barrio {
  }
 
  /** Gasta uno del cupo del autor y devuelve 0; si no le queda, no gasta y devuelve los segundos que faltan. */
- private gastar(autor: string, que: 'pegar' | 'trazos' | 'firmas', pieza = false): number {
+ private gastar(autor: string, que: 'pegar' | 'firmas'): number {
   const ahora = this.opciones.ahora(), cupo = this.cupo(autor), { hora, dia } = cupo;
   if (cupo[que] >= LIMITES[que]) return Math.ceil(((que === 'firmas' ? (dia + 1) * DIA : (hora + 1) * HORA) - ahora) / 1000);
   cupo[que]++;
-  if (pieza) cupo.piezas = (cupo.piezas ?? 0) + 1;
-  this.sql.exec('INSERT INTO autores (autor, cupo, vetado) VALUES (?, ?, 0) ON CONFLICT (autor) DO UPDATE SET cupo = excluded.cupo', autor, JSON.stringify(cupo));
+  this.ponerCupo(autor, cupo);
   return 0;
+ }
+
+ private ponerCupo(autor: string, cupo: Cupo) {
+  this.sql.exec('INSERT INTO autores (autor, cupo, vetado) VALUES (?, ?, 0) ON CONFLICT (autor) DO UPDATE SET cupo = excluded.cupo', autor, JSON.stringify(cupo));
+ }
+
+ /** Como `gastar`, sin escribir en la base, salvo si termina una `pieza` que cuenta. */
+ private gastarTrazo(autor: string, pieza: boolean): number {
+  const ahora = this.opciones.ahora(), hora = Math.floor(ahora / HORA), suyas = this.dentro().filter(c => c.ficha.autor === autor);
+  const apuntados = suyas.flatMap(({ ficha: { trazos } }) => (trazos?.hora === hora ? [trazos.van] : []));
+  const van = apuntados.length ? Math.max(...apuntados) : this.cupo(autor).trazos;
+  if (van >= LIMITES.trazos) return Math.ceil(((hora + 1) * HORA - ahora) / 1000);
+  for (const c of suyas) {
+   c.ficha.trazos = { hora, van: van + 1 };
+   c.guardarFicha();
+  }
+  if (pieza) {
+   const cupo = this.cupo(autor);
+   this.ponerCupo(autor, { ...cupo, piezas: (cupo.piezas ?? 0) + 1 });
+  }
+  return 0;
+ }
+
+ /** Al irse su última conexión, para que volver a entrar no estrene cupo. No lanza nunca. */
+ private apuntarTrazos({ autor, trazos }: Ficha) {
+  if (!autor || trazos?.hora !== Math.floor(this.opciones.ahora() / HORA) || this.dentro().some(c => c.ficha.autor === autor)) return;
+  try {
+   const cupo = this.cupo(autor);
+   if (trazos.van > cupo.trazos) this.ponerCupo(autor, { ...cupo, trazos: trazos.van });
+  } catch { /* se le perdonan: lo que ha pintado ya está */ }
  }
 
  /** El cuadro, de la memoria o de la base: el hecho y, encima, las filas de después. */

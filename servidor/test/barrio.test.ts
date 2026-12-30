@@ -188,12 +188,12 @@ async function deCero(m: Mundo, k = A): Promise<Cuadro> {
  return c.cuadro(k);
 }
 
-/** `cuantos` trazos en una pieza, cambiando de autor cada 300 para no agotar el cupo. */
+/** `cuantos` trazos en una pieza, cambiando de autor cada 300: hay pruebas que cuentan con que sean varios. */
 async function pintar(m: Mundo, pieza: string, cuantos: number, mas: Partial<MarcaTrazo> = {}): Promise<{ autor: Cliente; trazos: MarcaTrazo[] }> {
  const trazos = Array.from({ length: cuantos }, () => trazo(pieza, mas));
  let autor!: Cliente;
  for (const [i, t] of trazos.entries()) {
-  if (i % LIMITES.trazos === 0) autor = await m.cliente().entra(A);
+  if (i % 300 === 0) autor = await m.cliente().entra(A);
   assert.equal((await autor.marca(t))?.t, 'hecho');
  }
  return { autor, trazos };
@@ -772,14 +772,45 @@ test('el póster 11 de la hora espera', async () => {
  assert.equal((await ana.marca(once))?.t, 'hecho');
 });
 
-test('trazos: 300 por hora; firmas: 5 por día', async () => {
- const m = new Mundo(), pieza = idMarca('g');
- const { autor } = await pintar(m, pieza, 300);
- const r = await autor.marca(trazo(pieza));
- assert.ok(r?.t === 'cupo' && r.espera > 0 && r.espera <= 3600);
- m.ahora += r.espera * 1000;
- assert.equal((await autor.marca(trazo(pieza)))?.t, 'hecho');
+/** Pinta en piezas nuevas de 40 hasta que le digan que espere: cuántos ha podido. */
+async function hastaElTope(c: Cliente, mas = 2000): Promise<number> {
+ let pieza = '';
+ for (let i = 0; i < mas; i++) {
+  if (i % 40 === 0) pieza = idMarca('g');
+  const r = await c.marca(trazo(pieza));
+  c.olvidar();
+  if (r?.t !== 'cupo') continue;
+  assert.ok(r.espera > 0 && r.espera <= 3600);
+  return i;
+ }
+ return mas;
+}
 
+test('1.500 trazos por hora, y a la siguiente otra vez', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra();
+ assert.equal(LIMITES.trazos, 1500);
+ assert.equal(await hastaElTope(ana), 1500);
+ m.ahora = Math.ceil(m.ahora / HORA) * HORA;
+ assert.equal((await ana.marca(trazo(idMarca('g'))))?.t, 'hecho');
+});
+
+test('el tope de trazos sobrevive a dormirse y a reconectar, y con dos conexiones es uno solo', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra();
+ await hastaElTope(ana, 500);
+ m.base.exec('UPDATE autores SET cupo = cupo'); // no hay nada que perder: aún no se ha apuntado
+ assert.equal(m.base.cuenta('autores'), 0, 'pintar no escribe en autores');
+ m.despertar();
+ const otra = await ana.vuelve().entra();
+ await hastaElTope(otra, 500);
+ ana.sale();
+ assert.equal(m.base.cuenta('autores'), 0, 'le queda otra conexión');
+ otra.sale();
+ assert.equal(m.base.cuenta('autores'), 1);
+ assert.equal(await hastaElTope(await ana.vuelve().entra()), 500);
+});
+
+test('firmas: 5 por día', async () => {
+ const m = new Mundo(), autor = await m.cliente().entra();
  for (let i = 0; i < 5; i++) await autor.conFirma(png(256, 100, i));
  const sexta = png(256, 100, 5), id = await idFirma(sexta);
  const espera = await autor.firma(sexta, id);
@@ -901,7 +932,7 @@ test('al reiniciar sigue todo', async () => {
  const otra = await ana.vuelve().entra(A, B);
  const r = await otra.quita(pieza);
  assert.ok(r?.t === 'hecho' && r.novedad && r.novedad.n > mayor);
- assert.equal(JSON.parse(String(m.base.exec('SELECT cupo FROM autores WHERE autor = ?', ana.ficha.autor)[0].cupo)).trazos, 55);
+ assert.equal(JSON.parse(String(m.base.exec('SELECT cupo FROM autores WHERE autor = ?', ana.ficha.autor)[0].cupo)).pegar, 2);
  assert.deepEqual(nueva.cuadro(A).trazos, []);
 });
 
@@ -1131,9 +1162,9 @@ test('sin filas que leer hoy no entra nadie más, y quien está sigue', async ()
  const m = new Mundo();
  m.tope = { leidas: 1000, escritas: 1e9 };
  m.reiniciar();
- const ana = await m.cliente().entra(A);
+ const ana = await m.cliente().entra(A), firma = await ana.conFirma();
  m.azar = () => 0;
- for (let i = 0; i < 2; i++) await ana.marca(trazo(idMarca('g'))); // la segunda ya lee lo que dejó la primera
+ for (let i = 0; i < 2; i++) await ana.marca(poster(firma)); // la segunda ya lee lo que dejó la primera
  const berta = await m.cliente().entra();
  assert.deepEqual(berta.de('fuera'), [{ t: 'fuera', motivo: 'lleno' }]);
  assert.equal((await ana.marca(trazo(idMarca('g'))))?.t, 'hecho');
@@ -1169,9 +1200,10 @@ test('la cuenta de filas del día acierta aunque se apunte de vez en cuando', as
  m.azar = () => (x = (x * 48271) % 2147483647) / 2147483647;
  m.reiniciar();
  const antes = m.base.filas().escritas;
- for (let v = 0; v < 10; v++) {
-  const c = await m.cliente().entra(A), pieza = idMarca('g');
-  for (let i = 0; i < 300; i++) await c.marca(trazo(pieza));
+ for (let v = 0; v < 200; v++) {
+  const c = await m.cliente().entra(A), firma = await c.conFirma();
+  for (let i = 0; i < 10; i++) await c.marca(poster(firma, { s: 5 + i * 5 }));
+  c.sale();
  }
  const de = m.base.filas().escritas - antes, cuenta = JSON.parse(String(m.base.exec("SELECT valor FROM ajustes WHERE clave = 'gasto'")[0].valor)).escritas;
  assert.ok(Math.abs(cuenta - de) < de * 0.2, `${cuenta} de ${de}`);
