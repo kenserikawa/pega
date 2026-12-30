@@ -144,7 +144,7 @@ El servidor lleva la cuenta de mensajes y filas del día. **Al 80 % apaga los mu
 
 - **IndexedDB**, base `agua`: `cuadros` (última `n` y marcas), `firmas` (por id) y `pendientes`. Al entrar se pinta lo guardado sin esperar a la red y luego llega lo que falta. Con más de 20 MB de firmas se tiran las menos usadas.
 - **Pendientes:** todo lo que se pega o pinta se dibuja al momento, se apunta como pendiente y se quita al confirmarlo el servidor. Sin conexión se acumula y se envía al volver. Si el servidor lo rechaza por no ser válido (no por cupo), se retira de la calle y se dice por qué.
-- **Conexión:** solo a pie de calle; se corta al subir al aire más de 30 s o con la pestaña oculta más de 60 s. Reintentos con espera creciente de 1 a 60 s con azar.
+- **Conexión:** solo a pie de calle; se corta al subir al aire más de 30 s o con la pestaña oculta más de 30 s (al momento si el navegador congela la página), y tras 3 min sin tocar nada, hasta el primer toque. Reintentos con espera creciente de 1 a 60 s con azar.
 - **Un indicador discreto:** cuánta gente hay, o «sin conexión: se guarda aquí y se enviará luego».
 - **Lo que ya había en `localStorage` no se sube.** Se prometió que era privado. Se sigue viendo, solo en ese navegador, y se puede borrar, pero no continuar: con el servidor activo, pintar en esa pared empieza una pieza pública encima. Lo mismo vale para lo que se haga con la fase 1. La firma guardada solo se sube tras aceptar el aviso de §7.
 - **Sin servidor configurado** (constante del build vacía) todo funciona en local como hoy. Así se publica la fase 1 y pasan las pruebas.
