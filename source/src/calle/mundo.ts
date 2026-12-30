@@ -404,8 +404,9 @@ export function vistaLibreAlta(m: Mundo, desde: Punto, yDesde: number, hacia: Pu
  if (m.techo) return vistaLibre(m, desde, hacia, max);
  const dx = hacia[0] - desde[0], dz = hacia[1] - desde[1], l = Math.hypot(dx, dz);
  if (l === 0) return 0;
- for (let d = VISTA.paso; d <= max; d += VISTA.paso)
-  if (enEdificio(m, [desde[0] + (dx / l) * d, desde[1] + (dz / l) * d], yDesde + OJOS + ((yHacia - yDesde) / l) * d)) return d - VISTA.paso;
+ const paso = l < VISTA.paso ? l / 32 : VISTA.paso; // casi en la misma vertical: el borde del tejado puede estar en medio
+ for (let d = paso; d <= max; d += paso)
+  if (enEdificio(m, [desde[0] + (dx / l) * d, desde[1] + (dz / l) * d], yDesde + OJOS + ((yHacia - yDesde) / l) * d)) return d - paso;
  return max;
 }
 

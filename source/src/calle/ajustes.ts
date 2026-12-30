@@ -172,13 +172,13 @@ export const AJUSTES = {
  detencion: 3.2,
  /**
   * Jugar en alto, en metros. `planta`: lo que separa un nivel de pintar del siguiente. `caidaMortal`: caer más de eso mata. `apoyo`: el escalón que los pies suben andando de un tejado a otro.
-  * `aviso`: a cuánto de un borde mortal se marca y suena el aire. `vistaAlta`: con los pies a más de eso sobre el suelo, la vista cuenta las alturas. `topeY`: lo más alto que se guarda algo pintado.
+  * `aviso`: a cuánto de un borde mortal se marca y suena el aire. `vistaAlta`: con los pies a más de eso sobre el suelo, la vista cuenta las alturas. `alcanceAlto`: un policía solo coge a quien tiene los pies a menos de eso por encima o por debajo de los suyos. `topeY`: lo más alto que se guarda algo pintado.
   * `sube`: m/s por una escalera; `rapel`: m/s colgado. `borde`: el escalón más alto entre tejados pegados que se trepa. `alero`: lo que sale una cornisa. `anchoEscalera`: la fachada que ocupa una escalera, donde no se pinta.
   * `magullado`: en vez de morir a `caidaMortal`, cojear `cojera` segundos y morir solo desde `muerte` metros; null, sin aplicar.
   * `escaleras` y `aleros`, elegidos a mano: en qué tramo de qué edificio, en qué `s` (o de `s0` a `s1`) y, los aleros, a qué `y` del pie de la pared.
   */
  vertical: {
-  planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, vistaAlta: 2.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, anchoEscalera: 1.2,
+  planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, vistaAlta: 2.5, alcanceAlto: 1.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, anchoEscalera: 1.2,
   magullado: null as null | { cojera: number; muerte: number },
   escaleras: [] as { edificio: string; tramo: number; s: number }[],
   aleros: [] as { edificio: string; tramo: number; s0: number; s1: number; y: number }[],

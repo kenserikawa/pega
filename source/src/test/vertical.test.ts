@@ -394,3 +394,33 @@ test('Patrulla: desde el coche ve al del borde de la azotea, y no al del centro'
  assert.equal(oculto(BORDE, ARRIBA), 0);
  assert.ok(oculto(CENTRO, ARRIBA) > 0);
 });
+
+/** ¿Coge un policía desde `el` a quien está quieto en `p`? Los dos, clavados en su sitio. */
+function coge(w: Mundo, el: Jugador, p: Punto, y?: number) {
+ const x = new Persecucion(w, p, { ...AJUSTES.policia, reaccion: 0, velocidad: 0, cansado: 0 }, true, y);
+ x.desde(el);
+ for (let t = 0; t < 1; t += 0.05) if (x.avanzar(0.05, p, [0, 0], y) === 'atrapado') return true;
+ return false;
+}
+test('Un policía en la acera no coge a quien está en el borde del tejado, a medio metro en planta', () => {
+ const pared: Punto = [55, 49.6], borde: Punto = [55, 50.1], poli = crearJugador(bajo, pared, 0);
+ assert.equal(coge(bajo, poli, borde, ARRIBA), false);
+ assert.equal(coge(bajo, poli, borde), true, 'sin altura, como siempre');
+ assert.equal(coge(bajo, encima(bajo, [55, 50.6], ARRIBA), borde, ARRIBA), true, 'los dos arriba');
+ assert.equal(coge({ ...bajo, techo: () => 100 }, poli, borde, ARRIBA), true, 'bajo tierra, como siempre');
+ const alto = AJUSTES.vertical.alcanceAlto, calle: Punto = [55, 30], cerca = crearJugador(bajo, [55, 30.5], 0), suelo = alturaSuelo(bajo, calle);
+ assert.equal(coge(bajo, cerca, calle, suelo + alto - 0.05), true);
+ assert.equal(coge(bajo, cerca, calle, suelo + alto + 0.05), false);
+});
+test('A menos de medio metro en planta y con mucha altura de por medio, decide la línea de visión', () => {
+ const pared: Punto = [55, 49.6];
+ assert.equal(seVen(bajo, pared, BASE, [55, 50.02], ARRIBA), true, 'asomado al borde');
+ assert.equal(seVen(bajo, pared, BASE, [55, 50.09], ARRIBA), false, 'lo tapa el alero');
+ assert.equal(seVe(bajo, pared, [55, 50.09], 100), true, 'sin alturas, como siempre');
+ assert.equal(seVe({ ...bajo, techo: () => 100 }, pared, [55, 50.09], 100, BASE, ARRIBA), true, 'bajo tierra, como siempre');
+ assert.equal(seVen(bajo, [55, 50.1], ARRIBA, [55, 50.3], ARRIBA + 1), true, 'a poca altura uno de otro');
+ // Con un tejado de por medio que los taparía: a menos de 2,5 m de diferencia se ven sin mirarlo.
+ const w = crearMundo({ ...ZONA, edificios: [casa('a', 12), caja4('b', 50, 60, 60, 70, 14.4)] });
+ assert.equal(seVen(w, [55, 59.9], ARRIBA, [55, 60.3], BASE + 14.4), true);
+ assert.equal(seVen(crearMundo({ ...ZONA, edificios: [casa('a', 12), caja4('c', 50, 60, 60, 70, 14.6)] }), [55, 59.9], ARRIBA, [55, 60.3], BASE + 14.6), false);
+});

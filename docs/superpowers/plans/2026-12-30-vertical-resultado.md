@@ -39,16 +39,18 @@ De la primera pasada solo se guardó el recuento (1 fallo), sin el nombre. Los d
 
 ### Patrulla (referencia de «con calor 0, lo de hoy»)
 
-Las dos órdenes, ejecutadas dos veces seguidas, dan la misma salida byte a byte. Copias en `vertical-referencia/`.
+Medida con el código de `7cbc2f1` (el mismo que `702ddf5`). Copias en `vertical-referencia/`. Desde `source/`:
 
-`node --experimental-strip-types herramientas/simular-patrulla.ts quieto --cada 40`
+`node --experimental-strip-types herramientas/simular-patrulla.ts quieto --cada 40 --segundos 3000`
 
 ```json
 {"modo":"quieto","reaccion":1,"paredes":319,"de":319,"patios":150,"atrapado":338,"malos":[],"max":30}
 ```
 
-`node --experimental-strip-types herramientas/simular-patrulla.ts huir --cada 40 --reaccion 1`
+`node --experimental-strip-types herramientas/simular-patrulla.ts huir --cada 40 --reaccion 1 --segundos 3000`
 
 ```json
-{"modo":"huir","reaccion":1,"paredes":65,"de":319,"patios":0,"escapas":197,"atrapado":19,"conHuida":36,"conSalida":36,"malos":[],"max":30}
+{"modo":"huir","reaccion":1,"paredes":319,"de":319,"patios":0,"escapas":915,"atrapado":98,"conHuida":169,"conSalida":169,"malos":[],"max":30}
 ```
+
+Las primeras órdenes no llevaban `--segundos 3000`. Sin él, la herramienta para a los 45 s de reloj y cuenta lo que le haya dado tiempo: `huir` hizo 65 paredes de 319 una vez y 63 otra, y la salida cambiaba sin que cambiara el juego. Ahora las hace todas (unos 5 minutos). `quieto` ya acababa antes del corte y da lo mismo que antes; lleva la opción para no depender de la máquina.

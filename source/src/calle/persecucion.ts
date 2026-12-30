@@ -27,11 +27,12 @@ const RECUERDAN = 200;     // puntos del rastro que miran, del último hacia atr
 
 const T = AJUSTES.topar;
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-/** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? `ya`, `yb`: la altura de los pies; si alguno está bien alto sobre la calle, se ve por encima de los tejados más bajos. */
+/** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? `ya`, `yb`: la altura de los pies; si alguno está bien alto sobre la calle, se ve por encima de los tejados más bajos. A menos de medio metro se ven siempre, salvo con mucha altura de por medio. */
 export function seVe(m: Mundo, a: Punto, b: Punto, max: number, ya?: number, yb?: number): boolean {
  const d = lejos(a, b);
- if (d > max || d < 0.5) return d <= max;
+ if (d > max) return false;
  const alta = ya !== undefined && yb !== undefined && (sobreLaCalle(m, a, ya) || sobreLaCalle(m, b, yb));
+ if (d < 0.5) return !alta || Math.abs(ya - yb) < AJUSTES.vertical.vistaAlta || vistaLibreAlta(m, a, ya, b, yb, d) >= d;
  return (alta ? vistaLibreAlta(m, a, ya, b, yb, d) : vistaLibre(m, a, b, d)) >= d - 0.5;
 }
 
@@ -181,7 +182,7 @@ export class Persecucion {
    const sube = x.ve && d < 3.5 && !x.trepada && !x.a.moto?.montada ? 1 : 0;
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });
-  if (this.dos.some(x => !x.a.aturdido && !x.trepada && lejos(x.a.p, p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && !cruzaValla(this.m, x.a.p, p))) { this.puestos = this.repartir(p); return 'atrapado'; }
+  if (this.dos.some(x => !x.a.aturdido && !x.trepada && lejos(x.a.p, p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && this.aSuAltura(x.a, y) && !cruzaValla(this.m, x.a.p, p))) { this.puestos = this.repartir(p); return 'atrapado'; }
   return this.sinVerte >= sinVerte || this.t >= maximo ? 'perdido' : null;
  }
 
@@ -204,6 +205,9 @@ export class Persecucion {
 
  /** ¿Lo ve y puede ir hacia allí? Quien no trepa ve a través de una reja, pero no la pasa: cuenta como perdido. */
  private alcanza(a: Agente, b: Punto, max: number, yb?: number): boolean { return seVe(this.m, a.p, b, max, a.y, yb) && (this.trepan || !cruzaValla(this.m, a.p, b)); }
+
+ /** ¿Tiene a mano unos pies a la altura `y`? Si no se sabe, o bajo tierra, sí. */
+ private aSuAltura(a: Agente, y?: number): boolean { return y === undefined || !!this.m.techo || Math.abs(a.y - y) < AJUSTES.vertical.alcanceAlto; }
 
  /** Un sitio libre para cada uno alrededor de `p`, lo más cerca posible de por donde llegan y sin ponerse juntos. */
  private repartir(p: Punto): Punto[] {
