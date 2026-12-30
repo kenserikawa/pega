@@ -1,10 +1,12 @@
 // Dónde está una marca en la zona, y si ahí cabe: con las mismas cuentas que la web al pegar, así que lo que esta deja
 // poner, el servidor lo acepta. Sin DOM ni Three.js.
 import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
+import { crearNoviciado } from '../calle/noviciado.ts';
 import { colocar, enMundo, tramoDe } from '../calle/pared.ts';
 import { ESCULTURAS, MUROS } from '../calle/soportes.ts';
 import { encajar, type Objeto, superficies } from '../calle/superficies.ts';
 import { ladoPoster } from '../calle/tamano.ts';
+import { LLANO } from '../calle/terreno.ts';
 import type { Marca } from './marcas.ts';
 
 /** Cuánto habría que correr, como mucho, un póster o una pegatina para que quepa. */
@@ -13,9 +15,12 @@ const REDONDEO = 1e-6;
 
 export type Indice = { edificios: Map<string, Edificio>; pegables: Map<string, Objeto> };
 
-/** Con los monumentos, que solo los hay en Malasaña: la única zona compartida. */
+/**
+ * Con los monumentos y los muros de Noviciado, que solo los hay en Malasaña: la única zona compartida. Los del metro, sin cuestas:
+ * cambian lo hondo que está cada suelo, pero no la planta ni lo que mide cada muro, que es lo que se mira aquí.
+ */
 export function indiceDe(zona: Pick<Zona, 'edificios' | 'pegables'>): Indice {
- return { edificios: new Map([...zona.edificios, ...MUROS].map(e => [e.id, e])), pegables: new Map([...zona.pegables, ...ESCULTURAS].map(o => [o.id, o])) };
+ return { edificios: new Map([...zona.edificios, ...MUROS, ...crearNoviciado(LLANO).paredes].map(e => [e.id, e])), pegables: new Map([...zona.pegables, ...ESCULTURAS].map(o => [o.id, o])) };
 }
 
 /** Dónde está en la zona; null si su pared u objeto no existe o ahí no cabe. */

@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { idMarca, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
 import { type DelNavegador, type DelServidor, leerDelServidor, VERSION } from '../../source/src/comun/protocolo.ts';
 import { indiceDe } from '../../source/src/comun/sitio.ts';
+import { tramoDe } from '../../source/src/calle/pared.ts';
 import { caja4, edificio } from '../../source/src/test/zonaPrueba.ts';
 import { Barrio, type Conexion, type Ficha, type Sql } from '../src/barrio.ts';
 
@@ -108,6 +109,17 @@ test('solo se avisa si cambia la dueña', async () => {
  assert.deepEqual(ana.avisos(), []);
  await pieza(berta, 'guns', { s: 50 });
  assert.deepEqual(ana.avisos(), [{ 'Calle A': 'guns' }]);
+});
+
+test('en el metro se pinta, pero no cuenta para la calle que tiene encima', async () => {
+ const m = new Mundo(), ana = await m.entra('ana:zero', A), berta = await m.entra('berta:guns', A);
+ ana.avisos(); berta.avisos();
+ const anden = [...ZONA.edificios.keys()].find(id => id.startsWith('metro:noviciado:anden-oeste:') && tramoDe(ZONA.edificios, id, 0)!.largo > 40)!;
+ const { r } = await pieza(ana, 'zero', { edificio: anden, s: 20 });
+ assert.equal(r.t, 'hecho');
+ assert.equal(r.calle, undefined);
+ assert.equal(berta.dicho.filter(x => x.t === 'novedad').length, 5, 'los demás lo ven');
+ assert.deepEqual(ana.avisos(), []);
 });
 
 test('una firma repetida cuenta una vez, y lo que ya contó no vuelve a contar con otra', async () => {

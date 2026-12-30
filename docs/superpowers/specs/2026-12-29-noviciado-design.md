@@ -99,4 +99,4 @@ Cada parte se prueba y se enseña a Ken antes de la siguiente. No se publica nad
 - Cada muro es un edificio fino con su propio suelo (`Pared3`): sirve para pintar, para pegar y para tapar la vista a la gente y a los guardias. Los de escaleras, vía y taquillas solo tapan.
 - La gente es otra instancia de `Transeuntes`, que se cambia al llegar abajo del todo; la de la calle se queda parada. Si arriba alguien estaba llamando cuando bajas, se lo dice al guardia.
 - El guardia de dentro es un `Vigilante` con opciones (recinto propio, ritmo, salta vallas); los de las entradas, `Portero`.
-- En la calle compartida, abajo no se pinta ni se pega: el servidor no sabe de esos muros.
+- En la calle compartida también se pinta y se pega abajo (30-12-2026): `indiceDe` lleva los muros de la estación, los mismos para la web y el servidor. Lo de abajo no cuenta para la calle de la crew que tiene encima.

@@ -174,7 +174,7 @@ const MARCAS = (['punto', 'silueta'] as const).find(v => v === new URLSearchPara
 const SIN_TRAFICO = new URLSearchParams(location.search).get('trafico') === 'no';
 const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) || 0;
 const EN_EL_SUELO = 'Espera a levantarte.';
-const TREPANDO = 'Espera a bajar de la reja.', TE_SIGUEN = 'Te persigue el vigilante.', TE_SIGUE_GUARDIA = 'Te persigue el guardia.', BAJO_TIERRA = 'En la calle compartida todavía no se puede pintar ni pegar en el metro.', EN_LA_VIA = 'Sube antes al andén.';
+const TREPANDO = 'Espera a bajar de la reja.', TE_SIGUEN = 'Te persigue el vigilante.', TE_SIGUE_GUARDIA = 'Te persigue el guardia.', EN_LA_VIA = 'Sube antes al andén.';
 const DEL_VIGILANTE: Partial<Record<SucesoVigilante, string>> = {
  descubre: '¡Te ha visto el vigilante! Sal por una reja.', pierde: 'El vigilante te ha perdido.',
  escapa: 'El vigilante no te sigue fuera.', echado: `El vigilante te ha echado: ${AJUSTES.vigilante.vigilado} s más atento.`,
@@ -643,8 +643,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (!e || !c || (antes && Math.hypot(c.p[0] - antes[0], c.p[1] - antes[1]) < 0.3 && Math.abs(c.rumbo - antes[2]) < 0.1)) return;
    antes = [c.p[0], c.p[1], c.rumbo];
    const q = dondePintar();
-   setParaPintar(e.bajoTierra && red ? 'lejos' : typeof q === 'string' ? q : q.que === 'retomar' ? 'seguir' : 'nueva');
-   setAMano(!(e.bajoTierra && red) && (!!posterAMano(e.aqui(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.aqui(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current)));
+   setParaPintar(typeof q === 'string' ? q : q.que === 'retomar' ? 'seguir' : 'nueva');
+   setAMano(!!posterAMano(e.aqui(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.aqui(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current));
   };
   mirar();
   const t = setInterval(mirar, 250);
@@ -701,7 +701,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     if (elegida.current) elegida.current = blanco;
     propuesta = blanco && { ...propuesta!, blanco };
    }
-   propuesta = e.bajoTierra && red ? null : proponer(e.aqui(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta, suTam);
+   propuesta = proponer(e.aqui(), e.pegables, c.p, e.rumboFinal, giro, elegida.current, propuesta, suTam);
    const blanco = propuesta?.blanco ?? null, camino = propuesta?.camino ?? null;
    if (blanco !== elegida.current) elegida.current = null; // lo tocado ha quedado lejos o detrás de un edificio
    if (blanco !== antes) {
@@ -858,7 +858,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const dejarla = (id: string) => { const p = laDe(pendientesActual.current.lista, id); if (p) cambiarPendientes(x => cerrar(x, p.id)); };
  /** Trepando o con el vigilante detrás no se pinta ni se pega: lo dice y devuelve true. */
  const noSePuede = () => {
-  const e = escena.current, por = e?.trepando ? TREPANDO : e?.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : e?.bajoTierra && red ? BAJO_TIERRA : e?.enVia ? EN_LA_VIA : null;
+  const e = escena.current, por = e?.trepando ? TREPANDO : e?.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : e?.enVia ? EN_LA_VIA : null;
   if (por) setNota(por);
   return !!por;
  };

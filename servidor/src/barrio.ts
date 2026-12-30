@@ -2,6 +2,7 @@
 // de Cloudflare: recibe la base de datos, el reloj y las conexiones.
 import { AJUSTES } from '../../source/src/calle/ajustes.ts';
 import { deFrente } from '../../source/src/calle/pisado.ts';
+import { esDelMetro } from '../../source/src/calle/noviciado.ts';
 import { tramoDe } from '../../source/src/calle/pared.ts';
 import { type Calle, coinciden, cuantas, duenaDe, type EnPie, medir, PARTE_EN_PIE, seTocan } from '../../source/src/comun/calles.ts';
 import { aplicar, copia, type Cuadro, cuadroDe, type Novedad, vacio } from '../../source/src/comun/cuadros.ts';
@@ -731,7 +732,8 @@ export class Barrio {
 
  /** La calle en la que cuenta la pieza que cierra `marca`, o null si no cuenta. */
  private cuentaPara(a: Abierto, autor: string, marca: MarcaTrazo, p: Punto, crew?: string): string | null {
-  const { fin } = marca, calle = this.opciones.calleDe?.(p) ?? null;
+  // lo del metro no es de la calle que tiene encima
+  const { fin } = marca, calle = esDelMetro(marca.edificio) ? null : this.opciones.calleDe?.(p) ?? null;
   if (!fin || !calle || !crew || fin.crew !== crew || !this.vale(crew)) return null;
   const { trazos } = a.vivo;
   // la firma, donde un boceto y con sus medidas; cada pieza, con algo suyo y en ese mismo sitio; y ninguna que ya cerrara, aunque haya caído
