@@ -87,7 +87,7 @@ import { MONUMENTOS, Monumentos, obstaculosMonumentos, pisaMonumento } from './m
 import { ESCULTURAS, MUROS } from './soportes.ts';
 import type { Objeto } from './superficies.ts';
 import { Vida } from './vida.ts';
-import { BLANCO, MESA, PAPEL, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
+import { BLANCO, MESA, PAPEL, PINTURA_AIRE, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
 import { type Alrededor, ejes, type EnElSuelo, Trapo } from './trapo.ts';
 import { CAPA_TRAZOS, crearCristales, crearTrazos, trazosDesdeElAire } from './trazos.ts';
@@ -2414,6 +2414,7 @@ export class Escena {
   this.materiales.cristal.uniforms.aire.value = enCalle ? 0 : 1;
   if (enCalle) { this.materiales.blanco.color.copy(this.blanco); this.conDetalle.clear(); if (this.marcas) this.marcas.puntos.visible = false; }
   this.materiales.edificio.polygonOffset = !enCalle; // las paredes, un píxel por detrás de sus aristas
+  this.materiales.cebra.color.set(enCalle ? BLANCO : PINTURA_AIRE);
   this.sol.castShadow = enCalle;
   this.niebla.near = enCalle ? CALLE.nieblaCerca : AIRE.niebla;
   this.niebla.far = enCalle ? CALLE.nieblaLejos : AIRE.niebla * 2;

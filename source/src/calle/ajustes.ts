@@ -30,6 +30,18 @@ export const AJUSTES = {
   * El muñeco espera con el eje del cuerpo a `aparte` metros del borde de la zona, fuera de ella, hasta que se empieza a pintar.
   */
  pintar: { ancho: 0.76, alto: 0.52, deLado: 12, deArriba: 4, aparte: 0.4 },
+ /**
+  * La pintura de la calzada, en metros. `borde`: una raya de `ancho` a `margen` del bordillo. `plaza`: las de aparcar, de `largo` × `fondo` con su `raya` incluida, en las calles
+  * de un solo sentido de 6 m (a un lado) y de 8 m (a los dos). `eje`: trazo y hueco de la discontinua; la llevan las de doble sentido y las de `dosCarriles` m o más.
+  * `detencion`: a `antes` de la cebra, si tiene un semáforo de coches a `semaforo` o menos. `flecha`: a `antes` de esa línea o, si no la hay, del cruce.
+  */
+ calzada: {
+  borde: { ancho: 0.12, margen: 0.15 },
+  plaza: { largo: 6.5, fondo: 2, raya: 0.12 },
+  eje: { ancho: 0.12, trazo: 2, hueco: 3, dosCarriles: 12 },
+  detencion: { ancho: 0.4, antes: 0.6, semaforo: 20 },
+  flecha: { largo: 3, ancho: 0.6, antes: 6 },
+ },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */
  esquina: { cruce: 1071 },
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */

@@ -8,8 +8,9 @@ import { caja, dentroDePoligono } from '../../datos/lib/plano.ts';
 import { crearAristas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import type { Materiales } from './estilo.ts';
-import { BORDILLO, agrupar, geometriaBordillos, geometriaCebras, geometriaEdificios, pasosPoligonos, pasosSuelo, trocear, perforar } from './geometria.ts';
+import { BORDILLO, Malla, agrupar, geometriaBordillos, geometriaEdificios, pasosPoligonos, pasosSuelo, ponerCebras, trocear, perforar } from './geometria.ts';
 import { type Tramo, construirObjetos } from './objetos.ts';
+import { pasosPintura } from './pintura.ts';
 import { type Terreno, terrenoDe } from './terreno.ts';
 import { CAPA_TRAZOS, type Fachada, fachadasACalle } from './trazos.ts';
 
@@ -22,7 +23,7 @@ export type TrozoObjetos = { caja: Caja; pegables: Pegable[]; mallas: THREE.Mesh
 export type TrozoTrazos = { caja: Caja; fachadas: Fachada[]; objeto: THREE.Object3D | null };
 export type Grafico = {
  raiz: THREE.Group;
- /** Calzada, acera, bordillos, edificios, calles peatonales y cebras: lo que se ve desde el aire. */
+ /** Calzada, acera, bordillos, edificios, calles peatonales y la pintura del suelo: lo que se ve desde el aire. */
  ciudad: THREE.Mesh[];
  /** Las aristas de los edificios, por trozo: los contornos de la vista aérea (a pie de calle van por postproceso). */
  aristas: THREE.Mesh[];
@@ -64,7 +65,7 @@ export function crearGrafico(zona: Zona): Grafico {
 }
 
 /**
- * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales, el suelo de los recintos y las cebras. La calzada es un plano
+ * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales, el suelo de los recintos y la pintura de la calzada (cebras incluidas). La calzada es un plano
  * hundido bajo todo el barrio, que se ve por los huecos de la acera. `huecos`: donde no hay suelo ninguno (las bocas de metro). Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
  */
 export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = []): Generator<void, void, void> {
@@ -96,8 +97,13 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
   poner(malla(yield* pasosPoligonos(poligonos, t), m.privado, { recibe: true, y }));
   yield;
  }
- const cebras = geometriaCebras(zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)), t);
- if (!vacia(cebras)) poner(malla(cebras, m.cebra, { recibe: true }));
+ // Las cebras y las rayas de la calzada, en una sola malla: ni un dibujo más.
+ const pintura = new Malla();
+ ponerCebras(pintura, zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)), t);
+ yield;
+ yield* pasosPintura(pintura, zona, t, vallas, privado, huecos);
+ const pintado = pintura.geometria();
+ if (!vacia(pintado)) poner(malla(pintado, m.cebra, { recibe: true }));
  for (const grupo of agrupar(vallas, ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], LADO_TROZO).values()) {
   yield;
   const x = malla(geometriaRejas(grupo, t), m.tinta);
