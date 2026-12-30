@@ -23,9 +23,11 @@ const IP_LOCAL = ['127.0.0.1', '::1'];
 export function rechazo(url: string, cabeceras: Headers, { ORIGENES = '' }: Ajustes): { status: number; texto: string } | null {
  if (new URL(url).pathname !== '/' + ZONA) return { status: 404, texto: 'No existe' };
  if (cabeceras.get('upgrade')?.toLowerCase() !== 'websocket') return { status: 426, texto: 'Solo WebSocket' };
- const origen = cabeceras.get('origin') ?? '', origenes = ORIGENES.split(',').map(o => o.trim()).filter(Boolean);
- return origenes.includes(origen) || LOCAL.test(origen) ? null : { status: 403, texto: 'Origen no permitido' };
+ return origenVale(cabeceras.get('origin') ?? '', ORIGENES) ? null : { status: 403, texto: 'Origen no permitido' };
 }
+
+/** Si esa web es de la lista, o de este ordenador. */
+export const origenVale = (origen: string, origenes = ''): boolean => origenes.split(',').map(o => o.trim()).filter(Boolean).includes(origen) || LOCAL.test(origen);
 
 /** A quién se le cuenta: en IPv6, a su /64, porque quien tiene una dirección las tiene todas. */
 export function redDe(ip: string): string {

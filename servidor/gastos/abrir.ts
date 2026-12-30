@@ -53,12 +53,14 @@ function datos(): Promise<Informe> {
  return ultimo.datos;
 }
 
+const web = (fichero: string) => readFileSync(new URL(`../../metrics/${fichero}`, import.meta.url), 'utf8');
 const servidor = createServer(async (p, r) => {
  const responder = (estado: number, tipo: string, cuerpo: string) => r.writeHead(estado, { 'content-type': `${tipo}; charset=utf-8`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(cuerpo);
  // otra web podría apuntar su dominio a este ordenador para leer la respuesta
  if (![`localhost:${PUERTO}`, `127.0.0.1:${PUERTO}`].includes(p.headers.host ?? '')) return responder(403, 'text/plain', 'Solo desde este ordenador');
  try {
-  if (p.url === '/') return responder(200, 'text/html', readFileSync(new URL('pagina.html', import.meta.url), 'utf8'));
+  if (p.url === '/') return responder(200, 'text/html', web('index.html').replace('<html', '<html data-local'));
+  if (p.url === '/metricas.js') return responder(200, 'text/javascript', web('metricas.js'));
   if (p.url === '/datos') return responder(200, 'application/json', JSON.stringify({ ...await datos(), demo: DEMO, fichero: FICHERO }));
   return responder(404, 'text/plain', 'No existe');
  } catch (e) { return responder(500, 'text/plain', (e as Error).message); }

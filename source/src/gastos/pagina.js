@@ -1,46 +1,11 @@
-<!doctype html>
-<html lang="es">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>Gastos · Paint & Run</title>
-<link rel="icon" href="data:,">
-<style>
-:root { color-scheme: light; --fondo: #f5f5f4; --caja: #fff; --texto: #191919; --suave: #666; --raya: #e4e4e2; --azul: #257de0; --pista: #dbe9fa; --aviso: #fbb315; --grave: #dc3c3d; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --fondo: #101010; --caja: #191919; --texto: #efefef; --suave: #9c9c9c; --raya: #303030; --azul: #338ced; --pista: #1d3249; } }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--fondo); color: var(--texto); font: 15px/1.45 system-ui, sans-serif; }
-main { max-width: 920px; margin: 0 auto; padding: 28px 20px 60px; }
-header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
-h1 { font-size: 24px; margin: 0; } h2 { font-size: 17px; margin: 32px 0 10px; } h2 small { font-weight: 400; color: var(--suave); margin-left: 6px; }
-p { margin: 6px 0; } .suave { color: var(--suave); font-size: 13px; }
-button { font: inherit; color: inherit; background: var(--caja); border: 1px solid var(--raya); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
-.caja { background: var(--caja); border: 1px solid var(--raya); border-radius: 12px; padding: 4px 18px; }
-.medida { padding: 14px 0; } .medida + .medida { border-top: 1px solid var(--raya); }
-.fila { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; }
-.fila b { font-weight: 600; } .cifra { font-variant-numeric: tabular-nums; }
-.pista { position: relative; height: 12px; border-radius: 4px; background: var(--pista); margin: 8px 0 6px; }
-.lleno { height: 100%; border-radius: 4px; background: var(--azul); }
-.aviso .lleno { background: var(--aviso); } .grave .lleno { background: var(--grave); }
-.corte { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--texto); }
-.graficas { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
-.grafica { padding: 14px 18px; }
-.barras { display: flex; align-items: flex-end; height: 84px; margin-top: 10px; border-bottom: 1px solid var(--raya); }
-.barras i { flex: 1; height: 100%; display: flex; align-items: flex-end; padding: 0 1px; }
-.barras i::before { content: ''; width: 100%; height: var(--alto); background: var(--azul); border-radius: 3px 3px 0 0; }
-.barras i:hover, .barras i:focus-visible { background: var(--pista); outline: none; }
-#globo { position: fixed; pointer-events: none; background: var(--texto); color: var(--caja); padding: 5px 9px; border-radius: 6px; font-size: 13px; transform: translate(-50%, -130%); white-space: nowrap; }
-.tabla { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
-th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--raya); } th:first-child, td:first-child { text-align: left; white-space: nowrap; }
-details { margin-top: 14px; } summary { cursor: pointer; }
-.nota { background: var(--caja); border: 1px solid var(--raya); border-left: 4px solid var(--aviso); border-radius: 8px; padding: 10px 14px; margin: 10px 0; overflow-wrap: anywhere; }
-</style>
-<main>
- <header><h1>Gastos del online</h1><button id="otra">Actualizar</button></header>
- <p id="estado" class="suave" role="status">Cargando…</p>
- <div id="todo"></div>
-</main>
-<div id="globo" hidden></div>
-<script type="module">
+// La página de gastos. En la web, los números los da el servidor (servidor/src/metricas.ts), y solo a su dueño: se entra con la misma
+// cuenta de Google que en el juego. Con «npm run gastos» los da este ordenador, sin cuenta.
+import { claveLocal } from '../calle/guardado.ts';
+import { SUPABASE_CLAVE, SUPABASE_URL } from '../cuenta/config.ts';
+import { Cuenta } from '../cuenta/sesion.ts';
+
+const LOCAL = document.documentElement.hasAttribute('data-local');
+const DATOS = (process.env.SERVIDOR ?? '').replace(/^ws/, 'http').replace(/\/[^/]*$/, '/metricas');
 const $ = id => document.getElementById(id), globo = $('globo');
 const el = (tipo, clase = '', ...dentro) => { const e = document.createElement(tipo); if (clase) e.className = clase; e.append(...dentro); return e; };
 const num = (n, d = 0) => n.toLocaleString('es-ES', { maximumFractionDigits: d, useGrouping: 'always' });
@@ -86,7 +51,7 @@ function tabla(c) {
 }
 
 const titulo = (texto, detalle = '') => el('h2', '', texto, el('small', '', detalle));
-const sin = (p, x, quien) => nota(p.falta ? `${quien}: falta poner ${p.falta} en ${x.fichero}. Cómo se crean, en el README («Gastos del online»).` : p.error);
+const sin = (p, x, quien) => nota(p.falta ? `${quien}: falta poner ${p.falta}${x.fichero ? ` en ${x.fichero}` : ''}. Cómo se crean, en el README («Gastos del online»).` : p.error);
 
 function pintar(x) {
  const todo = el('div'), c = x.cloudflare.ok, s = x.supabase.ok;
@@ -105,17 +70,41 @@ function pintar(x) {
  $('estado').textContent = `Con los planes gratuitos se pagan 0 €: al llegar a un tope, el servicio se corta. Consultado a las ${new Date(x.cuando).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}; Cloudflare va unos minutos por detrás.`;
 }
 
+/** La del juego, que está en la carpeta de encima: si allí se ha entrado, aquí también. */
+const cuenta = LOCAL ? null : new Cuenta({
+ url: SUPABASE_URL, clave: SUPABASE_CLAVE, almacen: localStorage, temporal: sessionStorage, nombre: claveLocal(new URL('..', location.href).pathname, 'sesion'),
+ traer: (url, init) => fetch(url, init), ahora: () => Date.now(), azar: b => crypto.getRandomValues(b), resumir: t => crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)),
+});
+
+function botones(si) {
+ $('otra').hidden = !si;
+ if (!cuenta) return;
+ $('cuenta').hidden = false;
+ $('cuenta').textContent = cuenta.dentro ? 'Salir' : 'Entrar con Google';
+}
+function fuera(texto) { $('todo').replaceChildren(); $('estado').textContent = texto; botones(false); }
+
 async function cargar() {
  $('otra').disabled = true;
  try {
-  const r = await fetch('/datos');
+  const token = cuenta && await cuenta.token();
+  if (cuenta && !token) return fuera('Esta página es privada.');
+  const r = await fetch(LOCAL ? '/datos' : DATOS, token ? { headers: { authorization: `Bearer ${token}` } } : {});
+  if (cuenta && (r.status === 401 || r.status === 403)) return fuera('Esta cuenta no puede ver los gastos.');
   if (!r.ok) throw new Error(await r.text());
   pintar(await r.json());
- } catch (e) { $('estado').textContent = `No se ha podido actualizar (${e.message}). ¿Sigue en marcha «npm run gastos»?`; }
- $('otra').disabled = false;
+  botones(true);
+ } catch (e) {
+  botones(true);
+  $('estado').textContent = `No se ha podido actualizar (${e.message}).${LOCAL ? ' ¿Sigue en marcha «npm run gastos»?' : ''}`;
+ } finally { $('otra').disabled = false; }
 }
 $('otra').onclick = cargar;
-setInterval(() => { if (!document.hidden) cargar(); }, 300_000);
-cargar();
-</script>
-</html>
+$('cuenta').onclick = async () => {
+ if (cuenta.dentro) { cuenta.salir(); return fuera('Has salido.'); }
+ location.href = await cuenta.irAGoogle(location.origin + location.pathname);
+};
+setInterval(() => { if (!document.hidden && (!cuenta || cuenta.dentro)) cargar(); }, 300_000);
+const vuelta = await cuenta?.volver(location.href);
+if (vuelta) history.replaceState(null, '', vuelta.limpia);
+if (vuelta?.fallo) fuera('No se ha podido entrar con Google. Prueba otra vez.'); else cargar();

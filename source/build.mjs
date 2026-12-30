@@ -8,11 +8,14 @@ import { build } from 'esbuild';
 // sesión; vacías (SUPABASE_URL=), no hay cuentas, y el online va con ?online=1 y la clave. Por defecto, el proyecto de verdad.
 const CUENTAS = { url: 'https://fcmefcaiiseyymcvdkqa.supabase.co', publicable: 'sb_publishable_U14EYa5_fLL7Czi4w-le8g_yFMSIYF2' };
 const SALIDA = process.env.SALIDA || '../assets';
+const DEFINE = { 'process.env.NODE_ENV': '"production"', 'process.env.SUPABASE_URL': JSON.stringify(process.env.SUPABASE_URL ?? CUENTAS.url), 'process.env.SUPABASE_CLAVE': JSON.stringify(process.env.SUPABASE_CLAVE ?? CUENTAS.publicable), 'process.env.SERVIDOR': JSON.stringify(process.env.SERVIDOR ?? 'wss://paint-and-run.paint-and-run-servidor.workers.dev/malasana') };
 await mkdir(SALIDA, { recursive: true });
 await build({ entryPoints: ['src/main.tsx'], bundle: true, minify: true, format: 'esm',
   external: ['react', 'react-dom/client', 'three', 'three/addons/*'],
-  legalComments: 'eof', define: { 'process.env.NODE_ENV': '"production"', 'process.env.SUPABASE_URL': JSON.stringify(process.env.SUPABASE_URL ?? CUENTAS.url), 'process.env.SUPABASE_CLAVE': JSON.stringify(process.env.SUPABASE_CLAVE ?? CUENTAS.publicable), 'process.env.SERVIDOR': JSON.stringify(process.env.SERVIDOR ?? 'wss://paint-and-run.paint-and-run-servidor.workers.dev/malasana') },
+  legalComments: 'eof', define: DEFINE,
   // Import maps: Safari 16.4, Chrome 89 y Firefox 108 en adelante.
   target: ['safari16.4', 'chrome100', 'firefox108'], // La calle 3D va en su propio trozo (import dinámico): nombres fijos, sin hash, para que cada build los sobrescriba.
   splitting: true, outdir: SALIDA, entryNames: 'estrato', chunkNames: 'estrato-[name]' });
 await copyFile('src/style.css', `${SALIDA}/estrato.css`);
+// La página de gastos va aparte, entera en un fichero; al probar en otra carpeta (SALIDA) no se toca
+if (!process.env.SALIDA) await build({ entryPoints: ['src/gastos/pagina.js'], bundle: true, minify: true, format: 'esm', define: DEFINE, target: ['safari16.4', 'chrome100', 'firefox108'], outfile: '../metrics/metricas.js' });

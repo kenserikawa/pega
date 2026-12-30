@@ -65,6 +65,15 @@ La clave no está en el repositorio. Para probar la web contra ese servidor sin 
 - `CLOUDFLARE_CUENTA` (opcional, para no usar la sesión): el «Account ID» del panel de Cloudflare, en «Workers & Pages».
 - `CLOUDFLARE_TOKEN` (opcional, con la anterior): en https://dash.cloudflare.com/profile/api-tokens, un token a medida con un solo permiso: Account → Account Analytics → Read.
 
+También está publicada, en https://kenserikawa.github.io/pega/metrics/ (`metrics/`, con el código en `source/src/gastos/`). La página es pública pero va vacía: los números los da el Worker en `/metricas` (`servidor/src/metricas.ts`), y solo a la cuenta de su dueño, con la misma sesión de Google del juego. Las claves son secretos del Worker, que no puede usar la sesión de wrangler. Cada consulta gasta una o dos peticiones de las 100.000 diarias del Worker, y nada del Durable Object. Para ponerlos, en `servidor/`:
+
+```bash
+./node_modules/.bin/wrangler secret put METRICAS_DUENO        # el id de su cuenta en Supabase; sin él, /metricas no existe
+./node_modules/.bin/wrangler secret put METRICAS_CUENTA       # como CLOUDFLARE_CUENTA
+./node_modules/.bin/wrangler secret put METRICAS_CLOUDFLARE   # como CLOUDFLARE_TOKEN
+./node_modules/.bin/wrangler secret put METRICAS_SUPABASE     # opcional, como SUPABASE_TOKEN
+```
+
 No confundir con `npm --prefix servidor run gasto`, que calcula lo que costaría una hora de juego.
 
 **La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén. Primero el servidor y después la web: uno nuevo entiende a las webs de antes, y uno viejo le quita al recorrido lo que no conoce (la policía, por ejemplo).
