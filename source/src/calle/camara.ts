@@ -1,9 +1,10 @@
 // La cámara de detrás del jugador: dónde va, cuánto se acerca si hay una fachada y dónde ponerse para que quepa.
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { alturaPiso, alturaSuelo, cabeCamara, enTejado, libre, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { AJUSTES } from './ajustes.ts';
+import { aleroBajo, alturaPiso, alturaSuelo, cabeCamara, enTejado, libre, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
 
-/** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. */
-export type Encuadre = { distancia: number; lado: number; altura: number };
+/** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. `fuera`: lo que se aparta además, en metros del mapa y sin depender de hacia dónde se mira. */
+export type Encuadre = { distancia: number; lado: number; altura: number; fuera?: Punto };
 export const DETRAS: Encuadre = { distancia: 3, lado: 0.5, altura: 1.6 };
 export const DETRAS_VERTICAL: Encuadre = { distancia: 4, lado: 0.2, altura: 1.5 };
 export const encuadrePara = (aspecto: number): Encuadre => (aspecto < 1 ? DETRAS_VERTICAL : DETRAS);
@@ -66,6 +67,8 @@ export function camaraDetras(m: Mundo, pies: Vec, rumbo: number, cabeceo: number
  const tejado = enTejado(m, [pies[0], pies[2]], pies[1]) ? pies[1] : null;
  const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado), rapido, tejado);
  const hombro: Vec = [cabeza[0] + derecha[0] * lado, cabeza[1], cabeza[2] + derecha[2] * lado];
+ // Sin mirar el camino: arrimado a una pared, la cabeza ya está dentro del margen y de ahí no saldría.
+ if (e.fuera && cabeCamara(m, [hombro[0] + e.fuera[0], hombro[2] + e.fuera[1]], hombro[1], MARGEN)) { hombro[0] += e.fuera[0]; hombro[2] += e.fuera[1]; }
  const atras: Vec = [-s * Math.cos(cabeceo), -Math.sin(cabeceo), -c * Math.cos(cabeceo)];
  const distancia = recorrido(m, hombro, atras, Math.min(e.distancia, maximo), rapido, tejado);
  return { posicion: [hombro[0] + atras[0] * distancia, hombro[1] + atras[1] * distancia, hombro[2] + atras[2] * distancia], distancia };
@@ -94,6 +97,8 @@ export type Alcance = { posible: number; comoda: number };
 export function alcance(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre): Alcance {
  const { distancia: posible } = camaraDetras(m, pies, rumbo, cabeceo, e);
  let comoda = posible;
+ // Ya apartada de una fachada lisa, al girar se le acerca poco a poco: preverlo solo la pegaría al cuerpo.
+ if (e.fuera) return { posible, comoda };
  for (let k = Math.ceil((rumbo - ABANICO) / CADA); k * CADA < rumbo + ABANICO; k++) {
   const holgura = (e.distancia * Math.max(0, Math.abs(k * CADA - rumbo) - ANTES)) / (ABANICO - ANTES), tope = comoda - holgura;
   if (tope > 0) comoda = Math.min(comoda, camaraDetras(m, pies, k * CADA, cabeceo, e, tope, true).distancia + holgura);
@@ -147,6 +152,17 @@ export function conSitioDetras(m: Mundo, pose: { p: Punto; rumbo: number }, e: E
    if (vistaLibre(m, p, [p[0] + Math.sin(r), p[1] + Math.cos(r)], DELANTE) >= DELANTE && haySitioDetras(m, p, r, e)) return { p: [p[0], p[1]], rumbo: r };
  }
  return pose;
+}
+
+/**
+ * En un alero, lo que se aparta la cámara de la fachada, hacia la calle: queda siempre a `hombro` metros de ella. Por un alero se va a
+ * menos de 0,4 m de la pared: con la cámara a la derecha, si la pared está a la derecha no puede retroceder y se mete en la cabeza. null fuera de los aleros.
+ */
+export function hombroAlero(m: Mundo, pies: Vec): Punto | null {
+ const p: Punto = [pies[0], pies[2]], x = aleroBajo(m, p, pies[1]);
+ if (!x || x.alto !== alturaPiso(m, p, pies[1])) return null;
+ const { a, normal: n } = x.alero.tramo, falta = AJUSTES.vertical.hombro - (p[0] - a[0]) * n[0] - (p[1] - a[1]) * n[1];
+ return [n[0] * falta, n[1] * falta];
 }
 
 /** Hacia dónde girar la cámara de detrás para que `meta` quede en el centro de la pantalla. */

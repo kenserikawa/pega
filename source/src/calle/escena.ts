@@ -6,7 +6,7 @@ import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
 import { contornoMaqueta, Maqueta } from './maqueta.ts';
-import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, hombroAlero, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
@@ -477,6 +477,8 @@ export class Escena {
  // La cámara de detrás: a qué distancia y a qué lado va ahora.
  private distancia = Infinity;
  private lado = 0;
+ /** Lo que se aparta de la fachada en un alero; null fuera de ellos. */
+ private hombro: Punto | null = null;
  /** La cámara se está girando sola hacia algo (mirarA); en cuanto se mira a mano, se deja. */
  private giro: { de: { rumbo: number; cabeceo: number }; a: { rumbo: number; cabeceo: number }; t: number; s: number } | null = null;
  private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
@@ -1156,6 +1158,7 @@ export class Escena {
   this.mochila?.llenar(this.latas);
   this.transicion = null;
   this.giro = null;
+  this.hombro = null;
   this.lado = ladoLibre(this.mundo(), this.pies(), pose.rumbo, cabeceo, this.encuadre());
   this.distancia = alcance(this.mundo(), this.pies(), pose.rumbo, cabeceo, { ...this.encuadre(), lado: this.lado }).comoda;
  }
@@ -1292,18 +1295,23 @@ export class Escena {
   const cerca = alrededor(m, c.p, RADIO_CAMARA + (this.atropello ? 4 : 0));
   if (this.atropello) this.mirarCaida(this.atropello.vista, cerca, dt);
   const e = this.encuadre(), pies = this.pies();
-  const lado = ladoLibre(cerca, pies, c.rumbo, c.cabeceo, e);
-  this.lado = hacia(this.lado, lado, LADO_S, dt);
-  const conLado = { ...e, lado: this.lado };
+  // Por un alero, la cámara va por fuera de la fachada; con un encuadre propio (pintar, pegar, la caída), el suyo.
+  const alero = tr?.a || this.creacion || this.atropello ? null : hombroAlero(cerca, pies), lado = alero ? 0 : ladoLibre(cerca, pies, c.rumbo, c.cabeceo, e), meta = alero ?? [0, 0];
+  // Con «reducir movimiento», al entrar y al salir de un alero va de golpe a su sitio.
+  const golpe = sinMovimiento() && (!!alero || !!this.hombro), f = this.hombro ?? [0, 0];
+  this.lado = golpe ? lado : hacia(this.lado, lado, LADO_S, dt);
+  this.hombro = golpe ? alero : [hacia(f[0], meta[0], LADO_S, dt), hacia(f[1], meta[1], LADO_S, dt)];
+  if (!alero && this.hombro?.every(x => x === 0)) this.hombro = null;
+  const conLado = this.conHombro(e);
   let libre: Alcance;
   // Acercarse por si se gira hacia una pared es para quien lleva la cámara; en la caída nadie la lleva, y se metería en el cuerpo.
   if (this.atropello) { const { distancia } = camaraDetras(cerca, pies, c.rumbo, c.cabeceo, conLado); libre = { posible: distancia, comoda: distancia }; }
   else libre = alcance(cerca, pies, c.rumbo, c.cabeceo, conLado);
-  this.distancia = acercar(Math.min(this.distancia, e.distancia), libre, dt);
+  this.distancia = golpe ? libre.comoda : acercar(Math.min(this.distancia, e.distancia), libre, dt);
   this.colocarCamaraCalle();
   this.mirarDesdeElAnden(dt);
   this.visor.mirar(this.camara, this.enAlto);
-  return this.lado !== lado || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
+  return this.lado !== lado || (this.hombro ?? [0, 0]).some((x, k) => x !== meta[k]) || this.distancia !== libre.comoda || (!!this.transicion && this.transicion.t < 1);
  }
 
  // ---------- sentarse a dibujar ----------
@@ -2582,13 +2590,16 @@ export class Escena {
   return tr ? mezclarEncuadre(tr.de, tr.a ?? normal, suave(tr.t)) : normal;
  }
 
+ /** El encuadre, con lo que la cámara lleva ya apartado. */
+ private conHombro(e: Encuadre): Encuadre { return { ...e, lado: this.lado, ...(this.hombro && { fuera: this.hombro }) }; }
+
  private pies(): [number, number, number] {
   return [this.jugador.p[0], this.jugador.y, this.jugador.p[1]];
  }
 
  private camaraAhora() {
   const { rumbo, cabeceo } = this.calleActual;
-  return camaraDetras(this.aqui(), this.pies(), rumbo, cabeceo, { ...this.encuadre(), lado: this.lado }, this.distancia);
+  return camaraDetras(this.aqui(), this.pies(), rumbo, cabeceo, this.conHombro(this.encuadre()), this.distancia);
  }
 
  /** Desde dónde se miraría estando en p hacia `rumbo`; null si ahí la cámara no cabe o no vería bien. */

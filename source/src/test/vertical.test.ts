@@ -6,11 +6,11 @@ import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { alcance, camaraDetras, DETRAS } from '../calle/camara.ts';
+import { alcance, camaraDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, hombroAlero, ladoLibre, opacidad } from '../calle/camara.ts';
 import { Cornisas, Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
 import { AMARILLO } from '../calle/paleta.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
-import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
+import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, cabeCamara, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
 import { NOMBRES, type Puntos, Trapo } from '../calle/trapo.ts';
@@ -1057,6 +1057,61 @@ test('La línea del aviso dobla la esquina en la punta de un alero', () => {
  assert.ok(l.malla.visible && punta.visible);
  l.poner({ a: [3, 4], b: [6, 8] }, 10, 0.1, true);
  assert.equal(punta.visible, false);
+});
+/** La cámara del juego, ya quieta: la posición, y si un punto queda dentro de la pantalla y sin una fachada por medio. */
+function camaraJuego(w: Mundo, j: { p: Punto; y: number }, rumbo: number, cabeceo: number, base: Encuadre, aspecto: number) {
+ const pies: [number, number, number] = [j.p[0], j.y, j.p[1]], fuera = hombroAlero(w, pies);
+ const e = fuera ? { ...base, lado: 0, fuera } : { ...base, lado: ladoLibre(w, pies, rumbo, cabeceo, base) };
+ const { posicion: c, distancia } = camaraDetras(w, pies, rumbo, cabeceo, e, alcance(w, pies, rumbo, cabeceo, e).comoda);
+ const camara = new THREE.PerspectiveCamera(FOV, aspecto, 0.1, 600);
+ camara.position.set(...c);
+ camara.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ');
+ camara.updateMatrixWorld();
+ const enPantalla = ([x, z]: Punto, y: number) => {
+  const q = new THREE.Vector3(x, y, z).project(camara);
+  if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || q.z > 1) return false;
+  for (let k = 0.02; k < 0.98; k += 0.02) if (!cabeCamara(w, [c[0] + (x - c[0]) * k, c[2] + (z - c[2]) * k], c[1] + (y - c[1]) * k, 0)) return false;
+  return true;
+ };
+ return { c, distancia, enPantalla, muneco: opacidad(Math.hypot(c[0] - j.p[0], c[2] - j.p[1])) };
+}
+const FOV = 65; // el de escena.ts
+const rumboAlero = ({ a, b }: Tramo, hacia: number) => Math.atan2((b[0] - a[0]) * hacia, (b[1] - a[1]) * hacia);
+for (const [nombre, base, aspecto] of [['ancha', DETRAS, 16 / 9], ['de móvil', DETRAS_VERTICAL, 390 / 844]] as const) test(`La cámara en los aleros del barrio, pantalla ${nombre}: en los dos sentidos se ven el muñeco, el alero y, cerca de la punta, su línea`, () => {
+ for (const x of BARRIO.aleros!) for (const hacia of [-1, 1]) for (const fuera of [0.05, 0.15, 0.25, 0.35]) for (const cabeceo of [0, -0.35]) for (let d = 0.1; d < x.s1 - x.s0; d += 0.45) {
+  const t = x.tramo, fin = hacia > 0 ? x.s1 : x.s0, s = fin - d * hacia, y = altoAlero(BARRIO, x, s), v = camaraJuego(BARRIO, { p: enTramo(t, s, fuera), y }, rumboAlero(t, hacia), cabeceo, base, aspecto), que = `${t.edificio}, hacia ${hacia}, a ${d.toFixed(2)} m de la punta y ${fuera} de la pared, cabeceo ${cabeceo}`;
+  assert.ok(v.distancia > 2 && v.muneco === 1, `${que}: a ${v.distancia.toFixed(2)} m`);
+  for (const alto of [0.05, 0.9, 1.7]) assert.ok(v.enPantalla(enTramo(t, s, fuera), y + alto), `${que}: el cuerpo a ${alto}`);
+  assert.ok(v.enPantalla(enTramo(t, s, 0.4), y + 0.01), `${que}: el alero`);
+  if (d < AJUSTES.vertical.aviso) for (const f of [0.02, 0.38]) assert.ok(v.enPantalla(enTramo(t, fin, f), altoAlero(BARRIO, x, fin) + 0.02), `${que}: la punta a ${f}`);
+ }
+});
+test('La cámara en un alero, girándola 35° hacia la calle (10° con el móvil de pie), y hacia la pared hasta tenerla de frente: se ve al muñeco (el pecho, al menos) y no atraviesa nada', () => {
+ for (const [base, aspecto, menos] of [[DETRAS, 16 / 9, 35], [DETRAS_VERTICAL, 390 / 844, 10]] as const) for (const x of BARRIO.aleros!) for (const hacia of [-1, 1]) for (const fuera of [0.05, 0.3]) for (let g = -menos, antes = NaN; g <= 90; g++) {
+  // Más hacia la calle no hay sitio desde el que se le vea: la cámara tendría que estar dentro de la fachada.
+  const t = x.tramo, aPared = Math.sin(Math.atan2(-t.normal[0], -t.normal[1]) - rumboAlero(t, hacia)), s = t.largo / 2, y = altoAlero(BARRIO, x, s), p = enTramo(t, s, fuera), v = camaraJuego(BARRIO, { p, y }, rumboAlero(t, hacia) + (g * aPared * Math.PI) / 180, 0, base, aspecto);
+  assert.ok(v.muneco > 0.5 && v.enPantalla(p, y + 1.3), `${t.edificio}, ${hacia}, ${g}°, ${fuera}: ${v.muneco}`);
+  assert.ok(cabeCamara(BARRIO, [v.c[0], v.c[2]], v.c[1], 0.21));
+  assert.ok(!(Math.abs(v.distancia - antes) > 0.25), `${t.edificio}, ${g}°: salta de ${antes} a ${v.distancia}`);
+  antes = v.distancia;
+ }
+});
+test('Fuera de un alero la cámara no cambia: ni en la calle de debajo ni en el tejado de al lado', () => {
+ for (const x of BARRIO.aleros!) { const p = enTramo(x.tramo, 3, -0.03); assert.equal(hombroAlero(BARRIO, [p[0], alturaPiso(BARRIO, p, Infinity), p[1]]), null, 'al borde del tejado alto, con el alero debajo'); }
+ for (const x of BARRIO.aleros!) for (let s = -3; s < x.tramo.largo + 3; s += 0.7) for (const f of [-1, 0.3, 1, 3]) {
+  const p = enTramo(x.tramo, s, f);
+  assert.equal(hombroAlero(BARRIO, [p[0], alturaSuelo(BARRIO, p), p[1]]), null);
+  if (f < 0) assert.equal(hombroAlero(BARRIO, [p[0], alturaPiso(BARRIO, p, Infinity), p[1]]), null);
+ }
+});
+test('bordeCerca en un alero: si hacia fuera no se mata y por la punta sí, solo la punta', () => {
+ // Delante de la fachada, un tejado 3 m más abajo que se acaba antes de la punta izquierda.
+ const alto = caja4('alto', 60, 50, 70, 60, 20), w = crearMundo({ ...ZONA, edificios: [alto, caja4('delante', 60, 40, 80, 49.6, 9)] });
+ ponerAleros(w, tramos(alto, w.terreno), [{ edificio: 'alto', tramo: 0, s0: 0, s1: 10, y: 12 }]);
+ const b = bordeCerca(w, [60.2, 49.7], ARRIBA)!;
+ assert.ok(b && !b.punta);
+ assert.ok(Math.abs(b.a[0] - 59.6) < 1e-9 && Math.abs(b.b[0] - 59.6) < 1e-9 && Math.abs(b.a[1] - 50) < 1e-9 && Math.abs(b.b[1] - 49.6) < 1e-9, JSON.stringify(b));
+ assert.equal(bordeCerca(w, [65, 49.7], ARRIBA), null, 'en medio, nada');
 });
 test('De un alero no se cae a un patio sin salida', () => {
  const w = { ...cerrado }, t = tramos(U, w.terreno).find(x => x.normal[1] > 0.9 && x.a[1] === 110)!;
