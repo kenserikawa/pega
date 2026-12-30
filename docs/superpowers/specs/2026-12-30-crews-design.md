@@ -1,6 +1,6 @@
 # Crews
 
-Pendiente de que Ken lo apruebe. Rama `crews`, desde `main` (`b77e832`). Lo marcado con **(C)** es propuesta de Claude, a corregir.
+Aprobado por Ken el 30-12-2026, sin espera para cambiar de crew. Rama `crews`, desde `main` (`b77e832`). Lo marcado con **(C)** es propuesta de Claude, a corregir.
 
 ## Para qué
 
@@ -50,14 +50,14 @@ En el online hoy se pinta junto a otros, pero nada enfrenta a unos con otros. La
 ### La crew
 
 - **(C)** Se elige libremente. No se reparte a la fuerza; la cuenta de gente deja ver cuál necesita manos.
-- **(C)** Se puede cambiar una vez cada 7 días, desde «Tu crew» en el menú, donde hoy está «Crear grupo». Lo pintado se queda con la crew de entonces. No se puede cambiar con trazos sin enviar: el botón lo dice y espera. Al cambiar, las piezas de crew a medias se cierran como estén, y las de hojas propias siguen y se firman con la crew nueva.
+- Se puede cambiar cuando se quiera, desde «Tu crew» en el menú, donde hoy está «Crear grupo». Todo lo hecho para una crew se queda en ella para siempre (Ken): las piezas y las calles no se van con quien se cambia. No se puede cambiar con trazos sin enviar: el botón lo dice y espera. Al cambiar, las piezas de crew a medias se cierran como estén, y las de hojas propias siguen y se firman con la crew nueva.
 - **(C)** Ganar calles da color y nada más: ni premios ni puntos, de momento.
 
 ### Editar la lista
 
 - Las crews van en un fichero, `source/src/comun/crews.ts`, que usan la web y el servidor: `id`, siglas, significado, color, pieza y `activa`.
 - **Añadir**: una entrada nueva y publicar web y servidor. No hay que tocar la base de datos.
-- **Quitar**: `activa: false`, sin borrar la entrada. Sus calles quedan libres, lo pintado sigue en la pared y a su gente se le pide elegir otra al entrar, sin esperar los 7 días.
+- **Quitar**: `activa: false`, sin borrar la entrada. Sus calles quedan libres, lo pintado sigue en la pared y a su gente se le pide elegir otra al entrar.
 - El `id` no cambia nunca ni se reutiliza. Siglas, significado, color y pieza sí se pueden cambiar.
 - **(C)** Se edita en el fichero y no desde el juego: así no cuesta ninguna llamada, y cada pieza se prueba antes de salir.
 
@@ -113,7 +113,7 @@ Nadie pregunta cada cierto tiempo.
 - **Guardado.** Una tabla nueva en el objeto de la zona, con una fila por calle: su dueño y sus piezas en pie. Se lee una vez cada vez que despierta (101 filas como mucho) y se queda en memoria.
 - **Al llegar un trazo** solo se mira, en memoria, si toca alguna pieza terminada de esa misma pared. Casi nunca la hay, y entonces no se calcula nada.
 - **La respuesta** a quien termina lleva cómo queda la calle. Los demás solo saben quién manda, no por cuántas: avisar de cada pieza costaría un mensaje por persona.
-- **Supabase.** Migración `0003`: columnas `crew` y `crew_en` en `perfiles`, sin escritura directa; una función para elegir, que respeta los 7 días, y otra que da cuánta gente hay en cada una. La base solo comprueba el formato del id; si la crew existe y está activa lo comprueba el servidor al entrar. Para que quitar una crew no deje a nadie bloqueado, la función acepta el cambio sin esperar si se lo pide quien está en una retirada. **(C)** Como la base no conoce la lista, eso lo dice la web: con maña se podría saltar la espera, y se acepta.
+- **Supabase.** Migración `0003`: columna `crew` en `perfiles`, que cada cual cambia solo en su fila, como el apodo, y una función que da cuánta gente hay en cada una. La base solo comprueba el formato del id; si la crew existe y está activa lo comprueba el servidor al entrar.
 - **Protocolo.** `VERSION` pasa a 4 y hay un motivo nuevo para no dejar entrar: sin crew o con una retirada. Con el servidor sin cuentas (el de clave, para pruebas) no hay crews y todo sigue como hoy.
 - **Orden al publicar:** migración, servidor y web. Entre el servidor y la web, quien tenga la web antigua abierta tendrá que recargar.
 
