@@ -34,4 +34,4 @@ El contorno se queda; se aclaran también los coches del tráfico; solo el rect�
 - La sombra de lo que se aclara se queda.
 - No entran el coche y las motos de la patrulla, los monumentos ni las bocas de metro: tienen materiales propios.
 - Sin medir el tiempo de GPU (el ordenador estaba ocupado con otras sesiones) y sin probar en un móvil de verdad ni en Safari.
-- `herramientas/rendimiento.mjs` no arranca en `main` con el menú actual; el arreglo ya está en la rama `musica` y aquí no se ha tocado.
+- `herramientas/rendimiento.mjs` no arrancaba con el menú actual: se ha traído el arreglo de la rama `musica` (dos líneas, idénticas).
