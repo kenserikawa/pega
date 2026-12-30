@@ -219,9 +219,9 @@ export const AJUSTES = {
   maximo: 4, enfria: 90, limpio: 2,
   niveles: [
    { espera: 1, vista: 45, sinVerte: 4, motos: MOTO_SALE, vigilada: 60 },
-   { espera: 0.85, vista: 50, sinVerte: 5, motos: 0.36, vigilada: 70 },
-   { espera: 0.7, vista: 55, sinVerte: 6, motos: 0.39, vigilada: 80 },
-   { espera: 0.55, vista: 60, sinVerte: 7, motos: 0.42, vigilada: 90 },
+   { espera: 0.85, vista: 50, sinVerte: 5, motos: MOTO_SALE, vigilada: 70 },
+   { espera: 0.7, vista: 55, sinVerte: 6, motos: 0.37, vigilada: 80 },
+   { espera: 0.55, vista: 60, sinVerte: 7, motos: 0.41, vigilada: 90 },
    { espera: 0.45, vista: 65, sinVerte: 8, motos: 0.45, vigilada: 100 },
   ],
  },

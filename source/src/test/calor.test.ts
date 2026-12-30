@@ -67,6 +67,10 @@ test('un nivel que no es de 0 a 4 se acota, redondeando hacia abajo', () => {
  assert.equal(efectos(NaN), n[0]);
 });
 
+test('sin calor se lee sin calma acumulada, aunque se hubiera guardado', () => {
+ assert.deepEqual(leerCalor(almacen({ k: JSON.stringify(de(0, 50)) }), 'k'), calorNuevo());
+});
+
 test('se guarda y se lee igual; lo que no se entiende es como si no hubiera', () => {
  const a = almacen(), c = de(3, 41.5);
  assert.equal(guardarCalor(a, 'k', c), true);

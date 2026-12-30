@@ -32,7 +32,7 @@ export function leerCalor(a: Pick<Storage, 'getItem'> | null, clave: string): Ca
  try {
   const x = JSON.parse(a?.getItem(clave) ?? 'null') as Partial<Calor> | null;
   if (!x || x.version !== 1 || !Number.isInteger(x.nivel) || x.nivel! < 0 || x.nivel! > AJUSTES.calor.maximo || !Number.isFinite(x.frio) || x.frio! < 0 || x.frio! >= AJUSTES.calor.enfria) return null;
-  return { version: 1, nivel: x.nivel!, frio: x.frio! };
+  return { version: 1, nivel: x.nivel!, frio: x.nivel ? x.frio! : 0 };
  } catch { return null; }
 }
 
