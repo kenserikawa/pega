@@ -1,3 +1,5 @@
+Aprobadas por Ken el 30-12: las 8 y los aleros A, B y C; borde, 2 m.
+
 # Escaleras y aleros: propuesta para que la apruebe Ken
 
 Ocho escaleras, tres aleros y tres escaleras de reserva (una, con su alero). **Nada de esto está aún en `ajustes.ts`.** El mapa, con cada isla en color: [2026-12-30-vertical-escaleras.svg](2026-12-30-vertical-escaleras.svg) (se abre en el navegador).

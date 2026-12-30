@@ -13,6 +13,7 @@ import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pe
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
 import { NOMBRES, type Puntos, Trapo } from '../calle/trapo.ts';
+import { tramos } from '../calle/pared.ts';
 import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
@@ -618,4 +619,29 @@ test('La línea del borde, con «reducir movimiento», aparece y se va de golpe'
  assert.ok(material.opacity === 1 && !x.cambia);
  x.poner(null, ARRIBA, 0.01, true);
  assert.ok(!x.malla.visible && !x.cambia);
+});
+
+// ---------- las escaleras y los aleros elegidos ----------
+
+test('Las escaleras y los aleros de los ajustes están en el barrio', () => {
+ const z = zonaReal(), { terreno } = crearMundo(z), V = AJUSTES.vertical;
+ const fachada = (id: string, indice: number) => {
+  const e = z.edificios.find(x => x.id === id);
+  assert.ok(e, id);
+  const t = tramos(e, terreno).find(x => x.indice === indice);
+  assert.ok(t, `${id}, tramo ${indice}`);
+  return { e, t };
+ };
+ assert.equal(V.escaleras.length, 8);
+ for (const x of V.escaleras) {
+  const { t } = fachada(x.edificio, x.tramo);
+  assert.ok(x.s >= V.anchoEscalera / 2 && x.s <= t.largo - V.anchoEscalera / 2, `${x.edificio}: ${x.s} de ${t.largo}`);
+ }
+ assert.equal(V.aleros.length, 3);
+ for (const x of V.aleros) {
+  const { e, t } = fachada(x.edificio, x.tramo);
+  // El documento redondea al centímetro.
+  assert.ok(x.s0 >= 0 && x.s0 < x.s1 && x.s1 <= t.largo + 0.005, `${x.edificio}: ${x.s0}–${x.s1} de ${t.largo}`);
+  assert.ok(x.y > 0 && x.y < e.altura, `${x.edificio}: a ${x.y} de ${e.altura}`);
+ }
 });

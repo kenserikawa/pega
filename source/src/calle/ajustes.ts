@@ -180,8 +180,21 @@ export const AJUSTES = {
  vertical: {
   planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, repisa: 2, entreSoplos: 4, vistaAlta: 2.5, alcanceAlto: 1.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, anchoEscalera: 1.2,
   magullado: null as null | { cojera: number; muerte: number },
-  escaleras: [] as { edificio: string; tramo: number; s: number }[],
-  aleros: [] as { edificio: string; tramo: number; s0: number; s1: number; y: number }[],
+  escaleras: [
+   { edificio: 'catastro:0050302VK4705A_part3', tramo: 6, s: 16 }, // 1 · Travesía de la Parada
+   { edificio: 'catastro:0053307VK4705C_part2', tramo: 2, s: 6.5 }, // 2 · Amaniel
+   { edificio: 'catastro:0353628VK4705C_part1', tramo: 1, s: 13 }, // 3 · Marqués de Santa Ana
+   { edificio: 'catastro:0557106VK4705H_part4', tramo: 3, s: 11.5 }, // 4 · Manuela Malasaña
+   { edificio: 'catastro:9755106VK3795F_part1', tramo: 4, s: 24.5 }, // 5 · Travesía del Conde Duque
+   { edificio: 'catastro:9758501VK3795H_part6', tramo: 0, s: 25 }, // 6 · Santa Cruz de Marcenado
+   { edificio: 'catastro:0451716VK4705A_part4', tramo: 1, s: 7 }, // 7 · Puebla
+   { edificio: 'catastro:0157402VK4705G_part3', tramo: 2, s: 5 }, // 8 · San Bernardo
+  ] as { edificio: string; tramo: number; s: number }[],
+  aleros: [
+   { edificio: 'catastro:0353631VK4705C_part1', tramo: 1, s0: 0, s1: 11.26, y: 12.8 }, // A · Marqués de Santa Ana
+   { edificio: 'catastro:0353601VK4705C_part1', tramo: 1, s0: 0, s1: 6.16, y: 12.8 }, // B · Marqués de Santa Ana
+   { edificio: 'catastro:0557105VK4705H_part2', tramo: 1, s0: 0, s1: 12.6, y: 19.2 }, // C · Manuela Malasaña
+  ] as { edificio: string; tramo: number; s0: number; s1: number; y: number }[],
  },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
