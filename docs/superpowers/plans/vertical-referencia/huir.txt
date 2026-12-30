@@ -1,0 +1,1 @@
+{"modo":"huir","reaccion":1,"paredes":65,"de":319,"patios":0,"escapas":197,"atrapado":19,"conHuida":36,"conSalida":36,"malos":[],"max":30}

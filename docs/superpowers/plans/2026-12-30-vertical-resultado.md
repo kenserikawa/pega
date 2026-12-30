@@ -1,0 +1,54 @@
+# Verticalidad: resultado
+
+Rama `vertical`.
+
+## Antes
+
+Medido el 30 de diciembre de 2026 sobre `702ddf5`, sin ningún cambio de código. Node 22.13.1. El worktree no tenía `node_modules`: se instaló lo del lockfile con `npm ci` en `source/`.
+
+### Pruebas
+
+`npm test`: 1.690 pruebas. **No sale siempre en verde.** En tres pasadas enteras fallaron 1, 2 y 1, siempre por un umbral de tiempo:
+
+| Prueba | Límite | Medido al fallar |
+|---|---|---|
+| `boceto.test.ts`: «la hoja más cargada se compara en menos de 50 ms» | 50 ms | 53,9 y 64,9 ms |
+| `cuerpo.test.ts`: «se monta en tareas cortas» (una pasada de tres) | 40 ms | 77,1 ms |
+
+De la primera pasada solo se guardó el recuento (1 fallo), sin el nombre. Los dos ficheros, ejecutados sueltos, pasan enteros (12 de 12 y 7 de 7). No se ha tocado nada.
+
+### Tamaño
+
+`npm run build` no cambia nada en `assets/`.
+
+| Fichero | Bytes | Con gzip (`gzip -c f \| wc -c`) |
+|---|---|---|
+| `assets/estrato-VistaCalle.js` | 771.227 | 284.648 |
+| `assets/estrato.js` | 4.099 | 1.968 |
+
+### Dibujos y triángulos
+
+`herramientas/medir.mjs` solo mide la carga (bytes, tareas largas y tiempos), así que estas cifras son de `herramientas/rendimiento.mjs --escenas andando,pintar`, que anda y pinta en San Bernardo con Luna (`66.1,230.1,1.0472`). La herramienta de esta rama no pasa de la portada; se ejecutó una copia fuera del repositorio con el arreglo que ya tiene la rama `musica` (botón `^Jugar` y sin cuentas al compilar). GPU de verdad (Intel MTL). Cada cifra, dos pasadas; varían con la gente y el tráfico.
+
+| Escena | Equipo | Dibujos por fotograma | Triángulos | fps |
+|---|---|---|---|---|
+| andando | ordenador | 263 / 234 | 2.327k / 2.112k | 59,9 / 59,9 |
+| pintar | ordenador | 253 / 255 | 1.704k / 1.704k | 60,0 / 60,1 |
+| andando | móvil medio (`--movil`) | 209 / 190 | 1.725k / 1.643k | 54,5 / 49,7 |
+| pintar | móvil medio (`--movil`) | 207 / 208 | 1.444k / 1.544k | 42,1 / 42,3 |
+
+### Patrulla (referencia de «con calor 0, lo de hoy»)
+
+Las dos órdenes, ejecutadas dos veces seguidas, dan la misma salida byte a byte. Copias en `vertical-referencia/`.
+
+`node --experimental-strip-types herramientas/simular-patrulla.ts quieto --cada 40`
+
+```json
+{"modo":"quieto","reaccion":1,"paredes":319,"de":319,"patios":150,"atrapado":338,"malos":[],"max":30}
+```
+
+`node --experimental-strip-types herramientas/simular-patrulla.ts huir --cada 40 --reaccion 1`
+
+```json
+{"modo":"huir","reaccion":1,"paredes":65,"de":319,"patios":0,"escapas":197,"atrapado":19,"conHuida":36,"conSalida":36,"malos":[],"max":30}
+```
