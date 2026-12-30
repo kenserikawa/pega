@@ -59,6 +59,14 @@ La clave no está en el repositorio. Para probar la web contra ese servidor sin 
 
 **Topes** (`puerta.ts` y arriba de `barrio.ts`): por IP, 20 conexiones a la vez y 30 nuevas cada 10 minutos; por conexión, 5.000 filas leídas por hora; por autor, 1.500 trazos por hora (`LIMITES`, en `source/src/comun/marcas.ts`); y al día, el 80 % del cupo gratuito de filas: sin escrituras, lo que se pega espera a mañana; sin lecturas, no entra nadie más. Un cuadro lleno pierde lo más antiguo, y las firmas que nadie usa se borran en el segundo repaso semanal. El porqué, en `docs/superpowers/specs/2026-12-29-abrir-online-design.md`.
 
+**Gastos del online**: `npm run gastos` abre en http://localhost:8790 una página, solo en este ordenador, con lo gastado hoy, en total y en los últimos 30 días frente a los topes de los planes gratuitos (`servidor/gastos/`; con `npm run gastos -- --demo`, cifras inventadas). Los datos se piden a Cloudflare y a Supabase, no al servidor del juego, así que mirarla no gasta cupo. Lo de Cloudflare sale con la sesión de `wrangler login`, la misma de desplegar (hace falta `npm --prefix servidor ci`). La primera vez crea `~/.config/paint-and-run/gastos.env`, para lo demás:
+
+- `SUPABASE_TOKEN`: sin él no sale lo de Supabase. En https://supabase.com/dashboard/account/tokens, un token limitado a este proyecto con un solo permiso: Database → Read only.
+- `CLOUDFLARE_CUENTA` (opcional, para no usar la sesión): el «Account ID» del panel de Cloudflare, en «Workers & Pages».
+- `CLOUDFLARE_TOKEN` (opcional, con la anterior): en https://dash.cloudflare.com/profile/api-tokens, un token a medida con un solo permiso: Account → Account Analytics → Read.
+
+No confundir con `npm --prefix servidor run gasto`, que calcula lo que costaría una hora de juego.
+
 **La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén. Primero el servidor y después la web: uno nuevo entiende a las webs de antes, y uno viejo le quita al recorrido lo que no conoce (la policía, por ejemplo).
 
 ## Cuentas, marcador y estéticas
