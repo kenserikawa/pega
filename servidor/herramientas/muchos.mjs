@@ -22,7 +22,7 @@ const gente = await Promise.all(Array.from({ length: cuantos }, async (_, i) => 
   if (m.t === 'ruta') { recibidos++; bytes += e.data.length; yo.vistos.add(m.quien); if (m.policia) yo.conPolicia.add(m.quien); if (yo.midiendo) tardan.push(Date.now() - m.tramo.at(-6)); }
   if (m.t === 'sefue') yo.vistos.delete(m.quien);
  };
- dice({ t: 'hola', version: 3, secreto: String(i).padStart(22, 'x'), clave });
+ dice({ t: 'hola', version: 4, secreto: String(i).padStart(22, 'x'), clave });
  dice({ t: 'ver', cuadros });
  yo.manda = () => {
   // diez muestras cada 2 s, como alguien que no para de girar
