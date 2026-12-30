@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { ANDAR, crearJugador, type Jugador, pasoJugador, QUIETO } from './fisica.ts';
-import { alturaSuelo, cruzaValla, estorbo, libre, moverCuerpo, type Mundo, sitioDePie, vistaLibre } from './mundo.ts';
+import { alturaPiso, alturaSuelo, cruzaValla, estorbo, libre, moverCuerpo, type Mundo, sitioDePie, sobreLaCalle, vistaLibre, vistaLibreAlta } from './mundo.ts';
 import { pasoRodar, RODADAS } from './rodar.ts';
 import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
 
@@ -27,8 +27,13 @@ const RECUERDAN = 200;     // puntos del rastro que miran, del último hacia atr
 
 const T = AJUSTES.topar;
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-/** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? */
-export const seVe = (m: Mundo, a: Punto, b: Punto, max: number) => { const d = lejos(a, b); return d <= max && (d < 0.5 || vistaLibre(m, a, b, d) >= d - 0.5); };
+/** ¿Se ve b desde a, a `max` metros como mucho, sin un edificio en medio? `ya`, `yb`: la altura de los pies; si alguno está bien alto sobre la calle, se ve por encima de los tejados más bajos. */
+export function seVe(m: Mundo, a: Punto, b: Punto, max: number, ya?: number, yb?: number): boolean {
+ const d = lejos(a, b);
+ if (d > max || d < 0.5) return d <= max;
+ const alta = ya !== undefined && yb !== undefined && (sobreLaCalle(m, a, ya) || sobreLaCalle(m, b, yb));
+ return (alta ? vistaLibreAlta(m, a, ya, b, yb, d) : vistaLibre(m, a, b, d)) >= d - 0.5;
+}
 
 type Interno = { delante?: boolean; a: Agente; camino: Punto[]; ve: boolean; mira: number; meta: Punto; atasco: number; rodeo: number; lado: number; atascos?: { en: Punto; van: number }; trepada?: Trepada | null; hecho?: boolean };
 
@@ -40,8 +45,11 @@ export class Persecucion {
  private dos: Interno[] = [];
  /** Por dónde ha ido el jugador, y hasta qué punto lo saben ellos: cuando dejan de verlo, un poco más allá. */
  private rastro: Punto[];
+ /** La altura de los pies en cada punto del rastro, si se sabe. */
+ private alturas: (number | undefined)[];
  private saben = 0;
  private pintaba: Punto;
+ private yPintaba: number | undefined;
  private t = 0;
  private oculto = 0;
  /** Aún van de camino a donde pintabas, que no se veía desde el coche: hasta verlo no empiezan a rendirse. */
@@ -52,17 +60,17 @@ export class Persecucion {
  puestos: Punto[] | null = null;
  private detenido = 0;
 
- /** `ritmo`: cómo corren y cuándo se rinden. `trepan`: si pasan al otro lado de las rejas. */
- constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia, trepan = true) { this.m = m; this.ritmo = ritmo; this.trepan = trepan; this.pintaba = [pintaba[0], pintaba[1]]; this.rastro = [this.pintaba]; }
+ /** `ritmo`: cómo corren y cuándo se rinden. `trepan`: si pasan al otro lado de las rejas. `y`: la altura de los pies de quien pintaba. */
+ constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia, trepan = true, y?: number) { this.m = m; this.ritmo = ritmo; this.trepan = trepan; this.pintaba = [pintaba[0], pintaba[1]]; this.yPintaba = y; this.rastro = [this.pintaba]; this.alturas = [y]; }
 
  get agentes(): Agente[] { return this.dos.map(x => x.a); }
  /** Segundos seguidos sin que te vea ninguno. */
  get sinVerte(): number { return this.yendo ? 0 : this.oculto - this.descuento; }
  cerca(p: Punto): number { return Math.min(...this.dos.map(x => lejos(x.a.p, p))); }
 
- /** Apunta por dónde va el jugador; `visto`, si alguien lo está viendo. */
- mirar(p: Punto, dt: number, visto: boolean): void {
-  if (lejos(this.rastro[this.rastro.length - 1], p) >= MIGA) this.rastro.push([p[0], p[1]]);
+ /** Apunta por dónde va el jugador; `visto`, si alguien lo está viendo; `y`, la altura de sus pies. */
+ mirar(p: Punto, dt: number, visto: boolean, y?: number): void {
+  if (lejos(this.rastro[this.rastro.length - 1], p) >= MIGA) { this.rastro.push([p[0], p[1]]); this.alturas.push(y); }
   this.oculto = visto ? 0 : this.oculto + dt;
   if (visto) { this.yendo = false; this.descuento = 0; }
   if (this.oculto <= this.ritmo.intuye) this.saben = this.rastro.length - 1;
@@ -81,7 +89,9 @@ export class Persecucion {
    return { a, camino: [a.p], ve: false, mira: (k * MIRAR_S) / 2, meta: p0, atasco: 0, rodeo: 0, lado: k ? 1 : -1 };
   });
   this.pintaba = this.rastro[0];
+  this.yPintaba = this.alturas[0];
   this.rastro = [...camino, ...this.rastro];
+  this.alturas = [...camino.map(q => alturaSuelo(this.m, q)), ...this.alturas];
   this.saben += camino.length;
   this.yendo = camino.length > 0;
   this.t = this.oculto = this.descuento = 0;
@@ -142,19 +152,19 @@ export class Persecucion {
   if (!queda) { x.a.tirado = x.a.empujon = x.a.levanta = undefined; x.mira = 0; x.meta = this.porElRastro(x); }
  }
 
- /** `v`: la velocidad del jugador, para cortarle el paso. */
- avanzar(dt: number, p: Punto, v: Punto): 'atrapado' | 'perdido' | null {
+ /** `v`: la velocidad del jugador, para cortarle el paso. `y`: la altura de sus pies. */
+ avanzar(dt: number, p: Punto, v: Punto, y?: number): 'atrapado' | 'perdido' | null {
   const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = this.ritmo;
   this.t += dt;
   for (const x of this.dos) if ((x.mira -= dt) <= 0) {
    x.mira = MIRAR_S;
    // Aturdido no te sigue, pero si te tiene delante sabe que sigues ahí: para que te pierdan hay que quitarse de su vista.
-   x.delante = this.alcanza(x.a.p, p, vista);
+   x.delante = this.alcanza(x.a, p, vista, y);
    x.ve = !x.a.aturdido && x.delante;
    if (!x.ve) x.meta = this.porElRastro(x);
   }
-  this.mirar(p, dt, this.dos.some(x => x.ve || (x.a.aturdido && x.delante)));
-  if (this.yendo && this.dos.some(x => seVe(this.m, x.a.p, this.pintaba, LLEGAN))) { this.yendo = false; this.descuento = this.oculto; }
+  this.mirar(p, dt, this.dos.some(x => x.ve || (x.a.aturdido && x.delante)), y);
+  if (this.yendo && this.dos.some(x => seVe(this.m, x.a.p, this.pintaba, LLEGAN, x.a.y, this.yPintaba))) { this.yendo = false; this.descuento = this.oculto; }
   if (this.t < 0) {
    for (const x of this.dos) { this.correr(x, -1, null, 0, dt); x.a.porra = Math.min(1, x.a.porra + 3 * dt); x.a.rumbo = Math.atan2(p[0] - x.a.p[0], p[1] - x.a.p[1]); }
    return null;
@@ -164,7 +174,7 @@ export class Persecucion {
   this.dos.forEach((x, i) => {
    if (x.a.aturdido) { this.fueraDeSi(x, i, dt); return; }
    const d = lejos(x.a.p, p);
-   if (x.ve) x.meta = this.atajo(x, i, p, v, d);
+   if (x.ve) x.meta = this.atajo(x, i, p, v, d, y);
    this.subirOBajar(x, p, v, d);
    const w = x.a.moto, aPorElla = !!w && !w.montada && this.leCompensa(x, d), meta = aPorElla ? w.p : x.meta;
    this.correr(x, i, x.ve || aPorElla || lejos(x.a.p, meta) > LLEGAR ? meta : null, w?.montada ? AJUSTES.moto.velocidad * (i ? this.ritmo.segundo : 1) : i ? rapidez * this.ritmo.segundo : rapidez, dt);
@@ -193,7 +203,7 @@ export class Persecucion {
  }
 
  /** ¿Lo ve y puede ir hacia allí? Quien no trepa ve a través de una reja, pero no la pasa: cuenta como perdido. */
- private alcanza(a: Punto, b: Punto, max: number): boolean { return seVe(this.m, a, b, max) && (this.trepan || !cruzaValla(this.m, a, b)); }
+ private alcanza(a: Agente, b: Punto, max: number, yb?: number): boolean { return seVe(this.m, a.p, b, max, a.y, yb) && (this.trepan || !cruzaValla(this.m, a.p, b)); }
 
  /** Un sitio libre para cada uno alrededor de `p`, lo más cerca posible de por donde llegan y sin ponerse juntos. */
  private repartir(p: Punto): Punto[] {
@@ -229,15 +239,15 @@ export class Persecucion {
  }
 
  /** El primero va derecho a ti; el segundo, a donde vas a estar. De cerca, los dos a por ti. */
- private atajo(x: Interno, i: number, p: Punto, v: Punto, d: number): Punto {
+ private atajo(x: Interno, i: number, p: Punto, v: Punto, d: number, y?: number): Punto {
   if (!i || d < 4) return p;
   const s = Math.min(1.5, d / 8), q: Punto = [p[0] + v[0] * s, p[1] + v[1] * s];
-  return libre(this.m, q) && !cruzaValla(this.m, p, q) && seVe(this.m, x.a.p, q, 60) ? q : p;
+  return libre(this.m, q) && !cruzaValla(this.m, p, q) && seVe(this.m, x.a.p, q, 60, x.a.y, y === undefined ? y : alturaPiso(this.m, q, y)) ? q : p;
  }
 
  /** El punto más avanzado del rastro que conocen y que tienen a la vista; si ninguno, siguen hacia donde iban. */
  private porElRastro(x: Interno): Punto {
-  for (let k = this.saben; k >= Math.max(0, this.saben - RECUERDAN); k--) if (this.alcanza(x.a.p, this.rastro[k], 30)) return this.rastro[k];
+  for (let k = this.saben; k >= Math.max(0, this.saben - RECUERDAN); k--) if (this.alcanza(x.a, this.rastro[k], 30, this.alturas[k])) return this.rastro[k];
   return x.meta;
  }
 
@@ -286,7 +296,7 @@ export class Persecucion {
  /** Te has ido lejos y la moto le queda más cerca que tú, sin rejas por medio ni para ella ni para él. */
  private leCompensa(x: Interno, d: number): boolean {
   const w = x.a.moto!, l = lejos(x.a.p, w.p);
-  return d > AJUSTES.moto.sube && l < d * 0.6 && seVe(this.m, x.a.p, w.p, 40) && !cruzaValla(this.m, x.a.p, w.p) && !cruzaValla(this.m, x.a.p, x.meta);
+  return d > AJUSTES.moto.sube && l < d * 0.6 && seVe(this.m, x.a.p, w.p, 40, x.a.y, alturaSuelo(this.m, w.p)) && !cruzaValla(this.m, x.a.p, w.p) && !cruzaValla(this.m, x.a.p, x.meta);
  }
 
  private montarse(x: Interno) {

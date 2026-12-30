@@ -20,6 +20,7 @@ const POSTE = 2;              // la pose de un cruce queda a 2 m o más de cualq
 const JUNTO_A_POSTE = 1;      // al bajar, a 1 m o más de un poste (las islas pequeñas solo tienen sitio para él)
 const GRIETA = 0.2;           // m a cada lado: entre dos casas pegadas el catastro deja rendijas de hasta 15 cm, que se pisan
 const PISADA = { radio: 0.35, puntos: 24 }; // la altura de los ojos es la media de este círculo: el bordillo se sube en 0,7 m
+const OJOS = 1.6;             // m de los pies a los ojos
 const VISTA = { paso: 0.5, maximo: 60, minimo: 8, rMin: 6, rMax: 25 }; // minimo: al bajar, una pared más cerca tapa la vista
 
 type Segmento = { a: Punto; b: Punto; r: number };
@@ -60,7 +61,7 @@ const tejado = (m: Mundo, e: Edificio) => m.terreno.base(e) + e.altura;
 /** La altura de los pies con la que se miran tejados y paredes: sin `y`, o bajo tierra, ninguno queda por debajo. */
 const piesA = (m: Mundo, y?: number) => (y === undefined || m.techo ? -Infinity : y);
 /** ¿Van los pies por encima de rejas, postes y obstáculos de la calle? (Primero la cota sin bordillo, que cuesta mucho menos.) */
-function sobreLaCalle(m: Mundo, p: Punto, y?: number): boolean {
+export function sobreLaCalle(m: Mundo, p: Punto, y?: number): boolean {
  const pies = piesA(m, y), { vistaAlta } = AJUSTES.vertical;
  return pies > -Infinity && pies - m.terreno.cota(p[0], p[1]) + BORDILLO > vistaAlta && pies - alturaSuelo(m, p) > vistaAlta;
 }
@@ -382,9 +383,10 @@ export function* puntosDeAcera(m: Mundo, p: Punto, maximo: number): Generator<Pu
   }
 }
 
-function enEdificio(m: Mundo, p: Punto): boolean {
+/** Con `y`, solo los edificios cuyo tejado queda por encima. */
+function enEdificio(m: Mundo, p: Punto, y?: number): boolean {
  const c = celdaDe(m, p);
- if (c) for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p)) return true;
+ if (c) for (let k = 0; k < c.edificios.length; k++) if (enPlanta(c, k, p) && (y === undefined || tejado(m, c.edificios[k]) > y)) return true;
  return false;
 }
 
@@ -394,6 +396,16 @@ export function vistaLibre(m: Mundo, desde: Punto, hacia: Punto, max = VISTA.max
  if (l === 0) return 0;
  for (let d = VISTA.paso; d <= max; d += VISTA.paso)
   if (enEdificio(m, [desde[0] + (dx / l) * d, desde[1] + (dz / l) * d])) return d - VISTA.paso;
+ return max;
+}
+
+/** Como vistaLibre, pero un edificio solo tapa si su tejado pasa de la línea entre los ojos de los dos. `yDesde`, `yHacia`: la altura de los pies. */
+export function vistaLibreAlta(m: Mundo, desde: Punto, yDesde: number, hacia: Punto, yHacia: number, max = VISTA.maximo): number {
+ if (m.techo) return vistaLibre(m, desde, hacia, max);
+ const dx = hacia[0] - desde[0], dz = hacia[1] - desde[1], l = Math.hypot(dx, dz);
+ if (l === 0) return 0;
+ for (let d = VISTA.paso; d <= max; d += VISTA.paso)
+  if (enEdificio(m, [desde[0] + (dx / l) * d, desde[1] + (dz / l) * d], yDesde + OJOS + ((yHacia - yDesde) / l) * d)) return d - VISTA.paso;
  return max;
 }
 

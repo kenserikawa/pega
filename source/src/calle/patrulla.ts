@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import { libre, type Mundo, recintoEn, salidaDe, sobreCalzada } from './mundo.ts';
+import { alturaSuelo, libre, type Mundo, recintoEn, salidaDe, sobreCalzada } from './mundo.ts';
 import type { Jugador } from './fisica.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
 
@@ -34,8 +34,8 @@ function pose(r: Ruta, d: number): { p: Punto; rumbo: number } {
  return lejos(a, b) > 0.1 ? { p: e.p, rumbo: angulo(b[0] - a[0], b[1] - a[1]) } : e;
 }
 
-/** ¿Ve el coche a quien está en p? Hasta AJUSTES.vista, en cualquier dirección, si no lo tapa un edificio. */
-export const ve = (m: Mundo, coche: Punto, p: Punto): boolean => seVe(m, coche, p, AJUSTES.vista);
+/** ¿Ve el coche a quien está en p? Hasta AJUSTES.vista, en cualquier dirección, si no lo tapa un edificio. `yCoche`, `yP`: la altura del suelo del coche y la de los pies. */
+export const ve = (m: Mundo, coche: Punto, p: Punto, yCoche?: number, yP?: number): boolean => seVe(m, coche, p, AJUSTES.vista, yCoche, yP);
 
 /**
  * Busca andando desde `desde`, de cerca a lejos y solo por sitio libre, el primer punto que `vale`, a `max` metros de
@@ -133,8 +133,8 @@ export type EstadoPatrulla = {
  quedan: number;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
-/** El jugador: dónde está, a qué velocidad va, si está pintando y si está en el suelo tras un atropello (mientras tanto no lo detienen) y si va en bici. */
-type Quien = { p: Punto; v: Punto; creando: boolean; caido?: boolean; bici?: boolean };
+/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello (mientras tanto no lo detienen) y si va en bici. */
+type Quien = { p: Punto; y?: number; v: Punto; creando: boolean; caido?: boolean; bici?: boolean };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
 const ANDANDO_MAX = 150; // m a pie del coche a donde pintabas, como mucho
@@ -173,9 +173,10 @@ export class Patrulla {
  /** Por dónde irán a pie los policías: se busca a ratos durante el aviso, y solo si desde el coche no se ve donde pintabas. */
  private aPie: { g: ReturnType<typeof buscarAndando>; hallado: Punto[] | null } | null = null;
  private jugador: Punto = [0, 0];
+ private yJugador: number | undefined;
  private suelo: Punto = [0, 0];
  /** Donde han dicho que pintabas, si alguien ha llamado. */
- private llamada: Punto | null = null;
+ private llamada: { p: Punto; y?: number } | null = null;
  private deCalle = false;
  private vigilada: { p: Punto; cuenta: number } | null = null;
  private libre: Agente | null = null;
@@ -246,10 +247,10 @@ export class Patrulla {
   return a && !a.aturdido && !a.tirado && a.trepa === undefined && !a.moto ? this.caza!.quitar(poli) : null;
  }
 
- /** El policía `poli` deja a otro jugador y va a por ti, que estás en `p`, desde `j`. Devuelve si se le recibe. */
- prestar(j: Jugador, poli: number, p: Punto): boolean {
+ /** El policía `poli` deja a otro jugador y va a por ti, que estás en `p` con los pies a la altura `y`, desde `j`. Devuelve si se le recibe. */
+ prestar(j: Jugador, poli: number, p: Punto, y?: number): boolean {
   if (!this.libreDelTodo) return false;
-  this.jugador = p;
+  this.jugador = p; this.yJugador = y;
   this.soloUno(j, poli);
   this.prestado = true;
   this.llamada = this.casa = null;
@@ -269,7 +270,7 @@ export class Patrulla {
 
  avanzar(dt: number, j: Quien): Suceso[] {
   const sucesos: Suceso[] = [];
-  this.jugador = j.p;
+  this.jugador = j.p; this.yJugador = j.y;
   this.enBici = !!j.bici;
   for (let queda = Math.min(dt, SALTO_MAX); queda > 1e-9; queda -= PASO) this.paso(Math.min(PASO, queda), j, sucesos);
   return sucesos;
@@ -282,23 +283,23 @@ export class Patrulla {
   if (x.espera !== null) this.espera = x.espera;
  }
 
- /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio. Devuelve si va a ir. */
- llamar(p: Punto): boolean {
+ /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio, con los pies a la altura `y`. Devuelve si va a ir. */
+ llamar(p: Punto, y?: number): boolean {
   if (this.fase !== 'calma' || this.vetado(p)) return false;
-  this.llamada = [p[0], p[1]];
+  this.llamada = { p: [p[0], p[1]], y };
   return true;
  }
 
  /** Un transeúnte resulta ser policía y va a por ti, sin coche ni aviso. Devuelve si va. */
- secreta(j: Jugador, p: Punto): boolean {
+ secreta(j: Jugador, p: Punto, y?: number): boolean {
   if (!this.libreDelTodo || this.esperandoPrestado) return false;
-  this.jugador = p;
+  this.jugador = p; this.yJugador = y;
   this.soloUno(j, this.numero());
   return this.deCalle = true;
  }
 
  private soloUno(j: Jugador, poli: number) {
-  this.caza = new Persecucion(this.m, this.jugador);
+  this.caza = new Persecucion(this.m, this.jugador, undefined, undefined, this.yJugador);
   this.polis = [poli];
   this.caza.desde(j, poli);
   this.fase = 'persecucion';
@@ -328,7 +329,7 @@ export class Patrulla {
   const c = this.coche;
   if (this.vigilada && (this.vigilada.cuenta -= dt) <= 1e-9) this.vigilada = null;
   if (this.fase === 'persecucion') {
-   const r = this.caza!.avanzar(dt, j.p, j.v);
+   const r = this.caza!.avanzar(dt, j.p, j.v, j.y);
    if (r === 'atrapado' && j.caido) { this.caza!.puestos = null; return; }
    if (r === 'atrapado') { this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; this.suelo = [j.p[0], j.p[1]]; sucesos.push('atrapado'); }
    else if (r) { this.calmar(); sucesos.push('escapas'); }
@@ -344,7 +345,7 @@ export class Patrulla {
    this.cuenta = Math.max(0, this.cuenta - dt);
    this.mover(c!, dt);
    this.buscarCamino(TURNOS);
-   this.caza!.mirar(j.p, dt, ve(this.m, enRuta(c!.r, c!.d).p, j.p));
+   this.caza!.mirar(j.p, dt, this.veDesde(enRuta(c!.r, c!.d).p, j.p, j.y), j.y);
    // Detrás de otro coche y ya cerca: se bajan ahí mismo.
    const aqui = enRuta(c!.r, c!.d).p;
    if (this.bloqueado > BLOQUEO.bajan && libre(this.m, aqui) && lejos(aqui, j.p) < BLOQUEO.aLaVista) c!.parada = c!.d;
@@ -367,10 +368,10 @@ export class Patrulla {
   if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) { c.parada = null; this.darLaVuelta(c); } } }
   else if (c) { this.mover(c, dt); if (c.atras ? c.d <= 0 : c.d >= c.r.largo) { this.coche = null; this.enMotos = false; this.polis = []; } }
   if (c || this.esperandoPrestado) return;
-  if (this.llamada) { const p = this.llamada; this.llamada = null; if (this.salir(p)) sucesos.push('aviso'); return; }
+  if (this.llamada) { const { p, y } = this.llamada; this.llamada = null; if (this.salir(p, y)) sucesos.push('aviso'); return; }
   if (!j.creando) return;
   this.espera -= dt;
-  if (this.espera <= 0) { if (this.salir(j.p)) sucesos.push('aviso'); else this.calmar(); }
+  if (this.espera <= 0) { if (this.salir(j.p, j.y)) sucesos.push('aviso'); else this.calmar(); }
  }
 
  /** El prestado te ha dejado: busca por dónde irse, se va y se quita. */
@@ -399,7 +400,7 @@ export class Patrulla {
    return;
   }
   q.t += dt;
-  if (caza.volver(dt) || q.t >= (q.alCoche ? AL_COCHE_S : AJUSTES.cebo.seVa) || (!q.alCoche && !ve(this.m, jugador, a.p))) acaba();
+  if (caza.volver(dt) || q.t >= (q.alCoche ? AL_COCHE_S : AJUSTES.cebo.seVa) || (!q.alCoche && !ve(this.m, jugador, a.p, this.yJugador, a.y))) acaba();
  }
 
  /** Avanza la búsqueda `turnos` turnos y devuelve lo hallado, del coche a donde pintabas (vacío si aún no hay nada, o no hace falta). */
@@ -443,25 +444,28 @@ export class Patrulla {
   c.d = Math.min(c.parada ?? c.r.largo, c.d + c.velocidad * dt);
  }
 
- /** Sale de modo que, al acabar la cuenta, esté parado cerca de `p`. Si la ruta se queda corta, espera en el extremo. false si no puede llegar. */
- private salir(p: Punto): boolean {
+ /** ¿Ve el coche, parado en `coche`, a quien está en p con los pies a la altura `y`? */
+ private veDesde(coche: Punto, p: Punto, y?: number): boolean { return ve(this.m, coche, p, y === undefined ? y : alturaSuelo(this.m, coche), y); }
+
+ /** Sale de modo que, al acabar la cuenta, esté parado cerca de `p`, donde los pies están a la altura `y`. Si la ruta se queda corta, espera en el extremo. false si no puede llegar. */
+ private salir(p: Punto, y?: number): boolean {
   const ruta = this.rutaDe(p);
   if (!ruta) return false;
   // Por un lado u otro al azar, si los dos dan para llegar en marcha; si no, por el más largo.
   const antes = ruta.cruce, despues = ruta.largo - ruta.cruce;
   const r = { ...((Math.min(antes, despues) >= SITIO ? this.azar() < 0.5 : antes >= despues) ? ruta : alReves(ruta)) };
   // Sin echarse encima: para un poco antes, mientras se siga viendo el sitio y se pueda pisar.
-  for (let d = r.cruce - 0.5; lejos(enRuta(r, r.cruce).p, p) < AJUSTES.coche.para && d >= 0 && libre(this.m, enRuta(r, d).p) && ve(this.m, enRuta(r, d).p, p); d -= 0.5) r.cruce = d;
+  for (let d = r.cruce - 0.5; lejos(enRuta(r, r.cruce).p, p) < AJUSTES.coche.para && d >= 0 && libre(this.m, enRuta(r, d).p) && this.veDesde(enRuta(r, d).p, p, y); d -= 0.5) r.cruce = d;
   const parada = r.cruce;
   this.enMotos = this.enBici || (this.conMotos > 0 && this.azar() < this.conMotos);
   this.polis = [this.numero(), this.numero()];
   this.fase = 'aviso';
   this.cuenta = AJUSTES.aviso;
   this.bloqueado = 0;
-  this.caza = new Persecucion(this.m, p);
+  this.caza = new Persecucion(this.m, p, undefined, undefined, y);
   // Entre la calle y un recinto se va trepando; si no hace falta, se rodean las rejas.
   const para = enRuta(r, parada).p, trepan = recintoEn(this.m, p) !== recintoEn(this.m, para);
-  this.aPie = ve(this.m, para, p) ? null : { g: buscarAndando(this.m, p, ANDANDO_MAX, q => lejos(q, para) < CELDA, q => Math.max(0, lejos(q, para) - CELDA), q => libre(this.m, q, !trepan)), hallado: null };
+  this.aPie = this.veDesde(para, p, y) ? null : { g: buscarAndando(this.m, p, ANDANDO_MAX, q => lejos(q, para) < CELDA, q => Math.max(0, lejos(q, para) - CELDA), q => libre(this.m, q, !trepan)), hallado: null };
   let d = parada, queda = this.cuenta;
   while (queda > 0 && d > 0) { d = Math.max(0, d - crucero(r, d, parada) * PASO); queda -= PASO; }
   this.coche = { r, d, velocidad: crucero(r, d, parada), parada, quieto: Math.max(0, queda), atras: r.largo - parada < Math.min(SITIO, parada) };

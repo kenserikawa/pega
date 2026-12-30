@@ -6,7 +6,9 @@ import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { CORRER, crearJugador, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
-import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada } from '../calle/mundo.ts';
+import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
+import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
+import { Persecucion, seVe } from '../calle/persecucion.ts';
 import { bordeCerca, conSalida, mortal } from '../calle/vertical.ts';
 import { MUROS } from '../calle/soportes.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
@@ -301,4 +303,94 @@ test('Al patio sin salida no se cae: el cuerpo se queda en el borde, y a lo larg
  assert.ok(j.p[0] <= 30 && j.p[1] > 120 && j.estado === 'suelo', `${j.p}`);
  const { j: cae } = hastaCaer(abierto, encima(abierto, [28, 120], ARRIBA), ir([1, 0]));
  assert.ok(Math.abs(cae.caida! - 12) < 0.01 && cae.p[0] > 30, 'al abierto, sí');
+});
+
+// ---------- ver ----------
+
+// Uno de 12 m de alto y 20 de fondo, de z = 50 a 70, con la calle delante; en fila detrás, a 20 m uno de otro, tres iguales con el de en medio distinto.
+const fila = (medio: number) => crearMundo({ ...ZONA, edificios: [caja4('a', 50, 50, 60, 70, 12), caja4('medio', 50, 90, 60, 100, medio), caja4('b', 50, 120, 60, 140, 12)] });
+const bajo = fila(6), ABAJO: Punto = [55, 35], CENTRO: Punto = [55, 60], BORDE: Punto = [55, 50.5];
+/** Se ven el uno al otro, o ninguno. */
+const seVen = (w: Mundo, a: Punto, ya: number, b: Punto, yb: number, max = 100) => {
+ const r = seVe(w, a, b, max, ya, yb);
+ assert.equal(seVe(w, b, a, max, yb, ya), r, `de ${b} a ${a}`);
+ return r;
+};
+
+test('Desde la calle se ve a quien está en el borde de una azotea, y no a quien está en el centro', () => {
+ assert.equal(seVen(bajo, ABAJO, BASE, BORDE, ARRIBA), true);
+ assert.equal(seVen(bajo, ABAJO, BASE, CENTRO, ARRIBA), false);
+ assert.equal(seVe(bajo, ABAJO, BORDE, 15, BASE, ARRIBA), false, 'a 15,5 m');
+ assert.equal(ve(bajo, ABAJO, BORDE, BASE, ARRIBA), true);
+ assert.equal(ve(bajo, ABAJO, CENTRO, BASE, ARRIBA), false);
+});
+test('De azotea a azotea se ve por encima de un edificio más bajo, y no de uno más alto', () => {
+ const lejos: Punto = [55, 130];
+ assert.equal(seVen(bajo, CENTRO, ARRIBA, lejos, ARRIBA), true);
+ assert.equal(seVen(fila(13.5), CENTRO, ARRIBA, lejos, ARRIBA), true, 'por debajo de los ojos');
+ assert.equal(seVen(fila(13.7), CENTRO, ARRIBA, lejos, ARRIBA), false, 'por encima de los ojos');
+ assert.equal(seVen(fila(20), CENTRO, ARRIBA, lejos, ARRIBA), false);
+});
+test('vistaLibreAlta: los metros hasta el primer tejado que pasa de la línea entre los ojos', () => {
+ const w = fila(20), lejos: Punto = [55, 130];
+ assert.equal(vistaLibreAlta(w, CENTRO, ARRIBA, lejos, ARRIBA), vistaLibre(w, [55, 75], lejos) + 15);
+ assert.equal(vistaLibreAlta(bajo, CENTRO, ARRIBA, lejos, ARRIBA, 70), 70);
+ assert.equal(vistaLibreAlta(bajo, CENTRO, ARRIBA, CENTRO, ARRIBA), 0);
+});
+test('Sin las dos alturas, a 2,5 m o menos del suelo o bajo tierra, se ve como siempre', () => {
+ const metro: Mundo = { ...bajo, techo: () => 100 };
+ for (const [ya, yb] of [[undefined, ARRIBA], [BASE, undefined], [undefined, undefined]] as const) assert.equal(seVe(bajo, ABAJO, BORDE, 100, ya, yb), false, `${ya} y ${yb}`);
+ assert.equal(seVe(metro, ABAJO, BORDE, 100, BASE, ARRIBA), false);
+ assert.equal(vistaLibreAlta(metro, ABAJO, BASE, BORDE, ARRIBA), vistaLibre(metro, ABAJO, BORDE));
+ // Una caseta de 1 m, que con alturas no taparía.
+ const caseta = crearMundo({ ...ZONA, edificios: [casa('caseta', 1)] });
+ assert.equal(seVe(caseta, [55, 45], [55, 65], 100, BASE + 2.5, BASE + 2.5), false);
+ assert.equal(seVe(caseta, [55, 45], [55, 65], 100, BASE + 2.6, BASE), true);
+});
+test('A pie de calle se ve lo mismo con altura que sin ella', () => {
+ const mr = crearMundo(REAL), n = azar(20261231), xs = REAL.limite.map(p => p[0]), zs = REAL.limite.map(p => p[1]);
+ const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+ let pares = 0, vistos = 0;
+ while (pares < 2000) {
+  const a: Punto = [x0 + n() * (x1 - x0), z0 + n() * (z1 - z0)], g = n() * 2 * Math.PI, d = n() * 50, b: Punto = [a[0] + Math.cos(g) * d, a[1] + Math.sin(g) * d];
+  if (!libre(mr, a) || !libre(mr, b)) continue;
+  pares++;
+  const sin = seVe(mr, a, b, 45);
+  if (sin) vistos++;
+  assert.equal(seVe(mr, a, b, 45, alturaSuelo(mr, a), alturaSuelo(mr, b)), sin, `${a} y ${b}`);
+ }
+ assert.ok(vistos > 200 && vistos < 1800, `${vistos}`);
+});
+
+/** Un policía en la calle, en ABAJO, y el jugador quieto en `p`, en la azotea: lo que lleva sin que lo vea al cabo de `s` segundos. */
+function sinVerte(p: Punto, y: number | undefined, s = 1) {
+ const x = new Persecucion(bajo, p, AJUSTES.policia, true, y);
+ x.desde(crearJugador(bajo, ABAJO, 0));
+ for (let t = 0; t < s; t += 0.05) x.avanzar(0.05, p, [0, 0], y);
+ return x.sinVerte;
+}
+test('Persecución: el policía ve a quien está en el borde de la azotea, y al del centro lo pierde', () => {
+ assert.equal(sinVerte(BORDE, ARRIBA), 0);
+ assert.ok(sinVerte(CENTRO, ARRIBA) > 0.9);
+ assert.ok(sinVerte(BORDE, undefined) > 0.9, 'sin altura, como siempre');
+});
+test('Persecución: recuerda la altura del rastro, y va al último sitio en que te vio', () => {
+ const x = new Persecucion(bajo, BORDE, AJUSTES.policia, true, ARRIBA);
+ x.desde(crearJugador(bajo, [55, 25], 0));
+ for (let t = 0; t < 1; t += 0.05) x.avanzar(0.05, BORDE, [0, 0], ARRIBA);
+ for (let t = 0; t < 3; t += 0.05) x.avanzar(0.05, CENTRO, [0, 0], ARRIBA);
+ assert.ok(x.sinVerte > 2 && x.agentes[0].p[1] > 45, `${x.agentes[0].p}`);
+});
+test('Patrulla: desde el coche ve al del borde de la azotea, y no al del centro', () => {
+ const ruta: Ruta = { puntos: [[-20, 35], [130, 35]], largo: 150, cruce: 75 };
+ const oculto = (p: Punto, y?: number) => {
+  const x = new Patrulla(bajo, () => ruta, () => 0), j = { p, v: [0, 0] as Punto, creando: true, y };
+  assert.equal(x.llamar(p, y), true);
+  for (let t = 0; t < 30 && x.estado.fase !== 'persecucion'; t += 0.05) x.avanzar(0.05, j);
+  assert.equal(x.estado.fase, 'persecucion');
+  for (let t = 0; t < 1; t += 0.05) x.avanzar(0.05, j);
+  return x.estado.perdido;
+ };
+ assert.equal(oculto(BORDE, ARRIBA), 0);
+ assert.ok(oculto(CENTRO, ARRIBA) > 0);
 });
