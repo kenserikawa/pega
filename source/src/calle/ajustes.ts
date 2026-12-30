@@ -208,6 +208,20 @@ export const AJUSTES = {
    { edificio: 'catastro:0557105VK4705H_part2', tramo: 1, s0: 0, s1: 12.6, y: 19.2 }, // C · Manuela Malasaña
   ] as { edificio: string; tramo: number; s0: number; s1: number; y: number }[],
  },
+ /**
+  * El calor, de 0 a `maximo`: baja uno cada `enfria` segundos sin persecución y `limpio` al terminar una pieza sin que te vean. En cada nivel, `espera` multiplica
+  * lo que tarda la siguiente patrulla; `vista` es la del coche; `sinVerte`, la de los policías; `motos`, las veces que vienen en moto; `vigilada`, el radio en metros. El 0 es la patrulla sin calor.
+  */
+ calor: {
+  maximo: 4, enfria: 90, limpio: 2,
+  niveles: [
+   { espera: 1, vista: 45, sinVerte: 4, motos: 1 / 3, vigilada: 60 },
+   { espera: 0.85, vista: 50, sinVerte: 5, motos: 0.33, vigilada: 70 },
+   { espera: 0.7, vista: 55, sinVerte: 6, motos: 0.37, vigilada: 80 },
+   { espera: 0.55, vista: 60, sinVerte: 7, motos: 0.41, vigilada: 90 },
+   { espera: 0.45, vista: 65, sinVerte: 8, motos: 0.45, vigilada: 100 },
+  ],
+ },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
  radioVigilada: 60,
