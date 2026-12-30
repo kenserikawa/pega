@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { type Banda, repartir } from '../../datos/lib/bandas.ts';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { BORDILLO, dentro, dentroDePoligono } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
+import { expandirVida } from '../../datos/lib/vida.ts';
+import { BANDAS } from '../calle/bandasMalasana.ts';
 import { huecoDe } from '../calle/bocas.ts';
 import { LARGO_FRANJA, Malla, geometriaCebras, pasosDeCebra } from '../calle/geometria.ts';
 import { BOCAS } from '../calle/metro.ts';
@@ -14,12 +18,12 @@ import { MEDIO_LARGO, Trafico, crearCarriles } from '../calle/trafico.ts';
 import { ZONA_PRUEBA } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
 
-const { borde, plaza, eje, detencion, flecha } = AJUSTES.calzada;
-function hacer(z: Zona, ...resto: [vallas?: typeof VALLAS, privado?: typeof PRIVADO, huecos?: Punto[][]]): Pintura {
+const { borde, eje, detencion, flecha } = AJUSTES.calzada;
+function hacer(z: Zona, ...resto: [vallas?: typeof VALLAS, privado?: typeof PRIVADO, huecos?: Punto[][], bandas?: Banda[]]): Pintura {
  const g = calcularPintura(z, ...resto);
  for (;;) { const r = g.next(); if (r.done) return r.value; }
 }
-const HUECOS = BOCAS.map(huecoDe), Z = zonaReal(), P = hacer(Z, VALLAS, PRIVADO, HUECOS), de = (p: Pintura, tipo: Raya['tipo']) => p.rayas.filter(r => r.tipo === tipo);
+const HUECOS = BOCAS.map(huecoDe), Z = zonaReal(), P = hacer(Z, VALLAS, PRIVADO, HUECOS, BANDAS), de = (p: Pintura, tipo: Raya['tipo']) => p.rayas.filter(r => r.tipo === tipo);
 /** Puntos de una raya: sus esquinas, un pelo hacia dentro, y varios por el medio. */
 const muestras = (r: Raya): Punto[] => r.trozos.flatMap(t => {
  const c: Punto = [t.reduce((s, p) => s + p[0], 0) / t.length, t.reduce((s, p) => s + p[1], 0) / t.length], hacia = (p: Punto, q: Punto, k: number): Punto => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
@@ -34,28 +38,34 @@ test('pintura: en la zona de pruebas, los dos bordes y el eje, y nada más', () 
  const zs = de(p, 'borde').flatMap(r => r.trozos.flat().map(q => Math.abs(q[1])));
  assert.ok(Math.abs(Math.max(...zs) - (4 - borde.margen)) < 1e-6 && Math.abs(Math.min(...zs) - (4 - borde.margen - borde.ancho)) < 1e-6);
 });
-test('pintura: plazas a un lado en una calle de 6 m y a los dos en una de 8 m, si son de un solo sentido', () => {
- const con = (ancho: number, sentido: 'unico' | 'doble') => hacer({ ...ZONA_PRUEBA, calles: [{ ...ZONA_PRUEBA.calles[0], ancho, sentido }],
-  aceras: [[[[-90, ancho / 2], [290, ancho / 2], [290, 290], [-90, 290]]], [[[-90, -90], [290, -90], [290, -ancho / 2], [-90, -ancho / 2]]]] });
- const cuantas = (p: Pintura) => p.plazas.map(x => x.cuantas), caben = Math.floor(290 / plaza.largo);
- assert.deepEqual(cuantas(con(6, 'unico')), [caben]);
- assert.deepEqual(cuantas(con(8, 'unico')), [caben, caben]);
- for (const [ancho, sentido] of [[6, 'doble'], [8, 'doble'], [4, 'unico'], [12, 'unico']] as const) assert.deepEqual(cuantas(con(ancho, sentido)), []);
- assert.equal(de(con(6, 'unico'), 'eje').length, 0);
- assert.equal(de(con(12, 'unico'), 'eje').length, 60);
+test('pintura: las plazas van en su banda, y la raya de borde se corta ahí', () => {
+ const banda = (x: number, largo: number, ancho: number): Banda => ({ contorno: [[x, 2], [x + largo, 2], [x + largo, 2 + ancho], [x, 2 + ancho]], eje: [x + largo / 2, 0], hondo: true });
+ const ancha: Zona = { ...ZONA_PRUEBA, aceras: [[[[-90, 7], [290, 7], [290, 290], [-90, 290]]], [[[-90, -90], [290, -90], [290, -4], [-90, -4]]]] };
+ const p = hacer(ancha, [], null, [], [banda(20, 53, 2), banda(100, 25, 4.4)]), [fila, bateria] = de(p, 'plaza');
+ assert.equal(fila.trozos.length, 1 + 11, 'la larga y las de diez plazas');
+ assert.equal(bateria.trozos.length, 1 + 11);
+ for (const [r, b] of [[fila, banda(20, 53, 2)], [bateria, banda(100, 25, 4.4)]] as const) for (const q of muestras(r)) assert.ok(dentro(q, b.contorno), `${q}`);
+ assert.ok(fila.trozos[0].every(q => q[1] < 2.13), 'la larga, del lado de los que circulan');
+ for (const q of de(p, 'borde').flatMap(muestras)) assert.ok(q[1] < 0 || !((q[0] > 20 && q[0] < 73) || (q[0] > 100 && q[0] < 125)), `borde en ${q}`);
+ assert.equal(de(hacer(ancha), 'plaza').length, 0, 'sin bandas, ninguna');
+});
+test('pintura: ejes en doble sentido y en las de 12 m', () => {
+ const con = (ancho: number, sentido: 'unico' | 'doble') => de(hacer({ ...ZONA_PRUEBA, calles: [{ ...ZONA_PRUEBA.calles[0], ancho, sentido }],
+  aceras: [[[[-90, ancho / 2], [290, ancho / 2], [290, 290], [-90, 290]]], [[[-90, -90], [290, -90], [290, -ancho / 2], [-90, -ancho / 2]]]] }), 'eje').length;
+ assert.deepEqual([con(6, 'unico'), con(6, 'doble'), con(12, 'unico')], [0, 60, 60]);
 });
 test('pintura: sin aceras no hay calzada, ni pintura, ni error', () => {
  assert.equal(hacer({ ...Z, aceras: [], peatonales: [] }, VALLAS, PRIVADO, HUECOS).rayas.length, 0);
  assert.equal(hacer({ ...ZONA_PRUEBA, calles: [] }).rayas.length, 0);
 });
-test('pintura: en Malasaña, toda raya cae en la calzada: ni en una acera, ni en un edificio, ni en un recinto, ni en una boca de metro', () => {
+test('pintura: en Malasaña, toda raya cae en la calzada, o las plazas de una peatonal en ella: ni en una acera, ni en un edificio, ni en un recinto, ni en una boca de metro', () => {
  const m = crearMundo(Z), mal: string[] = [], LADO = 30, casillas = new Map<string, Punto[][]>();
  for (const { planta } of Z.edificios) {
   const [x, z] = [0, 1].map(k => planta.map(p => p[k]));
   for (let i = Math.floor(Math.min(...x) / LADO); i <= Math.max(...x) / LADO; i++) for (let j = Math.floor(Math.min(...z) / LADO); j <= Math.max(...z) / LADO; j++) casillas.set(`${i},${j}`, [...casillas.get(`${i},${j}`) ?? [], planta]);
  }
  for (const r of P.rayas) for (const p of muestras(r)) {
-  if (!sobreCalzada(m, p)) mal.push(`${r.tipo} en la acera, en ${p}`);
+  if (r.aRas ? !Z.peatonales.some(a => dentroDePoligono(p, a)) : !sobreCalzada(m, p)) mal.push(`${r.tipo} fuera de su suelo, en ${p}`);
   if (PRIVADO.calzada.some(x => dentroDePoligono(p, x))) mal.push(`${r.tipo} en un recinto, en ${p}`);
   if (HUECOS.some(h => dentro(p, h))) mal.push(`${r.tipo} en una boca, en ${p}`);
   if (casillas.get(`${Math.floor(p[0] / LADO)},${Math.floor(p[1] / LADO)}`)?.some(e => dentro(p, e))) mal.push(`${r.tipo} en un edificio, en ${p}`);
@@ -68,15 +78,13 @@ test('pintura: ninguna raya pisa una cebra', () => {
   assert.ok(Math.abs(dx * u[0] + dz * u[1]) > largo / 2 || Math.abs(dz * u[0] - dx * u[1]) > LARGO_FRANJA / 2, `${r.tipo} en ${p}`);
  }
 });
-test('pintura: las plazas de cada calle cuadran con su largo y no se enciman', () => {
- const total = P.plazas.reduce((s, x) => s + x.cuantas, 0);
- assert.ok(total > 1100 && total < 1700, `${total} plazas`);
- for (const x of P.plazas) {
-  assert.ok(x.tramo.unico && (x.tramo.ancho === 6 || x.tramo.ancho === 8) && x.cuantas >= 1 && x.desde >= 0 && x.hasta <= x.tramo.largo + 1e-6);
-  assert.ok(Math.abs(x.hasta - x.desde - x.cuantas * plaza.largo - plaza.raya) < 1e-6);
-  for (const y of P.plazas) assert.ok(x === y || x.tramo !== y.tramo || x.lado !== y.lado || x.hasta <= y.desde + 1e-6 || y.hasta <= x.desde + 1e-6);
- }
- for (const t of P.tramos) if (t.ancho === 6) assert.ok(new Set(P.plazas.filter(x => x.tramo === t).map(x => x.lado)).size <= 1);
+test('pintura: hay plazas en las bandas de Malasaña, y cada coche aparcado está centrado en la suya', () => {
+ const v = expandirVida(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana-vida.json', import.meta.url), 'utf8'))), repartos = BANDAS.map(b => repartir(b.contorno));
+ assert.equal(de(P, 'plaza').length, repartos.filter(r => r.cuantas).length);
+ for (const c of v.coches) assert.ok(repartos.some(({ a, u, n, ancho, desde, paso, cuantas }) => {
+  const w = [c.p[0] - a[0], c.p[1] - a[1]], s = (w[0] * u[0] + w[1] * u[1] - desde) / paso - 0.5, d = w[0] * n[0] + w[1] * n[1];
+  return Math.abs(d - ancho / 2) < 0.1 && Math.abs(s - Math.round(s)) * paso < 0.1 && s > -0.1 && s < cuantas - 0.9;
+ }), `${c.p}`);
 });
 test('pintura: líneas de detención y flechas, una por sentido y a su distancia', () => {
  const lineas = de(P, 'detencion'), flechas = de(P, 'flecha'), cebras = pasosDeCebra(Z.pegables);
@@ -92,16 +100,16 @@ test('pintura: líneas de detención y flechas, una por sentido y a su distancia
 });
 test('pintura: hundida con la calzada, siguiendo la cuesta, y en menos de 30.000 triángulos', () => {
  const m = new Malla(), t = terrenoDe(Z);
- for (const _ of pasosPintura(m, Z, t, VALLAS, PRIVADO, HUECOS));
+ for (const _ of pasosPintura(m, Z, t, VALLAS, PRIVADO, HUECOS, BANDAS));
  const p = m.geometria().getAttribute('position'), n = p.count / 3;
  assert.ok(n > 10_000 && n < 30_000, `${n} triángulos`);
- for (let i = 0; i < p.count; i++) assert.ok(Math.abs(p.getY(i) - t.cota(p.getX(i), p.getZ(i)) + BORDILLO) < 2e-3);
+ for (let i = 0; i < p.count; i++) assert.ok([BORDILLO, 0].some(h => Math.abs(p.getY(i) - t.cota(p.getX(i), p.getZ(i)) + h) < 2e-3));
  console.log(`# pintura: ${n} triángulos y ${geometriaCebras(Z.pegables, () => true, t).getAttribute('position').count / 3} de cebras`);
 });
 test('pintura: los coches no pisan la raya de las plazas, tampoco al torcer', () => {
  const m = crearMundo(Z, VALLAS, RECINTOS), carriles = crearCarriles(Z, m), ANCHO = 0.95;
  // La raya larga de cada fila, en segmentos: su lado de fuera.
- const rayas = P.plazas.map(x => de(P, 'plaza')[P.plazas.indexOf(x)].trozos).flat().filter(t => Math.hypot(t[1][0] - t[0][0], t[1][1] - t[0][1]) > 1).map(t => [t[0], t[1]] as const);
+ const rayas = de(P, 'plaza').filter(r => !r.aRas).flatMap(r => r.trozos).filter(t => Math.hypot(t[1][0] - t[0][0], t[1][1] - t[0][1]) > 1.5).map(t => [t[0], t[1]] as const);
  let peor = 0, donde = '';
  for (const c of carriles) {
   if (c.lado.ancho > 8) continue;

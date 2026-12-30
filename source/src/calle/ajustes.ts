@@ -31,13 +31,13 @@ export const AJUSTES = {
   */
  pintar: { ancho: 0.76, alto: 0.52, deLado: 12, deArriba: 4, aparte: 0.4 },
  /**
-  * La pintura de la calzada, en metros. `borde`: una raya de `ancho` a `margen` del bordillo. `plaza`: las de aparcar, de `largo` × `fondo` con su `raya` incluida, en las calles
-  * de un solo sentido de 6 m (a un lado) y de 8 m (a los dos). `eje`: trazo y hueco de la discontinua; la llevan las de doble sentido y las de `dosCarriles` m o más.
+  * La pintura de la calzada, en metros. `borde`: una raya de `ancho` a `margen` del bordillo. `plaza`: el ancho de la `raya` de las de aparcar, que van en las
+  * bandas de bandasMalasana.ts. `eje`: trazo y hueco de la discontinua; la llevan las de doble sentido y las de `dosCarriles` m o más.
   * `detencion`: a `antes` de la cebra, si tiene un semáforo de coches a `semaforo` o menos. `flecha`: a `antes` de esa línea o, si no la hay, del cruce.
   */
  calzada: {
   borde: { ancho: 0.12, margen: 0.15 },
-  plaza: { largo: 6.5, fondo: 2, raya: 0.12 },
+  plaza: { raya: 0.12 },
   eje: { ancho: 0.12, trazo: 2, hueco: 3, dosCarriles: 12 },
   detencion: { ancho: 0.4, antes: 0.6, semaforo: 20 },
   flecha: { largo: 3, ancho: 0.6, antes: 6 },
@@ -183,9 +183,11 @@ export const AJUSTES = {
  /**
   * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,
   * los muebles y dando sombra (el mapa de sombras no llega más lejos); se rehace al andar `paso` metros. Al bajar a la calle se espera al fichero `espera` segundos como mucho.
+  Mientras se pinta o se pega no se dibujan
+  * los coches aparcados a menos de `aparta` metros del sitio: taparían la pared a la cámara.
   */
  vida: {
-  vista: 130, sombra: 75, paso: 15, espera: 2.5,
+  vista: 130, sombra: 75, paso: 15, espera: 2.5, aparta: 6,
   /**
    * Lo que cambia de un árbol a otro, además de la escala y el porte: el `tronco` mide entre esas veces el de su talla y se `inclina` hasta esos radianes;
    * `otroBulto`, cuántos (tanto por uno, por talla) llevan un bulto más en la copa; `ramas`, a cuántos se les ven dos ramas de cerca;

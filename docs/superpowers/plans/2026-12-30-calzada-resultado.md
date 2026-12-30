@@ -2,6 +2,8 @@
 
 30 de diciembre de 2026. Rama local `calzada`, sin push ni desplegar, sin dependencias, texturas ni ficheros de datos nuevos. Parte de `a5e78cc` y no de `b4f2162`: `main` avanzó con los trenes del noviciado justo antes de crear la rama. Todo el «antes» de esta nota es `a5e78cc`.
 
+> **Cambiado después** (rama `muebles`): las plazas ya no salen de una regla fija, sino de las bandas de aparcamiento de OpenStreetMap. Lo que aquí se dice de ellas es de la primera versión. Ver `2026-12-30-muebles-resultado.md`.
+
 ## Cómo se leía la calzada antes
 
 | Sitio | Qué se leía y qué no |

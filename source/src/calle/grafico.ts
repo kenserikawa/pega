@@ -1,4 +1,5 @@
 // El grafo de Three.js de la zona, en trozos de 200 m. Se construye sin WebGL (sirve en Node).
+import type { Banda } from '../../datos/lib/bandas.ts';
 import type { SueloPrivado } from '../../datos/lib/privado.ts';
 import type { Valla } from '../../datos/lib/recintos.ts';
 import { geometriaRejas } from './reja.ts';
@@ -66,9 +67,9 @@ export function crearGrafico(zona: Zona): Grafico {
 
 /**
  * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales, el suelo de los recintos y la pintura de la calzada (cebras incluidas). La calzada es un plano
- * hundido bajo todo el barrio, que se ve por los huecos de la acera. `huecos`: donde no hay suelo ninguno (las bocas de metro). Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
+ * hundido bajo todo el barrio, que se ve por los huecos de la acera. `huecos`: donde no hay suelo ninguno (las bocas de metro). `bandas`: dónde se aparca. Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
  */
-export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = []): Generator<void, void, void> {
+export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = [], bandas: readonly Banda[] = []): Generator<void, void, void> {
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
  const hay = zona.aceras.length > 0, t = terrenoDe(zona);
  const suelo = function* (partes: THREE.BufferGeometry[], material: THREE.Material, y = 0) {
@@ -101,7 +102,7 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
  const pintura = new Malla();
  ponerCebras(pintura, zona.pegables, p => hay && !zona.aceras.some(a => dentroDePoligono(p, a)), t);
  yield;
- yield* pasosPintura(pintura, zona, t, vallas, privado, huecos);
+ yield* pasosPintura(pintura, zona, t, vallas, privado, huecos, bandas);
  const pintado = pintura.geometria();
  if (!vacia(pintado)) poner(malla(pintado, m.cebra, { recibe: true }));
  for (const grupo of agrupar(vallas, ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], LADO_TROZO).values()) {

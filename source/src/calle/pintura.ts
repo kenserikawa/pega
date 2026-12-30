@@ -1,5 +1,7 @@
-// La pintura de la calzada: el borde, las plazas de aparcamiento, el eje, las líneas de detención y las flechas. No hay datos de pintura:
-// todo sale de los ejes de las calles y de su ancho, que es de donde sale también la calzada (datos/lib/aceras.ts).
+// La pintura de la calzada: el borde, las plazas de aparcamiento, el eje, las líneas de detención y las flechas. Las plazas van en
+// las bandas de aparcamiento de OpenStreetMap, donde los coches aparcados. De lo demás no hay datos: sale de los ejes de las calles y de su ancho,
+// que es de donde sale también la calzada (datos/lib/aceras.ts).
+import { type Banda, repartir } from '../../datos/lib/bandas.ts';
 import type { SueloPrivado } from '../../datos/lib/privado.ts';
 import type { Valla } from '../../datos/lib/recintos.ts';
 import type { Poligono, Punto, Semaforo, Zona } from '../../datos/lib/tipos.ts';
@@ -13,19 +15,16 @@ import { type Terreno, LLANO, tenderConvexo } from './terreno.ts';
 type Trozo = [desde: number, hasta: number];
 /** Los lados seguidos de una calle, de cruce a cruce. `u`: hacia dónde va cada uno; `acum`: a cuántos metros empieza (y, al final, el largo). */
 export type Tramo = { puntos: Punto[]; u: Punto[]; acum: number[]; largo: number; ancho: number; unico: boolean; lados: Lado[]; /** Los suyos y los que la continúan al otro lado del cruce. */ propios: Set<Lado> };
-/** `trozos`: polígonos convexos. */
-export type Raya = { tipo: 'borde' | 'plaza' | 'eje' | 'detencion' | 'flecha'; trozos: Punto[][] };
-export type Pintura = { rayas: Raya[]; tramos: Tramo[]; /** Cada fila de plazas: en qué tramo, de qué metro a cuál, cuántas son y a qué lado (1, a la derecha de a → b). */ plazas: { tramo: Tramo; desde: number; hasta: number; cuantas: number; lado: number }[] };
+/** `trozos`: polígonos convexos. `aRas`: en una calle peatonal, a la altura de la acera. */
+export type Raya = { tipo: 'borde' | 'plaza' | 'eje' | 'detencion' | 'flecha'; trozos: Punto[][]; aRas?: boolean };
+export type Pintura = { rayas: Raya[]; tramos: Tramo[] };
 
 const FRANJA = 4;          // m: para saber si un punto está dentro, las aristas van por franjas en z; para los cortes, por casillas
 const CELDA = 6;
 const MINIMO = 0.5;        // m: un trozo de raya más corto no se pinta
 const SIGUE = 0.6;         // rad: la calle que sale de un cruce con menos giro que esto es la misma
 const ARCO = 0.26;         // rad: en una curva, un trozo de raya por cada tanto
-const RECTO = 0.05;        // rad: con más giro, los coches toman la curva por dentro (trafico.ts) y el morro barre también por fuera
-const CURVA = 5.5;          // m antes y después de una curva o de un cruce sin plazas, por eso mismo
-const LIBRE = 1;           // m entre una plaza y la calle que cruza
-const JUNTO_A_CEBRA = 1.4; // m: ahí va la línea de detención; ni plazas ni eje
+const JUNTO_A_CEBRA = 1.4; // m: ahí va la línea de detención, y no el eje
 const CEBRA = 0.1;         // m entre las demás rayas y una cebra
 const SUELO = 89;          // m más allá del límite (aceras.ts)
 const ALREDEDOR = 14;      // m: ninguna calle más lejana llega a esta
@@ -107,6 +106,8 @@ function enConvexo(p: Punto, u: Punto, l: number, poli: readonly Punto[]): Trozo
  return s1 > s0 ? [s0, s1] : null;
 }
 
+const dentroDeAlguno = (l: readonly (readonly Punto[])[], p: Punto, u: Punto, largo: number): Trozo[] => l.flatMap(c => { const x = enConvexo(p, u, largo, c); return x ? [x] : []; });
+
 /** Lo que queda de 0 a `l` al quitar esos trozos. */
 function resto(l: number, quita: Trozo[]): Trozo[] {
  const r: Trozo[] = [];
@@ -179,9 +180,9 @@ function tira(t: Tramo, s0: number, s1: number, d0: number, d1: number): Punto[]
 }
 
 /** Toda la pintura de una zona, sin tender. Cede cada pocas calles. */
-export function* calcularPintura(zona: Zona, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = []): Generator<void, Pintura, void> {
- const { borde, plaza, eje, detencion, flecha } = AJUSTES.calzada, rayas: Raya[] = [], plazas: Pintura['plazas'] = [];
- if (!zona.aceras.length) return { rayas, tramos: [], plazas };
+export function* calcularPintura(zona: Zona, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = [], bandas: readonly Banda[] = []): Generator<void, Pintura, void> {
+ const { borde, plaza, eje, detencion, flecha } = AJUSTES.calzada, rayas: Raya[] = [];
+ if (!zona.aceras.length) return { rayas, tramos: [] };
  const red = crearRed(zona);
  yield;
  const aceras = new Mancha(zona.aceras), recintos = new Mancha(privado?.calzada ?? []), calzadas = red.lados.filter(l => !l.peatonal);
@@ -196,6 +197,13 @@ export function* calcularPintura(zona: Zona, vallas: Valla[] = [], privado: Suel
  // Las calles siguen un poco más allá del suelo del barrio, y la calzada acaba con él.
  const [[x0, z0], [x1, z1]] = caja(zona.limite, SUELO), suelo: Punto[] = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
  const pisadas = new Map([CEBRA, JUNTO_A_CEBRA].map(m => [m, cebras.map(c => deCebra(c, m))]));
+ // Las bandas de aparcamiento, que las demás rayas respetan; y desde el eje hasta el fondo de cada una, donde no va la raya de borde.
+ const puestas = bandas.map(b => ({ ...b, r: repartir(b.contorno) })).filter(b => b.r.cuantas > 0);
+ const deBanda = ({ a, u, n, largo, ancho }: ReturnType<typeof repartir>, d0 = 0, d1 = ancho): Punto[] => [mas(a, n, d0), mas(mas(a, u, largo), n, d0), mas(mas(a, u, largo), n, d1), mas(a, n, d1)];
+ const ocupadas = puestas.filter(b => b.hondo).map(b => deBanda(b.r)), hastaElEje = puestas.filter(b => b.hondo).map(({ r, eje: e }) => {
+  const d = punto([e[0] - r.a[0], e[1] - r.a[1]], r.n);
+  return deBanda(r, Math.min(0, d), Math.max(r.ancho, d));
+ });
  // Lo que hay cerca de cada lado: mirarlo siempre todo cuesta diez veces más.
  const alrededor = new Map<Lado, { calles: Lado[]; convexos: Map<number, (readonly Punto[])[]> }>(), cerca = (l: Lado) => {
   let r = alrededor.get(l);
@@ -203,7 +211,7 @@ export function* calcularPintura(zona: Zona, vallas: Valla[] = [], privado: Suel
    const x0 = Math.min(l.a[0], l.b[0]) - ALREDEDOR, x1 = Math.max(l.a[0], l.b[0]) + ALREDEDOR, z0 = Math.min(l.a[1], l.b[1]) - ALREDEDOR, z1 = Math.max(l.a[1], l.b[1]) + ALREDEDOR;
    const junto = (p: readonly Punto[]) => Math.max(...p.map(q => q[0])) > x0 && Math.min(...p.map(q => q[0])) < x1 && Math.max(...p.map(q => q[1])) > z0 && Math.min(...p.map(q => q[1])) < z1;
    r = { calles: calzadas.filter(({ a, b }) => Math.max(a[0], b[0]) > x0 && Math.min(a[0], b[0]) < x1 && Math.max(a[1], b[1]) > z0 && Math.min(a[1], b[1]) < z1),
-    convexos: new Map([...pisadas].map(([m, c]) => [m, [...c, ...huecos].filter(junto)])) };
+    convexos: new Map([...pisadas].map(([m, c]) => [m, [...c, ...huecos, ...ocupadas].filter(junto)])) };
    alrededor.set(l, r);
   }
   return r;
@@ -219,10 +227,13 @@ export function* calcularPintura(zona: Zona, vallas: Valla[] = [], privado: Suel
   return r;
  };
  /** Los trozos de un tramo por los que cabe una tira entre esas distancias al eje. Los que se tocan en una esquina, unidos. */
- const caben = (t: Tramo, ds: number[], margen: number, radio: (o: Lado, i: number) => number): Trozo[] => {
+ const caben = (t: Tramo, ds: number[], margen: number, radio: (o: Lado, i: number) => number, menos: readonly Punto[][] = []): Trozo[] => {
   const r: Trozo[] = [];
   t.lados.forEach((l, i) => {
-   const quita = ds.flatMap(d => vetado(l, mas(t.puntos[i], derecha(t.u[i]), d), t.u[i], l.largo, margen, o => radio(o, i)));
+   const quita = ds.flatMap(d => {
+    const p = mas(t.puntos[i], derecha(t.u[i]), d);
+    return [...vetado(l, p, t.u[i], l.largo, margen, o => radio(o, i)), ...dentroDeAlguno(menos, p, t.u[i], l.largo)];
+   });
    for (const [a, b] of resto(l.largo, quita)) {
     const x: Trozo = [a + t.acum[i], b + t.acum[i]], antes = r[r.length - 1];
     if (antes && i && a === 0 && Math.abs(antes[1] - t.acum[i]) < 1e-6 && ds.every(d => esquina(t, i, d).every(p => !aceras.dentro(p)))) antes[1] = x[1]; else r.push(x);
@@ -236,36 +247,33 @@ export function* calcularPintura(zona: Zona, vallas: Valla[] = [], privado: Suel
   if (++n % 6 === 0) yield;
   const medio = t.ancho / 2, cruza = (de: number) => (o: Lado) => (t.propios.has(o) ? 0 : o.ancho / 2 + de);
 
-  // Las plazas: en las de un solo sentido. En las de doble, los coches van por el centro de su mitad y las pisarían.
-  const conPlazas = !t.unico ? [] : t.ancho === 6 ? [n % 2 ? 1 : -1] : t.ancho === 8 ? [1, -1] : [];
-  const ocupado = new Map<number, Trozo[]>();
-  for (const lado of conPlazas) {
-   const linea = [medio - plaza.fondo, medio - plaza.fondo + plaza.raya].map(d => d * lado), filas: Trozo[] = [];
-   const curvas = t.acum.map((_, i) => i).filter(i => !i || i === t.u.length || Math.abs(giroEn(t, i)) > RECTO).map((i): Trozo => [t.acum[i] - CURVA, t.acum[i] + CURVA]);
-   for (const [a, b] of caben(t, [...linea, lado * (medio - 1), lado * (medio - borde.margen)], JUNTO_A_CEBRA, cruza(LIBRE))) for (const [c, d] of resto(b - a, curvas.map(([x, y]): Trozo => [x - a, y - a]))) {
-    const cuantas = Math.floor((d - c - plaza.raya) / plaza.largo);
-    if (cuantas < 1) continue;
-    const desde = a + (c + d - cuantas * plaza.largo - plaza.raya) / 2, hasta = desde + cuantas * plaza.largo + plaza.raya;
-    const trozos = tira(t, desde, hasta, linea[0], linea[1]);
-    for (let k = 0; k <= cuantas; k++) trozos.push(...tira(t, desde + k * plaza.largo, desde + k * plaza.largo + plaza.raya, linea[1], lado * (medio - borde.margen)));
-    rayas.push({ tipo: 'plaza', trozos });
-    plazas.push({ tramo: t, desde, hasta, cuantas, lado });
-    filas.push([desde, hasta]);
-   }
-   ocupado.set(lado, filas);
-  }
-
-  // El borde, donde no hay plazas. Al llegar a otra calle se corta donde empieza el suyo, y así dobla la esquina.
+  // El borde, donde no hay plazas: su raya hace de borde. Al llegar a otra calle se corta donde empieza el suyo, y así dobla la esquina.
   const dentro = medio - borde.margen - borde.ancho;
-  for (const lado of [1, -1]) for (const [a, b] of caben(t, [dentro * lado, (medio - borde.margen) * lado], CEBRA, (o, i) => (o === t.lados[i] ? 0 : o.ancho / 2 - borde.margen - borde.ancho - 0.02)))
-   for (const [c, d] of resto(b - a, (ocupado.get(lado) ?? []).map(([x, y]): Trozo => [x - a, y - a])))
-    if (d - c > MINIMO) rayas.push({ tipo: 'borde', trozos: tira(t, a + c, a + d, dentro * lado, (medio - borde.margen) * lado) });
+  for (const lado of [1, -1]) for (const [a, b] of caben(t, [dentro * lado, (medio - borde.margen) * lado], CEBRA, (o, i) => (o === t.lados[i] ? 0 : o.ancho / 2 - borde.margen - borde.ancho - 0.02), hastaElEje))
+   if (b - a > MINIMO) rayas.push({ tipo: 'borde', trozos: tira(t, a, b, dentro * lado, (medio - borde.margen) * lado) });
 
   // El eje: entre los dos sentidos o, en las muy anchas de uno solo, entre los dos carriles.
   if (!t.unico || t.ancho >= eje.dosCarriles) for (const [a, b] of caben(t, [-eje.ancho / 2, eje.ancho / 2], JUNTO_A_CEBRA, cruza(0))) {
    const paso = eje.trazo + eje.hueco, cuantas = Math.floor((b - a + eje.hueco) / paso), desde = (a + b - cuantas * paso + eje.hueco) / 2;
    for (let k = 0; k < cuantas; k++) rayas.push({ tipo: 'eje', trozos: tira(t, desde + k * paso, desde + k * paso + eje.trazo, -eje.ancho / 2, eje.ancho / 2) });
   }
+ }
+ yield;
+
+ // Las plazas: la raya larga, del lado de los que circulan, y una entre cada dos. Se cortan en la isla de un poste, en una cebra o en una boca.
+ const peatonales = new Mancha(zona.peatonales), estorban = [...pisadas.get(CEBRA)!, ...huecos];
+ for (const { r, eje: e, hondo } of puestas) {
+  const trozos: Punto[][] = [], g = plaza.raya, raya = (p: Punto, v: Punto, l: number, w: Punto) => {
+   const quita = [0.002, g / 4, g / 2, (3 * g) / 4, g - 0.002].flatMap((d): Trozo[] => {
+    const q = mas(p, w, d), fuera = hondo ? [...aceras.trozos(q, v, l), ...recintos.trozos(q, v, l)] : resto(l, peatonales.trozos(q, v, l));
+    return [...fuera, ...dentroDeAlguno(estorban, q, v, l)];
+   });
+   for (const [i, j] of resto(l, quita)) if (j - i > MINIMO) trozos.push([mas(p, v, i), mas(p, v, j), mas(mas(p, v, j), w, g), mas(mas(p, v, i), w, g)]);
+  };
+  const ejeJuntoAa = punto([e[0] - r.a[0], e[1] - r.a[1]], r.n) < r.ancho / 2, s0 = Math.max(0, r.desde), s1 = Math.min(r.largo, r.desde + r.cuantas * r.paso);
+  raya(mas(mas(r.a, r.u, s0), r.n, ejeJuntoAa ? 0 : r.ancho - g), r.u, s1 - s0, r.n);
+  for (let k = 0; k <= r.cuantas; k++) raya(mas(r.a, r.u, Math.max(s0, Math.min(s1 - g, r.desde + k * r.paso - g / 2))), r.n, r.ancho, r.u);
+  if (trozos.length) rayas.push({ tipo: 'plaza', trozos, aRas: !hondo });
  }
  yield;
 
@@ -292,7 +300,7 @@ export function* calcularPintura(zona: Zona, vallas: Valla[] = [], privado: Suel
  yield;
 
  // Las flechas: una por sentido en cada calle que entra en un cruce del Ayuntamiento.
- const puestas: { p: Punto; v: Punto }[] = [];
+ const flechas: { p: Punto; v: Punto }[] = [];
  for (const c of zona.cruces) for (const t of tramos) for (const fin of [true, false]) {
   const punta = t.puntos[fin ? t.puntos.length - 1 : 0];
   if (lejos(punta, c.p) > ENTRADA || (t.unico && !fin)) continue;
@@ -306,12 +314,12 @@ export function* calcularPintura(zona: Zona, vallas: Valla[] = [], privado: Suel
     if (t.acum.some(a => a > s0 && a < s0 + flecha.largo)) continue;
     if ([-0.5, 0, 0.5].some(m => vetado(lado, mas(p, derecha(u), m * flecha.ancho), u, flecha.largo, CEBRA, o => (t.propios.has(o) ? 0 : o.ancho / 2)).length)) continue;
     const v: Punto = [u[0] * va, u[1] * va], cola = va > 0 ? p : mas(p, u, flecha.largo);
-    if (!puestas.some(o => lejos(o.p, cola) < 8 && punto(o.v, v) > 0.5)) { puestas.push({ p: cola, v }); rayas.push({ tipo: 'flecha', trozos: dibujarFlecha(cola, v) }); }
+    if (!flechas.some(o => lejos(o.p, cola) < 8 && punto(o.v, v) > 0.5)) { flechas.push({ p: cola, v }); rayas.push({ tipo: 'flecha', trozos: dibujarFlecha(cola, v) }); }
     break;
    }
   }
  }
- return { rayas, tramos, plazas };
+ return { rayas, tramos };
 }
 
 const dentroDe = (t: Tramo) => t.ancho / 2 - AJUSTES.calzada.borde.margen - AJUSTES.calzada.borde.ancho;
@@ -332,9 +340,9 @@ function dibujarFlecha(cola: Punto, v: Punto): Punto[][] {
  return [[en(0, -palo), en(cuello, -palo), en(cuello, palo), en(0, palo)], [en(cuello, -ancho / 2), en(largo, 0), en(cuello, ancho / 2)]];
 }
 
-/** Pone la pintura en `m`, tendida sobre la calzada. Cede cada pocas calles. */
-export function* pasosPintura(m: Malla, zona: Zona, t: Terreno = LLANO, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = []): Generator<void, void, void> {
- const { rayas } = yield* calcularPintura(zona, vallas, privado, huecos), poner = m.ponerSuelo(t, -BORDILLO);
+/** Pone la pintura en `m`, tendida sobre el suelo. Cede cada pocas calles. */
+export function* pasosPintura(m: Malla, zona: Zona, t: Terreno = LLANO, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = [], bandas: readonly Banda[] = []): Generator<void, void, void> {
+ const { rayas } = yield* calcularPintura(zona, vallas, privado, huecos, bandas), bajo = m.ponerSuelo(t, -BORDILLO), aRas = m.ponerSuelo(t);
  let n = 0;
- for (const r of rayas) { if (++n % 200 === 0) yield; for (const p of r.trozos) tenderConvexo(t, p, poner); }
+ for (const r of rayas) { if (++n % 200 === 0) yield; for (const p of r.trozos) tenderConvexo(t, p, r.aRas ? aRas : bajo); }
 }

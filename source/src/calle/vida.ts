@@ -1,7 +1,7 @@
 // La vida de la calle en la web: los árboles, el mobiliario y los locales de OpenStreetMap, que vienen en un fichero aparte. Se pide
 // después de enseñar el barrio y, si no llega, se juega sin él. Se dibuja solo lo que rodea a quien anda, en dos mallas que se
 // rehacen cada pocos metros: la de cerca, que da sombra y lo lleva todo, y la de lejos, que no (el mapa de sombras no llega) y lleva
-// solo los árboles, con menos detalle: cinco dibujos por fotograma. Y las palomas, lo único que se mueve: una malla más, dos dibujos
+// solo los árboles y el bulto de lo más grande, con menos detalle: cinco dibujos por fotograma. Y las palomas, lo único que se mueve: una malla más, dos dibujos
 // cuando hay alguna.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
@@ -79,6 +79,8 @@ export class Vida {
  private chocan = false;
  /** Alrededor de dónde están hechas las mallas. */
  private centro: Punto | null = null;
+ /** Dónde se está pintando o pegando: los coches de alrededor no se dibujan. */
+ private hueco: Punto | null = null;
  /** La geometría de cerca del centro que viene, hecha en un trabajo anterior: las dos se cambian a la vez. */
  private a_medias: { centro: Punto; cerca: THREE.BufferGeometry } | null = null;
  private preguntada: number | null = null;
@@ -137,7 +139,8 @@ export class Vida {
  }
 
  private geometria(centro: Punto, desde: number, hasta: number, detalle: boolean): THREE.BufferGeometry {
-  const d = filtrarVidaDe(this.trozos, centro, desde, hasta);
+  const d = filtrarVidaDe(this.trozos, centro, desde, hasta), hueco = this.hueco;
+  if (hueco) d.coches = d.coches.filter(c => lejos(c.p, hueco) >= AJUSTES.vida.aparta);
   const g = geometriaVida(d, this.grafico.terreno, detalle);
   g.computeBoundingSphere(); // ya, al montar: si no, lo hace el primer fotograma en que se ve
   return g;
@@ -187,6 +190,17 @@ export class Vida {
    this.despues(() => { if (!this.destruida && !this.vencida) { this.vencida = true; this.avisar(); } }, AJUSTES.vida.espera * 1000);
   }
   return this.vencida = this.ahora() - this.preguntada >= AJUSTES.vida.espera;
+ }
+
+ /** Quita de la vista los coches aparcados junto a `p`, donde se va a pintar o a pegar; con null, vuelven. Siguen chocando. */
+ despejar(p: Punto | null) {
+  if (this.hueco === p || (p && this.hueco && lejos(p, this.hueco) < 0.01)) return;
+  const toca = [p, this.hueco].some(h => h && this.datos?.coches.some(c => lejos(c.p, h) < AJUSTES.vida.aparta));
+  this.hueco = p;
+  if (!toca || !this.centro) return;
+  this.a_medias?.cerca.dispose();
+  this.a_medias = null;
+  this.poner(this.cerca, this.geometria(this.centro, -1, AJUSTES.vida.sombra, true));
  }
 
  /** Desde p, a pie de calle, se ve; desde el aire (null), no. Al subir no hace falta llamarla: animar sin jugador ya la oculta. */

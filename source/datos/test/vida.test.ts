@@ -5,13 +5,18 @@ import { readFileSync } from 'node:fs';
 import proj4 from 'proj4';
 import { dentro } from '../lib/plano.ts';
 import type { Pegable, Punto, Utm, Zona } from '../lib/tipos.ts';
-import { compactarVida, type DatosVida, expandirVida, gradosARumbo, TOLDO, vidaVacia } from '../lib/vida.ts';
-import { type ElementoOsm, montarVida, REGLAS, toldosSeTocan, validarVida } from '../lib/montarVida.ts';
+import { compactarVida, type DatosVida, expandirVida, gradosARumbo, MUEBLES, TOLDO, vidaVacia } from '../lib/vida.ts';
+import { type ElementoOsm, distanciaACoche, HUELLAS, montarVida, REGLAS, toldosSeTocan, validarVida } from '../lib/montarVida.ts';
 import { casaDe, vanosDe } from '../../src/calle/casas.ts';
+import { BANDAS } from '../../src/calle/bandasMalasana.ts';
+import { crearMundo } from '../../src/calle/mundo.ts';
+import { crearRed } from '../../src/calle/red.ts';
+import { crearCarriles } from '../../src/calle/trafico.ts';
 import { fachadasACalle } from '../../src/calle/trazos.ts';
 import { caja4, edificio, farola } from '../../src/test/zonaPrueba.ts';
 import { zonaReal } from '../../src/test/zonaReal.ts';
 
+const PUBLICADO = new URL('../../../assets/zonas/malasana-vida.json', import.meta.url);
 const UTM30 = '+proj=utm +zone=30 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs';
 const ORIGEN: Utm = [440000, 4475000];
 /**
@@ -40,7 +45,9 @@ test('compactarVida y expandirVida: ida y vuelta sin perder nada', () => {
  const v: DatosVida = { ...vidaVacia(), arboles: [[12.3, -4.5], [12.3, 80], [300.1, 0]], tallas: [0, 2, 1], papeleras: [[1, 2]], metros: [[7, 7]], buses: [[0, 0]], fuentes: [[-3.2, 9.9]],
   bancos: [{ p: [10, 20], rumbo: gradosARumbo(0) }, { p: [10.5, 20.1], rumbo: gradosARumbo(271) }], bicis: [{ p: [5, 5], rumbo: gradosARumbo(180) }],
   locales: [{ p: [40, 10.1], rumbo: gradosARumbo(90), tipo: 'bar', terraza: true, ancho: 2.4 }, { p: [44.2, 10.1], rumbo: gradosARumbo(359), tipo: 'peluqueria', terraza: false, ancho: 1.8 }],
-  mesas: [{ p: [40, 11], rumbo: gradosARumbo(45) }] };
+  mesas: [{ p: [40, 11], rumbo: gradosARumbo(45) }], motos: [{ p: [1, 1], rumbo: 0 }, { p: [1.9, 1], rumbo: 0 }], contenedores: [{ p: [2, 2], rumbo: gradosARumbo(90) }],
+  buzones: [{ p: [3, 3], rumbo: 0 }], kioscos: [{ p: [4, 4], rumbo: gradosARumbo(12) }], marquesinas: [{ p: [5, 5], rumbo: gradosARumbo(200) }],
+  coches: [{ p: [6, 6], rumbo: gradosARumbo(90), hondo: true }, { p: [12, 6], rumbo: gradosARumbo(270), hondo: false }] };
  const c = compactarVida(v);
  assert.deepEqual(expandirVida(JSON.parse(JSON.stringify(c))), v);
  for (const fila of Object.values(c)) if (Array.isArray(fila)) assert.ok(fila.every(Number.isInteger), 'solo enteros: decímetros y grados');
@@ -163,6 +170,98 @@ test('validarVida: lo montado no tiene pegas; un árbol en una casa o fuera del 
  assert.ok(validarVida({ ...vida, tallas: [] }, ZONA).length >= 1, 'árboles sin talla');
  assert.equal(validarVida({ ...vida, papeleras: [[100.5, 60]] }, ZONA).length, 1, 'en el eje de la peatonal');
  assert.ok(validarVida({ ...vida, bancos: [{ p: [30, 8], rumbo: 0.5 }] }, ZONA).length >= 1, 'un rumbo que no es de grados enteros');
+});
+
+// —— Muebles grandes: motos, contenedores, buzones, kioscos y marquesinas ——
+
+const enSuHuella = (c: (typeof MUEBLES)[number], { p, rumbo }: { p: Punto; rumbo: number }) => HUELLAS[c].map(([x, z]): Punto => [p[0] + x * Math.cos(rumbo) + z * Math.sin(rumbo), p[1] - x * Math.sin(rumbo) + z * Math.cos(rumbo)]);
+
+test('un fichero de vida de antes de los muebles vale, sin ellos', () => {
+ const viejo = compactarVida({ ...vidaVacia(), papeleras: [[1, 2]] }) as Record<string, unknown>;
+ for (const c of [...MUEBLES, 'coches']) delete viejo[c];
+ assert.deepEqual(expandirVida(viejo), { ...vidaVacia(), papeleras: [[1, 2]] });
+ assert.throws(() => expandirVida({ ...viejo, motos: [1, 2] }), 'pero si los trae, enteros');
+});
+
+test('cada mueble grande va a su lista, mirando a la calle; un punto limpio o una parada sin marquesina, a ninguna', () => {
+ const { vida } = montar(nodo(20, 7, { amenity: 'recycling', recycling_type: 'container' }), nodo(26, 7, { amenity: 'post_box' }), nodo(34, 7, { shop: 'kiosk' }),
+  nodo(70, 7, { amenity: 'recycling', recycling_type: 'centre' }), nodo(76, 7, { highway: 'bus_stop', shelter: 'no' }));
+ assert.deepEqual([vida.contenedores, vida.buzones, vida.kioscos].map(l => l.map(x => x.p)), [[[20, 7]], [[26, 7]], [[34, 7]]]);
+ for (const x of [...vida.contenedores, ...vida.buzones, ...vida.kioscos]) assert.equal(x.rumbo, gradosARumbo(180), 'la calle está al norte');
+ assert.equal(vida.marquesinas.length, 0);
+ assert.equal(vida.locales.length, 0, 'un kiosco no es además un local de la fachada');
+ assert.deepEqual(validarVida(vida, ZONA), []);
+});
+
+test('un aparcamiento de motos se llena en batería: tantas como plazas, hasta seis', () => {
+ const xs = (capacity?: string) => montar(nodo(30, 7, { amenity: 'motorcycle_parking', ...(capacity ? { capacity } : {}) })).vida.motos.map(m => m.p[0]);
+ assert.deepEqual(xs('3'), [29.1, 30, 30.9]);
+ assert.equal(xs('18').length, REGLAS.motos.max);
+ assert.equal(xs().length, REGLAS.motos.max);
+});
+
+test('la marquesina va al lado del poste de su parada, que no se mueve', () => {
+ const { vida } = montar(nodo(35, 6, { highway: 'bus_stop', shelter: 'yes' }));
+ assert.deepEqual(vida.buses, [[35, 6]]);
+ assert.equal(vida.marquesinas.length, 1);
+ assert.ok(Math.abs(Math.abs(vida.marquesinas[0].p[0] - 35) - REGLAS.marquesina) < 1.6);
+ assert.deepEqual(validarVida(vida, ZONA), []);
+});
+
+test('un mueble cabe entero: ni un canto en la calzada, a menos de un metro de una pared o encima de otra cosa', () => {
+ // La acera empieza en z = 4 y la casa en z = 10: un contenedor pide su centro entre 4,55 y 8,45.
+ const { vida } = montar(nodo(55, 9.4, { amenity: 'recycling', recycling_type: 'container' }), nodo(20, 4.1, { shop: 'kiosk' }), arbol(34, 7), nodo(34.5, 7, { amenity: 'recycling', recycling_type: 'container' }));
+ assert.equal(vida.contenedores.length, 2);
+ for (const c of ['contenedores', 'kioscos'] as const) for (const x of vida[c]) for (const q of enSuHuella(c, x)) {
+  assert.ok(q[1] >= 4 && (q[0] < 49 || q[0] > 61 || q[1] <= 9 + 1e-9), `${c}: ${q}`);
+  assert.ok(lejos(q, vida.arboles[0]) >= REGLAS.junto - 1e-9);
+ }
+ assert.deepEqual(validarVida(vida, ZONA), []);
+ assert.equal(validarVida({ ...vidaVacia(), kioscos: [{ p: [20, 4.5], rumbo: gradosARumbo(180) }] }, ZONA).length, 1, 'con el centro en la acera y el canto en la calzada');
+});
+
+test('los muebles grandes no mueven lo que ya había', () => {
+ const antes = [arbol(30, 7), nodo(33, 7, { amenity: 'bench' })];
+ const a = montar(...antes).vida, b = montar(nodo(31, 7, { shop: 'kiosk' }), nodo(32, 7, { amenity: 'motorcycle_parking' }), ...antes).vida;
+ assert.deepEqual([b.arboles, b.bancos], [a.arboles, a.bancos]);
+});
+
+// —— Coches aparcados, solo en las bandas de OpenStreetMap ——
+
+/** Una banda de 40 × 2 m en la peatonal de x = 100, a 1,5 m del eje. */
+const BANDA: Punto[] = [[101.5, 30], [103.5, 30], [103.5, 70], [101.5, 70]];
+test('sin bandas no hay coches; en una, van en fila dentro de ella y dejan pasar', () => {
+ assert.equal(montar().vida.coches.length, 0);
+ const { vida } = montarVida({ elements: [] }, ZONA, [BANDA]);
+ assert.ok(vida.coches.length >= 3 && vida.coches.length <= 7, `${vida.coches.length} coches`);
+ for (const c of vida.coches) {
+  assert.ok(c.p[0] === 102.5 && c.p[1] > 32 && c.p[1] < 68 && Math.abs(Math.sin(c.rumbo)) < 1e-9 && !c.hondo, `${c.p}`);
+  assert.ok(vida.coches.every(o => o === c || lejos(o.p, c.p) >= 5.2), 'cada 5,3 m');
+ }
+ assert.deepEqual(validarVida(vida, ZONA), []);
+ assert.deepEqual(montarVida({ elements: [] }, ZONA, [BANDA]).vida, vida, 'siempre los mismos');
+});
+
+test('en una banda ancha van en batería, y donde hay un árbol queda el hueco', () => {
+ const ancha: Punto[] = [[101.5, 30], [105.9, 30], [105.9, 70], [101.5, 70]], { vida } = montarVida({ elements: [] }, ZONA, [ancha]);
+ assert.ok(vida.coches.length > 8 && vida.coches.every(c => Math.abs(Math.cos(c.rumbo)) < 1e-9));
+ const [x] = montarVida({ elements: [] }, ZONA, [BANDA]).vida.coches, con = montarVida({ elements: [arbol(x.p[0], x.p[1])] }, ZONA, [BANDA]).vida;
+ assert.equal(con.arboles.length, 1);
+ for (const c of con.coches) assert.ok(distanciaACoche(con.arboles[0], c) >= REGLAS.coches.junto - 1e-9);
+ assert.ok(!con.coches.some(c => lejos(c.p, x.p) < 0.1));
+ assert.ok(validarVida({ ...con, coches: [x] }, ZONA).length === 1, 'y validarVida lo sabe');
+});
+
+test('los coches publicados están en una banda real, y ni el tráfico ni la patrulla los rozan', () => {
+ const zona = zonaReal(), vida = expandirVida(JSON.parse(readFileSync(PUBLICADO, 'utf8'))), bandas = BANDAS.map(b => b.contorno);
+ assert.ok(vida.coches.length > 100, `${vida.coches.length} coches`);
+ for (const c of vida.coches) assert.ok(bandas.some(b => dentro(c.p, b)), `${c.p} fuera de toda banda`);
+ const m = crearMundo(zona), sendas = [...crearCarriles(zona, m), ...crearRed(zona, m).lados.filter(l => l.peatonal)];
+ for (const c of vida.coches) for (const { a, b } of sendas) {
+  const l = lejos(a, b);
+  if (Math.min(lejos(a, c.p), lejos(b, c.p)) > l + 5) continue;
+  for (let t = 0; t <= l; t += 0.5) assert.ok(distanciaACoche([a[0] + ((b[0] - a[0]) * t) / l, a[1] + ((b[1] - a[1]) * t) / l], c) >= 1, `el que pasa por ${a} roza el de ${c.p}`);
+ }
 });
 
 // —— Locales y terrazas ——
@@ -291,12 +390,12 @@ test('una mesa no se pone encima de un árbol ni de un banco: se pone la vida an
 });
 
 // El fichero publicado (lo escribe `npm run datos:vida`): se comprueba contra la zona de verdad.
-const PUBLICADO = new URL('../../../assets/zonas/malasana-vida.json', import.meta.url);
 test('el fichero de vida publicado es válido para Malasaña y pesa poco', async () => {
  const texto = readFileSync(PUBLICADO, 'utf8'), vida = expandirVida(JSON.parse(texto)), zona = zonaReal();
  assert.deepEqual(validarVida(vida, zona), []);
  assert.ok(vida.arboles.length > 1000, `${vida.arboles.length} árboles`);
  assert.ok(vida.bancos.length > 100 && vida.papeleras.length > 100);
+ assert.ok(vida.motos.length > 100 && MUEBLES.every(c => vida[c].length > 0), 'y los muebles grandes');
  for (const p of vida.arboles) assert.ok(dentro(p, zona.limite));
  assert.equal(vida.tallas.length, vida.arboles.length);
  const porTalla = [0, 1, 2].map(t => vida.tallas.filter(x => x === t).length);

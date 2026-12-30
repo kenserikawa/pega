@@ -10,6 +10,7 @@ import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
+import { BANDAS } from './bandasMalasana.ts';
 import { PRIVADO, RECINTOS, VALLAS } from './recintosMalasana.ts';
 import { RONDAS } from './rondas.ts';
 import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
@@ -539,7 +540,7 @@ export class Escena {
   * Los objetos, los trazos, el mundo y los programas de la calle se preparan después, en segundo plano.
   */
  async montar(): Promise<void> {
-  const ciudad = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null, this.bocas ? BOCAS.map(huecoDe) : []);
+  const ciudad = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null, this.bocas ? BOCAS.map(huecoDe) : [], this.vallas.length ? BANDAS : []);
   const hacer = () => {
    const n = this.noviciado!, { anden, via } = n.y;
    this.escena.add((this.estacion = new Estacion3D(n)).raiz);
@@ -2857,6 +2858,8 @@ export class Escena {
     if (this.despierta) this.pedirDibujo();
    }
    if (this.posteres.animar(ahora)) this.pedirDibujo();
+   const obra = (this.creacion ?? this.pegado)?.sitio, pared = obra && enMundo(obra.tramo, obra.s, obra.y, 0).centro;
+   this.vida.despejar(pared ? [pared[0], pared[2]] : null);
    if (!(this.modo === 'calle' && this.enLoHondo) && this.vida.animar(ahora, this.modo === 'calle' ? this.jugador : null, this.camara)) this.pedirDibujo();
   }
   if (this.piezas.preparar()) this.pedirDibujo();
