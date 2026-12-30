@@ -189,7 +189,7 @@ export const AJUSTES = {
   * `escaleras` y `aleros`, elegidos a mano: en qué tramo de qué edificio, en qué `s` (o de `s0` a `s1`) y, los aleros, a qué `y` del pie de la pared.
   */
  vertical: {
-  planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, repisa: 2, entreSoplos: 4, vistaAlta: 2.5, alcanceAlto: 1.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, hombro: 1.1, anchoEscalera: 1.2,
+  planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, repisa: 2, entreSoplos: 4, vistaAlta: 2.5, alcanceAlto: 1.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, hombro: 1.1, sobreAlero: 1.5, anchoEscalera: 1.2,
   cojea: 1.6, cojera: 10,
   escaleras: [
    { edificio: 'catastro:0050302VK4705A_part3', tramo: 6, s: 16 }, // 1 · Travesía de la Parada

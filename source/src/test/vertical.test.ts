@@ -15,12 +15,12 @@ import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
 import { fotoPolicia } from '../calle/red/fotoPolicia.ts';
 import { NOMBRES, type Puntos, Trapo } from '../calle/trapo.ts';
-import { type Tramo, tramos } from '../calle/pared.ts';
+import { pieDe, type Tramo, tramos } from '../calle/pared.ts';
 import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, colgar, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
 import { crearCarriles, Trafico } from '../calle/trafico.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
@@ -1577,4 +1577,162 @@ test('Niveles: la franja de la escalera no se pinta en ninguno', () => {
   }
   assert.ok(zonas > 20, `nivel ${nivel}: ${zonas}`);
  }
+});
+
+// ---------- el rapel ----------
+
+/** El tramo de `e` que da a z = 40 (hacia −z). */
+const alSur = (w: Mundo, e: Edificio): Tramo => tramos(e, w.terreno).find(t => t.normal[1] < -0.9)!;
+const HACIA_SUR = Math.PI; // el rumbo de quien se asoma por ese lado
+/** Arriba, a `dentro` metros de la fachada sur de `e`, mirando hacia fuera. */
+function asomado(w: Mundo, e: Edificio, s = 5, dentro = 0.6) {
+ const t = alSur(w, e);
+ return anclajeAMano(w, enTramo(t, s, -dentro), BASE + e.altura, HACIA_SUR);
+}
+const ALTO16 = casa('alto', 16), W16 = crearMundo({ ...ZONA, edificios: [ALTO16] });
+/** Deja la orden hasta que se pare en un nivel, en pasos de 0,1 s. Devuelve dónde y cuánto ha tardado. */
+function moverRapel(r: Rapel, orden: -1 | 1): { r: Rapel; t: number } {
+ let t = 0;
+ do { r = pasoRapel(r, t ? 0 : orden, 0.1); t += 0.1; } while (r.va !== null && t < 30);
+ return { r, t };
+}
+const enNivel = (nivel: number) => { let r = colgar(W16, asomado(W16, ALTO16)!); while (r.nivel > nivel) r = moverRapel(r, -1).r; return r; };
+
+test('anclajeAMano: en un tejado, asomado a un borde sobre una fachada', () => {
+ const a = asomado(W16, ALTO16)!;
+ assert.deepEqual([a.tramo.edificio, a.tramo.indice], ['alto', alSur(W16, ALTO16).indice]);
+ assert.ok(Math.abs(a.s - 5) < 1e-9, `${a.s}`);
+ const t = a.tramo, p = enTramo(t, 5, -0.6);
+ assert.equal(anclajeAMano(W16, p, BASE + 16, 0), null, 'de espaldas al borde');
+ assert.equal(asomado(W16, ALTO16, 5, AJUSTES.sigilo.alcance + 0.1), null, 'lejos del borde');
+ assert.equal(anclajeAMano(W16, enTramo(t, 5, 1), BASE, HACIA_SUR), null, 'en la calle');
+ assert.equal(anclajeAMano(W16, p, BASE + 17, HACIA_SUR), null, 'saltando');
+ assert.equal(anclajeAMano({ ...W16, techo: () => 100 }, p, BASE + 16, HACIA_SUR), null, 'bajo tierra');
+});
+test('anclajeAMano: en la esquina, la cuerda se aparta de la de al lado lo que mide el cuerpo', () => {
+ const a = asomado(W16, ALTO16, 0.1)!;
+ assert.ok(Math.min(a.s, a.tramo.largo - a.s) >= 0.45 - 1e-9, `${a.s}`);
+});
+test('anclajeAMano: sobre una fachada en la que no cabe ni un nivel, no', () => {
+ const e = casa('bajo', 1.9), w = crearMundo({ ...ZONA, edificios: [e] });
+ assert.equal(nivelesDe(alSur(w, e), 5), 0);
+ assert.equal(asomado(w, e), null);
+});
+test('anclajeAMano: en la franja de una escalera no; a un lado, sí', () => {
+ const { w, t } = conEscalera(), e = casa('alto', 16), medio = AJUSTES.vertical.anchoEscalera / 2;
+ const en = (s: number) => anclajeAMano(w, enTramo(t, s, -0.6), BASE + 16, HACIA_SUR);
+ assert.equal(en(5), null);
+ assert.equal(en(5 + medio - 0.05), null);
+ assert.ok(en(5 + medio + 0.05));
+ assert.equal(asomado(w, e, 5), null);
+});
+test('anclajeAMano: sobre un alero no', () => {
+ const e = casa('alto', 16), w = crearMundo({ ...ZONA, edificios: [e] });
+ ponerAleros(w, tramos(e, w.terreno), [{ edificio: 'alto', tramo: alSur(w, e).indice, s0: 3, s1: 7, y: 9.6 }]);
+ for (const s of [3, 5, 7]) assert.equal(asomado(w, e, s), null, `${s}`);
+ assert.ok(asomado(w, e, 1.5));
+ // Y estando en el alero tampoco: no es un tejado.
+ assert.equal(anclajeAMano(w, enTramo(alSur(w, e), 5, 0.3), BASE + 9.6, HACIA_SUR), null);
+});
+test('anclajeAMano: a un patio sin salida no; a la calle, desde el mismo tejado, sí', () => {
+ const patio = [caja4('s', 50, 50, 70, 55, 16), caja4('n', 50, 65, 70, 70, 16), caja4('o', 50, 55, 55, 65, 16), caja4('e', 65, 55, 70, 65, 16)];
+ const w = crearMundo({ ...ZONA, edificios: patio });
+ assert.ok(libre(w, [60, 55.45]), 'al pie se cabe');
+ assert.equal(anclajeAMano(w, [60, 54.4], BASE + 16, 0), null, 'al patio');
+ assert.ok(anclajeAMano(w, [60, 50.6], BASE + 16, HACIA_SUR), 'a la calle');
+});
+test('anclajeAMano: con un recinto vallado, una boca de metro o una pared al pie, no', () => {
+ const t = alSur(W16, ALTO16), pie = enTramo(t, 5, 0.45);
+ const recinto: Recinto = { x0: Math.round(pie[0] / 0.5) - 1, z0: Math.round(pie[1] / 0.5) - 1, filas: [[0, 3], [0, 3], [0, 3]], salidas: [[55, 45]], m2: 40 };
+ const vallado = { ...W16, recintos: [recinto] };
+ assert.equal(recintoEn(vallado, pie), 0);
+ assert.equal(asomado(vallado, ALTO16), null, 'recinto');
+ const conBoca = crearMundo({ ...ZONA, edificios: [ALTO16] });
+ ponerObstaculos(conBoca, [{ p: pie, r: 1.3 }]);
+ assert.equal(asomado(conBoca, ALTO16), null, 'boca');
+ const tapado = crearMundo({ ...ZONA, edificios: [ALTO16, caja4('anejo', 54, 49, 56, 50, 4)] });
+ assert.equal(asomado(tapado, ALTO16), null, 'otro edificio pegado');
+});
+test('colgar: en una fachada de 16 m hay 5 niveles y se empieza en el más alto', () => {
+ const a = asomado(W16, ALTO16)!, r = colgar(W16, a);
+ assert.equal(nivelesDe(a.tramo, a.s), 5);
+ assert.deepEqual([r.nivel, r.va], [4, null]);
+ cerca(r.y, BASE + 4 * AJUSTES.vertical.planta);
+ assert.ok(enTejado(W16, r.arriba, BASE + 16) && libre(W16, r.arriba, true, BASE + 16));
+ const { p, y } = pieRapel(r);
+ assert.equal(y, r.y);
+ assert.ok(libre(W16, p) && p[1] < 50 && p[1] > 49.4, `${p}`);
+});
+test('pasoRapel: bajar un nivel tarda 1,6 s, y la orden vale hasta llegar', () => {
+ const r = colgar(W16, asomado(W16, ALTO16)!), x = moverRapel(r, -1);
+ cerca(x.t, 1.6);
+ assert.deepEqual([x.r.nivel, x.r.va], [3, null]);
+ cerca(x.r.y, BASE + 9.6);
+ const medio = pasoRapel(r, -1, 0.5);
+ assert.deepEqual([medio.nivel, medio.va], [4, 3]);
+ cerca(medio.y, r.y - 1);
+ assert.equal(pasoRapel(medio, 1, 0.1).va, 3, 'a medio camino no se cambia');
+ assert.equal(r.va, null, 'no toca el que recibe');
+ assert.deepEqual(pasoRapel(r, 0, 1), r);
+ assert.equal(pasoRapel(r, -1, Infinity).nivel, 3, 'de golpe, con «reducir movimiento»');
+});
+test('pasoRapel: por debajo de la calle no se baja; desde el más alto se sube al tejado, y de él no se pasa', () => {
+ const abajo = enNivel(0);
+ assert.deepEqual(pasoRapel(abajo, -1, 1), abajo);
+ let r = moverRapel(colgar(W16, asomado(W16, ALTO16)!), 1).r;
+ assert.deepEqual([r.nivel, r.va], [5, null]);
+ cerca(r.y, BASE + 16);
+ assert.deepEqual(pieRapel(r), { p: r.arriba, y: r.y });
+ assert.deepEqual(pasoRapel(r, 1, 1), r);
+ assert.deepEqual(soltar(W16, r), { p: r.arriba, y: r.y, caida: 0 });
+ r = moverRapel(r, -1).r;
+ assert.equal(r.nivel, 4);
+ cerca(r.y, BASE + 12.8);
+});
+test('soltar: en el nivel 0 no hay caída; a media altura, lo que falte', () => {
+ const abajo = soltar(W16, enNivel(0));
+ assert.equal(abajo.caida, 0);
+ assert.ok(libre(W16, abajo.p), `${abajo.p}`);
+ assert.equal(abajo.y, alturaSuelo(W16, abajo.p));
+ for (const [r, caida, queda] of [[enNivel(1), 3.2, 'cojo'], [enNivel(2), 6.4, 'cojo'], [enNivel(3), 9.6, 'muerto'], [pasoRapel(enNivel(1), -1, 1), 1.2, null]] as const) {
+  const x = soltar(W16, r);
+  assert.equal(x.caida, caida);
+  assert.equal(alCaer(x.caida), queda);
+  cerca(x.y, alturaSuelo(W16, x.p) + caida);
+ }
+});
+// Dos fachadas del barrio: una casi sin cuesta y otra con 2,7 m de una punta a otra.
+for (const [nombre, id, indice] of [['llana', 'catastro:0052404VK4705C_part7', 7], ['en cuesta', 'catastro:0052404VK4705C_part8', 0]] as const) test(`El rapel y la zona de pintar van por los mismos niveles: fachada ${nombre} del barrio`, () => {
+ const e = REAL.edificios.find(x => x.id === id)!, t = tramos(e, BARRIO.terreno).find(x => x.indice === indice)!, s = t.largo / 2;
+ const a = anclajeAMano(BARRIO, enTramo(t, s, -0.6), BARRIO.terreno.base(e) + e.altura, Math.atan2(t.normal[0], t.normal[1]))!;
+ assert.ok(a && a.tramo.edificio === id && a.tramo.indice === indice && Math.abs(a.s - s) < 1e-6, `${a?.tramo.edificio} ${a?.s}`);
+ let r = colgar(BARRIO, a);
+ assert.equal(r.nivel, nivelesDe(t, s) - 1);
+ assert.ok(r.nivel >= 3, `${r.nivel}`);
+ for (let k = r.nivel; k >= 0; k--) {
+  assert.equal(r.nivel, k);
+  cerca(r.y, pieDe(t, s) + k * AJUSTES.vertical.planta);
+  const z = zonaParaPintar(BARRIO, pieRapel(r).p, [], undefined, Math.atan2(-t.normal[0], -t.normal[1]), false, k);
+  assert.ok(typeof z !== 'string', `nivel ${k}: ${z}`);
+  assert.deepEqual([z.sitio.tramo.edificio, z.sitio.tramo.indice], [id, indice], `nivel ${k}`);
+  assert.ok(Math.abs(z.sitio.s - a.s) <= z.sitio.ancho! / 2, `nivel ${k}: ${z.sitio.s} y ${a.s}`);
+  // El borde de abajo de la zona, a 0,5 m de los pies (más lo que suba o baje la acera si la zona se corre).
+  cerca(pieDe(t, z.sitio.s) + z.sitio.y - z.sitio.alto! / 2 - (r.y + pieDe(t, z.sitio.s) - pieDe(t, s)), AJUSTES.zona.abajo);
+  if (k) r = moverRapel(r, -1).r;
+ }
+});
+test('soltar en el barrio en cuesta: desde el tercer nivel son 9,6 justos, y matan', () => {
+ const e = REAL.edificios.find(x => x.id === 'catastro:0052404VK4705C_part8')!, t = tramos(e, BARRIO.terreno).find(x => x.indice === 0)!;
+ let r = colgar(BARRIO, { tramo: t, s: t.largo / 2 });
+ while (r.nivel > 3) r = moverRapel(r, -1).r;
+ const x = soltar(BARRIO, r);
+ assert.equal(x.caida, 9.6);
+ cerca(x.y, alturaSuelo(BARRIO, x.p) + 9.6);
+});
+test('Cámara en la caída: hombroAlero solo actúa con los pies a un salto del alero', () => {
+ const x = BARRIO.aleros![0], p = enTramo(x.tramo, x.tramo.largo / 2, 0.2), alto = altoAlero(BARRIO, x, x.tramo.largo / 2);
+ const en = (y: number) => hombroAlero(BARRIO, [p[0], y, p[1]]);
+ assert.ok(en(alto) && en(alto + 0.81), 'quieto y saltando');
+ assert.equal(en(alto + 4), null, 'cayendo desde el tejado');
+ assert.equal(en(alto + AJUSTES.vertical.sobreAlero + 0.05), null);
 });

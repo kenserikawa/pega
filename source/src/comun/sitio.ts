@@ -13,8 +13,8 @@ import type { Marca, MarcaTrazo } from './marcas.ts';
 const HOLGURA_POSTER = 0.01, HOLGURA_PEGATINA = 0.001;
 const REDONDEO = 1e-6;
 
-/** `terreno`: las cuestas, que solo hacen falta para lo más alto de una pared; se calculan la primera vez que se piden. */
-export type Indice = { edificios: Map<string, Edificio>; pegables: Map<string, Objeto>; terreno?: () => Terreno };
+/** `terreno`: las cuestas (llano donde no las hay), que solo hacen falta para lo más alto de una pared; se calculan la primera vez que se piden. */
+export type Indice = { edificios: Map<string, Edificio>; pegables: Map<string, Objeto>; terreno: () => Terreno };
 
 /**
  * Con los monumentos y los muros de Noviciado, que solo los hay en Malasaña: la única zona compartida. Los del metro, sin cuestas:
@@ -26,7 +26,7 @@ export function indiceDe(zona: Pick<Zona, 'edificios' | 'pegables' | 'relieve'>)
 
 /** Lo que hay de la acera al tejado donde está la pieza: con la acera más baja que lo más alto que pisa el edificio, más que la altura de la pared. */
 function altoEnCuesta(i: Indice, m: MarcaTrazo): number {
- const t = i.terreno && !esDelMetro(m.edificio) ? tramoDe(i.edificios, m.edificio, m.tramo, i.terreno()) : null;
+ const t = !esDelMetro(m.edificio) ? tramoDe(i.edificios, m.edificio, m.tramo, i.terreno()) : null;
  return t ? altoDePared(t, m.s) : 0;
 }
 

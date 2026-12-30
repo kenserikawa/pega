@@ -160,7 +160,8 @@ export function conSitioDetras(m: Mundo, pose: { p: Punto; rumbo: number }, e: E
  */
 export function hombroAlero(m: Mundo, pies: Vec): Punto | null {
  const p: Punto = [pies[0], pies[2]], x = aleroBajo(m, p, pies[1]);
- if (!x || x.alto !== alturaPiso(m, p, pies[1])) return null;
+ // Muy por encima (cayendo desde el tejado) no cuenta: la cámara daba un tirón al pasar.
+ if (!x || pies[1] - x.alto > AJUSTES.vertical.sobreAlero || x.alto !== alturaPiso(m, p, pies[1])) return null;
  const { a, normal: n } = x.alero.tramo, falta = AJUSTES.vertical.hombro - (p[0] - a[0]) * n[0] - (p[1] - a[1]) * n[1];
  return [n[0] * falta, n[1] * falta];
 }

@@ -30,3 +30,21 @@ test('partida: sin almacén, vacío, roto o manipulado no rompe nada', () => {
  const x = leerPartida(l, 'k')!;
  assert.deepEqual([x.latas, x.cojera, x.stamina, x.llamando], [0, 0, 1, null]);
 });
+test('partida: la altura se guarda solo si la hay; sin ella, todo como antes', () => {
+ const a = almacen(), viejo = { version: 1, ...EN, t: T0, cruce: null };
+ a.setItem('k', JSON.stringify(viejo));
+ const { version: _, ...antes } = viejo;
+ assert.deepStrictEqual(leerPartida(a, 'k'), antes, 'una partida sin «y» no la gana');
+ guardarPartida(a, 'k', { ...EN, y: undefined }, null, T0);
+ assert.equal(a.getItem('k'), JSON.stringify(viejo));
+ for (const y of [13, 0, -2.5]) {
+  guardarPartida(a, 'k', { ...EN, y }, null, T0);
+  assert.equal(leerPartida(a, 'k')!.y, y);
+ }
+ for (const y of ['x', '13', null, {}]) {
+  a.setItem('k', JSON.stringify({ ...viejo, y }));
+  assert.deepStrictEqual(leerPartida(a, 'k'), antes, JSON.stringify(y));
+ }
+ a.setItem('k', JSON.stringify(viejo).replace('"version":1', '"version":1,"y":1e999'));
+ assert.deepStrictEqual(leerPartida(a, 'k'), antes, 'infinito');
+});

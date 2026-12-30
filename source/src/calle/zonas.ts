@@ -1,7 +1,7 @@
 // Qué pared toca: la que se propone para el póster y la zona donde se pinta. Así nadie tiene que adivinar dónde se puede.
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import { aSuAltura, medidas, type Pieza } from './graffiti.ts';
+import { seSolapanEnAlto, medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, clave, cruzaValla, estorbo, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVista, altoDePared, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
@@ -152,7 +152,7 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
   if (!cabeEn(x.t, s)) continue;
   if (sitioCamara(m, { tramo: x.t, s, y }, FRENTE) === null) { motivo = 'sin-hueco'; continue; }
   // Una pieza anterior a la escalera que la pisa no se retoma ni quita sitio: lo nuevo va encima.
-  const suyas = piezas.filter(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && aSuAltura(p, y) && !pisa(p.s, medidas(p).ancho));
+  const suyas = piezas.filter(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && seSolapanEnAlto(p, y) && !pisa(p.s, medidas(p).ancho));
   let pieza: Pieza | null = null;
   for (const p of suyas) {
    if (Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2) continue;

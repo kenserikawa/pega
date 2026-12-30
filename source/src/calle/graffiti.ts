@@ -23,7 +23,7 @@ const TOLERANCIA = 5;
 export const medidas = ({ ancho = AJUSTES.zona.ancho, alto = AJUSTES.zona.alto }: Partial<Medidas>): Medidas => ({ ancho, alto });
 
 /** Si `p` queda a la altura de algo de `alto` metros con el centro a `y`: con todo en el mismo nivel, siempre. */
-export const aSuAltura = (p: Pick<Pieza, 'y'> & Partial<Medidas>, y: number, alto = AJUSTES.zona.alto): boolean => Math.abs(p.y - y) < (alto + medidas(p).alto) / 2;
+export const seSolapanEnAlto = (p: Pick<Pieza, 'y'> & Partial<Medidas>, y: number, alto = AJUSTES.zona.alto): boolean => Math.abs(p.y - y) < (alto + medidas(p).alto) / 2;
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const entre = (x: unknown, a: number, b: number): x is number => typeof x === 'number' && x >= a && x <= b;
