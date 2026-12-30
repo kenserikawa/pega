@@ -22,7 +22,7 @@ test('lo que no es un recorrido se rechaza entero', () => {
  assert.ok(leerRuta(bien));
  const largo = Array.from({ length: MAX_MUESTRAS + 1 }, (_, i) => muestra(i * 10));
  assert.ok(leerRuta(escribirRuta(largo.slice(1))));
- for (const x of [null, 'hola', {}, [], bien.slice(1), escribirRuta(largo), con(1, NaN), con(1, 0.5), con(1, '1'), con(6, 0), con(6, -5), con(0, -1), con(5, 8), con(5, -1), con(1, 1_000_001), con(4, 3143)])
+ for (const x of [null, 'hola', {}, [], bien.slice(1), escribirRuta(largo), con(1, NaN), con(1, 0.5), con(1, '1'), con(6, 0), con(6, -5), con(0, -1), con(5, GESTOS.length), con(5, -1), con(1, 1_000_001), con(4, 3143)])
   assert.equal(leerRuta(x), null, JSON.stringify(x)?.slice(0, 60));
 });
 

@@ -1,4 +1,4 @@
-// El velocímetro de las bicis de BiciMAD: qué número sale y qué segmentos se encienden. Cuentas puras; lo dibuja Velocimetro.tsx.
+// El velocímetro de las bicis de BiciMAD y de los patinetes: qué número sale y qué segmentos se encienden. Cuentas puras; lo dibuja Velocimetro.tsx.
 import type { Punto } from '../../datos/lib/tipos.ts';
 
 /** La velocidad `v` (m/s), en km/h y sin decimales. */

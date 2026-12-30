@@ -141,9 +141,11 @@ export const AJUSTES = {
  vigilante: { corre: 8, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
  /**
   * Las bicis: se cogen a `alcance` metros. Van a `velocidad` m/s y, corriendo con stamina, a `esprinta`. `rodada`: lo que acelera, frena y pierde sola (m/s²), y lo que
-  * gira, `gira` rad/s como mucho y menos cuanto más deprisa (`agarre`, m/s² de lado).
+  * gira, `gira` rad/s como mucho y menos cuanto más deprisa (`agarre`, m/s² de lado); `radio`: los metros de la curva más cerrada.
   */
- bici: { alcance: 1.7, velocidad: 7.8, esprinta: 10.5, rodada: { acelera: 6, frena: 10, rueda: 2.5, gira: 4.5, agarre: 15 } },
+ bici: { alcance: 1.7, velocidad: 7.8, esprinta: 10.5, rodada: { acelera: 6, frena: 10, rueda: 2.5, gira: 4.5, agarre: 15, radio: 0.9 } },
+ /** Los patinetes eléctricos: a 35 km/h sin gastar stamina, que mientras se recarga. Tardan más en coger velocidad y giran más abierto que las bicis. */
+ patinete: { velocidad: 35 / 3.6, rodada: { acelera: 4.5, frena: 9, rueda: 1.5, gira: 4, agarre: 12, radio: 1 } },
  /**
   * Las motos de la patrulla: vienen dos en vez del coche `sale` de cada una de las veces, y siempre que vayas en bici. Corren a `velocidad`, sin cansarse, y te cogen a `alcance`
   * metros. El policía se baja a menos de `baja` metros de ti si vas a menos de `quieto` m/s, o si hay una reja en medio, y vuelve a por ella si te alejas más de `sube`. Van a `fila` metros una de otra.

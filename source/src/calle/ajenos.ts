@@ -3,13 +3,14 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import type { Bici } from './bici.ts';
+import { type Bici, type Clase, esPatinete, medidasDe } from './bici.ts';
 import { Puesto } from './atuendo.ts';
 import { COMPLEMENTOS, figurasDe } from './figuras.ts';
 import type { Muneco } from './muneco.ts';
 import { CANTO, TINTA } from './paleta.ts';
-import { Animador, BICI, poseBici, poseTrepar } from './poses.ts';
+import { Animador, poseBici, posePatinete, poseTrepar } from './poses.ts';
 import type { Visto } from './red/reproductor.ts';
+import { Balanceo, ESTILO_BICI } from './rodar.ts';
 
 const { lejos: LEJOS, maximo: MAXIMO } = AJUSTES.ajenos;
 const MOCHILA = COMPLEMENTOS.findIndex(c => c.nombre === 'mochila');
@@ -21,6 +22,9 @@ export function elegir(vistos: readonly Visto[], yo: Punto): Visto[] {
  const d = (v: Visto) => Math.hypot(v.x - yo[0], v.z - yo[1]);
  return vistos.filter(v => d(v) <= LEJOS).sort((a, b) => d(a) - d(b)).slice(0, MAXIMO);
 }
+
+/** En qué va: de las bicis no se sabe la clase, y salen como las de BiciMAD. */
+const claseDe = (v: Visto): Clase | null => (v.gesto === 'bici' ? 'bicimad' : v.gesto === 'banana' || v.gesto === 'pina' ? v.gesto : null);
 
 class Ajeno {
  readonly muneco: Muneco;
@@ -35,6 +39,7 @@ class Ajeno {
  /** Segundos con el gesto de ahora. */
  private t = 0;
  private pedal = 0;
+ private balanceo: Balanceo | null = null;
 
  constructor(jugador: Muneco, material: THREE.MeshToonMaterial) {
   const f = figurasDe(jugador);
@@ -61,18 +66,22 @@ class Ajeno {
   this.animador = new Animador();
   this.antes = null;
   this.t = this.pedal = 0;
+  this.balanceo = null;
  }
 
  poner(v: Visto, dt: number): void {
-  const { antes, muneco } = this, bici = v.gesto === 'bici';
+  const { antes, muneco } = this, clase = claseDe(v), bici = clase !== null;
   if (this.puesto.poner(v.aspecto ?? '')) this.vestido = true; // lo nuevo sale en la capa de siempre
   this.t = antes?.gesto === v.gesto ? this.t + dt : 0;
   const vy = antes && dt > 0 ? (v.y - antes.y) / dt : 0;
   this.antes = v;
   const pose = this.animador.avanzar({ velocidad: bici ? 0 : v.velocidad, vy, estado: v.gesto === 'aire' ? 'aire' : 'suelo', t: this.t, agachado: v.gesto === 'agachado' }, dt);
   if (bici) this.pedal = (this.pedal + (v.velocidad * dt * 2 * Math.PI) / PEDALADA_M) % (2 * Math.PI);
-  muneco.poner(bici ? poseBici(this.pedal, 0) : v.gesto === 'trepa' ? poseTrepar(pose, Math.min(1, this.t / TREPAR_S)) : pose);
+  if (clase) { const { delante, detras, radio } = medidasDe(clase); (this.balanceo ??= new Balanceo(ESTILO_BICI)).avanzar({ p: [v.x, v.z], rumbo: v.rumbo, velocidad: v.velocidad }, () => v.y, [delante, detras], radio, dt); } else this.balanceo = null;
+  const giro = this.balanceo?.giro ?? 0;
+  muneco.poner(clase ? (esPatinete(clase) ? posePatinete(giro) : poseBici(this.pedal, 0, giro)) : v.gesto === 'trepa' ? poseTrepar(pose, Math.min(1, this.t / TREPAR_S)) : pose);
   muneco.colocar([v.x, v.y, v.z], v.rumbo, v.gesto === 'suelo' ? 1 : 0);
+  if (this.balanceo) muneco.grupo.rotation.x = this.balanceo.ladeo;
   this.spray.visible = v.gesto === 'pinta';
   if (v.gesto !== 'pinta' && v.gesto !== 'pega') return;
   const s = Math.sin(v.rumbo), c = Math.cos(v.rumbo), lado = 0.28 * Math.sin(this.t * 2.3), alto = BRAZO.alto + 0.18 * Math.sin(this.t * 1.7);
@@ -81,9 +90,8 @@ class Ajeno {
 
  /** La que lleva, para dibujarla con las demás bicis. */
  get bici(): Bici | null {
-  const v = this.antes;
-  return v?.gesto === 'bici' && this.muneco.grupo.visible
-   ? { p: [v.x, v.z], rumbo: v.rumbo, clase: 'bicimad', va: { ladeo: 0, vueltas: (this.pedal * PEDALADA_M) / (2 * Math.PI * BICI.radio), pedal: this.pedal } } : null;
+  const v = this.antes, clase = v && claseDe(v), b = this.balanceo;
+  return v && clase && b && this.muneco.grupo.visible ? { p: [v.x, v.z], rumbo: v.rumbo, clase, va: { ladeo: b.ladeo, giro: b.giro, vueltas: b.vueltas, pedal: this.pedal } } : null;
  }
 
  /** Pegado a la cámara se desvanece, con lo que lleva. Entero, lleva el material de todos. */

@@ -3,7 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { crewActiva } from '../comun/crews.ts';
 import type { Escena } from './escena.ts';
-import { calleEn, DIBUJO_AGUA, DIBUJO_BICI, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, DIBUJO_PILON, DIBUJO_PINCEL, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
+import { calleEn, DIBUJO_AGUA, DIBUJO_BICI, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, DIBUJO_PATINETE, DIBUJO_PILON, DIBUJO_PINCEL, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
 import { BOCAS } from './metro.ts';
 import { type Viaje, Rombo, ViajeMetro } from './ViajeMetro.tsx';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
@@ -37,8 +37,8 @@ export function MinimapaCalle({ escena, visible, duenas, alAbrir }: { duenas?: R
  </div>;
 }
 
-const Bici = ({ mochila }: { mochila?: boolean }) => <svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true">
- <circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_BICI} fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />{mochila && <path d={DIBUJO_MOCHILA} fill="#d3122c" />}
+const Bici = ({ mochila, patinete }: { mochila?: boolean; patinete?: boolean }) => <svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true">
+ <circle r={RADIO_BICI} fill="#ffd23f" /><path d={patinete ? DIBUJO_PATINETE : DIBUJO_BICI} fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />{mochila && <path d={DIBUJO_MOCHILA} fill="#d3122c" />}
 </svg>;
 
 const Sede = ({ tipo }: { tipo: TipoSede }) => <svg viewBox="-15 -15 30 30" aria-hidden="true"><circle r="14" fill={COLOR_SEDE[tipo]} /><path d={DIBUJO_SEDE[tipo]} fill="#fff" stroke="none" /></svg>;
@@ -73,6 +73,6 @@ export function MapaAmpliado({ escena, enPausa, duenas, alCerrar, viaje }: { due
    {viaje ? <strong>¿A qué estación?</strong> : enPausa && <strong>En pausa</strong>}{escena.bajoTierra && <strong>Estás en el metro, Noviciado</strong>}
    <button ref={cerrar} className="calle-boton" type="button" onClick={alCerrar}>Cerrar</button>
   </div>
-  {!viaje && <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_PINCEL} fill="#16151c" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>Pieza a medias</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_PILON} fill="#1f3fae" stroke="none" /><path d={DIBUJO_AGUA} fill="none" style={{ stroke: '#1f3fae' }} strokeWidth="2" strokeLinecap="round" /></svg>Fuentes</span><span><Sede tipo="comisaria" />Comisaría</span><span><Sede tipo="hospital" />Hospital</span><span><Rombo />Metro</span></p>}
+  {!viaje && <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_PINCEL} fill="#16151c" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>Pieza a medias</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><Bici patinete />Patinete</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_PILON} fill="#1f3fae" stroke="none" /><path d={DIBUJO_AGUA} fill="none" style={{ stroke: '#1f3fae' }} strokeWidth="2" strokeLinecap="round" /></svg>Fuentes</span><span><Sede tipo="comisaria" />Comisaría</span><span><Sede tipo="hospital" />Hospital</span><span><Rombo />Metro</span></p>}
  </div>;
 }

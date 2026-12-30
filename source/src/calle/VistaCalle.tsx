@@ -241,8 +241,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const barra = useRef<HTMLDivElement>(null), ojo = useRef<SVGSVGElement>(null);
  /** Hay una reja a mano que trepar, y si se va agachado. */
  const [valla, setValla] = useState(false), [agachado, setAgachado] = useState(false);
- /** Hay una bici a mano, o se va en ella. */
- const [bici, setBici] = useState<'cerca' | 'montado' | null>(null);
+ /** Hay una bici o un patinete a mano, o se va en ella. */
+ const [bici, setBici] = useState<'cerca' | 'montado' | null>(null), [patinete, setPatinete] = useState(false);
  /** La estación de la boca que se tiene a mano, y desde cuál se está eligiendo a dónde ir en el mapa. */
  const [metro, setMetro] = useState<Estacion | null>(null), [viaje, setViaje] = useState<Estacion | null>(null);
  // El sonido: uno para toda la vista. No hay AudioContext hasta el primer toque o la primera tecla.
@@ -434,7 +434,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alOjo = v => dibujarOjo(ojo.current, v);
    e.alValla = setValla;
    e.alMetroCerrado = no => setNota(NO_VIAJA[no]);
-   e.alBici = setBici;
+   e.alBici = (x, p) => { setBici(x); setPatinete(p); };
    e.alMetro = setMetro;
    e.alAgacharse = setAgachado;
    e.alSigilo = (s, viene) => manejadores.current.alSigilo(s, viene);
@@ -1090,7 +1090,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!e || (fase !== 'nada' && !menu)) return;
   if (modo === 'calle') {
    const p = e.calleActual.p;
-   const no = e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO : e.perseguido ? TE_SIGUEN : alerta ? EN_ALERTA : bici === 'montado' ? 'Bájate de la bici para dibujar.' : !e.enSuelo ? 'Espera a tocar el suelo.'
+   const no = e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO : e.perseguido ? TE_SIGUEN : alerta ? EN_ALERTA : bici === 'montado' ? `Bájate ${patinete ? 'del patinete' : 'de la bici'} para dibujar.` : !e.enSuelo ? 'Espera a tocar el suelo.'
     : sobreCalzada(e.aqui(), [p[0], p[1]]) ? 'En la carretera no: súbete a la acera.' : e.enVia ? 'En la vía no: súbete al andén.' : null;
    if (no !== null) { if (menu) cerrarMenu(); if (no) setNota(no); return; }
   }
@@ -1183,7 +1183,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    // Si te persiguen a pie o hay alguien a tiro. Resalta cuando corre prisa: un policía, o un testigo que puede llamar.
    ...((alerta && alerta.segundos === null && !alerta.detenido) || (blanco && !alerta?.detenido) ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: !!alerta || blanco === 'testigo' || blanco === 'ajeno', apagado: latas <= 0 }] : []),
    ...(metro ? [{ tecla: 't', rotulo: 'T', nombre: escena.current?.enLoHondo ? 'Subir al tren' : 'Metro', al: abrirMetro, principal: true, apagado: !!alerta }] : []),
-   ...(bici ? [{ tecla: 'b', rotulo: 'B', nombre: bici === 'cerca' ? 'Coger bici' : 'Dejar bici', al: usarBici, principal: bici === 'cerca' }] : []),
+   ...(bici ? [{ tecla: 'b', rotulo: 'B', nombre: `${bici === 'cerca' ? 'Coger' : 'Dejar'} ${patinete ? 'patinete' : 'bici'}`, al: usarBici, principal: bici === 'cerca' }] : []),
    ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta }]),
    ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse, inactivo: bici === 'montado' }, ...(AEREA_DESDE_LA_CALLE ? aerea : [{ tecla: 'm', rotulo: 'M', nombre: 'Mapa', al: abrirMapa }])]),
    { tecla: 'l', rotulo: 'L', nombre: 'Cuaderno', al: abrirCuaderno, apagado: !!alerta },

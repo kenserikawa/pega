@@ -7,7 +7,7 @@ import { esNumero, leerPolicia, type PoliciaViaja } from './policia.ts';
 import { leerRuta, type Tramo } from './recorrido.ts';
 
 /** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. 4: las crews y sus calles. */
-export const VERSION = 4;
+export const VERSION = 5;
 
 /** Lo que puede acompañar a un recorrido. `cada`: cada cuántos segundos se manda. `policia`: la que tiene encima. */
 export type Mas = { cada?: number; policia?: PoliciaViaja };

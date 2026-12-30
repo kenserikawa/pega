@@ -1,4 +1,4 @@
-// La pantallita de las bicis de BiciMAD: carcasa negra y dígitos verdes con la velocidad. Solo sale yendo en una.
+// La pantallita de las bicis de BiciMAD y de los patinetes: carcasa negra y dígitos verdes con la velocidad. Solo sale yendo en una.
 import React, { useEffect, useState } from 'react';
 import type { Escena } from './escena.ts';
 import { cifras, SEGMENTOS } from './velocimetro.ts';
@@ -17,7 +17,7 @@ export function Velocimetro({ escena, visible }: { escena: Escena; visible: bool
   return () => { escena.alVelocidad = null; };
  }, [escena]);
  if (n === null) return null;
- return <div className="calle-velocimetro" role="img" aria-label="Velocidad de la bici" style={{ visibility: visible ? undefined : 'hidden' }}>
+ return <div className="calle-velocimetro" role="img" aria-label="Velocidad" style={{ visibility: visible ? undefined : 'hidden' }}>
   <svg viewBox="-4 -4 86 44" aria-hidden="true">
    {cifras(n).map((si, k) => <g key={k} transform={`translate(${k * 27} 0) skewX(-5)`}>
     {SEGMENTOS.map(s => <path key={s} d={TRAZOS[s]} className={si.includes(s) ? 'calle-velocimetro-si' : undefined} />)}

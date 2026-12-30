@@ -3,7 +3,7 @@ import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
 import { CREWS, type Crew, crewActiva, inicial } from '../comun/crews.ts';
-import type { Clase } from './bici.ts';
+import { type Clase, esPatinete } from './bici.ts';
 import { AMARILLO, BLANCO, CALZADA, CANTO, NEGRO, PRIVADO, SOMBRA, TINTA } from './paleta.ts';
 import { apunto } from './pendientes.ts';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
@@ -143,6 +143,8 @@ function punto(g: CanvasRenderingContext2D, [a, b]: Punto, radio: number, rellen
 /** Una bici de lado, centrada en el origen: ruedas, cuadro, sillín y manillar. En la de reparto, además, la mochila detrás. Cabe en RADIO_BICI. */
 export const DIBUJO_BICI = 'M-9.1 2.8a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0M1.9 2.8a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0M-5.5 2.8L-2.4 -2.6H3.9L-0.4 2.8H-5.5M-0.4 2.8L-2.9 -4.4M-4.6 -4.6H-1.2M5.5 2.8L3.4 -5.2H6.3';
 export const DIBUJO_MOCHILA = 'M-9.6 -7H-4.7V-1.5H-9.6Z';
+/** Un patinete de lado: las ruedas, la tabla, el mástil y el manillar. */
+export const DIBUJO_PATINETE = 'M-8.4 4.6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M4 4.6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M-4.4 3.4H3.4L5.6 1.6L3.2 -6.6M0.8 -6.9H5.4';
 export const RADIO_BICI = 12;
 
 /** La chapa amarilla con la bici dentro. `radio`, en píxeles de interfaz. */
@@ -152,7 +154,7 @@ function chapaBici(g: CanvasRenderingContext2D, q: Punto, clase: Clase, radio: n
  g.save();
  g.translate(q[0], q[1]); g.scale(e, e);
  g.lineWidth = 1.7; g.lineJoin = g.lineCap = 'round'; g.strokeStyle = NEGRO;
- g.stroke(new Path2D(DIBUJO_BICI));
+ g.stroke(new Path2D(esPatinete(clase) ? DIBUJO_PATINETE : DIBUJO_BICI));
  if (clase === 'reparto') { const m = new Path2D(DIBUJO_MOCHILA); g.fillStyle = ROJO; g.fill(m); g.lineWidth = 1; g.stroke(m); }
  g.restore();
 }
