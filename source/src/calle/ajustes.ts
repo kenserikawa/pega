@@ -7,6 +7,8 @@ export const AJUSTES = {
   * semáforos, gente y sonido parados); como con el mapa, en una partida con más gente no debe pararlo.
   */
  menu: { cruce: 1071, paraElTiempo: true },
+ /** El cuaderno como libro: lo que tarda en abrirse o cerrarse y en pasar de página (ms), y si desde la pausa se puede volver al mapa. */
+ libro: { abre: 350, pasa: 250, mapaDesdeLaPausa: true },
  /**
   * La obra: el objetivo en local. Una pieza en cada calle de una lista, en orden; la primera obra tiene `primera` calles y las siguientes, `calles`.
   * Una pieza cuenta si lleva `metros` de trazo como poco y su pared está a `cerca` m o menos del borde de la calle que toca.

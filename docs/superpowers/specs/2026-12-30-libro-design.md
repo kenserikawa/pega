@@ -1,6 +1,6 @@
 # El cuaderno es el start
 
-Diseño del 30-12-2026. Pendiente de que Ken lo apruebe. Rama local `libro`, desde `main` en `c2fa420`. Sin push ni desplegar.
+Diseño del 30-12-2026. Aprobado por Ken el 30-12-2026. Rama local `libro`, desde `main` en `c2fa420`. Sin push ni desplegar.
 
 ## Qué y por qué
 

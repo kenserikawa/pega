@@ -13,7 +13,7 @@ export const AEREA_DESDE_LA_CALLE = false;
 
 const COLORES = 8;
 const TECLAS: Record<Momento, Record<string, Accion>> = {
- aire: { m: 'mapa' },
+ aire: { m: 'mapa', l: 'cuaderno' },
  calle: { e: 'pegar', f: 'pintar', c: 'agacharse', q: 'lanzar', b: 'bici', x: 'dejar', l: 'cuaderno', t: 'metro', m: AEREA_DESDE_LA_CALLE ? 'mapa' : 'plano', Delete: 'quitar', Escape: 'cancelar' },
  apuntar: { e: 'pegar-aqui', Enter: 'pegar-aqui', r: 'firma', t: 'tamano', Escape: 'cancelar' },
  crear: { q: 'color-antes', e: 'color-despues', z: 'fino', x: 'grueso', h: 'hoja', f: 'cancelar', Escape: 'cancelar' },

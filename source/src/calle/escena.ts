@@ -1,5 +1,6 @@
 // La escena 3D en el navegador: renderer, luces, cámara aérea o a pie de calle y dibujo bajo demanda.
 import * as THREE from 'three';
+import { sinMovimiento } from './movimiento.ts';
 import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Pegatina, Poster } from './guardado.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
@@ -155,8 +156,6 @@ function medido<T>(nombre: string, f: () => T): T {
 }
 
 const suave = (t: number) => t * t * (3 - 2 * t);
-let reducir: MediaQueryList | null = null; // se pregunta varias veces por fotograma: la consulta se hace una vez y su resultado está siempre al día
-const sinMovimiento = () => (reducir ??= matchMedia('(prefers-reduced-motion: reduce)')).matches;
 /** Un valor que se acerca a otro sin tirones: a los `s` segundos ha hecho casi dos tercios. */
 const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
 /** Lo que tarda en fundirse la pantalla cuando te pillan (s); a mitad se cambia de sitio. */
