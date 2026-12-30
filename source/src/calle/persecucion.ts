@@ -182,7 +182,7 @@ export class Persecucion {
    const sube = x.ve && d < 3.5 && !x.trepada && !x.a.moto?.montada ? 1 : 0;
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });
-  if (this.dos.some(x => !x.a.aturdido && !x.trepada && lejos(x.a.p, p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && this.aSuAltura(x.a, y) && !cruzaValla(this.m, x.a.p, p))) { this.puestos = this.repartir(p); return 'atrapado'; }
+  if (this.dos.some(x => !x.a.aturdido && !x.trepada && lejos(x.a.p, p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && this.aSuAltura(x.a, p, y) && !cruzaValla(this.m, x.a.p, p))) { this.puestos = this.repartir(p); return 'atrapado'; }
   return this.sinVerte >= sinVerte || this.t >= maximo ? 'perdido' : null;
  }
 
@@ -206,8 +206,8 @@ export class Persecucion {
  /** ¿Lo ve y puede ir hacia allí? Quien no trepa ve a través de una reja, pero no la pasa: cuenta como perdido. */
  private alcanza(a: Agente, b: Punto, max: number, yb?: number): boolean { return seVe(this.m, a.p, b, max, a.y, yb) && (this.trepan || !cruzaValla(this.m, a.p, b)); }
 
- /** ¿Tiene a mano unos pies a la altura `y`? Si no se sabe, o bajo tierra, sí. */
- private aSuAltura(a: Agente, y?: number): boolean { return y === undefined || !!this.m.techo || Math.abs(a.y - y) < AJUSTES.vertical.alcanceAlto; }
+ /** ¿Tiene a mano a quien está en p con los pies a la altura `y`? Solo cuenta si alguno está bien alto sobre la calle: subido a una reja, lo coge. */
+ private aSuAltura(a: Agente, p: Punto, y?: number): boolean { return y === undefined || Math.abs(a.y - y) < AJUSTES.vertical.alcanceAlto || !(sobreLaCalle(this.m, p, y) || sobreLaCalle(this.m, a.p, a.y)); }
 
  /** Un sitio libre para cada uno alrededor de `p`, lo más cerca posible de por donde llegan y sin ponerse juntos. */
  private repartir(p: Punto): Punto[] {

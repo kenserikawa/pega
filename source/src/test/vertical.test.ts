@@ -408,9 +408,13 @@ test('Un policía en la acera no coge a quien está en el borde del tejado, a me
  assert.equal(coge(bajo, poli, borde), true, 'sin altura, como siempre');
  assert.equal(coge(bajo, encima(bajo, [55, 50.6], ARRIBA), borde, ARRIBA), true, 'los dos arriba');
  assert.equal(coge({ ...bajo, techo: () => 100 }, poli, borde, ARRIBA), true, 'bajo tierra, como siempre');
- const alto = AJUSTES.vertical.alcanceAlto, calle: Punto = [55, 30], cerca = crearJugador(bajo, [55, 30.5], 0), suelo = alturaSuelo(bajo, calle);
- assert.equal(coge(bajo, cerca, calle, suelo + alto - 0.05), true);
- assert.equal(coge(bajo, cerca, calle, suelo + alto + 0.05), false);
+ const alto = AJUSTES.vertical.alcanceAlto, arriba = encima(bajo, [55, 50.6], ARRIBA);
+ assert.equal(coge(bajo, arriba, borde, ARRIBA + alto - 0.05), true);
+ assert.equal(coge(bajo, arriba, borde, ARRIBA + alto + 0.05), false);
+});
+test('Al pie de una reja, un policía coge a quien está en lo alto, como siempre', () => {
+ const p: Punto = [55, 30], el: Punto = [55, 30 + AJUSTES.policia.alcance - 0.1];
+ assert.equal(coge(bajo, crearJugador(bajo, el, 0), p, alturaSuelo(bajo, p) + 1.75), true);
 });
 test('A menos de medio metro en planta y con mucha altura de por medio, decide la línea de visión', () => {
  const pared: Punto = [55, 49.6];
