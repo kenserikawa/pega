@@ -1,9 +1,11 @@
 // Lo de cada cuenta que guarda Supabase: el apodo, si ha pagado, lo que lleva puesto y su racha. Cada llamada va con el token
 // de la sesión, y la base solo deja leer y cambiar lo propio (supabase/migrations).
 import { aspectoLimpio } from '../comun/aspecto.ts';
+import { crewActiva } from '../comun/crews.ts';
 import { type Base, llamar } from './base.ts';
 
-export type Perfil = { apodo: string | null; pago: boolean; aspecto: string; racha: number; record: number };
+/** `crew`: null si no ha elegido, o si la suya ya no está en juego. */
+export type Perfil = { apodo: string | null; pago: boolean; aspecto: string; racha: number; record: number; crew: string | null };
 export type Puesto = { puesto: number; apodo: string; record: number; yo: boolean };
 /** Por qué no vale un apodo: `forma`, no cumple; `cogido`, ya lo tiene otro; `fallo`, no se ha podido guardar. */
 export type NoApodo = 'forma' | 'cogido' | 'fallo';
@@ -14,7 +16,7 @@ const esCuenta = (x: unknown): x is number => Number.isSafeInteger(x) && (x as n
 function leerPerfil(x: unknown): Perfil | null {
  const p = x as Partial<Record<keyof Perfil, unknown>> | null;
  if (!p || typeof p !== 'object') return null;
- return { apodo: typeof p.apodo === 'string' && APODO.test(p.apodo) ? p.apodo : null, pago: p.pago === true, aspecto: aspectoLimpio(p.aspecto), racha: esCuenta(p.racha) ? p.racha : 0, record: esCuenta(p.record) ? p.record : 0 };
+ return { apodo: typeof p.apodo === 'string' && APODO.test(p.apodo) ? p.apodo : null, pago: p.pago === true, aspecto: aspectoLimpio(p.aspecto), racha: esCuenta(p.racha) ? p.racha : 0, record: esCuenta(p.record) ? p.record : 0, crew: crewActiva(p.crew)?.id ?? null };
 }
 
 export class Perfiles {
@@ -23,7 +25,7 @@ export class Perfiles {
 
  /** null si no hay sesión o no se ha podido leer. */
  async leer(): Promise<Perfil | null> {
-  const r = await this.llamar('GET', 'perfiles?select=apodo,pago,aspecto,racha,record');
+  const r = await this.llamar('GET', 'perfiles?select=apodo,pago,aspecto,racha,record,crew');
   return r?.ok ? leerPerfil((await r.json() as unknown[])[0]) : null;
  }
 
@@ -37,6 +39,17 @@ export class Perfiles {
  /** Si se ha guardado: sin haber pagado, la base no lo admite. */
  async ponerAspecto(id: string, aspecto: string): Promise<boolean> {
   return (await this.llamar('PATCH', `perfiles?id=eq.${id}`, { aspecto: aspectoLimpio(aspecto) }))?.ok ?? false;
+ }
+
+ /** Si se ha guardado. */
+ async ponerCrew(id: string, crew: string): Promise<boolean> {
+  return !!crewActiva(crew) && ((await this.llamar('PATCH', `perfiles?id=eq.${id}`, { crew }))?.ok ?? false);
+ }
+
+ /** Cuánta gente tiene cada una; vacío si no se ha podido leer. */
+ async crews(): Promise<Record<string, number>> {
+  const r = await this.llamar('POST', 'rpc/crews_gente', {}), filas = r?.ok ? await r.json() : [];
+  return Object.fromEntries((Array.isArray(filas) ? filas : []).flatMap((x: { crew?: unknown; gente?: unknown }) => (crewActiva(x.crew) && esCuenta(x.gente) ? [[x.crew, x.gente]] : [])));
  }
 
  /** Una pieza más sin que te pillen. Devuelve cómo queda; null si no se ha podido apuntar. */

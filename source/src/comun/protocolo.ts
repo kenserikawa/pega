@@ -2,12 +2,12 @@
 import { esObjeto, propia } from '../calle/guardado.ts';
 import type { ConN, Cuadro, Novedad } from './cuadros.ts';
 import { leerAspecto } from './aspecto.ts';
-import { leerMarca, type Marca } from './marcas.ts';
+import { esIdCrew, leerMarca, type Marca } from './marcas.ts';
 import { esNumero, leerPolicia, type PoliciaViaja } from './policia.ts';
 import { leerRuta, type Tramo } from './recorrido.ts';
 
-/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. */
-export const VERSION = 3;
+/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. 4: las crews y sus calles. */
+export const VERSION = 5;
 
 /** Lo que puede acompañar a un recorrido. `cada`: cada cuántos segundos se manda. `policia`: la que tiene encima. */
 export type Mas = { cada?: number; policia?: PoliciaViaja };
@@ -33,17 +33,24 @@ export type DelNavegador =
  | { t: 'dado'; a: number; poli: number; si: boolean }
  | { t: 'nada' };
 
+/** `cuantas`: las piezas en pie de cada crew. */
+export type ComoQueda = { nombre: string; duena: string; cuantas: Record<string, number> };
+
 export type DelServidor =
  /** `servidor`: cuál es, sorteado al crearse su base; si cambia, lo que se tenía guardado ya no vale. */
  | { t: 'hola'; servidor: string }
- /** `cuenta`: el token no vale, o le falta el apodo. `invitado`: la cuenta vale, pero todavía no puede entrar. */
+ /** `cuenta`: el token no vale, o le falta el apodo. `invitado`: la cuenta vale, pero todavía no puede entrar. `crew`: no ha elegido, o la suya está retirada. */
  | { t: 'fuera'; motivo: Motivo }
  /** `completo` sustituye a lo que se tenía, y ya está en `n`; si es null, a lo que se tenía se le aplican las novedades y queda en `n`. */
  | { t: 'cuadro'; cuadro: string; n: number; completo: Cuadro | null; novedades: Novedad[] }
  | { t: 'novedad'; cuadro: string; novedad: Novedad }
  | { t: 'firma'; id: string; imagen: string }
  /** Hecho lo que pedía `id`. `novedad`: lo que cambia en el cuadro; null si ya estaba así, si no se sigue ese cuadro o si era una firma (con `cuadro` vacío). */
- | { t: 'hecho'; id: string; cuadro: string; novedad: Novedad | null }
+ | { t: 'hecho'; id: string; cuadro: string; novedad: Novedad | null;
+   /** Si ha terminado una pieza que cuenta: cómo queda su calle. */
+   calle?: ComoQueda }
+ /** De qué crew es cada calle; vacío, de nadie. `todas`: las que tienen dueña, y sustituye a lo de antes; si no, solo las que cambian. */
+ | { t: 'calles'; todas: boolean; duenas: Record<string, string>; crew?: string }
  /** `espera`: segundos hasta que merezca la pena volver a enviarlo, por cupo o porque ahora no se ha podido guardar. */
  | { t: 'cupo'; id: string; espera: number }
  | { t: 'no'; id: string; motivo: string }
@@ -62,7 +69,7 @@ export type DelServidor =
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
 const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, BITS_128 = /^[\w-]{22}$/;
 const RITMOS = [0, 0.5, 2, 4, 10];
-const MOTIVOS = ['clave', 'version', 'lleno', 'prisa', 'cuenta', 'invitado'] as const;
+const MOTIVOS = ['clave', 'version', 'lleno', 'prisa', 'cuenta', 'invitado', 'crew'] as const;
 export type Motivo = typeof MOTIVOS[number];
 const MAX_TOKEN = 8192;
 
@@ -124,6 +131,12 @@ export function idDePeticion(texto: string): string | null {
  return esId(id) ? id : null;
 }
 
+const esDuena = (x: unknown): x is string => x === '' || esIdCrew(x);
+function leerComoQueda(x: unknown): ComoQueda | null {
+ return esObjeto(x) && esTexto(x.nombre) && esDuena(x.duena) && esObjeto(x.cuantas) && Object.entries(x.cuantas).every(([k, n]) => esIdCrew(k) && esCuenta(n))
+  ? { nombre: x.nombre, duena: x.duena, cuantas: x.cuantas as Record<string, number> } : null;
+}
+
 function leerNovedad(x: unknown): Novedad | null {
  if (!esObjeto(x) || !esCuenta(x.n)) return null;
  if (propia(x, 'quita')) return Array.isArray(x.quita) && x.quita.every(esId) ? { n: x.n, quita: x.quita } : null;
@@ -158,7 +171,12 @@ export function leerDelServidor(texto: string): DelServidor | null {
    return esCuadro(x.cuadro) && novedad ? { t: 'novedad', cuadro: x.cuadro, novedad } : null;
   }
   case 'firma': return esId(x.id) && esTexto(x.imagen) ? { t: 'firma', id: x.id, imagen: x.imagen } : null;
-  case 'hecho': return esId(x.id) && (x.cuadro === '' || esCuadro(x.cuadro)) ? { t: 'hecho', id: x.id, cuadro: x.cuadro, novedad: leerNovedad(x.novedad) } : null;
+  case 'hecho': {
+   const calle = leerComoQueda(x.calle);
+   return esId(x.id) && (x.cuadro === '' || esCuadro(x.cuadro)) ? { t: 'hecho', id: x.id, cuadro: x.cuadro, novedad: leerNovedad(x.novedad), ...(calle && { calle }) } : null;
+  }
+  case 'calles': return typeof x.todas === 'boolean' && esObjeto(x.duenas) && Object.values(x.duenas).every(esDuena) && (x.crew === undefined || esIdCrew(x.crew))
+   ? { t: 'calles', todas: x.todas, duenas: x.duenas as Record<string, string>, ...(x.crew !== undefined && { crew: x.crew as string }) } : null;
   case 'cupo': return esId(x.id) && esCuenta(x.espera) ? { t: 'cupo', id: x.id, espera: x.espera } : null;
   case 'no': return esId(x.id) && esTexto(x.motivo) ? { t: 'no', id: x.id, motivo: x.motivo } : null;
   case 'gente': return esCuenta(x.cuantos) ? { t: 'gente', cuantos: x.cuantos } : null;

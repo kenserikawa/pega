@@ -30,6 +30,18 @@ export const AJUSTES = {
   * El muñeco espera con el eje del cuerpo a `aparte` metros del borde de la zona, fuera de ella, hasta que se empieza a pintar.
   */
  pintar: { ancho: 0.76, alto: 0.52, deLado: 12, deArriba: 4, aparte: 0.4 },
+ /**
+  * La pintura de la calzada, en metros. `borde`: una raya de `ancho` a `margen` del bordillo. `plaza`: el ancho de la `raya` de las de aparcar, que van en las
+  * bandas de bandasMalasana.ts. `eje`: trazo y hueco de la discontinua; la llevan las de doble sentido y las de `dosCarriles` m o más.
+  * `detencion`: a `antes` de la cebra, si tiene un semáforo de coches a `semaforo` o menos. `flecha`: a `antes` de esa línea o, si no la hay, del cruce.
+  */
+ calzada: {
+  borde: { ancho: 0.12, margen: 0.15 },
+  plaza: { raya: 0.12 },
+  eje: { ancho: 0.12, trazo: 2, hueco: 3, dosCarriles: 12 },
+  detencion: { ancho: 0.4, antes: 0.6, semaforo: 20 },
+  flecha: { largo: 3, ancho: 0.6, antes: 6 },
+ },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */
  esquina: { cruce: 1071 },
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */
@@ -141,9 +153,11 @@ export const AJUSTES = {
  vigilante: { corre: 8, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
  /**
   * Las bicis: se cogen a `alcance` metros. Van a `velocidad` m/s y, corriendo con stamina, a `esprinta`. `rodada`: lo que acelera, frena y pierde sola (m/s²), y lo que
-  * gira, `gira` rad/s como mucho y menos cuanto más deprisa (`agarre`, m/s² de lado).
+  * gira, `gira` rad/s como mucho y menos cuanto más deprisa (`agarre`, m/s² de lado); `radio`: los metros de la curva más cerrada.
   */
- bici: { alcance: 1.7, velocidad: 7.8, esprinta: 10.5, rodada: { acelera: 6, frena: 10, rueda: 2.5, gira: 4.5, agarre: 15 } },
+ bici: { alcance: 1.7, velocidad: 7.8, esprinta: 10.5, rodada: { acelera: 6, frena: 10, rueda: 2.5, gira: 4.5, agarre: 15, radio: 0.9 } },
+ /** Los patinetes eléctricos: a 35 km/h sin gastar stamina, que mientras se recarga. Tardan más en coger velocidad y giran más abierto que las bicis. */
+ patinete: { velocidad: 35 / 3.6, rodada: { acelera: 4.5, frena: 9, rueda: 1.5, gira: 4, agarre: 12, radio: 1 } },
  /**
   * Las motos de la patrulla: vienen dos en vez del coche `sale` de cada una de las veces, y siempre que vayas en bici. Corren a `velocidad`, sin cansarse, y te cogen a `alcance`
   * metros. El policía se baja a menos de `baja` metros de ti si vas a menos de `quieto` m/s, o si hay una reja en medio, y vuelve a por ella si te alejas más de `sube`. Van a `fila` metros una de otra.

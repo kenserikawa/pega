@@ -53,3 +53,13 @@ test('sin candados en el navegador juegan todas', () => {
  a.t.pedir();
  assert.deepEqual(a.dice, globalThis.navigator?.locks ? [] : ['mio']);
 });
+
+test('soltar y volver a pedir enseguida (se cambia de crew o de cuenta) no es otra pestaña', async () => {
+ const c = new Candados(), a = pestana(c), b = pestana(c);
+ a.t.pedir(); await pasa();
+ a.t.soltar(); a.t.pedir(); await pasa();
+ assert.deepEqual(a.dice, ['mio', 'libre', 'mio']);
+ a.t.soltar(); a.t.pedir(); a.t.soltar(); await pasa();
+ b.t.pedir(); await pasa();
+ assert.deepEqual(b.dice, ['mio'], 'y no se queda cogido');
+});

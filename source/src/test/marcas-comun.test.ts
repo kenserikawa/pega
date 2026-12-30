@@ -166,3 +166,14 @@ test('una cabecera cortada o falsa no mide nada ni rompe', () => {
  assert.equal(ladoImagen(webp('VP8 ', Array(10).fill(0))), null); // sin código de arranque
  assert.equal(ladoImagen(webp('VP8L', Array(10).fill(0))), null); // sin la marca 0x2f
 });
+
+test('un trazo puede cerrar una pieza: con su crew y los ids de lo que la forma', () => {
+ const otra = idMarca('g'), con = (fin: unknown) => leerMarca({ ...trazo, fin });
+ assert.deepEqual(con({ crew: 'zero', piezas: [trazo.pieza, otra], de: 'mas' }), { ...trazo, fin: { crew: 'zero', piezas: [trazo.pieza, otra] } });
+ assert.ok(!('fin' in leerMarca(trazo)!));
+ const malos = [null, 'zero', {}, { crew: 'ZERO', piezas: [trazo.pieza] }, { crew: 'z', piezas: [trazo.pieza] }, { crew: 'zero', piezas: [] }, { crew: 'zero', piezas: [otra] },
+  { crew: 'zero', piezas: [trazo.pieza, trazo.pieza] }, { crew: 'zero', piezas: [trazo.pieza, 'p' + otra.slice(1)] }, { crew: 'zero', piezas: [trazo.pieza, ...Array.from({ length: 9 }, () => idMarca('g'))] }];
+ for (const fin of malos) assert.equal(con(fin), null, JSON.stringify(fin));
+ assert.ok(con({ crew: 'zero', piezas: [trazo.pieza, ...Array.from({ length: 8 }, () => idMarca('g'))] }));
+ assert.ok(!('fin' in leerMarca({ ...poster, fin: { crew: 'zero', piezas: [trazo.pieza] } })!), 'un póster no cierra nada');
+});

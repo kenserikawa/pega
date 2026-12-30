@@ -4,6 +4,9 @@ import { DurableObject } from 'cloudflare:workers';
 import textoZona from '../../assets/zonas/malasana.json';
 import { expandirZona, type ZonaCompacta } from '../../source/datos/lib/compacto.ts';
 import { leerDelNavegador } from '../../source/src/comun/protocolo.ts';
+import { crewActiva } from '../../source/src/comun/crews.ts';
+import { calleEn } from '../../source/src/calle/minimapa.ts';
+import type { Calle, Punto } from '../../source/datos/lib/tipos.ts';
 import { indiceDe, type Indice } from '../../source/src/comun/sitio.ts';
 import { Barrio, type Conexion, type Ficha, type Sql } from './barrio.ts';
 import { correos, Cuentas } from './cuenta.ts';
@@ -39,10 +42,14 @@ async function huella(sal: string, ip: string): Promise<string> {
 }
 
 /** La zona, que se lee la primera vez que se busca algo en ella: solo hace falta para saber dónde cae una marca. */
-function zonaPerezosa(): Indice {
- let indice: Indice | null = null;
- const leer = () => indice ??= indiceDe(expandirZona(JSON.parse(textoZona as unknown as string) as ZonaCompacta));
- return { get edificios() { return leer().edificios; }, get pegables() { return leer().pegables; } };
+function zonaPerezosa(): Indice & { calles: Calle[] } {
+ let indice: Indice & { calles: Calle[] } | null = null;
+ const leer = () => {
+  if (indice) return indice;
+  const zona = expandirZona(JSON.parse(textoZona as unknown as string) as ZonaCompacta);
+  return indice = { ...indiceDe(zona), calles: zona.calles };
+ };
+ return { get edificios() { return leer().edificios; }, get pegables() { return leer().pegables; }, get calles() { return leer().calles; } };
 }
 
 export class Zona extends DurableObject<Env> {
@@ -72,9 +79,10 @@ export class Zona extends DurableObject<Env> {
    transaccion: f => ctx.storage.transactionSync(f),
   };
   const cuentas = env.SUPABASE_URL && env.SUPABASE_CLAVE ? new Cuentas({ url: env.SUPABASE_URL, clave: env.SUPABASE_CLAVE, invitados: correos(env.INVITADOS) }) : null;
-  this.barrio = new Barrio(sql, zonaPerezosa(), {
+  const zona = zonaPerezosa();
+  this.barrio = new Barrio(sql, zona, {
    clave: claveDe(env),
-   ...(cuentas && { cuentas: token => cuentas.entrar(token) }),
+   ...(cuentas && { cuentas: (token: string) => cuentas.entrar(token), calleDe: (p: Punto) => calleEn(zona.calles, p), vale: (crew: string) => crewActiva(crew) !== null }),
    ahora: () => Date.now(),
    conexiones: () => this.abiertas(),
   });

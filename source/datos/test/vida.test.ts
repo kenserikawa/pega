@@ -8,6 +8,7 @@ import type { Pegable, Punto, Utm, Zona } from '../lib/tipos.ts';
 import { compactarVida, type DatosVida, expandirVida, gradosARumbo, MUEBLES, TOLDO, vidaVacia } from '../lib/vida.ts';
 import { type ElementoOsm, distanciaACoche, HUELLAS, montarVida, REGLAS, toldosSeTocan, validarVida } from '../lib/montarVida.ts';
 import { casaDe, vanosDe } from '../../src/calle/casas.ts';
+import { BANDAS } from '../../src/calle/bandasMalasana.ts';
 import { crearMundo } from '../../src/calle/mundo.ts';
 import { crearRed } from '../../src/calle/red.ts';
 import { crearCarriles } from '../../src/calle/trafico.ts';
@@ -252,7 +253,7 @@ test('en una banda ancha van en batería, y donde hay un árbol queda el hueco',
 });
 
 test('los coches publicados están en una banda real, y ni el tráfico ni la patrulla los rozan', () => {
- const zona = zonaReal(), vida = expandirVida(JSON.parse(readFileSync(PUBLICADO, 'utf8'))), bandas: Punto[][] = JSON.parse(readFileSync(new URL('../aparcamientos.json', import.meta.url), 'utf8'));
+ const zona = zonaReal(), vida = expandirVida(JSON.parse(readFileSync(PUBLICADO, 'utf8'))), bandas = BANDAS.map(b => b.contorno);
  assert.ok(vida.coches.length > 100, `${vida.coches.length} coches`);
  for (const c of vida.coches) assert.ok(bandas.some(b => dentro(c.p, b)), `${c.p} fuera de toda banda`);
  const m = crearMundo(zona), sendas = [...crearCarriles(zona, m), ...crearRed(zona, m).lados.filter(l => l.peatonal)];

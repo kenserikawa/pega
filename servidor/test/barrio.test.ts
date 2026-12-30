@@ -1188,7 +1188,7 @@ test('el tamaño de pósters y pegatinas llega a los demás, y sigue ahí con el
 
 test('con cuentas: se entra con el token y no con la clave, y el autor es la cuenta', async () => {
  const m = new Mundo('abc');
- const quien: Record<string, Entrada> = { ana: { si: true, autor: 'u:ana', aspecto: '120' }, berta: { si: true, autor: 'u:berta', aspecto: '' }, fuera: { si: false, motivo: 'invitado' } };
+ const quien: Record<string, Entrada> = { ana: { si: true, autor: 'u:ana', aspecto: '120', crew: '' }, berta: { si: true, autor: 'u:berta', aspecto: '', crew: '' }, fuera: { si: false, motivo: 'invitado' } };
  const pedidos: string[] = [];
  m.barrio = new Barrio(m.base, ZONA, { clave: 'abc', ahora: () => m.ahora, conexiones: () => m.conexiones,
   cuentas: async token => { pedidos.push(token); if (token === 'caida') throw new Error('sin red'); return quien[token] ?? { si: false, motivo: 'cuenta' }; } });
@@ -1229,7 +1229,7 @@ test('con cuentas: se entra con el token y no con la clave, y el autor es la cue
 test('con cuentas: los demás reciben el recorrido con lo que lleva puesto', async () => {
  const m = new Mundo();
  m.barrio = new Barrio(m.base, ZONA, { clave: null, ahora: () => m.ahora, conexiones: () => m.conexiones,
-  cuentas: async token => ({ si: true, autor: 'u:' + token, aspecto: token === 'ana' ? '120' : '' }) });
+  cuentas: async token => ({ si: true, autor: 'u:' + token, aspecto: token === 'ana' ? '120' : '', crew: '' }) });
  const entra = async (token: string) => {
   const c = m.cliente();
   m.conexiones.push(c);

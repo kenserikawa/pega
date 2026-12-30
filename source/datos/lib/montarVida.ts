@@ -3,6 +3,7 @@
 // el guion datos/vida.ts, que escribe el fichero, y los tests.
 import type { Punto, Zona } from './tipos.ts';
 import { ejeCercano } from './aceras.ts';
+import { repartir } from './bandas.ts';
 import { aLocal, lonLatAUtm } from './geo.ts';
 import { angulo, dentro, distanciaASegmento, r1 } from './plano.ts';
 import { azar, hash, type Vano, vanosDe } from '../../src/calle/casas.ts';
@@ -26,13 +27,13 @@ export type ElementoOsm = { type: string; id: number; lat?: number; lon?: number
  * señal de pared, para que la banderola no los tape. `toldos`: lo que queda libre entre dos toldos, y entre un toldo y un poste.
  * `mesas`: cuántas saca una terraza, a cuánto de la pared, cada cuánto a lo largo de ella, hasta dónde tiene que seguir la acera
  * para que se pueda pasar, y lo que dejan libre ante un portal. `motos`: cada cuánto van en su aparcamiento y cuántas se ponen como mucho.
- * `coches`: el medio ancho y el medio largo de uno aparcado, cada cuánto van en fila y en batería, desde qué ancho de banda van en batería, cuántas plazas quedan
+ * `coches`: el medio ancho y el medio largo de uno aparcado, cuántas plazas quedan
  * libres (tanto por uno), y lo que dejan a árboles y muebles, a un poste, a una pared y al eje de la calle, por donde pasan los que circulan.
  * `marquesina`: del poste de la parada al centro de su marquesina, a lo largo de la calle.
  */
 export const REGLAS = { aLaAcera: 1.5, pared: 1, poste: 0.8, junto: 0.8, ejePeatonal: 1.5, vista: 80, vano: 12, tallas: [2, 3.5] as [number, number],
  cartel: 1.2, toldos: 0.2, mesas: { n: 3, pared: 0.8, cada: 1.8, paso: 2.3, portal: 1.2 }, motos: { cada: 0.9, max: 6 }, marquesina: 2.5,
- coches: { medio: [0.9, 2.15] as [number, number], fila: 5.3, bateria: 2.5, ancha: 3.5, libres: 0.25, junto: 0.45, poste: 0.2, pared: 0.8, eje: 1.1 } };
+ coches: { medio: [0.9, 2.15] as [number, number], libres: 0.25, junto: 0.45, poste: 0.2, pared: 0.8, eje: 1.1 } };
 
 /** Los puntos de cada mueble que tienen que caber, [a lo largo de la calle, hacia ella] desde su centro: así deja el mismo paso que lo pequeño, pero contado desde su borde. */
 export const HUELLAS: Record<Mueble, Punto[]> = {
@@ -234,7 +235,7 @@ function vanosLibres(zona: Zona, mundo: Mundo): VanoLibre[] {
  * Los árboles, el mobiliario y los locales de OSM que caben en el barrio. Lo que cae en la calzada, pegado a una pared o a un poste,
  * o en el paso de una calle peatonal se corre hasta metro y medio; si ni así cabe, se quita (`quitados` dice cuántos de cada clase).
  * Cada local va al vano comercial libre más cercano (los vanos los pone la fachada, no OSM); sin uno a REGLAS.vano metros, se quita.
- * `bandas`: las de aparcamiento (datos/aparcamientos.json), que se llenan de coches.
+ * `bandas`: las de aparcamiento (src/calle/bandasMalasana.ts), que se llenan de coches.
  * Lo que OSM trae de fuera del límite del barrio no cuenta como quitado: va en `fuera`.
  */
 export function montarVida(osm: { elements: ElementoOsm[] }, zona: Zona, bandas: Punto[][] = []): { vida: DatosVida; quitados: Record<string, number>; fuera: Record<string, number> } {
@@ -330,18 +331,15 @@ const estorbos = (v: DatosVida): Punto[] => [...v.arboles, ...v.papeleras, ...v.
 const pisa = (o: CocheAparcado, puntos: Punto[]) => puntos.some(q => distanciaACoche(q, o) < REGLAS.coches.junto - 1e-9);
 
 /**
- * Los coches aparcados. La banda es real; los coches, no: se llena a lo largo, en fila o en batería según lo ancha que sea, dejando alguna plaza
+ * Los coches aparcados. La banda es real; los coches, no: va uno en cada plaza (`repartir`), dejando alguna plaza
  * libre, siempre las mismas. El que no cabe (un árbol, una farola, un paso) deja su hueco.
  */
 function aparcar(bandas: Punto[][], s: ReturnType<typeof sitios>, zona: Zona, vida: DatosVida) {
  const C = REGLAS.coches, puntos = [...estorbos(vida), ...MUEBLES.flatMap(c => vida[c].flatMap(o => s.huella(c, o)))];
  for (const b of bandas) {
-  const lados = b.map((a, i) => { const z = b[(i + 1) % b.length]; return { a, z, l: Math.hypot(z[0] - a[0], z[1] - a[1]) }; }), { a, z, l } = lados.reduce((x, y) => (y.l > x.l ? y : x));
-  const u: Punto = [(z[0] - a[0]) / l, (z[1] - a[1]) / l], area = Math.abs(b.reduce((t, p, i) => { const q = b[(i + 1) % b.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2, ancho = area / l;
-  const cx = b.reduce((t, p) => t + p[0], 0) / b.length - a[0], cz = b.reduce((t, p) => t + p[1], 0) / b.length - a[1], lado = Math.sign(cx * -u[1] + cz * u[0]) || 1, n: Punto = [-u[1] * lado, u[0] * lado];
-  const bateria = ancho >= C.ancha, plaza = bateria ? C.bateria : C.fila, caben = Math.floor((l + 0.3) / plaza) || (l >= 2 * C.medio[1] ? 1 : 0), sobra = l - caben * plaza;
-  for (let k = 0; k < caben; k++) {
-   const t = sobra / 2 + plaza * (k + 0.5), p: Punto = [r1(a[0] + u[0] * t + (n[0] * ancho) / 2), r1(a[1] + u[1] * t + (n[1] * ancho) / 2)], eje = ejeCercano(zona.calles, p);
+  const { a, u, n, ancho, bateria, paso, cuantas, desde } = repartir(b);
+  for (let k = 0; k < cuantas; k++) {
+   const t = desde + paso * (k + 0.5), p: Punto = [r1(a[0] + u[0] * t + (n[0] * ancho) / 2), r1(a[1] + u[1] * t + (n[1] * ancho) / 2)], eje = ejeCercano(zona.calles, p);
    if (azar(hash(`plaza:${p[0]},${p[1]}`))() < C.libres) continue;
    // En fila, hacia donde va su calle; en batería, de morro a la acera.
    const mira: Punto = bateria ? [p[0] - eje.q[0], p[1] - eje.q[1]] : eje.u, recto = bateria ? n : u, signo = mira[0] * recto[0] + mira[1] * recto[1] < 0 ? -1 : 1;

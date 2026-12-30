@@ -2,8 +2,10 @@
 // entre jugar en local y online, se inicia sesión y se ven el marcador y lo que lleva puesto el muñeco.
 import React, { useEffect, useRef, useState } from 'react';
 import { ATUENDO, escribirAspecto, leerAspecto, PARTES, SIN_ASPECTO } from '../comun/aspecto.ts';
+import { crewActiva } from '../comun/crews.ts';
 import type { Puesto } from '../cuenta/perfil.ts';
 import type { MiCuenta } from '../cuenta/useCuenta.ts';
+import { ElegirCrew } from './ElegirCrew.tsx';
 
 const Candado = () => <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
 const NO_APODO = { forma: 'De 3 a 16 letras, números o _', cogido: 'Ese apodo ya lo tiene alguien', fallo: 'No se ha podido guardar. Prueba otra vez.' };
@@ -53,9 +55,11 @@ function Aspecto({ cuenta }: { cuenta: MiCuenta }) {
  </div>;
 }
 
-/** Lo de la cuenta, debajo de los botones de jugar. */
-function Cuenta({ cuenta }: { cuenta: MiCuenta }) {
- const [panel, setPanel] = useState<'marcador' | 'aspecto' | null>(null);
+export { ElegirCrew };
+
+/** Lo de la cuenta, debajo de los botones de jugar. `alEntrar`: ya tiene todo lo que hace falta para jugar online. */
+function Cuenta({ cuenta, porEnviar, alEntrar }: { cuenta: MiCuenta; porEnviar: number; alEntrar: () => void }) {
+ const [panel, setPanel] = useState<'marcador' | 'aspecto' | 'crew' | null>(null);
  if (!cuenta.lista) return <p className="calle-menu-nota">Cargando tu cuenta…</p>;
  if (!cuenta.dentro) return <>
   <button className="calle-boton" type="button" onClick={cuenta.entrar}>Iniciar sesión con Google</button>
@@ -63,9 +67,13 @@ function Cuenta({ cuenta }: { cuenta: MiCuenta }) {
  </>;
  if (!cuenta.perfil) return <p className="calle-menu-nota" role="alert">No se ha podido leer tu cuenta. <button type="button" className="calle-menu-enlace" onClick={cuenta.salir}>Cerrar sesión</button></p>;
  if (!cuenta.perfil.apodo) return <Apodo cuenta={cuenta} />;
- const abrir = (cual: 'marcador' | 'aspecto') => setPanel(p => (p === cual ? null : cual));
+ const crew = crewActiva(cuenta.perfil.crew);
+ const abrir = (cual: 'marcador' | 'aspecto' | 'crew') => setPanel(p => (p === cual ? null : cual));
  return <section className="calle-menu-cuenta" aria-label="Tu cuenta">
   <p><b>{cuenta.perfil.apodo}</b>{cuenta.perfil.record > 0 && <> · récord online {cuenta.perfil.record}</>} <button type="button" className="calle-menu-enlace" onClick={cuenta.salir}>Cerrar sesión</button></p>
+  {crew ? <button className="calle-boton" type="button" aria-expanded={panel === 'crew'} onClick={() => abrir('crew')}>Tu crew<span className="calle-crew-chapa" style={{ borderColor: crew.color }}>{crew.siglas}</span></button>
+   : <ElegirCrew cuenta={cuenta} porEnviar={porEnviar} alElegir={alEntrar} />}
+  {crew && panel === 'crew' && <ElegirCrew cuenta={cuenta} porEnviar={porEnviar} alElegir={() => setPanel(null)} />}
   <div className="calle-menu-pestanas">
    <button className="calle-boton" type="button" aria-expanded={panel === 'marcador'} onClick={() => abrir('marcador')}>Marcador</button>
    <button className="calle-boton" type="button" aria-expanded={panel === 'aspecto'} onClick={() => abrir('aspecto')}>Aspecto{!cuenta.perfil.pago && <Candado />}</button>
@@ -78,17 +86,17 @@ function Cuenta({ cuenta }: { cuenta: MiCuenta }) {
 /**
  * `pausa`: se ha abierto en la calle. `parado`: con el juego parado; en la calle compartida, no. `children`: lo que se cuenta debajo de los botones (la obra).
  * `cuenta`: null si esta web no tiene cuentas; entonces hay un solo «Jugar». `online`: si se está jugando online. `alJugar(online)`: null, como se estaba.
- * `alCuaderno`: abre el cuaderno de bocetos; sin él, no sale el botón.
+ * `porEnviar`: lo pintado online que aún no ha salido. `alCuaderno`: abre el cuaderno de bocetos; sin él, no sale el botón.
  */
-export function Menu({ pausa, parado, cuenta, online, alJugar, alCerrar, alCuaderno, children }: { pausa: boolean; parado: boolean; cuenta: MiCuenta | null; online: boolean; alJugar: (online: boolean | null) => void; alCerrar: () => void; alCuaderno?: () => void; children?: React.ReactNode }) {
+export function Menu({ pausa, parado, cuenta, online, porEnviar = 0, alJugar, alCerrar, alCuaderno, children }: { porEnviar?: number; pausa: boolean; parado: boolean; cuenta: MiCuenta | null; online: boolean; alJugar: (online: boolean | null) => void; alCerrar: () => void; alCuaderno?: () => void; children?: React.ReactNode }) {
  const jugar = useRef<HTMLButtonElement>(null);
  const [aviso, setAviso] = useState<string | null>(null);
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
- const puede = !!cuenta?.dentro && !!cuenta.perfil?.apodo;
+ const conApodo = !!cuenta?.dentro && !!cuenta.perfil?.apodo, puede = conApodo && !!cuenta!.perfil!.crew;
  const quiereOnline = () => {
   if (puede) return alJugar(true);
   if (!cuenta?.dentro) return cuenta?.entrar();
-  setAviso('Elige un apodo para entrar.');
+  setAviso(conApodo ? 'Elige tu crew para entrar.' : 'Elige un apodo para entrar.');
  };
  return <div className="calle-menu" role="dialog" aria-modal="true" aria-label={parado ? 'Pausa' : 'Menú'}>
   <div className="calle-menu-caja">
@@ -102,11 +110,10 @@ export function Menu({ pausa, parado, cuenta, online, alJugar, alCerrar, alCuade
     <button ref={online ? jugar : undefined} className={`calle-boton${online ? ' calle-menu-jugar' : ''}`} type="button" onClick={quiereOnline} aria-describedby={puede ? undefined : 'calle-menu-candado'}>
      {pausa ? (online ? 'Seguir online' : 'Pasar a online') : 'Jugar online'}{!puede && <Candado />}
     </button>
-    {!puede && cuenta.lista && <p id="calle-menu-candado" className="calle-menu-nota">{aviso ?? (cuenta.dentro ? 'Te falta el apodo para jugar online.' : 'Inicia sesión para jugar online.')}</p>}
+    {!puede && cuenta.lista && <p id="calle-menu-candado" className="calle-menu-nota">{aviso ?? (conApodo ? 'Te falta elegir crew para jugar online.' : cuenta.dentro ? 'Te falta el apodo para jugar online.' : 'Inicia sesión para jugar online.')}</p>}
    </>}
    {alCuaderno && <button className="calle-boton" type="button" onClick={alCuaderno}>Cuaderno</button>}
-   <button className="calle-boton" type="button" disabled>Crear grupo<span>pronto</span></button>
-   {cuenta && <Cuenta cuenta={cuenta} />}
+   {cuenta && <Cuenta cuenta={cuenta} porEnviar={porEnviar} alEntrar={() => alJugar(true)} />}
    {children}
   </div>
  </div>;

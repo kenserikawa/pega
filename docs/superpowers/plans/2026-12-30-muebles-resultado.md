@@ -22,12 +22,14 @@ El buzón va en azul: el amarillo es de lo que informa del juego.
 
 ## Coches aparcados
 
-Ken pidió ceñirse a la realidad en la posición, sabiendo que la acera de verdad suele ser más estrecha que la nuestra. Son 176, solo en las 46 bandas `parking=street_side` de OpenStreetMap (`source/datos/aparcamientos.json`): Monteleón 39, Divino Pastor 32, San Andrés 32, Conde Duque 27, Manuela Malasaña 27, San Bernardo 6, Dos de Mayo 6, Ruiz 5 y Amaniel 2. En Gran Vía, ninguno.
+Ken pidió ceñirse a la realidad en la posición, sabiendo que la acera de verdad suele ser más estrecha que la nuestra. Son 176, solo en las 46 bandas `parking=street_side` de OpenStreetMap (`source/src/calle/bandasMalasana.ts`): Monteleón 39, Divino Pastor 32, San Andrés 32, Conde Duque 27, Manuela Malasaña 27, San Bernardo 6, Dos de Mayo 6, Ruiz 5 y Amaniel 2. En Gran Vía, ninguno.
 
 - **La banda es real; cada coche, no.** Se llena en fila o, si mide 3,5 m de ancho o más, en batería. Una de cada cuatro plazas queda libre, siempre la misma.
 - **La acera cede.** En Conde Duque, Amaniel y San Bernardo, la banda y lo que la separa de la calzada pasan de acera a calzada: 547 m² en todo el barrio. En las peatonales, de un solo nivel, el suelo no cambia. Solo se corrige donde hay banda: el resto de aceras sigue con el ancho estimado.
 - **No estorban a los que circulan**: a 1 m o más de los carriles del tráfico y del eje por donde pasa la patrulla (lo mira una prueba). La policía los rodea.
 - **Al pintar o pegar un póster**, los que están a menos de 6 m no se dibujan, porque taparían la pared a la cámara. Siguen chocando.
+- **Las plazas pintadas van en las bandas** (con `main` ya unido en esta rama). La regla fija que las pintaba en las calles de 6 y 8 m de un sentido se ha quitado: había plazas donde no se aparca y coches sin plaza. Coches y rayas salen del mismo reparto (`datos/lib/bandas.ts`), así que cada coche cae centrado en la suya. Donde hay banda no va la raya de borde. En las peatonales también se pintan, pero apenas se ven: blanco sobre un suelo casi blanco.
+- **El tráfico no roza a los aparcados**, tampoco al torcer: simulado por todos los carriles con carrocerías enteras, lo más cerca, 0,47 m en Amaniel.
 - Un árbol se ha corrido 30 cm por la acera nueva. Lo demás, igual.
 
 ## Medidas

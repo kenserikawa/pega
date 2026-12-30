@@ -25,6 +25,8 @@ export type Noviciado = {
 /** La nave: el eje entre las dos vías, los andenes y la bóveda. */
 export const NAVE = { x: 82, z0: 5, z1: 93, via: 3, lado: 7, alto: 2.4, flecha: 2.6 };
 export const ALTO = 2.7;                    // m del suelo al techo en pasillos, escaleras y vestíbulos
+/** El túnel que se ve desde el andén. */
+export const TUBO = { largo: 30, medio: 2.85, alto: 2.9 };
 /** La reja del pasillo a Plaza de España. */
 export const REJA = { x: 64, z0: 101, z1: 104 };
 const MURO = 0.3, DINTEL = 0.2;             // como en bocas.ts: el grueso del murete, y lo que baja el techo de la acera
@@ -127,22 +129,22 @@ export function crearNoviciado(t: Terreno): Noviciado {
  ];
  const bancos = [16, 34, 64, 82].flatMap(z => [{ p: [x - lado + 0.35, z] as Punto, rumbo: Math.PI / 2 }, { p: [x + lado - 0.35, z] as Punto, rumbo: -Math.PI / 2 }]);
 
- // Los bordes de andén paran el cuerpo pero no la cámara, que pasa por encima de la vía.
- const filos = [x - via, x + via].map(k => ({ a: [k, z0] as Punto, b: [k, z1] as Punto, alto: y.anden }));
+ // Los bordes de andén son como los tornos: paran el cuerpo, no la cámara, y se pasan (a la vía o de vuelta) saltando.
+ const filos = [x - via, x + via].map((k): [Punto, Punto] => [[k, z0], [k, z1]]);
  const macizos = tornos.flatMap(q => q.macizo.map((a, i) => ({ a, b: q.macizo[(i + 1) % 4], alto: q.y + ALTO })));
  // La pieza de un punto, probando antes la última: se pregunta muchas veces seguidas por el mismo sitio.
  let ultima = piezas[0];
  const pieza = (p: Punto) => (enPlanta(ultima.planta, p) ? ultima : (ultima = piezas.find(q => enPlanta(q.planta, p)) ?? ultima, enPlanta(ultima.planta, p) ? ultima : null));
  const nada: Zona = { version: 1, id: 'noviciado', nombre: 'Noviciado', origen: { este: 0, norte: 0 } as unknown as Zona['origen'], limite: caja(50, -40, 110, 130), edificios: [], calles: [], pegables: [], aceras: [], peatonales: [], cruces: [] } as unknown as Zona;
  const mundo: Mundo = {
-  ...crearMundo(nada, tornos.map(q => [q.a, q.b])),
+  ...crearMundo(nada, [...tornos.map((q): [Punto, Punto] => [q.a, q.b]), ...filos]),
   // Fuera de las piezas, junto a una boca está la acera, que para la cámara; en lo demás no hay nada.
   terreno: { llano: false, cota: (px, pz) => pieza([px, pz])?.suelo([px, pz]) ?? (juntoABoca([px, pz]) ? t.cota(px, pz) : y.via - 5), base: () => 0 },
   sube: SALTA_TORNO,
   techo: p => pieza(p)?.techo(p) ?? Infinity,
   dentro: p => !!pieza(p) && !tornos.some(q => enPlanta(q.macizo, p)),
  };
- ponerParedes(mundo, [...muros.map(({ a, b, pieza }) => ({ a, b, alto: pieza.clase === 'boca' ? Math.max(t.cota(...a), t.cota(...b)) + MURETE : Infinity })), ...filos, ...macizos]);
+ ponerParedes(mundo, [...muros.map(({ a, b, pieza }) => ({ a, b, alto: pieza.clase === 'boca' ? Math.max(t.cota(...a), t.cota(...b)) + MURETE : Infinity })), ...macizos]);
  ponerObstaculos(mundo, bancos.flatMap(({ p }): Obstaculo[] => [-0.7, 0, 0.7].map(k => ({ p: [p[0], p[1] + k], r: 0.35 }))));
  return { mundo, piezas, muros, tornos, bancos, bocas: BOCAS_NOVICIADO, y };
 }

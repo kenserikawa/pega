@@ -1,13 +1,14 @@
-// Las bandas de aparcamiento que OpenStreetMap dibuja en la calle: las deja en datos/aparcamientos.json, que usa datos/vida.ts para poner los
-// coches, y en las calles con tráfico se las quita a la acera de assets/zonas/malasana.json (la calzada de la zona sale de un ancho estimado).
+// Las bandas de aparcamiento que OpenStreetMap dibuja en la calle: las deja en src/calle/bandasMalasana.ts, de donde salen los
+// coches (datos/vida.ts) y las plazas pintadas (pintura.ts), y en las calles con tráfico se las quita a la acera de assets/zonas/malasana.json (la calzada de la zona sale de un ancho estimado).
 // Uso: npm run datos:aparcamientos, después de datos:zona y antes de datos:vida. Si no está el crudo, lo descarga de Overpass.
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { abrirBandas } from './lib/aceras.ts';
+import { abrirBandas, ejeCercano } from './lib/aceras.ts';
+import { type Banda, centroDe } from './lib/bandas.ts';
 import { compactarZona, expandirZona } from './lib/compacto.ts';
 import { aLocal, lonLatAUtm } from './lib/geo.ts';
-import { dentro } from './lib/plano.ts';
+import { dentro, r1 } from './lib/plano.ts';
 import type { Punto } from './lib/tipos.ts';
 import { validarZona } from './lib/zona.ts';
 
@@ -27,6 +28,13 @@ const bandas = vias.map(v => v.geometry.slice(0, -1).map((g): Punto => aLocal(lo
 if (!bandas.length) throw new Error('Ninguna banda de aparcamiento en el barrio: ¿ha fallado la descarga?');
 const abierta = { ...zona, ...abrirBandas(zona, bandas) }, problemas = validarZona(abierta);
 if (problemas.length) throw new Error(`La zona no vale:\n ${problemas.slice(0, 20).join('\n ')}`);
-await writeFile(de('./aparcamientos.json'), `[\n${bandas.map(b => ` ${JSON.stringify(b)}`).join(',\n')}\n]\n`);
+const conEje = bandas.map((contorno): Banda => { const { calle, q } = ejeCercano(zona.calles, centroDe(contorno)); return { contorno, eje: [r1(q[0]), r1(q[1])], hondo: !calle.peatonal }; });
+await writeFile(de('../src/calle/bandasMalasana.ts'), `// Generado por datos/aparcamientos.ts: no se edita a mano. © colaboradores de OpenStreetMap, ODbL 1.0.
+import type { Banda } from '../../datos/lib/bandas.ts';
+
+export const BANDAS: Banda[] = [
+${conEje.map(b => ` ${JSON.stringify(b).replace(/"(\w+)":/g, '$1:')},`).join('\n')}
+];
+`);
 await writeFile(ZONA, JSON.stringify(compactarZona(abierta)));
 console.log(`${bandas.length} bandas de aparcamiento`);

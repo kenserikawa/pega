@@ -2,17 +2,17 @@
 // con la que se choca. Va con luz propia (abajo no llega el sol) y en dos mallas: la obra y los letreros.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { ALTO, NAVE, type Noviciado, type Pieza, REJA } from './noviciado.ts';
+import { ALTO, NAVE, type Noviciado, type Pieza, REJA, TUBO } from './noviciado.ts';
 import { BLANCO, CALZADA, CRISTAL, NEGRO, PEATONAL, SOMBRA, TINTA } from './paleta.ts';
+import { TREN } from './trenes.ts';
 
 type V = [number, number, number];
 const ROJO = '#d3122c', AZUL = '#1a3fd6', TUNEL = '#232a45', TECHO = '#d3dbef';
 const AZULEJO = 0.3, LOSA = 0.6;                 // m de lado
 const BANDA = { y: 1.95, alto: 0.12 };           // la raya del color de la línea 2, por todas las paredes
-const TUBO = { largo: 30, medio: 2.6, alto: 2.9 }; // el túnel que se ve desde el andén
 
 /** Junta caras planas; cada una mira hacia donde se le dice. `lado`: m de cada baldosa; 0, lisa. */
-class Caras {
+export class Caras {
  private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private col: number[] = [];
  private c = new THREE.Color();
  cara(color: string, l: V[], hacia: V, lado = 0) {
@@ -133,7 +133,7 @@ export function geometriaEstacion(n: Noviciado): THREE.BufferGeometry {
  }
  testero(o, y.anden, y.via, z0, 1); testero(o, y.anden, y.via, z1, -1);
  // Las dos vías.
- for (const e of [-1.35, 1.35]) {
+ for (const e of [-TREN.eje, TREN.eje]) {
   for (const s of [-0.72, 0.72]) o.bloque(NEGRO, [x + e + s - 0.04, y.via + 0.1, z0 - TUBO.largo], [x + e + s + 0.04, y.via + 0.24, z1 + TUBO.largo], '#4a5170');
   for (let z = z0 - 6; z < z1 + 6; z += 0.9) o.bloque('#8f96ad', [x + e - 1.1, y.via, z], [x + e + 1.1, y.via + 0.1, z + 0.25], '#767d96');
  }

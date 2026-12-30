@@ -19,7 +19,7 @@ test('aHoja: del dedo a los milímetros de la hoja, sin salirse', () => {
 test('cuaderno: cuatro hojas, la de la crew cerrada, y dice qué le falta a la que se ve', () => {
  const h = con();
  assert.equal(h.match(/role="tab"/g)!.length, 4);
- assert.match(h, /<button[^>]*role="tab"[^>]*disabled=""[^>]*>[^<]*<?[^/]*[Cc]rew/); assert.match(h, /Pieza de tu crew: pronto/);
+ assert.match(h, /<button[^>]*role="tab"[^>]*disabled=""[^>]*>[^<]*<?[^/]*[Cc]rew/); assert.match(h, /En el online, la pieza de tu crew\./);
  assert.match(h, /Dibuja tu pieza\./);
  assert.match(con({ trazos: [], cambiada: 0 }, { trazos: [{ ...LISTA.trazos[0], puntos: [0, 0, 100, 0] }], cambiada: 1 }), /Le falta trazo\./);
  assert.match(con({ trazos: [], cambiada: 0 }, LISTA), /Lista para pintar\./);

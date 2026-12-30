@@ -99,10 +99,12 @@ export function terrenoDe(z: Zona): Terreno {
 const MITAD = 4096;
 const clave = (i: number, j: number, este: boolean) => ((i + MITAD) * 2 * MITAD + j + MITAD) * 2 + (este ? 1 : 0);
 
-/** Llama a f con cada cara del terreno que puede tocar el triángulo a-b-c (alguna de más, en las esquinas). */
-function carasDe(a: Punto, b: Punto, c: Punto, f: (i: number, j: number, este: boolean) => void) {
- const j1 = Math.floor(Math.max(a[1], b[1], c[1]) / CARA);
- for (let j = Math.floor(Math.min(a[1], b[1], c[1]) / CARA); j <= j1; j++) {
+/** Llama a f con cada cara del terreno que puede tocar un polígono convexo (alguna de más, en las esquinas). */
+function carasDe(poli: Punto[], f: (i: number, j: number, este: boolean) => void) {
+ let zMin = Infinity, zMax = -Infinity;
+ for (const p of poli) { zMin = Math.min(zMin, p[1]); zMax = Math.max(zMax, p[1]); }
+ const j1 = Math.floor(zMax / CARA);
+ for (let j = Math.floor(zMin / CARA); j <= j1; j++) {
   // Lo que ocupa a lo ancho en la franja de esta fila.
   const z0 = j * CARA, z1 = z0 + CARA;
   let x0 = Infinity, x1 = -Infinity;
@@ -115,7 +117,7 @@ function carasDe(a: Punto, b: Punto, c: Punto, f: (i: number, j: number, este: b
    const u = p[0] + (q[0] - p[0]) * s0, v = p[0] + (q[0] - p[0]) * s1;
    x0 = Math.min(x0, u, v); x1 = Math.max(x1, u, v);
   };
-  lado(a, b); lado(b, c); lado(c, a);
+  for (let k = 0; k < poli.length; k++) lado(poli[k], poli[k + 1 === poli.length ? 0 : k + 1]);
   for (let i = Math.floor(x0 / CARA - 1e-9); i <= Math.floor(x1 / CARA + 1e-9); i++) { f(i, j, true); f(i, j, false); }
  }
 }
@@ -132,10 +134,10 @@ function recortar(p: Punto[], u: number, v: number, w: number): Punto[] {
 }
 
 type Poner = (a: Punto, b: Punto, c: Punto) => void;
-/** Pone, en triángulos, lo que cae del triángulo a-b-c en una cara. */
-function ponerEnCara(a: Punto, b: Punto, c: Punto, i: number, j: number, este: boolean, poner: Poner) {
+/** Pone, en triángulos, lo que cae de un polígono convexo en una cara. */
+function ponerEnCara(poli: Punto[], i: number, j: number, este: boolean, poner: Poner) {
  const x = i * CARA, z = j * CARA;
- let p = este ? recortar([a, b, c], -1, 0, -x - CARA) : recortar([a, b, c], 1, 0, x);
+ let p = este ? recortar(poli, -1, 0, -x - CARA) : recortar(poli, 1, 0, x);
  if (p.length > 2) p = este ? recortar(p, 0, 1, z) : recortar(p, 0, -1, -z - CARA);
  if (p.length > 2) p = este ? recortar(p, 1, -1, x - z) : recortar(p, -1, 1, z - x);
  for (let k = 1; k + 1 < p.length; k++) {
@@ -147,7 +149,12 @@ function ponerEnCara(a: Punto, b: Punto, c: Punto, i: number, j: number, este: b
 /** Corta un triángulo del plano por las aristas del terreno y da cada trozo como triángulos. En llano, el mismo triángulo. */
 export function tender(t: Terreno, a: Punto, b: Punto, c: Punto, poner: Poner) {
  if (t.llano) { poner(a, b, c); return; }
- carasDe(a, b, c, (i, j, este) => ponerEnCara(a, b, c, i, j, este, poner));
+ tenderConvexo(t, [a, b, c], poner);
+}
+/** Lo mismo con un polígono convexo: una tira larga sale con la mitad de triángulos que cortando sus dos mitades por separado. */
+export function tenderConvexo(t: Terreno, poli: Punto[], poner: Poner) {
+ if (t.llano) { for (let k = 1; k + 1 < poli.length; k++) poner(poli[0], poli[k], poli[k + 1]); return; }
+ carasDe(poli, (i, j, este) => ponerEnCara(poli, i, j, este, poner));
 }
 
 /** ¿Queda el segmento a–b en una sola cara? Es lo normal en una pared, y son decenas de miles. */
@@ -203,11 +210,10 @@ export function* tenderPoligono(t: Terreno, anillos: Punto[][], triangulos: Tria
  }
  let n = 0;
  for (const x of triangulos) {
-  const [a, b, c] = x;
-  carasDe(a, b, c, (i, j, este) => {
+  carasDe(x, (i, j, este) => {
    n++;
    const k = clave(i, j, este);
-   if (borde.has(k)) ponerEnCara(a, b, c, i, j, este, poner);
+   if (borde.has(k)) ponerEnCara(x, i, j, este, poner);
    else if (!enteras.has(k) && enTriangulo((i + (este ? 2 : 1) / 3) * CARA, (j + (este ? 1 : 2) / 3) * CARA, x)) { enteras.add(k); ponerEntera(i, j, este, poner); }
   });
   if (n > 8000) { n = 0; yield; }
@@ -223,7 +229,7 @@ export function* tenderRectangulo(t: Terreno, [x0, z0]: Punto, [x1, z1]: Punto, 
    const dentro = i * CARA >= x0 && (i + 1) * CARA <= x1 && j * CARA >= z0 && (j + 1) * CARA <= z1;
    for (const este of [true, false])
     if (dentro) ponerEntera(i, j, este, poner);
-    else { ponerEnCara(no, ne, se, i, j, este, poner); ponerEnCara(no, se, so, i, j, este, poner); }
+    else { ponerEnCara([no, ne, se], i, j, este, poner); ponerEnCara([no, se, so], i, j, este, poner); }
   }
   if (j % 40 === 0) yield;
  }
