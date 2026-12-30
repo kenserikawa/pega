@@ -17,7 +17,7 @@ import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, alturaBorde, bordeCerca, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, mortal } from '../calle/vertical.ts';
+import { alCaer, alturaBorde, bordeCerca, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, mortal } from '../calle/vertical.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
 import { MUROS } from '../calle/soportes.ts';
@@ -481,6 +481,17 @@ test('enLoAlto: en un tejado y mientras se cae de él; en la calle, ni saltando 
  assert.equal(enLoAlto(m, { p: [30, 55], y: alturaSuelo(m, [30, 55]) + 1.75 }), false);
  assert.equal(enLoAlto({ ...m, techo: () => 100 }, { p: A, y: ARRIBA }), false);
 });
+test('enPlenaCaida: cayendo de un tejado no se empieza a pintar, a pegar ni a subir; con un salto normal en la calle, como siempre', () => {
+ let j = encima(m, [50.3, 55], ARRIBA), vuela = 0;
+ assert.equal(enPlenaCaida(m, j), false, 'de pie en el tejado');
+ for (; j.caida === undefined; j = pasoJugador(m, j, ir([-1, 0]), 1 / 60)) if (j.estado === 'aire') { vuela++; assert.equal(enPlenaCaida(m, j), true, `a ${j.y}`); }
+ assert.ok(vuela > 60, 'también en los últimos metros');
+ assert.equal(enPlenaCaida(m, j), false, 'ya en el suelo');
+ j = crearJugador(m, [30, 55], 0);
+ let salta = 0;
+ for (let k = 0; k < 120; k++) { j = pasoJugador(m, j, ir([1, 0], true, k % 50 === 0), 1 / 60); if (j.estado === 'aire') salta++; assert.equal(enPlenaCaida(m, j), false); }
+ assert.ok(salta > 30);
+});
 test('dondeLlamar: el sitio con su altura; desde un recinto, su salida, que está en la calle', () => {
  assert.deepEqual(dondeLlamar(m, A, ARRIBA), { p: A, y: ARRIBA });
  assert.deepEqual(dondeLlamar(m, A), { p: A, y: undefined });
@@ -585,9 +596,17 @@ test('La línea del borde: una sola malla, de punta a punta, que aparece y se va
  assert.equal(x.poner(b, ARRIBA, 0.05, false), false, 'sin haberse ido del todo no vuelve a sonar');
  for (let k = 0; k < 20; k++) x.poner(null, ARRIBA, 0.05, false);
  assert.equal(malla.visible, false);
- assert.equal(x.poner({ a: [0, 0], b: [8, 6] }, 1, 0.05, false), true);
+ assert.equal(x.poner({ a: [0, 0], b: [8, 6] }, 1, 0.05, false), false, 'ha sonado hace muy poco');
+ assert.ok(malla.visible, 'pero la línea sale');
  malla.updateMatrixWorld();
  assert.ok(x.malla === malla && fin(1).distanceTo(new THREE.Vector3(8, fin(1).y, 6)) < 1e-6);
+});
+test('El aire del borde: yendo y viniendo no se encadena, y pasada la espera vuelve a sonar', () => {
+ const x = new LineaBorde(), b = { a: [50, 60] as Punto, b: [50, 50] as Punto }, suena: number[] = [], { entreSoplos } = AJUSTES.vertical;
+ // Medio segundo cerca del borde y medio lejos.
+ for (let k = 0; k < 400; k++) if (x.poner(k % 20 < 10 ? b : null, ARRIBA, 0.05, false)) suena.push(k * 0.05);
+ assert.ok(suena.length > 2, `${suena}`);
+ suena.slice(1).forEach((t, k) => assert.ok(t - suena[k] > entreSoplos - 0.06 && t - suena[k] < entreSoplos + 1.1, `${suena}`));
 });
 test('La línea del borde se pone a ras del tejado más alto de los dos que se tocan', () => {
  assert.equal(alturaBorde(m, { a: [50, 60], b: [50, 50] }, ARRIBA), ARRIBA);

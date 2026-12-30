@@ -36,7 +36,7 @@ import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, rejaDelante, pasoLateral } from './zonas.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces, SOL } from './estilo.ts';
-import { cojear, type Jugador, crearJugador, ESPRINTAR, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
+import { cojear, type Jugador, crearJugador, ESPRINTAR, GRAVEDAD, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
@@ -69,7 +69,7 @@ import { Estacion as Estacion3D } from './estacion.ts';
 import { aLaCalle, crearNoviciado, enPlanta, entraEn, esDelMetro, haciaFuera, hondo, type Noviciado, RONDA_METRO, saleDe } from './noviciado.ts';
 import { Portero } from './portero.ts';
 import { LineaBorde } from './dibujoVertical.ts';
-import { alCaer, alturaBorde, bordeCerca, dondeCaerEnAlto, dondeLlamar, enLoAlto } from './vertical.ts';
+import { alCaer, alturaBorde, bordeCerca, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida } from './vertical.ts';
 import type { Partida, Situacion } from './partida.ts';
 import { DibujoTrenes } from './tren.ts';
 import { aSalvo, bajadasDe, caidaEnVia, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
@@ -1235,13 +1235,13 @@ export class Escena {
  private alAterrizar() {
   const j = this.jugador, que = j.caida === undefined || !this.muneco || this.atropello || this.reaparicion || this.caida > 0 ? null : alCaer(j.caida);
   if (que === 'magullado') this.cojera = AJUSTES.vertical.magullado!.cojera;
-  if (que === 'muerto') this.atropellar({ id: AL_VACIO, p: j.p, rumbo: j.rumbo, velocidad: 0 }, Math.sqrt(2 * 9.8 * j.caida!) * 3.6, true);
+  if (que === 'muerto') this.atropellar({ id: AL_VACIO, p: j.p, rumbo: j.rumbo, velocidad: 0 }, Math.sqrt(2 * GRAVEDAD * j.caida!) * 3.6, true);
  }
 
  /** La línea del borde por el que uno se mataría, y su soplo de aire. Devuelve si aún está apareciendo o yéndose. */
  private avisarBorde(dt: number): boolean {
   const j = this.jugador, m = this.aqui(), b = this.enAlto && !this.atropello && !this.reaparicion && !this.creacion ? bordeCerca(m, j.p, j.y) : null;
-  if (!b && !this.borde?.malla.visible) return false;
+  if (!b && !this.borde) return false;
   if (!this.borde) this.escena.add((this.borde = new LineaBorde()).malla);
   if (this.borde.poner(b, b ? alturaBorde(m, b, alturaPiso(m, j.p, j.y)) : 0, dt, sinMovimiento())) this.alSonido?.('aire', 1, 0);
   return this.borde.cambia;
@@ -1326,6 +1326,8 @@ export class Escena {
 
  /** Con los pies en el suelo (no salta ni cae). */
  get enSuelo(): boolean { return this.jugador.estado === 'suelo'; }
+ /** Cayendo de un tejado: nada de lo que lo pondría en otro sitio vale para librarse. */
+ get enPlenaCaida(): boolean { return enPlenaCaida(this.aqui(), this.jugador); }
  /** Tirado o levantándose tras un atropello. */
  get atropellado(): boolean { return !!this.atropello; }
 
@@ -2612,7 +2614,7 @@ export class Escena {
 
  /** Sube volando a la vista aérea. */
  subir(ms = 1500) {
-  if (this.trepada || (this.jugador.estado === 'aire' && this.enAlto)) return; // cayendo de un tejado, no vale para librarse
+  if (this.trepada || this.enPlenaCaida) return;
   this.bajada = null;
   this.alTren?.(0);
   // Desde el metro se sube por la boca más cercana: volando derecho se atravesaría el suelo.

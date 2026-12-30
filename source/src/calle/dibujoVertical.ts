@@ -1,6 +1,7 @@
 // Lo que avisa del vacío estando en un tejado: el borde peligroso, señalado con una línea amarilla de borde oscuro.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from './ajustes.ts';
 import { AMARILLO, NEGRO } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
@@ -25,6 +26,8 @@ function tira(): THREE.BufferGeometry {
 export class LineaBorde {
  readonly malla = new THREE.Mesh(tira(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false }));
  private meta = 0;
+ /** Segundos que faltan para que pueda volver a sonar el aire. */
+ private callado = 0;
 
  constructor() {
   this.malla.name = 'borde';
@@ -35,9 +38,10 @@ export class LineaBorde {
  /** Aún está apareciendo o yéndose. */
  get cambia(): boolean { return this.malla.material.opacity !== this.meta; }
 
- /** En cada fotograma, el borde que hay cerca (null, ninguno) a la altura `y`. `golpe`: aparece y se va sin fundido. Devuelve si acaba de aparecer. */
+ /** En cada fotograma, el borde que hay cerca (null, ninguno) a la altura `y`. `golpe`: aparece y se va sin fundido. Devuelve si toca que suene el aire: acaba de aparecer y no ha sonado hace poco. */
  poner(b: { a: Punto; b: Punto } | null, y: number, dt: number, golpe: boolean): boolean {
   const { malla } = this, { material } = malla, nueva = !!b && !malla.visible;
+  this.callado = Math.max(0, this.callado - dt);
   this.meta = b ? 1 : 0;
   if (b) {
    const dx = b.b[0] - b.a[0], dz = b.b[1] - b.a[1];
@@ -48,7 +52,9 @@ export class LineaBorde {
   const paso = golpe ? 1 : dt / FUNDE_S;
   material.opacity = b ? Math.min(1, material.opacity + paso) : Math.max(0, material.opacity - paso);
   malla.visible = material.opacity > 0;
-  return nueva;
+  if (!nueva || this.callado > 0) return false;
+  this.callado = AJUSTES.vertical.entreSoplos;
+  return true;
  }
 
  dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); this.malla.material.dispose(); }

@@ -2,6 +2,7 @@
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
+import type { Jugador } from './fisica.ts';
 import { alturaPiso, alturaSuelo, apartar, clave, edificioBajo, edificiosAlrededor, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
 import { buscarAndando } from './patrulla.ts';
 import type { Alrededor } from './trapo.ts';
@@ -101,6 +102,9 @@ export function alCaer(metros: number, regla: { muerte: number } | null = V.magu
 
 /** Por encima de la calle, donde no hay coches, gente, rejas ni bicis: en un tejado, o cayendo de él hasta que toca el suelo. */
 export const enLoAlto = (m: Mundo, j: { p: Punto; y: number; cima?: number }): boolean => sobreLaCalle(m, j.p, j.cima ?? j.y);
+
+/** En el aire por encima de la calle: hasta tocar suelo no se empieza a pintar, a pegar ni a subir a la vista aérea, que librarían de la caída. Un salto en la calle no cuenta. */
+export const enPlenaCaida = (m: Mundo, j: { p: Punto; y: number; cima?: number; estado: Jugador['estado'] }): boolean => j.estado === 'aire' && enLoAlto(m, j);
 
 /** Adónde se manda a la patrulla si te han visto en `p`: ahí, a esa altura; o a la salida del recinto, que está en la calle. */
 export function dondeLlamar(m: Mundo, p: Punto, y?: number): { p: Punto; y?: number } {
