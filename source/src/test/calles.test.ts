@@ -54,7 +54,7 @@ test('lo que se ve de una pieza: suma sus capas, y sin nada suyo no hay qué med
 });
 
 test('las dueñas de las calles, cómo queda la de quien termina y el motivo de no tener crew', () => {
- assert.equal(VERSION, 6);
+ assert.equal(VERSION, 7);
  const lee = (x: unknown) => leerDelServidor(JSON.stringify(x));
  for (const x of [
   { t: 'calles', todas: true, duenas: { 'Calle del Pez': 'zero', 'Calle de la Luna': '' } }, { t: 'calles', todas: false, duenas: {} }, { t: 'calles', todas: true, duenas: {}, crew: 'zero' }, { t: 'fuera', motivo: 'crew' },

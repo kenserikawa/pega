@@ -20,7 +20,7 @@ import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
 import { crearCarriles, Trafico } from '../calle/trafico.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
@@ -30,6 +30,7 @@ import { caja4 as planta, edificio, farola, ZONA_PRUEBA } from './zonaPrueba.ts'
 import { zonaReal } from './zonaReal.ts';
 import { escribirRuta, GESTOS, leerRuta } from '../comun/recorrido.ts';
 import { medidas, type Pieza } from '../calle/graffiti.ts';
+import { quePintar } from '../calle/intento.ts';
 import { zonaParaBoceto, zonaParaPintar } from '../calle/zonas.ts';
 
 const BASE = 5; // el terreno, plano pero no a cero: los tejados se cuentan desde él
@@ -1513,4 +1514,67 @@ test('Tráfico: desde un tejado no aparecen ni se esfuman coches a la vista; en 
  assert.equal(vistos(y), 0);
  const lista = (sabe?: number) => { const x = new Trafico(w, carriles, azar(4)), q: Punto = [5, 40]; for (let t = 0; t < 60; t += 0.05) x.avanzar(0.05, { p: q, y: sabe, segundos: 5 }); return x.coches.map(c => [c.id, c.p, c.velocidad]); };
  assert.deepEqual(lista(alturaSuelo(w, [5, 40])), lista());
+});
+
+// ---------- pintar por niveles ----------
+const enPared = (id: string, y: number, mas: Partial<Pieza> = {}): Pieza => ({ id, edificio: 'alto', tramo: 0, s: 5, y, ancho: 2, alto: 1.5, fecha: '', trazos: [], ...mas });
+const zonaEn = (w: Mundo, nivel: number, piezas: Pieza[] = [], x = 55) => {
+ const r = zonaParaPintar(w, [x, 48], piezas, undefined, 0, false, nivel);
+ assert.ok(typeof r !== 'string', `nivel ${nivel}: ${r}`);
+ return r;
+};
+test('nivelesDe: los que caben enteros bajo el tejado', () => {
+ for (const [altura, cuantos] of [[1.9, 0], [2, 1], [5.1, 1], [5.2, 2], [9.6, 3], [12, 4], [16, 5]]) assert.equal(nivelesDe(conEscalera(altura).t, 5), cuantos, `${altura} m`);
+});
+test('Niveles: cada uno 3,2 m más arriba, hasta el tejado y sin pasarlo', () => {
+ const { w, t } = conEscalera(), n = nivelesDe(t, 5);
+ w.escaleras = undefined;
+ const minima = zonaParaPintar(w, [55, 48], [], undefined, 0, true, 2);
+ assert.ok(typeof minima !== 'string'); cerca(minima.sitio.y, 7.65); assert.deepEqual(medidas(minima.sitio), { ancho: 2, alto: 1.5 });
+ for (let k = 0; k < n; k++) {
+  const { sitio } = zonaEn(w, k), { ancho, alto } = medidas(sitio);
+  cerca(sitio.y - alto / 2, 0.5 + 3.2 * k);
+  assert.ok(sitio.y + alto / 2 <= 16 + 1e-9 && ancho === 3 && alto === 1.9, `nivel ${k}: ${ancho} × ${alto}`);
+ }
+ assert.equal(zonaParaPintar(w, [55, 48], [], undefined, 0, false, n), 'no-cabe');
+ // En el último, la zona crece solo hasta el tejado.
+ const justo = conEscalera(8.6).w;
+ justo.escaleras = undefined;
+ cerca(medidas(zonaEn(justo, 2).sitio).alto, 1.7);
+});
+test('Niveles: ni se retoma ni estrecha lo que está en otro', () => {
+ const { w } = conEscalera(), abajo = enPared('ga', 1.25), arriba = enPared('gb', 7.65);
+ w.escaleras = undefined;
+ const nueva = zonaEn(w, 2, [abajo]);
+ assert.equal(nueva.pieza, null); assert.deepEqual(nueva.sitio, zonaEn(w, 2).sitio); cerca(nueva.sitio.y - medidas(nueva.sitio).alto / 2, 6.9);
+ assert.equal(zonaEn(w, 0, [arriba]).pieza, null);
+ assert.deepEqual(zonaEn(w, 0, [arriba]), zonaEn(w, 0));
+ const otra = zonaEn(w, 2, [abajo, arriba]);
+ assert.equal(otra.pieza, arriba); assert.equal(otra.sitio.y, 7.65);
+ // Las de al lado: con una a cada lado en el nivel 2, el 0 sale entero y el 2 se queda entre ellas.
+ const lados = [enPared('gc', 7.65, { s: 2.8 }), enPared('gd', 7.65, { s: 7.2 })];
+ assert.deepEqual(zonaEn(w, 0, lados), zonaEn(w, 0));
+ const entre = zonaEn(w, 2, lados);
+ assert.equal(entre.pieza, null); assert.ok(medidas(entre.sitio).ancho < 2.6, `${medidas(entre.sitio).ancho}`);
+});
+test('Niveles: el boceto, 2 × 1,5 m, y quePintar lo lleva', () => {
+ const { w } = conEscalera(), media = enPared('ga', 1.25);
+ w.escaleras = undefined;
+ const r = zonaParaBoceto(w, [55, 48], [media], undefined, 0, 2);
+ assert.ok(typeof r !== 'string' && r.pieza === null); assert.deepEqual(medidas(r.sitio), { ancho: 2, alto: 1.5 }); cerca(r.sitio.y, 7.65);
+ const que = (boceto: boolean, nivel?: number) => { const q = quePintar(w, { p: [55, 48], rumbo: 0 }, [media], new Set(['ga']), boceto, undefined, nivel); assert.ok(typeof q !== 'string'); return [q.que, q.pieza?.id ?? null, Math.round((q.sitio.y - medidas(q.sitio).alto / 2) * 100) / 100]; };
+ assert.deepEqual([que(true), que(true, 0), que(true, 2), que(false, 2)], [['retomar', 'ga', 0.5], ['retomar', 'ga', 0.5], ['boceto', null, 6.9], ['mano', null, 6.9]]);
+});
+test('Niveles: la franja de la escalera no se pinta en ninguno', () => {
+ const { w, e, t } = conEscalera(), medio = AJUSTES.vertical.anchoEscalera / 2;
+ for (let nivel = 0; nivel < nivelesDe(t, e.s); nivel++) {
+  let zonas = 0;
+  for (let x = 50.2; x < 60; x += 0.4) {
+   const r = zonaParaPintar(w, [x, 48], [], undefined, 0, false, nivel);
+   if (typeof r === 'string') continue;
+   zonas++;
+   assert.ok(Math.abs(r.sitio.s - e.s) >= medio + medidas(r.sitio).ancho / 2 - 1e-9, `nivel ${nivel}, desde ${x}: ${r.sitio.s}`);
+  }
+  assert.ok(zonas > 20, `nivel ${nivel}: ${zonas}`);
+ }
 });

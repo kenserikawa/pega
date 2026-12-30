@@ -24,7 +24,9 @@ const PASO_VISTA = 0.02;          // se mira cada 2 cm a lo largo del tramo (el 
 
 export type Tramo = { edificio: string; indice: number; a: Punto; b: Punto; normal: Punto; largo: number; altura: number;
  /** Con relieve: la acera al pie de la pared no está a 0. */
- terreno?: Terreno };
+ terreno?: Terreno;
+ /** Y el tejado, en la escena: se cuenta desde lo más alto que pisa el edificio, no desde cada punto de la acera. */
+ techo?: number };
 /** `s`, a lo largo del tramo; `y`, sobre la acera en ese punto. */
 export type Sitio = { tramo: Tramo; s: number; y: number } & Partial<Medidas> & ConTam;
 /** Lo que mide la zona donde se pinta, en metros. */
@@ -41,7 +43,7 @@ export function tramos(e: Edificio, terreno: Terreno = LLANO): Tramo[] {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
   if (!l) continue;
   // + 0 convierte el -0 en 0.
-  r.push({ edificio: e.id, indice: i, a, b, normal: [(sg * dz) / l + 0, (-sg * dx) / l + 0], largo: l, altura: e.altura, ...(!suyo.llano && { terreno: suyo }) });
+  r.push({ edificio: e.id, indice: i, a, b, normal: [(sg * dz) / l + 0, (-sg * dx) / l + 0], largo: l, altura: e.altura, ...(!suyo.llano && { terreno: suyo, techo: suyo.base(e) + e.altura }) });
  }
  return r;
 }
@@ -134,6 +136,9 @@ export function tramoDe(edificios: Map<string, Edificio>, edificio: string, indi
 /** La altura de la acera al pie de la pared, a `s` m del principio del tramo. */
 export const pieDe = (t: Tramo, s: number): number =>
  t.terreno ? t.terreno.cota(t.a[0] + ((t.b[0] - t.a[0]) / t.largo) * s, t.a[1] + ((t.b[1] - t.a[1]) / t.largo) * s) : 0;
+
+/** Lo que hay de la acera al tejado a `s` m del principio del tramo: en cuesta, algo más que `altura` donde la acera baja. */
+export const altoDePared = (t: Tramo, s: number): number => (t.techo === undefined ? t.altura : t.techo - pieDe(t, s));
 
 /** El centro del póster en la escena, a `fuera` metros de la pared. */
 export function enMundo(t: Tramo, s: number, y: number, fuera: number): { centro: [number, number, number]; normal: Punto } {

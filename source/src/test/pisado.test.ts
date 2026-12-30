@@ -65,3 +65,7 @@ test('pisado: en cuesta, la de al lado se compara a su altura', () => {
  const alta = P('g2', [t('ta', V, 110, -1000, 0, 0, 0)], { s: 11 });
  assert.deepEqual(loQueSeVe(X, [P('g1', MIO), alta], p => [p.s, p.y + (p.s - 10) * 0.3])!.visto.at(-1)!.puntos, [0, 300, 1000, 300]);
 });
+test('pisado: la de otro nivel, con la misma s, ni tapa ni se ve', () => {
+ const alta = P('g2', [t('ta', V, 110, -800, 300, 800, 300)], { y: 1.5 + 6.4 }), v = loQueSeVe(X, [P('g1', MIO), alta])!;
+ assert.equal(v.tapada, false); assert.equal(v.visto.length, 2);
+});

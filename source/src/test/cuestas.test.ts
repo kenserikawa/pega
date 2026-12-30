@@ -8,12 +8,15 @@ import type { Atlas } from '../calle/caras.ts';
 import { Coche } from '../calle/coche.ts';
 import { crearMundo, hondoEn, libre } from '../calle/mundo.ts';
 import { construirObjetos } from '../calle/objetos.ts';
-import { enMundo, pieDe, tramos } from '../calle/pared.ts';
+import { enMundo, pieDe, type Sitio, tramos } from '../calle/pared.ts';
 import { enRuta, ve } from '../calle/patrulla.ts';
 import { Piezas } from '../calle/piezas.ts';
 import { crearTerreno, REALCE, terrenoDe } from '../calle/terreno.ts';
 import { distanciaPintar, paredParaPoster, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { ZONA_PRUEBA, caja4, edificio } from './zonaPrueba.ts';
+import { nivelesDe } from '../calle/vertical.ts';
+import { posicionDe, indiceDe } from '../comun/sitio.ts';
+import { idMarca, leerMarca } from '../comun/marcas.ts';
 import { crearRed, rutaHasta } from '../calle/red.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -115,4 +118,50 @@ test('Malasaña: en la esquina, la cuesta no tapa a nadie de la patrulla', () =>
   }
  }
  assert.ok(n > 300, String(n));
+});
+
+/** El servidor, con las mismas cuentas que la web. */
+const laAcepta = (i: ReturnType<typeof indiceDe>, { tramo, s, y, ancho = 2, alto = 1.5 }: Sitio) => {
+ const m = leerMarca({ tipo: 'trazo', id: idMarca('t'), pieza: idMarca('g'), edificio: tramo.edificio, tramo: tramo.indice, s, y, ancho, alto, color: '#16151c', grosor: 20, puntos: [0, 0] });
+ return !!m && !!posicionDe(i, m);
+};
+test('niveles en cuesta: ninguno pasa del tejado, y donde la acera sube caben menos', () => {
+ const tejado = M.terreno.base(E) + E.altura, indice = indiceDe({ edificios: [E], pegables: [], relieve: RELIEVE });
+ let zonas = 0;
+ for (const t of tramos(E, M.terreno)) {
+  for (let s = 0; s <= t.largo; s += 0.25) {
+   const n = nivelesDe(t, s), hueco = tejado - pieDe(t, s);
+   assert.ok(n >= 1 && 0.5 + (n - 1) * 3.2 + 1.5 <= hueco + 1e-6 && 0.5 + n * 3.2 + 1.5 > hueco, `${t.indice} a ${s}: ${n}`);
+   const p: Punto = [t.a[0] + ((t.b[0] - t.a[0]) / t.largo) * s + t.normal[0] * 1.5, t.a[1] + ((t.b[1] - t.a[1]) / t.largo) * s + t.normal[1] * 1.5];
+   for (let nivel = 0; nivel <= n; nivel++) for (const fija of [false, true]) {
+    const r = zonaParaPintar(M, p, [], undefined, Math.atan2(-t.normal[0], -t.normal[1]), fija, nivel);
+    if (typeof r === 'string') continue;
+    zonas++;
+    assert.ok(pieDe(r.sitio.tramo, r.sitio.s) + r.sitio.y + r.sitio.alto! / 2 <= tejado + 1e-6, `${t.indice} a ${s}, nivel ${nivel}`);
+    assert.ok(laAcepta(indice, r.sitio), `el servidor no la acepta: ${t.indice} a ${s}, nivel ${nivel}`);
+   }
+  }
+ }
+ assert.ok(zonas > 500, `${zonas}`);
+ // Una pared cuesta arriba: de punta a punta la acera sube 5 m, y arriba caben menos.
+ const larga = edificio('l', caja4(50, 50, 100, 60)), t = tramos(larga, M.terreno).find(x => x.normal[1] < -0.9)!, alto = t.a[0] > t.b[0] ? 0 : t.largo;
+ assert.ok(pieDe(t, alto) > pieDe(t, t.largo - alto) + 4);
+ assert.equal(nivelesDe(t, alto), 3); assert.equal(nivelesDe(t, t.largo - alto), 4);
+});
+test('niveles en Malasaña: el servidor acepta lo que propone la web en lo más alto, y nada por encima del tejado', () => {
+ const zona = zonaReal(), m = crearMundo(zona), indice = indiceDe(zona);
+ let miradas = 0, porCuesta = 0;
+ for (let k = 0; k < zona.edificios.length; k += 23) for (const t of tramos(zona.edificios[k], m.terreno)) {
+  if (t.largo < 3) continue;
+  const s = t.largo / 2, nivel = nivelesDe(t, s) - 1, p: Punto = [(t.a[0] + t.b[0]) / 2 + t.normal[0] * 1.2, (t.a[1] + t.b[1]) / 2 + t.normal[1] * 1.2];
+  const r = nivel < 1 ? 'lejos' : zonaParaPintar(m, p, [], undefined, Math.atan2(-t.normal[0], -t.normal[1]), false, nivel);
+  if (typeof r === 'string') continue;
+  const { sitio } = r, techo = m.terreno.base(zona.edificios.find(e => e.id === sitio.tramo.edificio)!) + sitio.tramo.altura, falta = techo - pieDe(sitio.tramo, sitio.s) - sitio.y - sitio.alto! / 2;
+  miradas++;
+  if (sitio.y + sitio.alto! / 2 > sitio.tramo.altura) porCuesta++;
+  assert.ok(falta >= -1e-6, `${sitio.tramo.edificio}: ${falta}`);
+  assert.ok(laAcepta(indice, sitio), `${sitio.tramo.edificio} ${sitio.tramo.indice} a ${sitio.y}`);
+  assert.ok(!laAcepta(indice, { ...sitio, y: sitio.y + falta + 0.01 }), `${sitio.tramo.edificio}: por encima del tejado`);
+ }
+ assert.ok(miradas > 200 && porCuesta > 10, `${miradas}, ${porCuesta} por la cuesta`);
 });

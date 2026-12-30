@@ -51,7 +51,7 @@ function zonaPerezosa(): Indice & { calles: Calle[] } {
   const zona = expandirZona(JSON.parse(textoZona as unknown as string) as ZonaCompacta);
   return indice = { ...indiceDe(zona), calles: zona.calles };
  };
- return { get edificios() { return leer().edificios; }, get pegables() { return leer().pegables; }, get calles() { return leer().calles; } };
+ return { get edificios() { return leer().edificios; }, get pegables() { return leer().pegables; }, terreno: () => leer().terreno!(), get calles() { return leer().calles; } };
 }
 
 export class Zona extends DurableObject<Env> {

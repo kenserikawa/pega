@@ -22,6 +22,9 @@ const TOLERANCIA = 5;
 /** Lo que mide una zona o una pieza. Las pintadas antes de que la zona se adaptara a la pared no lo llevan apuntado: son de la mínima. */
 export const medidas = ({ ancho = AJUSTES.zona.ancho, alto = AJUSTES.zona.alto }: Partial<Medidas>): Medidas => ({ ancho, alto });
 
+/** Si `p` queda a la altura de algo de `alto` metros con el centro a `y`: con todo en el mismo nivel, siempre. */
+export const aSuAltura = (p: Pick<Pieza, 'y'> & Partial<Medidas>, y: number, alto = AJUSTES.zona.alto): boolean => Math.abs(p.y - y) < (alto + medidas(p).alto) / 2;
+
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const entre = (x: unknown, a: number, b: number): x is number => typeof x === 'number' && x >= a && x <= b;
 
@@ -37,7 +40,7 @@ export function esTrazo(t: unknown): t is Trazo {
 export function esSitioPieza(p: Record<string, unknown>): boolean {
  return typeof p.edificio === 'string' && p.edificio.length >= 1 && p.edificio.length <= 80
   && Number.isInteger(p.tramo) && entre(p.tramo, 0, 10_000)
-  && entre(p.s, 0, 1000) && entre(p.y, 0, 10);
+  && entre(p.s, 0, 1000) && entre(p.y, 0, AJUSTES.vertical.topeY);
 }
 export const esMedida = (v: unknown): v is number => entre(v, ...LIMITE.medidas);
 

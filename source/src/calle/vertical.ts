@@ -4,7 +4,7 @@ import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Jugador } from './fisica.ts';
 import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, enTejado, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
-import type { Tramo } from './pared.ts';
+import { altoDePared, type Tramo } from './pared.ts';
 import { buscarAndando } from './patrulla.ts';
 import type { Alrededor } from './trapo.ts';
 import { avance, DE_FRENTE, LADOS, PEGADO, suave, type Trepada } from './trepar.ts';
@@ -202,6 +202,12 @@ export function ponerAleros(m: Mundo, tramos: readonly Tramo[], lista = V.aleros
 }
 /** Los tejados a los que da un alero por sus puntas. */
 const enPuntas = (m: Mundo, x: Alero): Edificio[] => [x.s0, x.s1].flatMap(s => { const e = edificioBajo(m, enTramo(x.tramo, s, -PEGADO), altoAlero(m, x, s) + V.borde - V.apoyo); return e ?? []; });
+
+// ---------- pintar por niveles ----------
+
+/** En cuántos niveles, uno por planta desde el de la calle, cabe entera bajo el tejado la zona de pintar más pequeña, a `s` metros del principio del tramo. */
+export const nivelesDe = (t: Tramo, s: number): number =>
+ Math.max(0, Math.floor((altoDePared(t, s) - AJUSTES.zona.abajo - AJUSTES.zona.alto) / V.planta + 1e-9) + 1);
 
 // ---------- escaleras de incendios ----------
 

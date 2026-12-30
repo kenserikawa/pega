@@ -42,7 +42,7 @@ export function aZona(sitio: Sitio, p: THREE.Vector3): [number, number] | null {
 /** La pintada de ese sitio, para la gente que la mira. */
 export function obraDe(sitio: Sitio): Obra {
  const { tramo, s } = sitio, mide = medidas(sitio), { centro, normal } = enMundo(tramo, s, 0, 0);
- return { id: lugar(tramo.edificio, tramo.indice, s, mide), p: [centro[0], centro[2]], normal, ancho: mide.ancho, pie: centro[1] };
+ return { id: lugar(sitio), p: [centro[0], centro[2]], normal, ancho: mide.ancho, pie: centro[1] };
 }
 
 /** Al revés que aZona: el punto de la pared que está a (x, y) mm del centro de la zona. */
@@ -149,7 +149,7 @@ function firma(t: Trazo): string {
  if (!f) firmas.set(t, f = `${t.color}|${t.grosor}|${t.puntos.join()}`);
  return f;
 }
-const lugar = (edificio: string, tramo: number, s: number, { ancho, alto }: Medidas) => `${edificio}:${tramo}:${s}:${ancho}x${alto}`;
+const lugar = ({ tramo, s, y, ...mide }: Sitio) => { const { ancho, alto } = medidas(mide); return `${tramo.edificio}:${tramo.indice}:${s}:${y}:${ancho}x${alto}`; };
 const mismoSitio = (p: Pieza, x: Sitio): boolean => {
  const a = medidas(p), b = medidas(x);
  return p.edificio === x.tramo.edificio && p.tramo === x.tramo.indice && p.s === x.s && p.y === x.y && a.ancho === b.ancho && a.alto === b.alto;
@@ -255,7 +255,7 @@ export class Piezas {
    const h = this.hojas.get(id);
    if (d > (h ? SOLTAR : VISTA)) continue;
    // La ventaja es del lugar, no de la pieza: donde hay varias, manda siempre la de encima. A las que ya no se ven no les toca.
-   const donde = lugar(sitio.tramo.edificio, sitio.tramo.indice, sitio.s, medidas(sitio));
+   const donde = lugar(sitio);
    if (h && d <= VISTA) ventaja.set(donde, Math.min(ventaja.get(donde) ?? 1, h.escala === 1 ? YA_ENTERA : YA_PEQUENA));
    van.push({ id, d: id === this.pintada ? -1 : d, orden, donde });
   }
