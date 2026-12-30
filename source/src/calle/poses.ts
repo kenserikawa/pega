@@ -3,7 +3,7 @@
 import { BRAZO, CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
 import type { Opinion } from './opiniones.ts';
 import { HOJA_EN_MANO } from './sentarse.ts';
-import type { Clase } from './bici.ts';
+import type { Clase } from './vehiculos.ts';
 import { ANDAR, CORRER, DESPEGUE, ESPRINTAR, type Jugador } from './fisica.ts';
 
 const LADOS = ['I', 'D'] as const;

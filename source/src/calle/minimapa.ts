@@ -3,7 +3,7 @@ import type { Calle, Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
 import { CREWS, type Crew, crewActiva, inicial } from '../comun/crews.ts';
-import { type Clase, esPatinete } from './bici.ts';
+import { type Clase, esPatinete } from './vehiculos.ts';
 import { AMARILLO, BLANCO, CALZADA, CANTO, NEGRO, PRIVADO, SOMBRA, TINTA } from './paleta.ts';
 import { apunto } from './pendientes.ts';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
