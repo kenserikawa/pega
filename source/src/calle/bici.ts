@@ -9,12 +9,9 @@ import { estorbo, libre, type Mundo } from './mundo.ts';
 import { AMARILLO, NEGRO } from './paleta.ts';
 import { BICI, PATINETE } from './poses.ts';
 import { cuestaEn } from './rodar.ts';
+import { CLASES, type Clase, esPatinete, PATINETES, TODAS } from './vehiculos.ts';
 
-export const CLASES = ['bicimad', 'reparto'] as const;
-export const PATINETES = ['banana', 'pina'] as const;
-const TODAS = [...CLASES, ...PATINETES] as const;
-export type Clase = (typeof TODAS)[number];
-export const esPatinete = (c: Clase): boolean => c === 'banana' || c === 'pina';
+export { CLASES, type Clase, esPatinete, PATINETES };
 /** Sus medidas: los ejes de las ruedas, su radio y la dirección. */
 export const medidasDe = (c: Clase) => (esPatinete(c) ? PATINETE : BICI);
 /** `tirada`: en el suelo, de lado, tras un golpe. */
