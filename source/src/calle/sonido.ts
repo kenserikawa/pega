@@ -3,7 +3,7 @@
 // o la primera tecla; calla con la pestaña oculta y con el silencio puesto, que se recuerda.
 import { AJUSTES } from './ajustes.ts';
 
-export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda' | 'puertas' | 'pitido';
+export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda' | 'puertas' | 'pitido' | 'aire';
 /** Dónde se recuerda el silencio: aparte de lo pintado y lo pegado (estrato.v2:…), que no se toca. */
 export const CLAVE_SILENCIO = 'agua.silencio';
 const { sonido: S } = AJUSTES;
@@ -84,13 +84,13 @@ export class Sonidos {
 
  private get suena(): boolean { return !!this.ctx && !this.callado && !this.oculta() && (this.enDiferido || this.ctx.state === 'running'); }
 
- /** Un golpe de ruido filtrado que se apaga: `hz` puede ir de una nota a otra (el roce). */
- private soplo(t: number, dura: number, hz: number | [number, number], q: number, fuerza: number, tipo: BiquadFilterType = 'bandpass'): void {
+ /** Un golpe de ruido filtrado que se apaga: `hz` puede ir de una nota a otra (el roce). `sube`: lo que tarda en llegar a lo más fuerte. */
+ private soplo(t: number, dura: number, hz: number | [number, number], q: number, fuerza: number, tipo: BiquadFilterType = 'bandpass', sube = Math.min(0.012, dura / 4)): void {
   const c = this.ctx!, f = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), [de, a] = typeof hz === 'number' ? [hz, hz] : hz;
   f.buffer = this.ruido; f.loop = true;
   b.type = tipo; b.Q.value = q;
   b.frequency.setValueAtTime(de, t); b.frequency.exponentialRampToValueAtTime(a, t + dura);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(fuerza, t + Math.min(0.012, dura / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(fuerza, t + sube); g.gain.exponentialRampToValueAtTime(0.0001, t + dura);
   f.connect(b).connect(g).connect(this.salida!);
   f.start(t, (t * 7.3) % 0.8); f.stop(t + dura + 0.02);
  }
@@ -140,6 +140,10 @@ export class Sonidos {
    // Van a cerrarse: tres avisos cortos.
    for (let k = 0; k < 3; k++) this.tin(t + k * 0.24, 1180, 0.15, 0.3 * fuerza);
    this.soplo(t + 0.75, 0.6, [180, 260], 1.2, 0.7 * fuerza);
+  } else if (s === 'aire') {
+   // El vacío al otro lado del borde: una racha que llega poco a poco y se va, con un silbido fino por encima.
+   this.soplo(t, 1.1, [260, 620], 0.8, 0.45 * fuerza, 'bandpass', 0.35);
+   this.soplo(t + 0.15, 0.8, [900, 1500], 2.5, 0.12 * fuerza, 'bandpass', 0.3);
   } else {
    // El tapón: sale y entra.
    this.soplo(t, 0.012, 3800, 1.5, 0.45, 'highpass');

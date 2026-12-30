@@ -1,6 +1,6 @@
 // La cámara de detrás del jugador: dónde va, cuánto se acerca si hay una fachada y dónde ponerse para que quepa.
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { libre, alturaSuelo, cabeCamara, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { alturaPiso, alturaSuelo, cabeCamara, edificioBajo, libre, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
 
 /** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. */
 export type Encuadre = { distancia: number; lado: number; altura: number };
@@ -30,20 +30,21 @@ type Vec = [number, number, number];
 /** El suelo bajo p: exacto, o (`rapido`) como si todo fuera acera, que es lo más alto que puede estar y se calcula mucho antes. */
 const sueloEn = (m: Mundo, p: Punto, rapido: boolean) => (rapido ? m.terreno.cota(p[0], p[1]) : alturaSuelo(m, p));
 
-/** Hasta dónde se llega desde `de` en la dirección `d` (unitaria), como mucho `max`, sin meterse en una pared ni en el suelo. */
-function recorrido(m: Mundo, de: Vec, d: Vec, max: number, rapido: boolean): number {
+/** Hasta dónde se llega desde `de` en la dirección `d` (unitaria), como mucho `max`, sin meterse en una pared ni en el suelo. `tejado`: la altura de los pies, si pisan uno. */
+function recorrido(m: Mundo, de: Vec, d: Vec, max: number, rapido: boolean, tejado: number | null): number {
  let l = max;
- if (d[1] < 0 && m.terreno.llano) {
+ if (d[1] < 0 && m.terreno.llano && tejado === null) {
   const suelo = sueloEn(m, [de[0], de[2]], rapido) + SOBRE_SUELO;
   l = Math.min(l, Math.max(0, (de[1] - suelo) / -d[1]));
  }
  const cabe = (t: number) => cabeCamara(m, [de[0] + d[0] * t, de[2] + d[2] * t], de[1] + d[1] * t, MARGEN);
  // En cuesta, el suelo de detrás puede subir: se para donde la cámara quedaría a menos de SOBRE_SUELO de él.
- const { cota, llano } = m.terreno, pie = llano ? 0 : sueloEn(m, [de[0], de[2]], rapido) + SOBRE_SUELO - cota(de[0], de[2]);
- const aire = (t: number) => de[1] + d[1] * t - pie - cota(de[0] + d[0] * t, de[2] + d[2] * t);
+ const { cota, llano } = m.terreno, pie = llano || tejado !== null ? 0 : sueloEn(m, [de[0], de[2]], rapido) + SOBRE_SUELO - cota(de[0], de[2]);
+ // En un tejado se mira lo que se pisaría en cada sitio: es plano aunque el terreno no lo sea, y por fuera del borde se puede bajar.
+ const aire = (t: number) => de[1] + d[1] * t - (tejado === null ? pie + cota(de[0] + d[0] * t, de[2] + d[2] * t) : SOBRE_SUELO + alturaPiso(m, [de[0] + d[0] * t, de[2] + d[2] * t], tejado));
  for (let s = PASO; ; s += PASO) {
   let t = Math.min(s, l);
-  if (!llano && aire(t) < 0) {
+  if ((!llano || tejado !== null) && aire(t) < 0) {
    const t0 = Math.max(0, s - PASO), antes = aire(t0);
    l = t = antes <= 0 ? t0 : t0 + ((t - t0) * antes) / (antes - aire(t));
   }
@@ -62,10 +63,11 @@ function recorrido(m: Mundo, de: Vec, d: Vec, max: number, rapido: boolean): num
 export function camaraDetras(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre, maximo = Infinity, rapido = false): { posicion: Vec; distancia: number } {
  const s = Math.sin(rumbo), c = Math.cos(rumbo), signo = Math.sign(e.lado) || 1;
  const cabeza: Vec = [pies[0], Math.min(pies[1] + e.altura, (m.techo?.([pies[0], pies[2]]) ?? Infinity) - MARGEN - 1e-3), pies[2]], derecha: Vec = [-c * signo, 0, s * signo];
- const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado), rapido);
+ const tejado = edificioBajo(m, [pies[0], pies[2]], pies[1]) ? pies[1] : null;
+ const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado), rapido, tejado);
  const hombro: Vec = [cabeza[0] + derecha[0] * lado, cabeza[1], cabeza[2] + derecha[2] * lado];
  const atras: Vec = [-s * Math.cos(cabeceo), -Math.sin(cabeceo), -c * Math.cos(cabeceo)];
- const distancia = recorrido(m, hombro, atras, Math.min(e.distancia, maximo), rapido);
+ const distancia = recorrido(m, hombro, atras, Math.min(e.distancia, maximo), rapido, tejado);
  return { posicion: [hombro[0] + atras[0] * distancia, hombro[1] + atras[1] * distancia, hombro[2] + atras[2] * distancia], distancia };
 }
 

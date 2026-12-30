@@ -129,6 +129,14 @@ test('nada suena antes del primer toque, y hay un solo AudioContext por mucho qu
  assert.ok(f.hechos[0].nodos > antes, 'ahora sí suena');
 });
 
+test('el aire del borde de un tejado es ruido filtrado: sin notas ni ficheros', () => {
+ const f = falso(), s = new Sonidos({ crear: f.crear, almacen: f.almacen, oculta: () => false });
+ s.despertar();
+ const { nodos } = f.hechos[0];
+ s.sonar('aire');
+ assert.ok(f.hechos[0].nodos > nodos && f.hechos[0].osciladores === 0);
+});
+
 test('con la pestaña oculta calla y al volver sigue', () => {
  let oculta = false;
  const f = falso(), s = new Sonidos({ crear: f.crear, almacen: f.almacen, oculta: () => oculta });

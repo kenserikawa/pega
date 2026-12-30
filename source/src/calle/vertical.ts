@@ -2,8 +2,9 @@
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import { alturaPiso, clave, edificioBajo, edificiosAlrededor, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie } from './mundo.ts';
+import { alturaPiso, alturaSuelo, apartar, clave, edificioBajo, edificiosAlrededor, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
 import { buscarAndando } from './patrulla.ts';
+import type { Alrededor } from './trapo.ts';
 
 const V = AJUSTES.vertical;
 const FUERA = 0.45;          // m del borde al pie de la pared: algo más que el radio del cuerpo
@@ -81,4 +82,31 @@ export function moverEnAlto(m: Mundo, desde: Punto, delta: Punto, y: number): Pu
  }
  const largo = delta[0] * u[0] + delta[1] * u[1], q = moverCuerpo(m, desde, [u[0] * largo, u[1] * largo], y);
  return edificioBajo(m, q, y) ? q : [desde[0], desde[1]];
+}
+
+/** Lo que le hace una caída de tantos metros: matarlo o, con la regla del magullado puesta, dejarlo cojo hasta los metros que diga. */
+export function alCaer(metros: number, regla: { muerte: number } | null = V.magullado): 'magullado' | 'muerto' | null {
+ if (!mortal(metros)) return null;
+ return regla && metros < regla.muerte ? 'magullado' : 'muerto';
+}
+
+/** Por encima de la calle, donde no hay coches, gente, rejas ni bicis: en un tejado, o cayendo de él hasta que toca el suelo. */
+export const enLoAlto = (m: Mundo, j: { p: Punto; y: number; cima?: number }): boolean => sobreLaCalle(m, j.p, j.cima ?? j.y);
+
+/** Adónde se manda a la patrulla si te han visto en `p`: ahí, a esa altura; o a la salida del recinto, que está en la calle. */
+export function dondeLlamar(m: Mundo, p: Punto, y?: number): { p: Punto; y?: number } {
+ const s = salidaDe(m, p);
+ return s ? { p: s, y: alturaSuelo(m, s) } : { p, y };
+}
+
+/** Con qué choca el cuerpo de quien se ha caído de un tejado, con los pies ahora a la altura `y()`: también con los tejados a los que llega. */
+export const dondeCaerEnAlto = (m: Mundo, y: () => number): Alrededor => ({
+ suelo: (x, z) => alturaPiso(m, [x, z], y()),
+ apartar: (antes, p, radio) => apartar(m, antes, p, radio, y()),
+});
+
+/** La altura del borde a–b para unos pies en `y`: la del tejado que llega más arriba a uno u otro lado, que no tape la línea. */
+export function alturaBorde(m: Mundo, { a, b }: { a: Punto; b: Punto }, y: number): number {
+ const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, n: Punto = [((b[1] - a[1]) / l) * 0.05, ((a[0] - b[0]) / l) * 0.05];
+ return Math.max(alturaPiso(m, [x + n[0], z + n[1]], y), alturaPiso(m, [x - n[0], z - n[1]], y));
 }

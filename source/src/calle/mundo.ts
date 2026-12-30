@@ -20,7 +20,7 @@ const POSTE = 2;              // la pose de un cruce queda a 2 m o más de cualq
 const JUNTO_A_POSTE = 1;      // al bajar, a 1 m o más de un poste (las islas pequeñas solo tienen sitio para él)
 const GRIETA = 0.2;           // m a cada lado: entre dos casas pegadas el catastro deja rendijas de hasta 15 cm, que se pisan
 const PISADA = { radio: 0.35, puntos: 24 }; // la altura de los ojos es la media de este círculo: el bordillo se sube en 0,7 m
-const OJOS = 1.6;             // m de los pies a los ojos
+export const OJOS = 1.6;             // m de los pies a los ojos
 const VISTA = { paso: 0.5, maximo: 60, minimo: 8, rMin: 6, rMax: 25 }; // minimo: al bajar, una pared más cerca tapa la vista
 
 type Segmento = { a: Punto; b: Punto; r: number };
@@ -312,10 +312,10 @@ function empujar(m: Mundo, p: Punto, pared = RADIO, poste = RADIO_POSTE, y?: num
  return q;
 }
 
-/** Una parte del cuerpo, de `radio` m, que iba de `antes` a `p`: fuera de paredes y postes, y sin colarse en un edificio. */
-export function apartar(m: Mundo, antes: Punto, p: Punto, radio: number): Punto {
- const q = empujar(m, p, radio, radio + 0.06);
- return enEdificio(m, q) && !enEdificio(m, antes) ? antes : q;
+/** Una parte del cuerpo, de `radio` m, que iba de `antes` a `p`: fuera de paredes y postes, y sin colarse en un edificio. Con `y`, la altura de los pies, por encima de los más bajos sí pasa. */
+export function apartar(m: Mundo, antes: Punto, p: Punto, radio: number, y?: number): Punto {
+ const q = empujar(m, p, radio, radio + 0.06, y), pies = y === undefined ? y : y + AJUSTES.vertical.apoyo;
+ return enEdificio(m, q, pies) && !enEdificio(m, antes, pies) ? antes : q;
 }
 /** El sitio más cercano a p donde cabe de pie el jugador. Con `y`, la altura de los pies, en un tejado. */
 export function sitioDePie(m: Mundo, p: Punto, y?: number): Punto {

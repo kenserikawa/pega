@@ -1,15 +1,25 @@
 // Jugar en alto: andar por los tejados sin que cambie nada a pie de calle.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
+import { alcance, camaraDetras, DETRAS } from '../calle/camara.ts';
+import { LineaBorde } from '../calle/dibujoVertical.ts';
 import { CORRER, crearJugador, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
 import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
-import { bordeCerca, conSalida, mortal } from '../calle/vertical.ts';
+import { NOMBRES, type Puntos, Trapo } from '../calle/trapo.ts';
+import { crearNoviciado } from '../calle/noviciado.ts';
+import { Portero } from '../calle/portero.ts';
+import { terrenoDe } from '../calle/terreno.ts';
+import { Transeuntes } from '../calle/transeuntes.ts';
+import { alCaer, alturaBorde, bordeCerca, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, mortal } from '../calle/vertical.ts';
+import { Vigilante } from '../calle/vigilante.ts';
+import { Visor } from '../calle/visible.ts';
 import { MUROS } from '../calle/soportes.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { caja4 as planta, edificio, farola, ZONA_PRUEBA } from './zonaPrueba.ts';
@@ -427,4 +437,149 @@ test('A menos de medio metro en planta y con mucha altura de por medio, decide l
  const w = crearMundo({ ...ZONA, edificios: [casa('a', 12), caja4('b', 50, 60, 60, 70, 14.4)] });
  assert.equal(seVen(w, [55, 59.9], ARRIBA, [55, 60.3], BASE + 14.4), true);
  assert.equal(seVen(crearMundo({ ...ZONA, edificios: [casa('a', 12), caja4('c', 50, 60, 60, 70, 14.6)] }), [55, 59.9], ARRIBA, [55, 60.3], BASE + 14.6), false);
+});
+
+// ---------- en la escena ----------
+
+test('Andar por el tejado y salir de él: con 12 m muere, con 3 no', () => {
+ const w = crearMundo({ ...ZONA, edificios: [casa('bajo', 3)] });
+ let j = encima(m, [55, 55], ARRIBA);
+ for (let k = 0; k < 60; k++) { j = pasoJugador(m, j, ir([-1, 0]), 1 / 60); assert.ok(j.y === ARRIBA && j.estado === 'suelo'); }
+ assert.ok(j.p[0] < 53.5, `${j.p}`);
+ assert.equal(alCaer(hastaCaer(m, j, ir([-1, 0])).j.caida!), 'muerto');
+ assert.equal(alCaer(hastaCaer(w, encima(w, [52, 55], BASE + 3), ir([-1, 0])).j.caida!), null);
+});
+test('alCaer: con la regla del magullado, cojea hasta sus metros y muere desde ellos', () => {
+ const regla = { cojera: 10, muerte: 15 };
+ assert.deepEqual([3, 9.6, 12, 14.9, 15, 20].map(x => alCaer(x, regla)), [null, null, 'magullado', 'magullado', 'muerto', 'muerto']);
+ assert.equal(AJUSTES.vertical.magullado, null, 'sin aplicar');
+});
+test('enLoAlto: en un tejado y mientras se cae de él; en la calle, ni saltando ni sobre una reja', () => {
+ assert.equal(enLoAlto(m, encima(m, A, ARRIBA)), true);
+ let j = encima(m, [50.3, 55], ARRIBA), vuela = 0;
+ for (; j.caida === undefined; j = pasoJugador(m, j, ir([-1, 0], true), 1 / 60)) if (j.estado === 'aire') { vuela++; assert.equal(enLoAlto(m, j), true, `a ${j.y}`); }
+ assert.ok(vuela > 60 && !enLoAlto(m, j), 'ya abajo, no');
+ j = crearJugador(m, [30, 55], 0);
+ for (let k = 0; k < 120; k++) { j = pasoJugador(m, j, ir([1, 0], true, k % 50 === 0), 1 / 60); assert.equal(enLoAlto(m, j), false); }
+ assert.equal(enLoAlto(m, { p: [30, 55], y: alturaSuelo(m, [30, 55]) + 1.75 }), false);
+ assert.equal(enLoAlto({ ...m, techo: () => 100 }, { p: A, y: ARRIBA }), false);
+});
+test('dondeLlamar: el sitio con su altura; desde un recinto, su salida, que está en la calle', () => {
+ assert.deepEqual(dondeLlamar(m, A, ARRIBA), { p: A, y: ARRIBA });
+ assert.deepEqual(dondeLlamar(m, A), { p: A, y: undefined });
+ const recinto: Recinto = { x0: 40, z0: 260, filas: Array.from({ length: 31 }, () => [0, 60]), salidas: [[35, 147]], m2: 450 }, w = crearMundo(ZONA, [], [recinto]);
+ assert.deepEqual(dondeLlamar(w, [35, 138], ARRIBA), { p: [35, 147], y: alturaSuelo(w, [35, 147]) });
+});
+
+/** El terreno baja 1 m cada 10 hacia x = 200. */
+const cuesta = (edificios: Edificio[]) => crearMundo({ ...ZONA, edificios, relieve: { ...ZONA.relieve!, cotas: Array.from({ length: 25 }, (_, k) => 3000 - 1000 * (k % 5)) } });
+test('La cámara no se mete en el tejado: en llano y en cuesta queda a 20 cm o más de él, mirando hacia arriba desde cualquier lado', () => {
+ for (const w of [m, cuesta([casa('a', 12)])]) {
+  const y = alturaPiso(w, A, Infinity);
+  let baja = 0;
+  for (let r = 0; r < 6.2; r += 0.4) {
+   const { posicion: [x, alto, z], distancia } = camaraDetras(w, [A[0], y, A[1]], r, 0.9, DETRAS);
+   assert.ok(alto >= y + 0.2 - 1e-3 && distancia > 1, `${alto - y} m sobre el tejado, en ${x},${z}`);
+   if (alto < y + 0.25) baja++;
+  }
+  assert.ok(baja > 10, 'y llega hasta ahí');
+ }
+});
+test('La cámara, asomada al borde, puede bajar por fuera; en la calle no cambia', () => {
+ const { posicion } = camaraDetras(m, [50.1, ARRIBA, 55], Math.PI / 2, 0.9, { distancia: 3, lado: 0, altura: 1.6 });
+ assert.ok(posicion[0] < 50 && posicion[1] < ARRIBA, `${posicion}`);
+ // Lo que daba camara.ts antes de contar los tejados, a la micra.
+ const w = cuesta([casa('a', 12)]), p: Punto = [47, 55], pies: [number, number, number] = [p[0], alturaSuelo(w, p), p[1]];
+ const da = [0, 1.5, 3, 4.5].flatMap(r => { const c = camaraDetras(w, pies, r, 0.6, DETRAS), a = alcance(w, pies, r, 0.6, DETRAS); return [...c.posicion, a.posible, a.comoda]; });
+ da.forEach((x, k) => assert.ok(Math.abs(x - CAMARA_ANTES[k]) < 1e-6, `${k}: ${x}`));
+});
+const CAMARA_ANTES = [46.5, 15.55, 53.0267105, 2.3908935, 2.3330218, 45.1876327, 15.6812367, 55.3727319, 2.158469, 2.1526025, 47.2020442, 15.4797956, 57.1256924, 2.5152278, 2.4406415, 49.4568359, 15.2543164, 55.0183019, 2.9145586, 2.9093428];
+
+/** Un cuerpo de pie en p: basta con que las varillas tengan largos parecidos a los suyos. */
+const cuerpo = (p: Punto, y: number): Puntos => {
+ const alto: Record<string, [number, number, number]> = { cabeza: [0, 1.6, 0], cuello: [0, 1.43, 0], hombroI: [0, 1.38, 0.18], hombroD: [0, 1.38, -0.18], vientre: [0.12, 1.15, 0], caderaI: [0, 0.92, 0.1], caderaD: [0, 0.92, -0.1], codoI: [0, 1.1, 0.2], codoD: [0, 1.1, -0.2], manoI: [0.05, 0.86, 0.2], manoD: [0.05, 0.86, -0.2], rodillaI: [0.02, 0.5, 0.1], rodillaD: [0.02, 0.5, -0.1], pieI: [0, 0.08, 0.1], pieD: [0, 0.08, -0.1] };
+ return Object.fromEntries(NOMBRES.map(n => [n, [p[0] + alto[n][0], y + alto[n][1], p[1] + alto[n][2]]])) as Puntos;
+};
+test('Quien se mata contra un tejado se queda tirado en él; en la calle, en el suelo', () => {
+ for (const [p, y] of [[A, ARRIBA], [[45, 55], alturaSuelo(m, [45, 55])]] as [Punto, number][]) {
+  const t = new Trapo(cuerpo(p, y), [2, 0, 0]);
+  let pies = y;
+  for (let k = 0; k < 180; k++) { t.avanzar(1 / 60, dondeCaerEnAlto(m, () => pies)); pies = Math.max(alturaPiso(m, [t.centro[0], t.centro[2]], pies), t.centro[1] - 0.9); }
+  for (const [n, x] of Object.entries(t.puntos)) assert.ok(x[1] > y - 0.02 && x[1] < y + 1, `${n} a ${x[1] - y}`);
+  assert.ok(Math.abs(pies - y) < 1e-6);
+ }
+});
+
+test('La gente de la calle ve a quien está en el borde de la azotea, y no al del centro', () => {
+ const x = new Transeuntes(bajo, () => 0.5, 0);
+ x.meter(crearJugador(bajo, [55, 42], 0));
+ assert.ok(x.testigo(BORDE, false, ARRIBA));
+ assert.equal(x.testigo([55, 53], false, ARRIBA), null);
+ assert.equal(x.testigo(BORDE), null, 'sin altura, como siempre');
+ for (let t = 0; t < 2; t += 0.05) x.avanzar(0.05, { p: BORDE, y: ARRIBA, delinque: true, atento: true });
+ assert.notEqual(x.gente[0].animo, 'pasea', 'y se da cuenta');
+});
+test('El vigilante ve a quien está en el borde de la azotea, lo persigue y no lo coge desde abajo', () => {
+ const da = (p: Punto, y?: number) => {
+  const x = new Vigilante(bajo, [{ punto: [55, 38], para: 1e9 }, { punto: [55, 39], para: 0 }], { recinto: 0 });
+  x.poner(crearJugador(bajo, [55, 38], 0));
+  const r: string[] = [];
+  for (let t = 0; t < 5; t += 0.05) r.push(...x.avanzar(0.05, { p, y, v: [0, 0], recinto: 0, agachado: false, caido: false }));
+  return r;
+ };
+ assert.deepEqual(da(BORDE, ARRIBA), ['descubre']);
+ assert.deepEqual(da([55, 55], ARRIBA), []);
+ assert.deepEqual(da(BORDE), []);
+});
+test('El guardia de la boca del metro no agarra a quien le pasa por encima', () => {
+ const calle = crearMundo(REAL), x = new Portero(crearNoviciado(terrenoDe(REAL)), calle, 0), p = x.salida, y = alturaSuelo(calle, p);
+ for (let t = 0; t < 14; t += 0.05) assert.equal(x.avanzar(0.05, { p, y: y + 6, caido: false }, true), null);
+ assert.ok(x.arriba);
+ assert.equal(x.avanzar(0.05, { p, y, caido: false }, true), 'atrapado');
+});
+test('Desde un tejado se dibuja a la gente de la calle, y desde la calle a quien está en el borde', () => {
+ const mira = (ojo: [number, number, number], p: Punto, y: number, alto: boolean) => {
+  const c = new THREE.PerspectiveCamera(65, 1, 0.1, 600), v = new Visor();
+  c.position.set(...ojo); c.lookAt(p[0], y + 1, p[1]);
+  v.mirar(c, alto);
+  return v.ve(bajo, 1, { p, y }, 1 / 60);
+ };
+ assert.equal(mira([55, ARRIBA + 1.6, 51], ABAJO, BASE, true), true);
+ assert.equal(mira([55, ARRIBA + 1.6, 65], [55, 45], BASE, true), false, 'pegado a la fachada, no');
+ assert.equal(mira([55, BASE + 1.6, 35], BORDE, ARRIBA, false), true);
+ assert.equal(mira([55, BASE + 1.6, 35], CENTRO, ARRIBA, false), false);
+ assert.equal(mira([55, BASE + 1.6, 35], [55, 80], BASE, false), false, 'en la calle, como siempre');
+});
+
+test('La línea del borde: una sola malla, de punta a punta, que aparece y se va poco a poco', () => {
+ const x = new LineaBorde(), b = { a: [50, 60] as Punto, b: [50, 50] as Punto }, { malla } = x, fin = (u: number) => malla.localToWorld(new THREE.Vector3(u, 0, 0));
+ assert.equal(malla.visible, false);
+ assert.equal(x.poner(null, 0, 0.1, false), false);
+ assert.equal(x.poner(b, ARRIBA, 0.05, false), true, 'acaba de llegar al borde');
+ malla.updateMatrixWorld();
+ const material = malla.material as THREE.MeshBasicMaterial, asoma = material.opacity;
+ assert.ok(malla.visible && asoma > 0 && asoma < 1 && x.cambia);
+ for (const [u, p] of [[0, b.a], [1, b.b]] as const) assert.ok(fin(u).distanceTo(new THREE.Vector3(p[0], fin(u).y, p[1])) < 1e-6, `${u}`);
+ assert.ok(fin(0).y > ARRIBA && fin(0).y < ARRIBA + 0.05);
+ for (let k = 0; k < 20; k++) assert.equal(x.poner(b, ARRIBA, 0.05, false), false, 'el aire, una vez');
+ assert.ok(material.opacity === 1 && !x.cambia);
+ x.poner(null, ARRIBA, 0.05, false);
+ assert.ok(malla.visible && material.opacity < 1);
+ assert.equal(x.poner(b, ARRIBA, 0.05, false), false, 'sin haberse ido del todo no vuelve a sonar');
+ for (let k = 0; k < 20; k++) x.poner(null, ARRIBA, 0.05, false);
+ assert.equal(malla.visible, false);
+ assert.equal(x.poner({ a: [0, 0], b: [8, 6] }, 1, 0.05, false), true);
+ malla.updateMatrixWorld();
+ assert.ok(x.malla === malla && fin(1).distanceTo(new THREE.Vector3(8, fin(1).y, 6)) < 1e-6);
+});
+test('La línea del borde se pone a ras del tejado más alto de los dos que se tocan', () => {
+ assert.equal(alturaBorde(m, { a: [50, 60], b: [50, 50] }, ARRIBA), ARRIBA);
+ cerca(alturaBorde(m, { a: [60, 60], b: [60, 50] }, ARRIBA), BASE + 12.2);
+});
+test('La línea del borde, con «reducir movimiento», aparece y se va de golpe', () => {
+ const x = new LineaBorde(), b = { a: [50, 60] as Punto, b: [50, 50] as Punto }, material = x.malla.material as THREE.MeshBasicMaterial;
+ assert.equal(x.poner(b, ARRIBA, 0.01, true), true);
+ assert.ok(material.opacity === 1 && !x.cambia);
+ x.poner(null, ARRIBA, 0.01, true);
+ assert.ok(!x.malla.visible && !x.cambia);
 });
