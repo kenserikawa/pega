@@ -1,9 +1,9 @@
-// Las formas de la vida de la calle —árboles, bancos, papeleras, paradas, aparcabicis, fuentes, y los toldos,
-// banderolas y mesas de los locales— unidas en una sola geometría, con el color en cada vértice: un material y un dibujo por pasada.
+// Las formas de la vida de la calle —árboles, bancos, papeleras, paradas, aparcabicis, fuentes, motos aparcadas, contenedores, buzones,
+// kioscos, marquesinas, y los toldos, banderolas y mesas de los locales— unidas en una sola geometría, con el color en cada vértice: un material y un dibujo por pasada.
 // Sin WebGL (sirve en Node).
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { type DatosVida, type Local, type Orientado, type Talla, type TipoLocal, TOLDO, vidaVacia } from '../../datos/lib/vida.ts';
+import { type DatosVida, type Local, ORIENTADOS, type Orientado, PUNTOS, type Talla, type TipoLocal, TOLDO, vidaVacia } from '../../datos/lib/vida.ts';
 import { AJUSTES } from './ajustes.ts';
 import { azar, hash } from './casas.ts';
 import { claveTrozo } from './geometria.ts';
@@ -34,7 +34,10 @@ const SITIO = [1, 2, 3.5], LADEO = 0.2;
 /** Cuánto del bulto queda por debajo del final del tronco, lo que el tronco y los postes se hunden (por las cuestas) y el alcorque. */
 const SOLAPE = 0.2, HUNDIDO = 0.15, ALCORQUE = { radio: 0.6, sobre: 0.012 };
 /** Los radios con los que choca el cuerpo. El banco y el aparcabicis, que son largos, van en varios círculos en fila. */
-const CHOQUE = { tronco: 0.2, poste: 0.25, banco: { r: 0.35, en: [-0.6, 0, 0.6] }, bicis: { r: 0.3, en: [-0.5, 0.5] }, mesa: { r: 0.35, en: [-0.5, 0, 0.5] } };
+const CHOQUE = { tronco: 0.2, poste: 0.25, banco: { r: 0.35, en: [-0.6, 0, 0.6] }, bicis: { r: 0.3, en: [-0.5, 0.5] }, mesa: { r: 0.35, en: [-0.5, 0, 0.5] },
+ contenedor: { r: 0.55, en: [-0.25, 0.25] }, kiosco: { r: 0.95, en: [-0.3, 0.3] }, moto: { r: 0.3, en: [0], fondos: [-0.6, 0, 0.6] },
+ // De la marquesina, el panel del fondo y los dos postes: se puede entrar debajo.
+ panel: { r: 0.2, en: [-1.4, -1.05, -0.7, -0.35, 0, 0.35, 0.7, 1.05, 1.4], fondos: [-0.5] }, postes: { r: 0.1, en: [-1.5, 1.5], fondos: [0.5] } };
 /**
  * El toldo de un local, sobre la acera de su vano: de `pared` (donde nace, bajo la imposta y un dedo `dentro` de la pared para que
  * no se vea luz) a `borde`, con un `faldon` que cuelga hasta 2,5 m: lo más alto que llega un póster (ARRIBA, en pared.ts) o una
@@ -296,14 +299,74 @@ function mesa(o: Obra, m: Orientado, t: Terreno) {
  }
 }
 
+/** Una moto aparcada, de cara a su rumbo: dos ruedas con su tapacubos (todo en tinta se fundiría en una mancha), el motor, el depósito (de uno de tres tonos), el sillín y el manillar. */
+function moto(o: Obra, m: Orientado, t: Terreno) {
+ o.en(m.p[0], t.cota(m.p[0], m.p[1]), m.p[1], m.rumbo);
+ const c = [C.blanco, C.canto, C.sombra][Math.floor(suerte(m.p)() * 3)], R = 0.32, G = 0.06;
+ for (const z of [-0.66, 0.66]) {
+  o.pieza(tubo(8), C.tinta, [G, R, z], [R, 2 * G, R], 0, Math.PI / 2);
+  for (const l of [-1, 1]) {
+   o.pieza(tapa(8), C.tinta, [l * G, R, z], [R, 1, R], 0, (-l * Math.PI) / 2);
+   o.pieza(tapa(6), C.sombra, [l * (G + 0.01), R, z], [0.2, 1, 0.2], 0, (-l * Math.PI) / 2);
+  }
+ }
+ o.pieza(caja(), C.calzada, [0, 0.46, 0], [0.24, 0.34, 0.6]);
+ o.pieza(caja(), c, [0, 0.75, 0.16], [0.28, 0.26, 0.5]);
+ o.pieza(caja(), C.tinta, [0, 0.77, -0.38], [0.26, 0.1, 0.62]);
+ o.pieza(caja(), c, [0, 0.69, 0.66], [0.16, 0.05, 0.42]);
+ o.pieza(tubo(3), C.tinta, [0, R, 0.68], [0.04, 0.76, 0.04], 0, 0, -0.24);
+ o.pieza(caja(), C.tinta, [0, 1.05, 0.48], [0.64, 0.04, 0.04]);
+}
+
+/** Un contenedor de reciclaje: la cuba, la tapa y la boca, hacia la calle. */
+function contenedor(o: Obra, m: Orientado, t: Terreno, detalle: boolean) {
+ o.en(m.p[0], t.cota(m.p[0], m.p[1]), m.p[1], m.rumbo);
+ o.pieza(caja(), C.sombra, [0, (1.3 - HUNDIDO) / 2, 0], [1.46, 1.3 + HUNDIDO, 1.06]);
+ if (!detalle) return;
+ o.pieza(caja(), C.canto, [0, 1.36, 0], [1.5, 0.14, 1.1]);
+ o.cara(C.tinta, [-0.4, 0.95, 0.54], [0.4, 0.95, 0.54], [0.4, 1.13, 0.54], [-0.4, 1.13, 0.54]);
+}
+
+/** Un buzón de correos. En el azul del canto: el amarillo es de lo que informa del juego. */
+function buzon(o: Obra, m: Orientado, t: Terreno) {
+ o.en(m.p[0], t.cota(m.p[0], m.p[1]), m.p[1], m.rumbo);
+ o.pieza(tubo(8), C.canto, [0, -HUNDIDO, 0], [0.24, 1.15 + HUNDIDO, 0.24]);
+ o.pieza(tubo(8, 0.7), C.blanco, [0, 1.15, 0], [0.27, 0.16, 0.27]);
+ o.pieza(tapa(8), C.blanco, [0, 1.31, 0], [0.189, 1, 0.189]);
+ o.cara(C.tinta, [-0.13, 0.94, 0.245], [0.13, 0.94, 0.245], [0.13, 1, 0.245], [-0.13, 1, 0.245]);
+}
+
+/** Un kiosco cerrado: la caseta, el tejado, que sobresale, y la persiana echada, hacia la calle. */
+function kiosco(o: Obra, m: Orientado, t: Terreno, detalle: boolean) {
+ o.en(m.p[0], t.cota(m.p[0], m.p[1]), m.p[1], m.rumbo);
+ o.pieza(caja(), C.blanco, [0, (2.35 - HUNDIDO) / 2, 0], [2.3, 2.35 + HUNDIDO, 1.8]);
+ o.pieza(caja(), C.canto, [0, 2.44, 0], [2.6, 0.18, 2.1]);
+ if (!detalle) return;
+ o.cara(C.sombra, [-0.95, 0.85, 0.91], [0.95, 0.85, 0.91], [0.95, 2.1, 0.91], [-0.95, 2.1, 0.91]);
+ for (const y of [0.85, 1.25, 1.65, 2.05]) o.cara(C.tinta, [-0.95, y, 0.92], [0.95, y, 0.92], [0.95, y + 0.04, 0.92], [-0.95, y + 0.04, 0.92]);
+}
+
+/** La marquesina de una parada, abierta hacia la calle: el panel del fondo, el techo, dos postes y el banco. */
+function marquesina(o: Obra, m: Orientado, t: Terreno, detalle: boolean) {
+ o.en(m.p[0], t.cota(m.p[0], m.p[1]), m.p[1], m.rumbo);
+ o.pieza(caja(), C.sombra, [0, 1.25, -0.5], [3, 2.3, 0.05]);
+ o.pieza(caja(), C.canto, [0, 2.45, 0], [3.2, 0.1, 1.2]);
+ if (!detalle) return;
+ for (const x of [-1.5, 1.5]) for (const z of [-0.5, 0.5]) o.poste(C.tinta, x, z, 0.07, -HUNDIDO, 2.4);
+ o.pieza(caja(), C.blanco, [0, 0.45, -0.28], [1.8, 0.06, 0.38]);
+}
+
 /**
  * Todo lo de `d`, en una geometría sin índice con posición, normal, color y UV (casi todas a UV_BLANCO: solo llevan dibujo las
- * banderolas y los toldos a rayas). Sin `detalle` (lo que queda lejos): solo los árboles, con la misma copa, el tronco de tres
- * caras y sin alcorque.
+ * banderolas y los toldos a rayas). Sin `detalle` (lo que queda lejos): los árboles, con la misma copa, el tronco de tres
+ * caras y sin alcorque, y el bulto de lo más grande (contenedores, kioscos y marquesinas), para que no aparezca de golpe.
  */
 export function geometriaVida(d: DatosVida, t: Terreno, detalle = true): THREE.BufferGeometry {
  const o = new Obra();
  d.arboles.forEach((p, i) => arbol(o, p, d.tallas[i], t, detalle));
+ for (const m of d.contenedores) contenedor(o, m, t, detalle);
+ for (const m of d.kioscos) kiosco(o, m, t, detalle);
+ for (const m of d.marquesinas) marquesina(o, m, t, detalle);
  if (!detalle) return o.geometria();
  for (const b of d.bancos) banco(o, b, t);
  for (const p of d.papeleras) papelera(o, p, t);
@@ -312,16 +375,21 @@ export function geometriaVida(d: DatosVida, t: Terreno, detalle = true): THREE.B
  for (const p of d.fuentes) fuente(o, p, t);
  for (const l of d.locales) local(o, l, t);
  for (const m of d.mesas) mesa(o, m, t);
+ for (const m of d.motos) moto(o, m, t);
+ for (const m of d.buzones) buzon(o, m, t);
  return o.geometria();
 }
 
-/** Aquello con lo que choca el cuerpo, en el orden de las listas: troncos, bancos, papeleras, paradas, aparcabicis, fuentes y mesas. */
+/** Aquello con lo que choca el cuerpo, en el orden de las listas: troncos, bancos, papeleras, paradas, aparcabicis, fuentes, mesas y muebles grandes. */
 export function obstaculosVida(d: DatosVida): Obstaculo[] {
- // Lo largo va a lo ancho de hacia donde mira: en fila sobre su eje x, que con rumbo r es (cos r, −sin r).
- const fila = (o: Orientado, { r, en }: { r: number; en: number[] }) => en.map((x): Obstaculo => ({ p: [o.p[0] + x * Math.cos(o.rumbo), o.p[1] - x * Math.sin(o.rumbo) || 0], r }));
+ // Lo largo va a lo ancho de hacia donde mira: en fila sobre su eje x, que con rumbo r es (cos r, −sin r). `fondos`: a cuánto hacia delante, (sin r, cos r).
+ const fila = (o: Orientado, { r, en, fondos = [0] }: { r: number; en: number[]; fondos?: number[] }) =>
+  fondos.flatMap(z => en.map((x): Obstaculo => ({ p: [o.p[0] + x * Math.cos(o.rumbo) + z * Math.sin(o.rumbo), o.p[1] - x * Math.sin(o.rumbo) + z * Math.cos(o.rumbo) || 0], r })));
  const uno = (r: number) => (p: Punto): Obstaculo => ({ p, r });
  return [...d.arboles.map(uno(CHOQUE.tronco)), ...d.bancos.flatMap(b => fila(b, CHOQUE.banco)), ...d.papeleras.map(uno(CHOQUE.poste)),
-  ...d.buses.map(uno(CHOQUE.poste)), ...d.bicis.flatMap(b => fila(b, CHOQUE.bicis)), ...d.fuentes.map(uno(CHOQUE.poste)), ...d.mesas.flatMap(m => fila(m, CHOQUE.mesa))];
+  ...d.buses.map(uno(CHOQUE.poste)), ...d.bicis.flatMap(b => fila(b, CHOQUE.bicis)), ...d.fuentes.map(uno(CHOQUE.poste)), ...d.mesas.flatMap(m => fila(m, CHOQUE.mesa)),
+  ...d.motos.flatMap(m => fila(m, CHOQUE.moto)), ...d.contenedores.flatMap(m => fila(m, CHOQUE.contenedor)), ...d.buzones.map(m => uno(CHOQUE.poste)(m.p)),
+  ...d.kioscos.flatMap(m => fila(m, CHOQUE.kiosco)), ...d.marquesinas.flatMap(m => [...fila(m, CHOQUE.panel), ...fila(m, CHOQUE.postes)])];
 }
 
 export type TrozoVida = { caja: [Punto, Punto]; datos: DatosVida };
@@ -336,8 +404,8 @@ export function trocearVida(d: DatosVida, lado: number): TrozoVida[] {
   return t.datos;
  };
  d.arboles.forEach((p, i) => { const t = de(p); t.arboles.push(p); t.tallas.push(d.tallas[i]); });
- for (const k of ['bancos', 'bicis', 'mesas'] as const) for (const o of d[k]) de(o.p)[k].push(o);
- for (const k of ['papeleras', 'metros', 'buses', 'fuentes'] as const) for (const p of d[k]) de(p)[k].push(p);
+ for (const k of ORIENTADOS) for (const o of d[k]) de(o.p)[k].push(o);
+ for (const k of PUNTOS) for (const p of d[k]) de(p)[k].push(p);
  for (const l of d.locales) de(l.p).locales.push(l);
  return [...trozos.values()];
 }
@@ -346,8 +414,8 @@ export function trocearVida(d: DatosVida, lado: number): TrozoVida[] {
 export function filtrarVida(d: DatosVida, vale: (p: Punto) => boolean): DatosVida {
  const v = vidaVacia();
  d.arboles.forEach((p, i) => { if (vale(p)) { v.arboles.push(p); v.tallas.push(d.tallas[i]); } });
- for (const k of ['bancos', 'bicis', 'mesas'] as const) v[k] = d[k].filter(o => vale(o.p));
- for (const k of ['papeleras', 'metros', 'buses', 'fuentes'] as const) v[k] = d[k].filter(vale);
+ for (const k of ORIENTADOS) v[k] = d[k].filter(o => vale(o.p));
+ for (const k of PUNTOS) v[k] = d[k].filter(vale);
  v.locales = d.locales.filter(l => vale(l.p));
  return v;
 }
@@ -357,8 +425,8 @@ export function unirVida(partes: DatosVida[]): DatosVida {
  const v = vidaVacia();
  for (const d of partes) {
   v.arboles.push(...d.arboles); v.tallas.push(...d.tallas); v.locales.push(...d.locales);
-  for (const k of ['bancos', 'bicis', 'mesas'] as const) v[k].push(...d[k]);
-  for (const k of ['papeleras', 'metros', 'buses', 'fuentes'] as const) v[k].push(...d[k]);
+  for (const k of ORIENTADOS) v[k].push(...d[k]);
+  for (const k of PUNTOS) v[k].push(...d[k]);
  }
  return v;
 }

@@ -1,7 +1,7 @@
 // La vida de la calle en la web: los árboles, el mobiliario y los locales de OpenStreetMap, que vienen en un fichero aparte. Se pide
 // después de enseñar el barrio y, si no llega, se juega sin él. Se dibuja solo lo que rodea a quien anda, en dos mallas que se
 // rehacen cada pocos metros: la de cerca, que da sombra y lo lleva todo, y la de lejos, que no (el mapa de sombras no llega) y lleva
-// solo los árboles, con menos detalle: cinco dibujos por fotograma. Y las palomas, lo único que se mueve: una malla más, dos dibujos
+// solo los árboles y el bulto de lo más grande, con menos detalle: cinco dibujos por fotograma. Y las palomas, lo único que se mueve: una malla más, dos dibujos
 // cuando hay alguna.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';

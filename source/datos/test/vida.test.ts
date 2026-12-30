@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import proj4 from 'proj4';
 import { dentro } from '../lib/plano.ts';
 import type { Pegable, Punto, Utm, Zona } from '../lib/tipos.ts';
-import { compactarVida, type DatosVida, expandirVida, gradosARumbo, TOLDO, vidaVacia } from '../lib/vida.ts';
-import { type ElementoOsm, montarVida, REGLAS, toldosSeTocan, validarVida } from '../lib/montarVida.ts';
+import { compactarVida, type DatosVida, expandirVida, gradosARumbo, MUEBLES, TOLDO, vidaVacia } from '../lib/vida.ts';
+import { type ElementoOsm, HUELLAS, montarVida, REGLAS, toldosSeTocan, validarVida } from '../lib/montarVida.ts';
 import { casaDe, vanosDe } from '../../src/calle/casas.ts';
 import { fachadasACalle } from '../../src/calle/trazos.ts';
 import { caja4, edificio, farola } from '../../src/test/zonaPrueba.ts';
@@ -40,7 +40,8 @@ test('compactarVida y expandirVida: ida y vuelta sin perder nada', () => {
  const v: DatosVida = { ...vidaVacia(), arboles: [[12.3, -4.5], [12.3, 80], [300.1, 0]], tallas: [0, 2, 1], papeleras: [[1, 2]], metros: [[7, 7]], buses: [[0, 0]], fuentes: [[-3.2, 9.9]],
   bancos: [{ p: [10, 20], rumbo: gradosARumbo(0) }, { p: [10.5, 20.1], rumbo: gradosARumbo(271) }], bicis: [{ p: [5, 5], rumbo: gradosARumbo(180) }],
   locales: [{ p: [40, 10.1], rumbo: gradosARumbo(90), tipo: 'bar', terraza: true, ancho: 2.4 }, { p: [44.2, 10.1], rumbo: gradosARumbo(359), tipo: 'peluqueria', terraza: false, ancho: 1.8 }],
-  mesas: [{ p: [40, 11], rumbo: gradosARumbo(45) }] };
+  mesas: [{ p: [40, 11], rumbo: gradosARumbo(45) }], motos: [{ p: [1, 1], rumbo: 0 }, { p: [1.9, 1], rumbo: 0 }], contenedores: [{ p: [2, 2], rumbo: gradosARumbo(90) }],
+  buzones: [{ p: [3, 3], rumbo: 0 }], kioscos: [{ p: [4, 4], rumbo: gradosARumbo(12) }], marquesinas: [{ p: [5, 5], rumbo: gradosARumbo(200) }] };
  const c = compactarVida(v);
  assert.deepEqual(expandirVida(JSON.parse(JSON.stringify(c))), v);
  for (const fila of Object.values(c)) if (Array.isArray(fila)) assert.ok(fila.every(Number.isInteger), 'solo enteros: decímetros y grados');
@@ -163,6 +164,60 @@ test('validarVida: lo montado no tiene pegas; un árbol en una casa o fuera del 
  assert.ok(validarVida({ ...vida, tallas: [] }, ZONA).length >= 1, 'árboles sin talla');
  assert.equal(validarVida({ ...vida, papeleras: [[100.5, 60]] }, ZONA).length, 1, 'en el eje de la peatonal');
  assert.ok(validarVida({ ...vida, bancos: [{ p: [30, 8], rumbo: 0.5 }] }, ZONA).length >= 1, 'un rumbo que no es de grados enteros');
+});
+
+// —— Muebles grandes: motos, contenedores, buzones, kioscos y marquesinas ——
+
+const enSuHuella = (c: (typeof MUEBLES)[number], { p, rumbo }: { p: Punto; rumbo: number }) => HUELLAS[c].map(([x, z]): Punto => [p[0] + x * Math.cos(rumbo) + z * Math.sin(rumbo), p[1] - x * Math.sin(rumbo) + z * Math.cos(rumbo)]);
+
+test('un fichero de vida de antes de los muebles vale, sin ellos', () => {
+ const viejo = compactarVida({ ...vidaVacia(), papeleras: [[1, 2]] }) as Record<string, unknown>;
+ for (const c of MUEBLES) delete viejo[c];
+ assert.deepEqual(expandirVida(viejo), { ...vidaVacia(), papeleras: [[1, 2]] });
+ assert.throws(() => expandirVida({ ...viejo, motos: [1, 2] }), 'pero si los trae, enteros');
+});
+
+test('cada mueble grande va a su lista, mirando a la calle; un punto limpio o una parada sin marquesina, a ninguna', () => {
+ const { vida } = montar(nodo(20, 7, { amenity: 'recycling', recycling_type: 'container' }), nodo(26, 7, { amenity: 'post_box' }), nodo(34, 7, { shop: 'kiosk' }),
+  nodo(70, 7, { amenity: 'recycling', recycling_type: 'centre' }), nodo(76, 7, { highway: 'bus_stop', shelter: 'no' }));
+ assert.deepEqual([vida.contenedores, vida.buzones, vida.kioscos].map(l => l.map(x => x.p)), [[[20, 7]], [[26, 7]], [[34, 7]]]);
+ for (const x of [...vida.contenedores, ...vida.buzones, ...vida.kioscos]) assert.equal(x.rumbo, gradosARumbo(180), 'la calle está al norte');
+ assert.equal(vida.marquesinas.length, 0);
+ assert.equal(vida.locales.length, 0, 'un kiosco no es además un local de la fachada');
+ assert.deepEqual(validarVida(vida, ZONA), []);
+});
+
+test('un aparcamiento de motos se llena en batería: tantas como plazas, hasta seis', () => {
+ const xs = (capacity?: string) => montar(nodo(30, 7, { amenity: 'motorcycle_parking', ...(capacity ? { capacity } : {}) })).vida.motos.map(m => m.p[0]);
+ assert.deepEqual(xs('3'), [29.1, 30, 30.9]);
+ assert.equal(xs('18').length, REGLAS.motos.max);
+ assert.equal(xs().length, REGLAS.motos.max);
+});
+
+test('la marquesina va al lado del poste de su parada, que no se mueve', () => {
+ const { vida } = montar(nodo(35, 6, { highway: 'bus_stop', shelter: 'yes' }));
+ assert.deepEqual(vida.buses, [[35, 6]]);
+ assert.equal(vida.marquesinas.length, 1);
+ assert.ok(Math.abs(Math.abs(vida.marquesinas[0].p[0] - 35) - REGLAS.marquesina) < 1.6);
+ assert.deepEqual(validarVida(vida, ZONA), []);
+});
+
+test('un mueble cabe entero: ni un canto en la calzada, a menos de un metro de una pared o encima de otra cosa', () => {
+ // La acera empieza en z = 4 y la casa en z = 10: un contenedor pide su centro entre 4,55 y 8,45.
+ const { vida } = montar(nodo(55, 9.4, { amenity: 'recycling', recycling_type: 'container' }), nodo(20, 4.1, { shop: 'kiosk' }), arbol(34, 7), nodo(34.5, 7, { amenity: 'recycling', recycling_type: 'container' }));
+ assert.equal(vida.contenedores.length, 2);
+ for (const c of ['contenedores', 'kioscos'] as const) for (const x of vida[c]) for (const q of enSuHuella(c, x)) {
+  assert.ok(q[1] >= 4 && (q[0] < 49 || q[0] > 61 || q[1] <= 9 + 1e-9), `${c}: ${q}`);
+  assert.ok(lejos(q, vida.arboles[0]) >= REGLAS.junto - 1e-9);
+ }
+ assert.deepEqual(validarVida(vida, ZONA), []);
+ assert.equal(validarVida({ ...vidaVacia(), kioscos: [{ p: [20, 4.5], rumbo: gradosARumbo(180) }] }, ZONA).length, 1, 'con el centro en la acera y el canto en la calzada');
+});
+
+test('los muebles grandes no mueven lo que ya había', () => {
+ const antes = [arbol(30, 7), nodo(33, 7, { amenity: 'bench' })];
+ const a = montar(...antes).vida, b = montar(nodo(31, 7, { shop: 'kiosk' }), nodo(32, 7, { amenity: 'motorcycle_parking' }), ...antes).vida;
+ assert.deepEqual([b.arboles, b.bancos], [a.arboles, a.bancos]);
 });
 
 // —— Locales y terrazas ——
@@ -297,6 +352,7 @@ test('el fichero de vida publicado es válido para Malasaña y pesa poco', async
  assert.deepEqual(validarVida(vida, zona), []);
  assert.ok(vida.arboles.length > 1000, `${vida.arboles.length} árboles`);
  assert.ok(vida.bancos.length > 100 && vida.papeleras.length > 100);
+ assert.ok(vida.motos.length > 100 && MUEBLES.every(c => vida[c].length > 0), 'y los muebles grandes');
  for (const p of vida.arboles) assert.ok(dentro(p, zona.limite));
  assert.equal(vida.tallas.length, vida.arboles.length);
  const porTalla = [0, 1, 2].map(t => vida.tallas.filter(x => x === t).length);

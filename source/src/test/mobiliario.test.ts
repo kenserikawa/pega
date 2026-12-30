@@ -282,3 +282,32 @@ test('obstaculosVida: cada mesa, con sus sillas, tres círculos en fila a lo lar
  assert.deepEqual(o.slice(11).map(x => Math.round((x.p[0] - 100) * 10) / 10).sort((a, b) => a - b), [-0.5, 0, 0.5]);
  assert.equal(obstaculosVida(con({ locales: [BAR] })).length, 0, 'un toldo no estorba: queda por encima');
 });
+
+const EN = { p: [40, 20] as Punto, rumbo: ESTE };
+const GRANDES: [Partial<DatosVida>, number, number, number][] = [[{ motos: [EN] }, 156, 1.2, 3], [{ contenedores: [EN] }, 26, 1.5, 2], [{ buzones: [EN] }, 42, 1.4, 1], [{ kioscos: [EN] }, 34, 2.6, 2], [{ marquesinas: [EN] }, 68, 2.6, 11]];
+test('geometriaVida: los muebles grandes cuestan pocos triángulos, van con la paleta, apoyan en el suelo y chocan', () => {
+ const cuesta: Terreno = { llano: false, cota: (x, z) => 3 + 0.06 * x - 0.02 * z, base: () => 0 }, suelo = cuesta.cota(40, 20), paleta = [BLANCO, SOMBRA, CALZADA, TINTA, CANTO];
+ for (const [d, tope, alto, choques] of GRANDES) {
+  const que = Object.keys(d)[0], g = geometriaVida(con(d), cuesta), c = caja(g), col = g.getAttribute('color'), nor = g.getAttribute('normal');
+  assert.ok(triangulos(g) <= tope, `${que}: ${triangulos(g)} triángulos`);
+  assert.ok(c.min.y <= suelo + 0.02 && c.min.y >= suelo - 0.3 && c.max.y <= suelo + alto, `${que}: de ${c.min.y - suelo} a ${c.max.y - suelo}`);
+  for (let i = 0; i < col.count; i++) assert.ok(paleta.some(h => esColor(col, i, h)) && Math.abs(Math.hypot(nor.getX(i), nor.getY(i), nor.getZ(i)) - 1) < 1e-4, `${que}: vértice ${i}`);
+  assert.equal(obstaculosVida(con(d)).length, choques, que);
+  // Lo que choca no sale más de un palmo de lo que se ve.
+  for (const o of obstaculosVida(con(d))) assert.ok(o.p[0] - o.r > c.min.x - 0.2 && o.p[0] + o.r < c.max.x + 0.2 && o.p[1] - o.r > c.min.z - 0.2 && o.p[1] + o.r < c.max.z + 0.2, que);
+ }
+});
+
+test('una moto mira a su rumbo y debajo de una marquesina se puede estar', () => {
+ const c = caja(geometriaVida(con({ motos: [EN] }), LLANO));
+ assert.ok(c.max.x - c.min.x > 1.8 && c.max.z - c.min.z < 0.8, 'al este: larga en x');
+ const o = obstaculosVida(con({ marquesinas: [{ p: [0, 0], rumbo: 0 }] }));
+ assert.ok(o.every(x => Math.hypot(x.p[0], x.p[1] - 0.2) > x.r + 0.3), 'hay sitio en medio');
+ assert.ok(o.filter(x => x.r === 0.2).every(x => x.p[1] < 0), 'el panel, detrás de quien espera mirando a la calle');
+});
+
+test('de lejos, de los muebles solo se ve el bulto de los más grandes', () => {
+ const n = (d: Partial<DatosVida>) => triangulos(geometriaVida(con(d), LLANO, false));
+ assert.deepEqual([n({ motos: [EN] }), n({ buzones: [EN] })], [0, 0]);
+ assert.deepEqual([n({ contenedores: [EN] }), n({ kioscos: [EN] }), n({ marquesinas: [EN] })], [12, 24, 24]);
+});

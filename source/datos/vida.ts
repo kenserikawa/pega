@@ -14,7 +14,7 @@ const BBOX = '40.4193,-3.7170,40.4313,-3.6998'; // la misma caja que descargar.t
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
 const CONSULTA = `[out:json][timeout:120];
 ( node["natural"="tree"](${BBOX});
-  nwr["amenity"~"^(bench|waste_basket|bicycle_parking|bicycle_rental|drinking_water|fountain|bar|pub|cafe|ice_cream|restaurant|fast_food|pharmacy)$"](${BBOX});
+  nwr["amenity"~"^(bench|waste_basket|bicycle_parking|bicycle_rental|drinking_water|fountain|motorcycle_parking|recycling|post_box|bar|pub|cafe|ice_cream|restaurant|fast_food|pharmacy)$"](${BBOX});
   node["railway"="subway_entrance"](${BBOX}); node["highway"="bus_stop"](${BBOX});
   nwr["shop"](${BBOX}); );
 out tags center qt;`;

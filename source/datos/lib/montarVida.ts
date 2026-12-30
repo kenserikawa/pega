@@ -5,11 +5,14 @@ import type { Punto, Zona } from './tipos.ts';
 import { aLocal, lonLatAUtm } from './geo.ts';
 import { angulo, dentro, distanciaASegmento, r1 } from './plano.ts';
 import { type Vano, vanosDe } from '../../src/calle/casas.ts';
+import { FUENTES } from '../../src/calle/fuentes.ts';
+import { obstaculosBocas } from '../../src/calle/metro.ts';
+import { MONUMENTOS, obstaculosMonumentos, pisaMonumento } from '../../src/calle/monumentos.ts';
 import { crearMundo, libre, type Mundo, sobreCalzada, vistaLibre } from '../../src/calle/mundo.ts';
 import { tipoDeLocal } from '../../src/calle/pictogramas.ts';
 import { sitiosCarteles } from '../../src/calle/rotulos.ts';
 import { fachadasACalle } from '../../src/calle/trazos.ts';
-import { type DatosVida, gradosARumbo, type Local, type Orientado, rumboAGrados, type Talla, type TipoLocal, TOLDO, vidaVacia } from './vida.ts';
+import { type DatosVida, gradosARumbo, type Local, type Mueble, MUEBLES, type Orientado, rumboAGrados, type Talla, type TipoLocal, TOLDO, vidaVacia } from './vida.ts';
 
 export type ElementoOsm = { type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
 
@@ -21,10 +24,20 @@ export type ElementoOsm = { type: string; id: number; lat?: number; lon?: number
  * (con menos, pequeño), para que la copa no se meta en los balcones. `cartel`: del centro de un vano a un cartel de calle o a una
  * señal de pared, para que la banderola no los tape. `toldos`: lo que queda libre entre dos toldos, y entre un toldo y un poste.
  * `mesas`: cuántas saca una terraza, a cuánto de la pared, cada cuánto a lo largo de ella, hasta dónde tiene que seguir la acera
- * para que se pueda pasar, y lo que dejan libre ante un portal.
+ * para que se pueda pasar, y lo que dejan libre ante un portal. `motos`: cada cuánto van en su aparcamiento y cuántas se ponen como mucho.
+ * `marquesina`: del poste de la parada al centro de su marquesina, a lo largo de la calle.
  */
 export const REGLAS = { aLaAcera: 1.5, pared: 1, poste: 0.8, junto: 0.8, ejePeatonal: 1.5, vista: 80, vano: 12, tallas: [2, 3.5] as [number, number],
- cartel: 1.2, toldos: 0.2, mesas: { n: 3, pared: 0.8, cada: 1.8, paso: 2.3, portal: 1.2 } };
+ cartel: 1.2, toldos: 0.2, mesas: { n: 3, pared: 0.8, cada: 1.8, paso: 2.3, portal: 1.2 }, motos: { cada: 0.9, max: 6 }, marquesina: 2.5 };
+
+/** Los puntos de cada mueble que tienen que caber, [a lo largo de la calle, hacia ella] desde su centro: así deja el mismo paso que lo pequeño, pero contado desde su borde. */
+export const HUELLAS: Record<Mueble, Punto[]> = {
+ motos: [[0, 0], [0, 0.9], [0, -0.9]],
+ contenedores: [[0, 0], [-0.75, 0.55], [0.75, 0.55], [-0.75, -0.55], [0.75, -0.55]],
+ buzones: [[0, 0]],
+ kioscos: [[0, 0], [-1.2, 0.95], [1.2, 0.95], [-1.2, -0.95], [1.2, -0.95]],
+ marquesinas: [[0, 0], [-1.6, 0.6], [1.6, 0.6], [-1.6, -0.6], [1.6, -0.6]],
+};
 
 const CLASES = ['arboles', 'bancos', 'papeleras', 'metros', 'buses', 'bicis', 'fuentes'] as const;
 type Clase = (typeof CLASES)[number];
@@ -41,6 +54,18 @@ function claseDe(t: Record<string, string>): Clase | null {
   case 'waste_basket': return 'papeleras';
   case 'bicycle_parking': case 'bicycle_rental': return 'bicis';
   case 'drinking_water': case 'fountain': return 'fuentes';
+ }
+ return null;
+}
+
+/** Qué mueble grande sale de unas etiquetas. Los contenedores, solo los de la calle; de las paradas, las que tienen marquesina. */
+function muebleDe(t: Record<string, string>): Mueble | null {
+ if (t.highway === 'bus_stop') return t.shelter === 'yes' ? 'marquesinas' : null;
+ if (t.shop === 'kiosk') return 'kioscos';
+ switch (t.amenity) {
+  case 'motorcycle_parking': return 'motos';
+  case 'recycling': return t.recycling_type === 'container' ? 'contenedores' : null;
+  case 'post_box': return 'buzones';
  }
  return null;
 }
@@ -100,7 +125,15 @@ function sitios(zona: Zona) {
  const acera = (p: Punto) => dentro(p, zona.limite) && libre(mundo, p) && !sobreCalzada(mundo, p);
  const ocupado = (p: Punto) => puestos.en(p).some(q => lejos(p, q) < REGLAS.junto - 1e-9);
  const ocupar = (p: Punto) => puestos.poner(p[0] - margen, p[1] - margen, p[0] + margen, p[1] + margen, p);
- return { pega, aLaVista, ocupado, ocupar, calles, talla, acera, mundo };
+ // Los monumentos y las bocas de metro no están en la zona: los pone la web.
+ const fijos = zona.id === 'malasana' ? [...obstaculosMonumentos([...MONUMENTOS, ...FUENTES]), ...obstaculosBocas()] : [];
+ const huella = (c: Mueble, { p, rumbo }: Orientado) => HUELLAS[c].map(([x, z]): Punto => [p[0] + x * Math.cos(rumbo) + z * Math.sin(rumbo), p[1] - x * Math.sin(rumbo) + z * Math.cos(rumbo)]);
+ /** Lo mismo que `pega`, para un mueble entero. */
+ const pegaMueble = (c: Mueble, o: Orientado): string | null => {
+  for (const q of huella(c, o)) { const r = pega(q) ?? (pisaMonumento(fijos, q, REGLAS.junto) ? 'encima de un monumento o de una boca de metro' : null); if (r) return r; }
+  return null;
+ };
+ return { huella, pegaMueble, pega, aLaVista, ocupado, ocupar, calles, talla, acera, mundo };
 }
 
 /** Hacia dónde mira un banco: lo que diga su etiqueta `direction` (grados desde el norte, o un punto cardinal) o, si no, la calle. */
@@ -108,6 +141,13 @@ function rumboDe(t: Record<string, string>, p: Punto, calle: Punto | undefined):
  const d = t.direction === undefined ? NaN : CARDINALES[t.direction.toUpperCase()] ?? Number(t.direction);
  if (Number.isFinite(d)) return gradosARumbo(rumboAGrados(gradosARumbo(180 - d)));
  return calle && (calle[0] !== p[0] || calle[1] !== p[1]) ? gradosARumbo(rumboAGrados(angulo(calle[0] - p[0], calle[1] - p[1]))) : 0;
+}
+
+/** Los sitios que se prueban para algo que va en p: ahí mismo y, si no, alrededor, hasta REGLAS.aLaAcera. */
+function* alrededor(p: Punto): Generator<Punto> {
+ yield p;
+ for (let r = 0.3; r <= REGLAS.aLaAcera + 1e-9; r += 0.3)
+  for (let k = 0; k < 12; k++) { const a = (k / 12) * 2 * Math.PI; yield [r1(p[0] + Math.cos(a) * r), r1(p[1] + Math.sin(a) * r)]; }
 }
 
 const porSitio = (a: Punto, b: Punto) => a[0] - b[0] || a[1] - b[1];
@@ -174,12 +214,14 @@ function vanosLibres(zona: Zona, mundo: Mundo): VanoLibre[] {
  * Lo que OSM trae de fuera del límite del barrio no cuenta como quitado: va en `fuera`.
  */
 export function montarVida(osm: { elements: ElementoOsm[] }, zona: Zona): { vida: DatosVida; quitados: Record<string, number>; fuera: Record<string, number> } {
- const s = sitios(zona), vida = vidaVacia(), ceros = () => Object.fromEntries([...CLASES, 'locales'].map(c => [c, 0])), quitados: Record<string, number> = ceros(), fuera: Record<string, number> = ceros();
+ const s = sitios(zona), vida = vidaVacia(), ceros = () => Object.fromEntries([...CLASES, 'locales', ...MUEBLES].map(c => [c, 0])), quitados: Record<string, number> = ceros(), fuera: Record<string, number> = ceros();
  const cosas: { clase: Clase; p: Punto; id: number; tags: Record<string, string> }[] = [];
+ const muebles: { clase: Mueble; p: Punto; id: number; tags: Record<string, string> }[] = [];
  const comercios: { tipo: TipoLocal; p: Punto; id: number; terraza: boolean }[] = [];
  for (const e of osm.elements) {
-  const tags = e.tags ?? {}, clase = claseDe(tags), tipo = clase ? null : tipoDeLocal(tags), lon = e.lon ?? e.center?.lon, lat = e.lat ?? e.center?.lat;
+  const tags = e.tags ?? {}, clase = claseDe(tags), mueble = muebleDe(tags), tipo = clase || mueble ? null : tipoDeLocal(tags), lon = e.lon ?? e.center?.lon, lat = e.lat ?? e.center?.lat;
   if (lon === undefined || lat === undefined) continue;
+  if (mueble) muebles.push({ clase: mueble, p: aLocal(lonLatAUtm(lon, lat), zona.origen), id: e.id, tags });
   if (clase) cosas.push({ clase, p: aLocal(lonLatAUtm(lon, lat), zona.origen), id: e.id, tags });
   // Solo saca mesas quien sirve: una librería con sillas a la puerta no es una terraza.
   else if (tipo) comercios.push({ tipo, p: aLocal(lonLatAUtm(lon, lat), zona.origen), id: e.id, terraza: TERRAZAS.has(tipo) && tags.outdoor_seating !== undefined && tags.outdoor_seating !== 'no' });
@@ -190,15 +232,7 @@ export function montarVida(osm: { elements: ElementoOsm[] }, zona: Zona): { vida
  for (const { clase, p, tags } of cosas) {
   if (!dentro(p, zona.limite)) { fuera[clase]++; continue; }
   let sitio: Punto | null = null;
-  if (!s.ocupado(p)) {
-   if (cabe(p)) sitio = p;
-   else
-    busca: for (let r = 0.3; r <= REGLAS.aLaAcera + 1e-9; r += 0.3)
-     for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * 2 * Math.PI, q: Punto = [r1(p[0] + Math.cos(a) * r), r1(p[1] + Math.sin(a) * r)];
-      if (cabe(q)) { sitio = q; break busca; }
-     }
-  }
+  if (!s.ocupado(p)) for (const q of alrededor(p)) if (cabe(q)) { sitio = q; break; }
   if (!sitio) { quitados[clase]++; continue; }
   s.ocupar(sitio);
   if (ORIENTADAS.has(clase)) (vida[clase] as Orientado[]).push({ p: sitio, rumbo: rumboDe(tags, sitio, s.calles(sitio)[0]?.q) });
@@ -239,25 +273,51 @@ export function montarVida(osm: { elements: ElementoOsm[] }, zona: Zona): { vida
   }
  }
  vida.mesas.sort((x, y) => porSitio(x.p, y.p));
+ montarMuebles(muebles, s, zona, vida, quitados, fuera);
  return { vida, quitados, fuera };
+}
+
+/** Los muebles grandes, los últimos: caben donde dejan sitio los demás, y lo que ya había no se mueve por ellos. */
+function montarMuebles(muebles: { clase: Mueble; p: Punto; id: number; tags: Record<string, string> }[], s: ReturnType<typeof sitios>, zona: Zona, vida: DatosVida, quitados: Record<string, number>, fuera: Record<string, number>) {
+ muebles.sort((a, b) => MUEBLES.indexOf(a.clase) - MUEBLES.indexOf(b.clase) || porSitio(a.p, b.p) || a.id - b.id);
+ for (const { clase, p, tags } of muebles) {
+  if (!dentro(p, zona.limite)) { fuera[clase]++; continue; }
+  const mirando = (q: Punto): Orientado => ({ p: q, rumbo: rumboDe({}, q, s.calles(q)[0]?.q) });
+  const cabe = (o: Orientado) => !s.pegaMueble(clase, o) && !s.huella(clase, o).some(s.ocupado) && s.aLaVista(o.p);
+  const poner = (o: Orientado) => { s.huella(clase, o).forEach(s.ocupar); vida[clase].push(o); };
+  // A lo largo de la calle desde `o`, `d` metros.
+  const alLado = (o: Orientado, d: number): Orientado => ({ p: [r1(o.p[0] + d * Math.cos(o.rumbo)), r1(o.p[1] - d * Math.sin(o.rumbo))], rumbo: o.rumbo });
+  const desde = clase === 'marquesinas' ? [1, -1].map(l => alLado(mirando(p), l * REGLAS.marquesina).p) : [p];
+  let primero: Orientado | null = null;
+  busca: for (const d of desde) for (const q of alrededor(d)) { const o = mirando(q); if (cabe(o)) { primero = o; break busca; } }
+  if (!primero) { quitados[clase]++; continue; }
+  poner(primero);
+  if (clase !== 'motos') continue;
+  // El aparcamiento, en batería: tantas como plazas tenga, hasta REGLAS.motos.max, mientras quepan.
+  const plazas = Math.min(Number(tags.capacity) || REGLAS.motos.max, REGLAS.motos.max);
+  for (let k = 1; k < plazas; k++) { const o = alLado(primero, (k % 2 ? 1 : -1) * Math.ceil(k / 2) * REGLAS.motos.cada); if (cabe(o)) poner(o); }
+ }
+ for (const c of MUEBLES) vida[c].sort((x, y) => porSitio(x.p, y.p));
 }
 
 /** Las pegas de un fichero de vida para una zona (ninguna si está bien): una por cada cosa mal puesta. */
 export function validarVida(v: DatosVida, zona: Zona): string[] {
  const s = sitios(zona), pegas: string[] = [];
- const mirar = (clase: string, lista: (Punto | Orientado)[], conPared: boolean) => {
+ const mirar = (clase: string, lista: (Punto | Orientado)[], pegaDe: (x: Punto | Orientado) => string | null) => {
   lista.forEach((x, i) => {
    const p = Array.isArray(x) ? x : x.p, donde = `${clase}[${i}] en ${p[0]}, ${p[1]}`;
-   const pega = s.pega(p, conPared)
+   const pega = pegaDe(x)
     ?? (!Array.isArray(x) && x.rumbo !== gradosARumbo(rumboAGrados(x.rumbo)) ? 'con un rumbo que no es de grados enteros' : null)
     ?? (i > 0 && porSitio(Array.isArray(lista[i - 1]) ? lista[i - 1] as Punto : (lista[i - 1] as Orientado).p, p) > 0 ? 'desordenado' : null);
    if (pega) pegas.push(`${donde}: ${pega}`);
   });
  };
- for (const c of CLASES) mirar(c, v[c], true);
+ const sitioDe = (x: Punto | Orientado) => (Array.isArray(x) ? x : x.p);
+ for (const c of CLASES) mirar(c, v[c], x => s.pega(sitioDe(x)));
+ for (const c of MUEBLES) mirar(c, v[c], x => s.pegaMueble(c, x as Orientado));
  if (v.tallas.length !== v.arboles.length) pegas.push(`hay ${v.arboles.length} árboles y ${v.tallas.length} tallas`);
  else v.arboles.forEach((p, i) => { if (v.tallas[i] > s.talla(p)) pegas.push(`arboles[${i}] en ${p[0]}, ${p[1]}: de talla ${v.tallas[i]} donde solo cabe la ${s.talla(p)}`); });
- mirar('mesas', v.mesas, false);
+ mirar('mesas', v.mesas, x => s.pega(sitioDe(x), false));
  // Los locales: cada uno en un vano comercial libre de las fachadas de hoy, mirando hacia fuera, con un toldo que quepa y no toque a otro.
  const vanos = new Map(vanosLibres(zona, s.mundo).map(x => [claveVano(x.p), x])), toldos = rejilla<Local>(10), alcance = TOLDO.ancho + TOLDO.vuelo;
  v.locales.forEach((l, i) => {
