@@ -2,7 +2,7 @@
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
-import { alturaPiso, clave, edificioBajo, edificiosAlrededor, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, sitioDePie } from './mundo.ts';
+import { alturaPiso, clave, edificioBajo, edificiosAlrededor, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie } from './mundo.ts';
 import { buscarAndando } from './patrulla.ts';
 
 const V = AJUSTES.vertical;
@@ -54,18 +54,20 @@ const sabidas = new WeakMap<Mundo, Map<number, boolean>>();
 /** De lado a lado de una pared hay más de lo que mide un cuadro en diagonal: no mezcla un patio con la calle. */
 const cuadro = (p: Punto) => clave(Math.round(p[0] / CUADRO), Math.round(p[1] / CUADRO));
 
-/** ¿Se llega andando a una acera desde p, a pie de calle? De un patio cerrado, no; de un recinto con rejas, tampoco. */
+/** ¿Se llega andando a una acera desde p, a pie de calle? De un patio cerrado, no; de un recinto con rejas, sí: se trepan. */
 export function conSalida(m: Mundo, p: Punto): boolean {
  const de = sitioDePie(m, p); // pegado a una pared no se cabe: se empieza donde quedaría el cuerpo
- if (!libre(m, de) || Math.hypot(de[0] - p[0], de[1] - p[1]) > A_MANO || recintoEn(m, de) !== null) return false;
+ if (!libre(m, de) || Math.hypot(de[0] - p[0], de[1] - p[1]) > A_MANO) return false;
  let sabe = sabidas.get(m);
  if (!sabe) sabidas.set(m, sabe = new Map());
  const ya = sabe.get(cuadro(de)), vistos: Punto[] = [];
  if (ya !== undefined) return ya;
- const g = buscarAndando(m, de, ANDANDO, q => { vistos.push(q); return sabe.get(cuadro(q)) ?? !puntosDeAcera(m, q, 0).next().done; }, undefined, q => libre(m, q) && recintoEn(m, q) === null);
+ // De un recinto ya se sabe por dónde queda la calle: se busca hacia allí.
+ const calle = salidaDe(m, de), falta = (q: Punto) => (calle ? Math.hypot(q[0] - calle[0], q[1] - calle[1]) : 0);
+ const g = buscarAndando(m, de, ANDANDO, q => { vistos.push(q); return sabe.get(cuadro(q)) ?? !puntosDeAcera(m, q, 0).next().done; }, falta, q => libre(m, q, false));
  let r = g.next();
  while (!r.done) r = g.next();
- for (const q of r.value ? r.value.camino : vistos) sabe.set(cuadro(q), !!r.value);
+ for (const q of vistos) sabe.set(cuadro(q), !!r.value);
  return !!r.value;
 }
 

@@ -2,10 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
+import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { CORRER, crearJugador, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
-import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, sobreCalzada } from '../calle/mundo.ts';
+import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada } from '../calle/mundo.ts';
 import { bordeCerca, conSalida, mortal } from '../calle/vertical.ts';
 import { MUROS } from '../calle/soportes.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
@@ -259,6 +260,18 @@ test('conSalida: de un patio cerrado no se sale; abierto, sí', () => {
  assert.equal(conSalida(abierto, [35, 120]), true);
  assert.equal(conSalida(cerrado, [35, 140]), true);
  assert.equal(conSalida(cerrado, [19.99, 120]), true);
+});
+test('conSalida: de un recinto cerrado solo por rejas se sale, trepando; de un patio cerrado por edificios, no', () => {
+ const planta4 = planta(20, 130, 50, 145), rejas = planta4.slice(1).map((b, k) => [planta4[k], b] as [Punto, Punto]);
+ // En casillas de medio metro: x de 20 a 50 y z de 130 a 145.
+ const recinto: Recinto = { x0: 40, z0: 260, filas: Array.from({ length: 31 }, () => [0, 60]), salidas: [[35, 147]], m2: 450 };
+ const w = crearMundo({ ...ZONA, edificios: [U] }, rejas, [recinto]);
+ assert.equal(recintoEn(w, [35, 138]), 0);
+ assert.equal(conSalida(w, [35, 138]), true, 'dentro del recinto');
+ assert.equal(conSalida(w, [35, 120]), true, 'en el patio, que da al recinto');
+ assert.ok(Math.abs(hastaCaer(w, encima(w, [28, 120], ARRIBA), ir([1, 0])).j.caida! - 12) < 0.01, 'y se puede caer');
+ const tapado = crearMundo({ ...ZONA, edificios: [U, caja4('tapa', 20, 130, 50, 135, 12)] }, [[[30, 120], [40, 120]]]);
+ assert.equal(conSalida(tapado, [35, 115]), false, 'una reja dentro del patio no abre nada');
 });
 test('Al patio sin salida no se cae: el cuerpo se queda en el borde, y a lo largo de él se anda', () => {
  for (const saltar of [false, true]) for (const corre of [false, true]) {
