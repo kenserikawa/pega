@@ -6,8 +6,11 @@ import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { alcance, camaraDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, hombroAlero, ladoLibre, opacidad } from '../calle/camara.ts';
-import { Cornisas, Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
+import { alcance, camaraDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, encuadreColgado, hombroAlero, hombroPared, ladoLibre, opacidad } from '../calle/camara.ts';
+import { corteDe, despejeEn } from '../calle/despeje.ts';
+import { Entrada } from '../calle/entrada.ts';
+import { aPieDeCalle } from '../calle/piezas.ts';
+import { Cabo, Cornisas, Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
 import { AMARILLO } from '../calle/paleta.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
 import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, cabeCamara, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, puntoDeAcera, RADIO_POSTE, recintoEn, sobreCalzada, sobreLaCalle, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
@@ -15,12 +18,12 @@ import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
 import { fotoPolicia } from '../calle/red/fotoPolicia.ts';
 import { NOMBRES, type Puntos, Trapo } from '../calle/trapo.ts';
-import { pieDe, type Tramo, tramos } from '../calle/pared.ts';
+import { MARGEN, pieDe, type Tramo, tramos } from '../calle/pared.ts';
 import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, colgar, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, altoNivel, type Colgado, colgar, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, ordenCuerda, paradoEnNivel, pasoColgado, teclaCuerda, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
 import { crearCarriles, Trafico } from '../calle/trafico.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
@@ -29,9 +32,9 @@ import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { caja4 as planta, edificio, farola, ZONA_PRUEBA } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
 import { escribirRuta, GESTOS, leerRuta } from '../comun/recorrido.ts';
-import { medidas, type Pieza } from '../calle/graffiti.ts';
+import { cambiarGraffiti, conTrazo, leerGraffiti, medidas, type Pieza, SIN_PIEZAS } from '../calle/graffiti.ts';
 import { quePintar } from '../calle/intento.ts';
-import { zonaParaBoceto, zonaParaPintar } from '../calle/zonas.ts';
+import { puestoParaPintar, zonaParaBoceto, zonaParaPintar } from '../calle/zonas.ts';
 
 const BASE = 5; // el terreno, plano pero no a cero: los tejados se cuentan desde él
 const caja4 = (id: string, x0: number, z0: number, x1: number, z1: number, altura: number): Edificio =>
@@ -1618,6 +1621,12 @@ test('anclajeAMano: sobre una fachada en la que no cabe ni un nivel, no', () => 
  assert.equal(nivelesDe(alSur(w, e), 5), 0);
  assert.equal(asomado(w, e), null);
 });
+test('anclajeAMano: donde no cabe la zona de pintar más pequeña no hay anclaje', () => {
+ const ancho = (w: number) => { const e = caja4('estrecho', 50, 50, 50 + w, 60, 16), m = crearMundo({ ...ZONA, edificios: [e] }); return asomado(m, e, w / 2); };
+ const minimo = AJUSTES.zona.ancho + 2 * MARGEN;
+ assert.equal(ancho(minimo - 0.05), null);
+ assert.ok(ancho(minimo + 0.01));
+});
 test('anclajeAMano: en la franja de una escalera no; a un lado, sí', () => {
  const { w, t } = conEscalera(), e = casa('alto', 16), medio = AJUSTES.vertical.anchoEscalera / 2;
  const en = (s: number) => anclajeAMano(w, enTramo(t, s, -0.6), BASE + 16, HACIA_SUR);
@@ -1630,7 +1639,9 @@ test('anclajeAMano: sobre un alero no', () => {
  const e = casa('alto', 16), w = crearMundo({ ...ZONA, edificios: [e] });
  ponerAleros(w, tramos(e, w.terreno), [{ edificio: 'alto', tramo: alSur(w, e).indice, s0: 3, s1: 7, y: 9.6 }]);
  for (const s of [3, 5, 7]) assert.equal(asomado(w, e, s), null, `${s}`);
- assert.ok(asomado(w, e, 1.5));
+ // El alero se alarga 0,4 m, hasta 2,6: el cuerpo tampoco puede rozarlo.
+ for (const s of [2.3, 7.7]) assert.equal(asomado(w, e, s), null, `el cuerpo lo roza en ${s}`);
+ for (const s of [1.5, 2.1, 7.9]) assert.ok(asomado(w, e, s), `${s}`);
  // Y estando en el alero tampoco: no es un tejado.
  assert.equal(anclajeAMano(w, enTramo(alSur(w, e), 5, 0.3), BASE + 9.6, HACIA_SUR), null);
 });
@@ -1716,8 +1727,10 @@ for (const [nombre, id, indice] of [['llana', 'catastro:0052404VK4705C_part7', 7
   assert.ok(typeof z !== 'string', `nivel ${k}: ${z}`);
   assert.deepEqual([z.sitio.tramo.edificio, z.sitio.tramo.indice], [id, indice], `nivel ${k}`);
   assert.ok(Math.abs(z.sitio.s - a.s) <= z.sitio.ancho! / 2, `nivel ${k}: ${z.sitio.s} y ${a.s}`);
-  // El borde de abajo de la zona, a 0,5 m de los pies (más lo que suba o baje la acera si la zona se corre).
-  cerca(pieDe(t, z.sitio.s) + z.sitio.y - z.sitio.alto! / 2 - (r.y + pieDe(t, z.sitio.s) - pieDe(t, s)), AJUSTES.zona.abajo);
+  // Al pintar se pone a la altura de la zona: su borde de abajo queda a 0,5 m de los pies, y para eso el cuerpo sube o baja poco.
+  const y = altoNivel(t, z.sitio.s, k);
+  cerca(pieDe(t, z.sitio.s) + z.sitio.y - z.sitio.alto! / 2 - y, AJUSTES.zona.abajo);
+  assert.ok(Math.abs(y - r.y) <= 0.25, `nivel ${k}: ${y - r.y} m`);
   if (k) r = moverRapel(r, -1).r;
  }
 });
@@ -1735,4 +1748,137 @@ test('Cámara en la caída: hombroAlero solo actúa con los pies a un salto del 
  assert.ok(en(alto) && en(alto + 0.81), 'quieto y saltando');
  assert.equal(en(alto + 4), null, 'cayendo desde el tejado');
  assert.equal(en(alto + AJUSTES.vertical.sobreAlero + 0.05), null);
+});
+
+// ---------- colgado: la cuerda, lo que se guarda y quién te coge ----------
+
+const engancha = () => engancharse(W16, asomado(W16, ALTO16)!, enTramo(alSur(W16, ALTO16), 5, -0.6));
+/** Avanza a pasos de 0,05 s hasta que se pare. */
+function hasta(x: Colgado, orden: -1 | 0 | 1): { x: Colgado; acaba: boolean; t: number } {
+ let t = 0, r = { x, acaba: false };
+ do { r = pasoColgado(r.x, t ? 0 : orden, 0.05); t += 0.05; } while (!r.acaba && !paradoEnNivel(r.x) && t < 30);
+ return { ...r, t };
+}
+const colgadoEn = (nivel: number) => { let { x } = hasta(engancha(), 0); while (x.r.nivel > nivel) x = hasta(x, -1).x; return x; };
+
+test('Descolgarse: pasa el borde sin saltos, baja al nivel más alto y, al subir, vuelve al tejado', () => {
+ let x = engancha(), antes = cuerpoColgado(x);
+ assert.deepEqual(antes, { p: x.de, y: BASE + 16 });
+ const sigue = (orden: -1 | 0 | 1) => {
+  const r = pasoColgado(x, orden, 1 / 60), q = cuerpoColgado(r.x);
+  assert.ok(Math.hypot(q.p[0] - antes.p[0], q.p[1] - antes.p[1], q.y - antes.y) < 0.09, `${antes.p} → ${q.p}`);
+  x = r.x; antes = q;
+  return r.acaba;
+ };
+ for (let k = 0; k < 600 && !paradoEnNivel(x); k++) sigue(0);
+ assert.deepEqual([x.r.nivel, paradoEnNivel(x)], [4, true]);
+ let acaba = sigue(1);
+ for (let k = 0; k < 600 && !acaba; k++) acaba = sigue(0);
+ assert.ok(acaba);
+ assert.deepEqual(antes.p.map(v => Math.round(v * 1e6)), x.r.arriba.map(v => Math.round(v * 1e6)));
+ assert.equal(antes.y, BASE + 16);
+});
+test('La tecla: en el más alto sube, en el de la calle suelta y en los demás o en marcha, nada', () => {
+ assert.deepEqual([4, 3, 2, 1, 0].map(n => teclaCuerda(colgadoEn(n))), ['sube', null, null, null, 'suelta']);
+ assert.equal(teclaCuerda(engancha()), null);
+ assert.equal(teclaCuerda(pasoColgado(colgadoEn(0), 1, 0.1).x), null);
+});
+test('Colgado, adelante es subir y atrás bajar, mire a donde mire la cámara', () => {
+ for (const rumbo of [0, 1, 2.5, -2]) {
+  const con = (tecla: string) => { const e = new Entrada(); e.tecla(tecla, true, false); return ordenCuerda(e.orden(rumbo).dir, rumbo); };
+  assert.deepEqual(['w', 's', 'a', 'd', 'x'].map(con), [1, -1, 0, 0, 0], `${rumbo}`);
+ }
+});
+test('Pintar en el nivel 2: la pieza se guarda a 7,65 y se vuelve a leer igual', () => {
+ const x = colgadoEn(2), { p } = cuerpoColgado(x), datos = new Map<string, string>();
+ const almacen = { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => { datos.set(k, v); } } as unknown as Storage;
+ const q = quePintar(W16, { p, rumbo: 0 }, [], new Set(), true, undefined, x.r.nivel);
+ assert.ok(typeof q !== 'string');
+ assert.deepEqual([q.sitio.tramo.edificio, q.sitio.tramo.indice], [x.r.tramo.edificio, x.r.tramo.indice]);
+ const { tramo, s, y, ancho, alto } = q.sitio;
+ cambiarGraffiti(almacen, 'k', SIN_PIEZAS, g => conTrazo(g, { id: 'g1', edificio: tramo.edificio, tramo: tramo.indice, s, y, ancho, alto }, { color: '#ff5e57', grosor: 40, puntos: [0, 0, 100, 100] }));
+ const [pieza] = leerGraffiti(almacen, 'k').datos.piezas;
+ cerca(pieza.y, 7.65);
+ // El corte del despeje va a esa altura.
+ const corte = corteDe(q.sitio);
+ cerca(corte.centro[1], BASE + 7.65);
+ // Lo que hay en la acera, muy por debajo, no se aclara; lo que tapa la zona a su altura, sí.
+ const ojo: [number, number, number] = [corte.centro[0], corte.centro[1], corte.centro[2] + corte.normal[1] * 4], en = (alto: number): [number, number, number] => [ojo[0], alto, corte.centro[2] + corte.normal[1]];
+ assert.equal(despejeEn(en(BASE + 1.5), ojo, corte), 1);
+ assert.ok(despejeEn(en(BASE + 7.65), ojo, corte) < 0.2);
+});
+test('Al pintar colgado se aparta de la zona sin salirse de su fachada, y a su altura', () => {
+ for (const s of [0.6, 5, 9.4]) for (const nivel of [0, 2, 4]) {
+  const t = alSur(W16, ALTO16), q = quePintar(W16, { p: enTramo(t, s, 0.45), rumbo: 0 }, [], new Set(), false, undefined, nivel);
+  assert.ok(typeof q !== 'string', `${s} ${nivel}`);
+  const y = altoNivel(t, q.sitio.s, nivel), { pies } = puestoParaPintar(W16, q.sitio, enTramo(t, s, 0.45), 4, y);
+  assert.ok(pies[0] > 50.2 && pies[0] < 59.8 && libre(W16, pies, true, y), `${s} ${nivel}: ${pies}`);
+ }
+});
+test('La gente solo se para a mirar lo pintado en el nivel de la calle', () => {
+ const t = alSur(W16, ALTO16);
+ assert.deepEqual([0, 1, 4].map(k => aPieDeCalle({ tramo: t, s: 5, y: 1.25 + 3.2 * k })), [true, false, false]);
+ assert.equal(aPieDeCalle({ tramo: t, s: 5, y: 0.5 + AJUSTES.zona.altoMax / 2 }), true);
+});
+test('Recargar: subiendo se sigue al pie, cayendo en el suelo de debajo y colgado en el tejado; siempre donde se cabe', () => {
+ const { w, t } = conEscalera(), e = w.escaleras![0], A16 = BASE + 16;
+ const sigue = (g: { p: Punto; y?: number }) => { const y = dondeSeguir(w, g.p, g.y); assert.ok(libre(w, g.p, true, y ?? alturaSuelo(w, g.p)), `${g.p} ${y}`); return y; };
+ const enPie = { p: e.pie, y: BASE + 9, estado: 'suelo' as const };
+ assert.equal(sigue(dondeGuardar(w, enPie, { subida: { e, sube: true, t: 5 } })), undefined);
+ // Cayendo pegado a la fachada: abajo se aparta de ella lo justo.
+ const cae = dondeGuardar(w, { p: enTramo(t, 2, 0.1), y: BASE + 9, estado: 'aire' });
+ assert.equal(sigue(cae), undefined);
+ assert.ok(Math.hypot(cae.p[0] - enTramo(t, 2, 0.1)[0], cae.p[1] - enTramo(t, 2, 0.1)[1]) < 1);
+ const x = engancharse(w, { tramo: t, s: 8 }, enTramo(t, 8, -0.6));
+ for (const r of [x.r, { ...x.r, nivel: 2, y: BASE + 6.4, va: null }]) assert.equal(sigue(dondeGuardar(w, { p: enTramo(t, 8, 0.45), y: r.y, estado: 'suelo' }, { colgado: { ...x, r } })), A16);
+ assert.equal(sigue(dondeGuardar(w, { p: [55, 55], y: A16, estado: 'suelo' })), A16, 'de pie en el tejado');
+ assert.equal(sigue(dondeGuardar(w, { p: [55, 55], y: A16 + 1, estado: 'aire' })), A16, 'saltando en él');
+ const calle: Punto = [30, 55];
+ assert.deepEqual(dondeGuardar(w, { p: calle, y: alturaSuelo(w, calle), estado: 'suelo' }), { p: calle });
+ // Si ya no hay tejado a esa altura, a pie de calle.
+ for (const y of [A16 + 3, A16 - 3, undefined]) assert.equal(dondeSeguir(w, [55, 55], y), undefined);
+});
+/** Un policía clavado en `el` y el jugador colgado: ¿lo coge? */
+function cogeColgado(x: Colgado, el: Jugador): boolean {
+ const cuerpo = cuerpoColgado(x), lo = dondeLoCogen(W16, x), P = new Persecucion(W16, lo.p, { ...AJUSTES.policia, reaccion: 0, velocidad: 0, cansado: 0 }, true, lo.y);
+ P.desde(el);
+ for (let t = 0; t < 1; t += 0.05) if (P.avanzar(0.05, lo.p, [0, 0], lo.y, lo.arriba ? cuerpo : null) === 'atrapado') return true;
+ return false;
+}
+test('Colgado te cogen desde el anclaje, o desde la calle si ya la tienes a mano', () => {
+ const t = alSur(W16, ALTO16), arriba = encima(W16, enTramo(t, 5.5, -0.6), BASE + 16), abajo = crearJugador(W16, enTramo(t, 5.5, 0.7), 0);
+ for (const n of [4, 2, 1]) { assert.equal(cogeColgado(colgadoEn(n), arriba), true, `arriba, nivel ${n}`); assert.equal(cogeColgado(colgadoEn(n), abajo), false, `abajo, nivel ${n}`); }
+ assert.equal(cogeColgado(colgadoEn(0), abajo), true);
+ // Y donde te cogen es donde quedas: en el tejado o en la acera, nunca en el aire.
+ for (const n of [4, 1, 0]) { const { p, y } = dondeLoCogen(W16, colgadoEn(n)); assert.ok(libre(W16, p, true, y)); assert.equal(y, n ? BASE + 16 : alturaSuelo(W16, p)); }
+});
+test('Colgado a la vista de la calle, no cuentas como perdido', () => {
+ const x = colgadoEn(1), lo = dondeLoCogen(W16, x), P = new Persecucion(W16, lo.p, { ...AJUSTES.policia, velocidad: 0, cansado: 0 }, true, lo.y), cuerpo = cuerpoColgado(x);
+ P.desde(crearJugador(W16, [55, 46], 0));
+ for (let t = 0; t < 3; t += 0.05) P.avanzar(0.05, lo.p, [0, 0], lo.y, cuerpo);
+ assert.equal(P.sinVerte, 0);
+});
+test('La cámara del que cuelga no se mete en la fachada, gire a donde gire', () => {
+ const x = colgadoEn(3), { p, y } = cuerpoColgado(x), pies: [number, number, number] = [p[0], y, p[1]], t = x.r.tramo;
+ for (const aspecto of [0.5, 1.8]) for (let g = 0; g < 360; g += 10) {
+  const e = { ...encuadreColgado(aspecto), fuera: hombroPared(t, p) }, rumbo = (g * Math.PI) / 180, lado = ladoLibre(W16, pies, rumbo, 0, e);
+  const { posicion: [cx, cy, cz], distancia } = camaraDetras(W16, pies, rumbo, 0, { ...e, lado });
+  assert.ok(cabeCamara(W16, [cx, cz], cy, 0.2), `${g}°`);
+  if (Math.cos(rumbo) > 0.5) assert.ok(distancia > 3.5, `de cara a la pared, ${g}°: ${distancia}`);
+ }
+});
+test('El cabo: la argolla en el borde, y la cuerda de ella a la mano', () => {
+ const c = new Cabo(), t = alSur(W16, ALTO16), en = { tramo: t, s: 5 }, colores = new Set<string>();
+ c.poner(en, BASE + 16);
+ const [argolla, cuerda] = c.grupo.children;
+ assert.deepEqual([c.grupo.visible, argolla.visible, cuerda.visible], [true, true, false]);
+ c.poner(en, BASE + 16, [54, BASE + 8, 49.4], 0.1);
+ c.grupo.updateMatrixWorld(true);
+ const punta = new THREE.Vector3(0, 1, 0).applyMatrix4(cuerda.matrixWorld);
+ assert.ok(punta.distanceTo(new THREE.Vector3(54, BASE + 8, 49.4)) < 1e-6);
+ c.grupo.traverse(o => { if (o instanceof THREE.Mesh) { colores.add('#' + (o.material as THREE.MeshBasicMaterial).color.getHexString()); cerca((o.material as THREE.MeshBasicMaterial).opacity, 0.1); } });
+ assert.ok(colores.has(AMARILLO) && colores.size === 2);
+ c.poner(null);
+ assert.equal(c.grupo.visible, false);
+ c.dispose();
 });

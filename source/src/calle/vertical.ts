@@ -4,7 +4,7 @@ import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Jugador } from './fisica.ts';
 import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, enTejado, estorbo, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
-import { altoDePared, pieDe, type Tramo, tramos } from './pared.ts';
+import { altoDePared, MARGEN, pieDe, susTramos, type Tramo } from './pared.ts';
 import { buscarAndando } from './patrulla.ts';
 import type { Alrededor } from './trapo.ts';
 import { avance, DE_FRENTE, LADOS, PEGADO, suave, type Trepada } from './trepar.ts';
@@ -15,6 +15,7 @@ const CUADRO = 0.5;          // m: el paso con que busca buscarAndando
 const A_MANO = 1;            // m del borde a donde se cabe de pie: si está más lejos es un hueco estrecho, y por ahí no se cae
 const CADA = 0.25;           // m entre los puntos de un borde que se miran
 const JUSTO = 0.05;          // m que puede asomar el cuerpo por fuera del borde y seguir arriba
+const CUERPO = 0.4;          // m: lo que ocupa a cada lado (el RADIO de mundo.ts)
 const HOLGADO = 0.3;         // m que pide el pie de la cuerda a un banco, un árbol o el murete de una boca
 
 /** ¿Mata una caída de tantos metros? */
@@ -219,10 +220,12 @@ export const nivelesDe = (t: Tramo, s: number): number =>
  */
 export type Rapel = { tramo: Tramo; s: number; arriba: Punto; nivel: number; y: number; va: number | null };
 
+const BORDE_S = 0.5;         // s de donde se está en el tejado a la cuerda, y otro tanto al volver
+
 /** El punto del suelo bajo la cuerda. */
 const bajo = (t: Tramo, s: number): Punto => enTramo(t, s, FUERA);
 /** La altura de los pies en el nivel `k`: una planta por nivel desde el pie de la pared, y arriba del todo, el tejado. */
-const altoNivel = (t: Tramo, s: number, k: number): number => pieDe(t, s) + (k < nivelesDe(t, s) ? k * V.planta : altoDePared(t, s));
+export const altoNivel = (t: Tramo, s: number, k: number): number => pieDe(t, s) + (k < nivelesDe(t, s) ? k * V.planta : altoDePared(t, s));
 
 /**
  * El borde al que anclarse: estando en un tejado y asomado a él, el más cercano a mano sobre una fachada con sitio para algún nivel,
@@ -235,17 +238,17 @@ export function anclajeAMano(m: Mundo, p: Punto, y: number, rumbo: number): { tr
  let mejor: { tramo: Tramo; s: number } | null = null, cerca = AJUSTES.sigilo.alcance;
  for (const e of edificiosAlrededor(m, p, cerca)) {
   if (Math.abs(m.terreno.base(e) + e.altura - piso) > V.apoyo) continue;
-  for (const t of tramos(e, m.terreno)) {
+  for (const t of susTramos(e, m.terreno)) {
    const { a, b, largo, normal: n } = t, x = p[0] - a[0], z = p[1] - a[1];
-   if (largo < 2 * FUERA || x * n[0] + z * n[1] > JUSTO || Math.sin(rumbo) * n[0] + Math.cos(rumbo) * n[1] < DE_FRENTE) continue;
+   if (largo < AJUSTES.zona.ancho + 2 * MARGEN || x * n[0] + z * n[1] > JUSTO || Math.sin(rumbo) * n[0] + Math.cos(rumbo) * n[1] < DE_FRENTE) continue;
    // La cuerda, apartada de las esquinas: al pie tiene que caber el cuerpo.
    const s = Math.max(FUERA, Math.min(largo - FUERA, (x * (b[0] - a[0]) + z * (b[1] - a[1])) / largo)), borde = enTramo(t, s, 0);
    const d = Math.hypot(borde[0] - p[0], borde[1] - p[1]);
    if (d > cerca || !nivelesDe(t, s)) continue;
    if (m.escaleras?.some(q => q.tramo.edificio === t.edificio && q.tramo.indice === t.indice && Math.abs(q.s - s) < V.anchoEscalera / 2)) continue;
    const pie = bajo(t, s), arriba = enTramo(t, s, -PIE_ESCALERA);
-   // Un alero en la cuerda (sale menos que el cuerpo: se mira junto a la pared).
-   if (aleroBajo(m, enTramo(t, s, V.alero / 2), Infinity)) continue;
+   // Un alero en la cuerda o que roce el cuerpo (sale menos que él: se mira junto a la pared).
+   if ([-CUERPO, 0, CUERPO].some(d => aleroBajo(m, enTramo(t, s + d, V.alero / 2), Infinity))) continue;
    if (!libre(m, arriba, true, piso) || !seguido(m, p, arriba, piso, piso)) continue;
    if (!libre(m, pie) || recintoEn(m, pie) !== null || estorbo(m, pie, HOLGADO) || !conSalida(m, pie)) continue;
    mejor = { tramo: t, s }; cerca = d;
@@ -283,6 +286,52 @@ export function soltar(m: Mundo, r: Rapel): { p: Punto; y: number; caida: number
  if (enCima(r)) return { p: r.arriba, y: r.y, caida: 0 };
  const p = bajo(r.tramo, r.s), metros = metrosCaidos(r.y, pieDe(r.tramo, r.s)), caida = metros > V.apoyo ? metros : 0;
  return { p, y: alturaSuelo(m, p) + caida, caida };
+}
+
+/** El que se descuelga: la cuerda, dónde estaba en el tejado y cuánto lleva pasado el borde, de 0 (en el tejado) a 1 (en la cuerda). */
+export type Colgado = { r: Rapel; de: Punto; borde: number };
+/** Echa la cuerda: de donde está al nivel más alto. */
+export function engancharse(m: Mundo, a: { tramo: Tramo; s: number }, p: Punto): Colgado {
+ const r = colgar(m, a), n = r.nivel + 1;
+ return { r: { ...r, nivel: n, y: altoNivel(a.tramo, a.s, n), va: n - 1 }, de: [p[0], p[1]], borde: 0 };
+}
+/** Avanza `dt`: primero pasa el borde y luego va por niveles. `acaba`: vuelve a estar de pie en el tejado. */
+export function pasoColgado(x: Colgado, orden: -1 | 0 | 1, dt: number): { x: Colgado; acaba: boolean } {
+ if (enCima(x.r)) { const borde = Math.max(0, x.borde - dt / BORDE_S); return { x: { ...x, borde }, acaba: borde <= 0 }; }
+ if (x.borde < 1) return { x: { ...x, borde: Math.min(1, x.borde + dt / BORDE_S) }, acaba: false };
+ return { x: { ...x, r: pasoRapel(x.r, orden, dt) }, acaba: false };
+}
+export function cuerpoColgado({ r, de, borde }: Colgado): { p: Punto; y: number } {
+ const a = bajo(r.tramo, r.s), k = suave(borde), q = enCima(r) ? r.arriba : de;
+ return { p: k >= 1 ? a : [q[0] + (a[0] - q[0]) * k, q[1] + (a[1] - q[1]) * k], y: r.y };
+}
+/** Quieto en un nivel, que es donde se pinta. */
+export const paradoEnNivel = ({ r, borde }: Colgado): boolean => borde >= 1 && r.va === null && !enCima(r);
+/** Lo que hace la tecla de trepar: en el nivel de la calle, soltarse; en el más alto, subir al tejado; en los demás, nada. */
+export const teclaCuerda = (x: Colgado): 'suelta' | 'sube' | null => (!paradoEnNivel(x) ? null : x.r.nivel === 0 ? 'suelta' : x.r.nivel === nivelesDe(x.r.tramo, x.r.s) - 1 ? 'sube' : null);
+/** Hacia dónde manda ir: adelante es arriba, mire a donde mire la cámara. */
+export function ordenCuerda(dir: Punto, rumbo: number): -1 | 0 | 1 { const v = dir[0] * Math.sin(rumbo) + dir[1] * Math.cos(rumbo); return v > 0.5 ? 1 : v < -0.5 ? -1 : 0; }
+/** Dónde lo cogen y dónde queda si lo cogen: de lo alto lo suben al tejado, junto al anclaje; con los pies a mano desde la calle, en ella. */
+export function dondeLoCogen(m: Mundo, { r }: Colgado): { p: Punto; y: number; arriba: boolean } {
+ const arriba = r.y - pieDe(r.tramo, r.s) >= V.alcanceAlto, p = arriba ? r.arriba : bajo(r.tramo, r.s);
+ return { p, y: arriba ? alturaPiso(m, p, Infinity) : alturaSuelo(m, p), arriba };
+}
+
+// ---------- seguir donde se dejó ----------
+
+/** Lo que se guarda de quien está en alto: en una escalera, su pie; colgado, el tejado junto al anclaje; trepando a otro tejado, de donde viene; cayendo, lo que tiene debajo. Sin `y`, en la calle. */
+export function dondeGuardar(m: Mundo, j: { p: Punto; y: number; estado: Jugador['estado'] }, x: { subida?: Subida | null; colgado?: Colgado | null; escalada?: Escalada | null } = {}): { p: Punto; y?: number } {
+ if (x.subida) return { p: x.subida.e.pie };
+ if (x.colgado) { const p = x.colgado.r.arriba; return { p, y: alturaPiso(m, p, Infinity) }; }
+ const p = x.escalada ? x.escalada.desde : j.p, y = alturaPiso(m, p, j.y + (x.escalada ? V.apoyo : 0));
+ if (sobreLaCalle(m, p, y)) return { p: sitioDePie(m, p, y), y };
+ return { p: sobreLaCalle(m, p, j.y) ? sitioDePie(m, p) : p };
+}
+/** La altura a la que se sigue: la guardada, si ahí sigue habiendo dónde estar de pie; undefined, a pie de calle. */
+export function dondeSeguir(m: Mundo, p: Punto, y?: number): number | undefined {
+ if (y === undefined || m.techo) return undefined;
+ const piso = alturaPiso(m, p, y);
+ return Math.abs(piso - y) < V.apoyo && sobreLaCalle(m, p, piso) && libre(m, p, true, piso) ? piso : undefined;
 }
 
 // ---------- escaleras de incendios ----------

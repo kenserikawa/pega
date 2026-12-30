@@ -170,15 +170,15 @@ export class Persecucion {
   if (!queda) { x.a.tirado = x.a.empujon = x.a.levanta = undefined; x.mira = 0; x.meta = this.porElRastro(x); }
  }
 
- /** `v`: la velocidad del jugador, para cortarle el paso. `y`: la altura de sus pies. */
- avanzar(dt: number, p: Punto, v: Punto, y?: number): 'atrapado' | 'perdido' | null {
+ /** `v`: la velocidad del jugador, para cortarle el paso. `y`: la altura de sus pies. `cuelga`: colgado de una cuerda, dónde se le ve; `p` es entonces el tejado al que está atada, que es a donde van. */
+ avanzar(dt: number, p: Punto, v: Punto, y?: number, cuelga?: { p: Punto; y: number } | null): 'atrapado' | 'perdido' | null {
   const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = this.ritmo;
   this.t += dt;
   this.jugador = p;
   for (const x of this.dos) if ((x.mira -= dt) <= 0) {
    x.mira = MIRAR_S;
    // Aturdido no te sigue, pero si te tiene delante sabe que sigues ahí: para que te pierdan hay que quitarse de su vista.
-   x.delante = !x.a.sube && this.alcanza(x.a, p, vista, y);
+   x.delante = !x.a.sube && (this.alcanza(x.a, p, vista, y) || (!!cuelga && this.alcanza(x.a, cuelga.p, vista, cuelga.y)));
    x.ve = !x.a.aturdido && x.delante;
    if (!x.ve) x.meta = this.porElRastro(x);
   }

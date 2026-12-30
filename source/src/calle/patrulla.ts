@@ -134,8 +134,8 @@ export type EstadoPatrulla = {
  quedan: number;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
-/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello o cayendo para matarse (mientras tanto no lo detienen) y si va en bici. */
-type Quien = { p: Punto; y?: number; v: Punto; creando: boolean; caido?: boolean; bici?: boolean };
+/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello o cayendo para matarse (mientras tanto no lo detienen) y si va en bici. `cuelga`: colgado de una cuerda, dónde está el cuerpo; `p` e `y` son entonces los de donde está atada. */
+type Quien = { p: Punto; y?: number; v: Punto; creando: boolean; caido?: boolean; bici?: boolean; cuelga?: { p: Punto; y: number } | null };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
 const ANDANDO_MAX = 150; // m a pie del coche a donde pintabas, como mucho
@@ -332,7 +332,7 @@ export class Patrulla {
   const c = this.coche;
   if (this.vigilada && (this.vigilada.cuenta -= dt) <= 1e-9) this.vigilada = null;
   if (this.fase === 'persecucion') {
-   const r = this.caza!.avanzar(dt, j.p, j.v, j.y);
+   const r = this.caza!.avanzar(dt, j.p, j.v, j.y, j.cuelga);
    if (r === 'atrapado' && j.caido) { this.caza!.puestos = null; return; }
    if (r === 'atrapado') { this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; this.suelo = [j.p[0], j.p[1]]; sucesos.push('atrapado'); }
    else if (r) { this.calmar(); sucesos.push('escapas'); }
@@ -348,7 +348,8 @@ export class Patrulla {
    this.cuenta = Math.max(0, this.cuenta - dt);
    this.mover(c!, dt);
    this.buscarCamino(TURNOS);
-   this.caza!.mirar(j.p, dt, this.veDesde(enRuta(c!.r, c!.d).p, j.p, j.y), j.y);
+   const desde = enRuta(c!.r, c!.d).p;
+   this.caza!.mirar(j.p, dt, this.veDesde(desde, j.p, j.y) || (!!j.cuelga && this.veDesde(desde, j.cuelga.p, j.cuelga.y)), j.y);
    // Detrás de otro coche y ya cerca: se bajan ahí mismo.
    const aqui = enRuta(c!.r, c!.d).p;
    if (this.bloqueado > BLOQUEO.bajan && libre(this.m, aqui) && lejos(aqui, j.p) < BLOQUEO.aLaVista) c!.parada = c!.d;

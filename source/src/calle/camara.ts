@@ -166,6 +166,13 @@ export function hombroAlero(m: Mundo, pies: Vec): Punto | null {
  return [n[0] * falta, n[1] * falta];
 }
 
+/** Colgado de una fachada: lo mismo que en un alero, y algo más lejos y más abajo, para ver la cuerda y la pared del nivel. */
+export const hombroPared = ({ a, normal: n }: { a: Punto; normal: Punto }, p: Punto): Punto => {
+ const falta = AJUSTES.vertical.hombro - (p[0] - a[0]) * n[0] - (p[1] - a[1]) * n[1];
+ return falta > 0 ? [n[0] * falta, n[1] * falta] : [0, 0];
+};
+export const encuadreColgado = (aspecto: number): Encuadre => { const e = encuadrePara(aspecto); return { ...e, distancia: e.distancia + 1.2, lado: e.lado * 1.6 }; };
+
 /** Hacia dónde girar la cámara de detrás para que `meta` quede en el centro de la pantalla. */
 export function mirarDesdeDetras(m: Mundo, pies: Vec, meta: Vec, e: Encuadre): { rumbo: number; cabeceo: number } {
  let rumbo = Math.atan2(meta[0] - pies[0], meta[2] - pies[2]), cabeceo = 0;

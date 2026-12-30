@@ -271,6 +271,17 @@ const ZANCADA = 0.8; // m que se suben con un pie y con el otro
 /** Por una escalera de incendios, a `alto` metros del pie; `peso`: cuánto está ya agarrado a ella, de 0 a 1. */
 export const poseEscalera = (p: Pose, alto: number, peso: number): Pose => mezclar(p, agarrado(Math.sin((alto / ZANCADA) * VUELTA)), peso);
 
+/** Colgado de una cuerda, de cara a la pared: los pies apoyados en ella y las manos en la cuerda. `alto`: la altura a la que va, que mueve las piernas; `peso`, de 0 a 1. */
+export function poseColgado(p: Pose, alto: number, peso: number): Pose {
+ const w = Math.sin((alto / ZANCADA) * VUELTA), o: Pose = { ...base(), tronco: -12 * G, nuca: 14 * G };
+ for (const l of LADOS) {
+  const s = l === 'D' ? w : -w;
+  o[`muslo${l}`] = (62 + 16 * s) * G; o[`rodilla${l}`] = -(58 + 12 * s) * G; o[`pie${l}`] = -30 * G;
+  o[`brazo${l}`] = (l === 'D' ? 128 : 152) * G; o[`codo${l}`] = (l === 'D' ? 46 : 26) * G; o[`abre${l}`] = 4 * G; o[`separa${l}`] = 7 * G;
+ }
+ return mezclar(p, o, peso);
+}
+
 const CADERA_AGACHADO = 0.6;
 /** `p`, pero agachado: los pies hacen lo mismo con la cadera más baja, el tronco se echa adelante y la cabeza mira al frente. `k`, de 0 a 1. */
 export function poseSigilo(p: Pose, k: number): Pose {

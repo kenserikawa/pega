@@ -3,6 +3,7 @@
 // Pueden ser de mucha gente y estar unas encima de otras: las más cercanas van enteras (cada lienzo son de 3 a 6 MB), las
 // siguientes en pequeño (16 veces menos) y las demás no se dibujan ni gastan memoria.
 import * as THREE from 'three';
+import { AJUSTES } from './ajustes.ts';
 import { esDelMetro } from './noviciado.ts';
 import type { Obra } from './opiniones.ts';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
@@ -44,6 +45,9 @@ export function obraDe(sitio: Sitio): Obra {
  const { tramo, s } = sitio, mide = medidas(sitio), { centro, normal } = enMundo(tramo, s, 0, 0);
  return { id: lugar(sitio), p: [centro[0], centro[2]], normal, ancho: mide.ancho, pie: centro[1] };
 }
+
+/** ¿Está en el nivel de la calle? La gente solo se para a mirar esas. */
+export const aPieDeCalle = (sitio: Sitio): boolean => sitio.y < AJUSTES.vertical.planta;
 
 /** Al revés que aZona: el punto de la pared que está a (x, y) mm del centro de la zona. */
 export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
@@ -492,7 +496,7 @@ export class Piezas {
     sitio = t && p.s >= mide.ancho / 2 && p.s <= t.largo - mide.ancho / 2 ? { tramo: t, s: p.s, y: p.y, ...mide } : null;
    }
    sitios.set(id, sitio);
-   if (sitio) { const o = obraDe(sitio); this.obras.set(o.id, o); }
+   if (sitio && aPieDeCalle(sitio)) { const o = obraDe(sitio); this.obras.set(o.id, o); }
   }
   this.sitios = sitios;
   const cupo = cupoNuevo();

@@ -4,11 +4,10 @@ import { AJUSTES } from './ajustes.ts';
 import { seSolapanEnAlto, medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, clave, cruzaValla, estorbo, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
-import { ALCANCE, aLaVista, altoDePared, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
+import { ALCANCE, aLaVista, altoDePared, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, susTramos, type Tramo } from './pared.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { esMuro } from './soportes.ts';
 import type { Tam } from './tamano.ts';
-import type { Terreno } from './terreno.ts';
 import { buscarAndando } from './patrulla.ts';
 import { nivelesDe } from './vertical.ts';
 
@@ -22,15 +21,6 @@ const CELDA_MUNDO = 20;     // la rejilla de mundo.ts
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 type Toque = { t: Tramo; s: number; p: Punto; metros: number };
-
-const tramosDe = new WeakMap<Terreno, WeakMap<Edificio, Tramo[]>>();
-function susTramos(e: Edificio, terreno: Terreno): Tramo[] {
- let suyos = tramosDe.get(terreno);
- if (!suyos) tramosDe.set(terreno, suyos = new WeakMap());
- let r = suyos.get(e);
- if (!r) suyos.set(e, r = tramos(e, terreno));
- return r;
-}
 
 /**
  * Los puntos de pared a 4 m o menos que se tienen delante, sin nada en medio, del más cercano al más lejano. Con `rumbo`,
@@ -226,8 +216,8 @@ export function distanciaPintar(aspecto: number, fov: number, zona: Medidas): nu
 }
 
 /** El primer sitio en que cabe el muñeco, mejor si no es dentro de un banco o un árbol; si ninguno, donde está. */
-function dondeQuepa(m: Mundo, desde: Punto, sitios: Punto[]): Punto {
- const l = sitios.filter(p => libre(m, p) && !cruzaValla(m, desde, p));
+function dondeQuepa(m: Mundo, desde: Punto, sitios: Punto[], y?: number): Punto {
+ const l = sitios.filter(p => libre(m, p, true, y) && !cruzaValla(m, desde, p));
  return l.find(p => !estorbo(m, p, 0.05)) ?? l[0] ?? [desde[0], desde[1]];
 }
 
@@ -237,13 +227,15 @@ export type Puesto = { camara: [number, number, number]; mira: [number, number, 
 /**
  * Desde dónde se pinta: la cámara, mirando al centro de la zona desde su derecha y algo por encima (la mano que pinta no queda detrás
  * del cuerpo); si ahí no cabe, desde la izquierda, y si tampoco, de frente y tan lejos como quepa. El muñeco, a la izquierda si cabe (pinta con la derecha).
+ * `y`: la altura de sus pies, si está colgado: entonces no se sale de su pared.
  */
-export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia: number): Puesto {
+export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia: number, y?: number): Puesto {
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
  const borde = medidas(sitio).ancho / 2, l = borde + A_UN_LADO, z = A_UN_PASO;
  const sitios = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)];
- const pies = dondeQuepa(m, desde, sitios);
+ const { a, largo } = sitio.tramo, enSuPared = (p: Punto) => { const s = Math.abs((p[0] - a[0]) * n[1] - (p[1] - a[1]) * n[0]); return s > MEDIO_CUERPO && s < largo - MEDIO_CUERPO; };
+ const pies = dondeQuepa(m, desde, y === undefined ? sitios : sitios.filter(enSuPared), y);
  const rumbo = Math.atan2(-n[0], -n[1]), mira: [number, number, number] = [centro[0], centro[1], centro[2]];
  for (const lado of [1, -1]) {
   const [x, y, z] = camaraPintar(distancia, lado), c = en(x, z);

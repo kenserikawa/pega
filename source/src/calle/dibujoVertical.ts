@@ -1,9 +1,11 @@
 // Lo que se dibuja para jugar en alto: el borde peligroso de un tejado, señalado con una línea amarilla de borde oscuro, las escaleras de incendios y los aleros.
 import * as THREE from 'three';
 import { AJUSTES } from './ajustes.ts';
+import { despejable, ORDEN_DESPEJE } from './despeje.ts';
 import { altoAlero, type Mundo } from './mundo.ts';
 import { AMARILLO, NEGRO, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
+import type { Tramo } from './pared.ts';
 import { type Borde, EN_ESCALERA, enTramo, type Escalera, tramosDeEscalera } from './vertical.ts';
 
 const ANCHO = 0.07, BORDE = 0.03;  // m: lo amarillo, y lo oscuro que asoma a cada lado
@@ -123,7 +125,8 @@ export class Escaleras {
    // El de abajo se estira o se encoge para llegar justo a la acera.
    return Array.from({ length: cuantos }, (_, k) => { const s = k % 2 ? -1 : 1, y = e.yPie + (k && primero + (k - 1) * PLANTA); return new THREE.Matrix4().set(ux * s, 0, n[0], x, 0, k ? 1 : primero / PLANTA, 0, y, uz * s, 0, n[1], z, 0, 0, 0, 1); });
   });
-  this.malla = new THREE.InstancedMesh(planta(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), sitios.length);
+  this.malla = new THREE.InstancedMesh(planta(), despejable(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })), sitios.length);
+  this.malla.renderOrder = ORDEN_DESPEJE;
   sitios.forEach((x, k) => this.malla.setMatrixAt(k, x));
   this.malla.name = 'escaleras';
   this.malla.layers.set(CAPA_TRAZOS); // como las rejas: con el contorno de cómic, unas barras tan juntas se empastarían
@@ -155,10 +158,58 @@ export class Cornisas {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(puntos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
-  this.malla = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  this.malla = new THREE.Mesh(g, despejable(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  this.malla.renderOrder = ORDEN_DESPEJE;
   this.malla.name = 'cornisas';
   this.malla.layers.set(CAPA_TRAZOS);
  }
 
  dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); (this.malla.material as THREE.Material).dispose(); }
+}
+
+const CABO = { radio: 0.02, borde: 0.014, cola: 0.7 };              // m: medio grueso de lo amarillo, lo oscuro alrededor y lo que cuelga por debajo de la mano
+const GANCHO = { radio: 0.13, grueso: 0.028, borde: 0.018, alto: 0.16 }; // m: la argolla del borde del tejado
+const ARRIBA = new THREE.Vector3(0, 1, 0);
+
+/** La cuerda y la argolla a la que se ata, en amarillo con el borde oscuro. La argolla sola dice que ahí se puede colgar. */
+export class Cabo {
+ readonly grupo = new THREE.Group();
+ private claro = new THREE.MeshBasicMaterial({ color: AMARILLO, transparent: true });
+ // Por detrás de lo amarillo y más gordo: solo asoma alrededor.
+ private oscuro = new THREE.MeshBasicMaterial({ color: NEGRO, transparent: true, side: THREE.BackSide });
+ private argolla = new THREE.Group();
+ private cuerda = new THREE.Group();
+ private cola = new THREE.Group();
+
+ constructor() {
+  const mallas = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => [new THREE.Mesh(b, this.oscuro), new THREE.Mesh(a, this.claro)];
+  const { radio, borde } = CABO, tubo = (r: number) => new THREE.CylinderGeometry(r, r, 1, 7, 1, true).translate(0, 0.5, 0), fino = tubo(radio), gordo = tubo(radio + borde);
+  this.cuerda.add(...mallas(fino, gordo)); this.cola.add(...mallas(fino, gordo));
+  this.argolla.add(...mallas(new THREE.TorusGeometry(GANCHO.radio, GANCHO.grueso, 6, 18), new THREE.TorusGeometry(GANCHO.radio, GANCHO.grueso + GANCHO.borde, 6, 18)));
+  this.grupo.name = 'cabo';
+  this.grupo.add(this.argolla, this.cuerda, this.cola);
+  this.grupo.traverse(o => { o.layers.set(CAPA_TRAZOS); o.renderOrder = ORDEN_DESPEJE; });
+  this.grupo.visible = false;
+ }
+
+ /** `en`: a `s` metros del principio del tramo, en el borde del tejado; null, nada. `mano`: hasta dónde va la cuerda, si la hay echada. `ve`: cuánto se ve. */
+ poner(en: { tramo: Tramo; s: number } | null, alto = 0, mano: readonly [number, number, number] | null = null, ve = 1): void {
+  this.grupo.visible = !!en && ve > 0;
+  if (!en) return;
+  const { tramo: t, s } = en, [x, z] = enTramo(t, s, 0.02);
+  this.argolla.position.set(x, alto + GANCHO.alto, z);
+  this.argolla.rotation.y = Math.atan2(t.normal[0], t.normal[1]);
+  this.cuerda.visible = this.cola.visible = !!mano;
+  this.claro.opacity = this.oscuro.opacity = ve;
+  if (!mano) return;
+  const de = new THREE.Vector3(x, alto + GANCHO.alto - GANCHO.radio, z), v = new THREE.Vector3(...mano).sub(de), l = Math.max(0.01, v.length());
+  this.cuerda.position.copy(de);
+  this.cuerda.quaternion.setFromUnitVectors(ARRIBA, v.divideScalar(l));
+  this.cuerda.scale.y = l;
+  this.cola.position.set(...mano);
+  this.cola.rotation.x = Math.PI;
+  this.cola.scale.y = CABO.cola;
+ }
+
+ dispose(): void { this.grupo.removeFromParent(); this.grupo.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.claro.dispose(); this.oscuro.dispose(); }
 }

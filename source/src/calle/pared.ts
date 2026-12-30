@@ -57,6 +57,16 @@ export function alturasPoster(lado: number): [min: number, max: number] {
  return [ABAJO + medio, ARRIBA - medio];
 }
 
+const tramosDe = new WeakMap<Terreno, WeakMap<Edificio, Tramo[]>>();
+/** Los de siempre de ese edificio, sin volver a hacerlos. */
+export function susTramos(e: Edificio, terreno: Terreno): Tramo[] {
+ let suyos = tramosDe.get(terreno);
+ if (!suyos) tramosDe.set(terreno, suyos = new WeakMap());
+ let r = suyos.get(e);
+ if (!r) suyos.set(e, r = tramos(e, terreno));
+ return r;
+}
+
 /** Corre el centro hasta que el póster quepa entero en el tramo y entre ABAJO y ARRIBA; null si el tramo es demasiado estrecho. */
 export function colocar(t: Tramo, s: number, y: number, lado = LADO): { s: number; y: number } | null {
  if (t.largo < lado + 2 * MARGEN) return null;
