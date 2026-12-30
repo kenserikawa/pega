@@ -426,6 +426,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alPerderLata = n => setNota(`Ibas hasta arriba: se te ha caído una lata (llevas ${n}).`);
    e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
    e.alSpray = g => sonidos.current?.rociar(g);
+    e.alTren = f => sonidos.current?.traqueteo(f);
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
    e.alOjo = v => dibujarOjo(ojo.current, v);
    e.alValla = setValla;
@@ -580,7 +581,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   // La pausa: el menú abierto en la calle. Sobre la maqueta no hay nada que parar.
   // En la calle compartida el tiempo es de todos y no se para.
   const pausa = menu && modo === 'calle' && AJUSTES.menu.paraElTiempo && !red;
-  escena.current?.congelar((fase === 'mapa' && AJUSTES.mapa.paraElTiempo && !red) || (fase === 'cuaderno' && AJUSTES.cuaderno.paraElTiempo && !red) || pausa || otra);
+  const parado = (fase === 'mapa' && AJUSTES.mapa.paraElTiempo && !red) || (fase === 'cuaderno' && AJUSTES.cuaderno.paraElTiempo && !red) || pausa || otra;
+  escena.current?.congelar(parado);
+  if (parado) sonidos.current?.traqueteo(0); // sin fotogramas, nadie más lo cortaría
   escena.current?.sentarse(fase === 'cuaderno');
   callar.current = pausa || otra;
   sonidos.current?.alVer();
@@ -1076,6 +1079,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
  // En la calle compartida el tiempo sigue con el mapa abierto: si viene la policía, se acabó el viaje.
  useEffect(() => { if (viaje && fase === 'mapa' && alerta) { cerrarMapa(); setNota(NO_VIAJA.alerta); } }, [viaje, fase, alerta]);
+ // Lo mismo si el tren cierra las puertas mientras se elige.
+ useEffect(() => { if (viaje && !metro && fase === 'mapa' && escena.current?.enLoHondo) { cerrarMapa(); setNota('Se te ha ido el tren.'); } }, [viaje, metro, fase]);
  /** El cuaderno. En la calle, donde uno se podría sentar; desde el aire, sin más. */
  const abrirCuaderno = () => {
   const e = escena.current;
@@ -1083,7 +1088,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (modo === 'calle') {
    const p = e.calleActual.p;
    const no = e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO : e.perseguido ? TE_SIGUEN : alerta ? EN_ALERTA : bici === 'montado' ? 'Bájate de la bici para dibujar.' : !e.enSuelo ? 'Espera a tocar el suelo.'
-    : sobreCalzada(e.aqui(), [p[0], p[1]]) ? 'En la carretera no: súbete a la acera.' : null;
+    : sobreCalzada(e.aqui(), [p[0], p[1]]) ? 'En la carretera no: súbete a la acera.' : e.enVia ? 'En la vía no: súbete al andén.' : null;
    if (no !== null) { if (menu) cerrarMenu(); if (no) setNota(no); return; }
   }
   if (!menu) mirabaConRaton.current = capturado;
@@ -1174,7 +1179,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   calle: () => [
    // Si te persiguen a pie o hay alguien a tiro. Resalta cuando corre prisa: un policía, o un testigo que puede llamar.
    ...((alerta && alerta.segundos === null && !alerta.detenido) || (blanco && !alerta?.detenido) ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: !!alerta || blanco === 'testigo' || blanco === 'ajeno', apagado: latas <= 0 }] : []),
-   ...(metro ? [{ tecla: 't', rotulo: 'T', nombre: 'Metro', al: abrirMetro, principal: true, apagado: !!alerta }] : []),
+   ...(metro ? [{ tecla: 't', rotulo: 'T', nombre: escena.current?.enLoHondo ? 'Subir al tren' : 'Metro', al: abrirMetro, principal: true, apagado: !!alerta }] : []),
    ...(bici ? [{ tecla: 'b', rotulo: 'B', nombre: bici === 'cerca' ? 'Coger bici' : 'Dejar bici', al: usarBici, principal: bici === 'cerca' }] : []),
    ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta }]),
    ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse, inactivo: bici === 'montado' }, ...(AEREA_DESDE_LA_CALLE ? aerea : [{ tecla: 'm', rotulo: 'M', nombre: 'Mapa', al: abrirMapa }])]),
