@@ -78,7 +78,7 @@ export function leerMarca(x: unknown): Marca | null {
   if (!casa(m.pieza, ID.pieza) || !esSitioPieza(m) || !esMedida(m.ancho) || !esMedida(m.alto) || !esTrazo(m) || !cabeEnPieza(m as unknown as MarcaTrazo)) return null;
   if (propia(x, 'fin') && !(fin = leerFin(x.fin, String(x.pieza)))) return null;
  } else if (!casa(m.firma, ID.firma) || !(tipo === 'poster' ? esSitioPoster(m) : esSitioPegatina(m))) return null;
- if (fin) m.fin = fin;
+ if (fin) Object.assign(m, { fin });
  return new TextEncoder().encode(JSON.stringify(m)).length <= LIMITES.trazoBytes ? m as Marca : null;
 }
 

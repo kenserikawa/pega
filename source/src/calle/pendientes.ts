@@ -5,10 +5,11 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { esTrazo, type Pieza, type Trazo } from './graffiti.ts';
 import { loQueSeVe, recortado } from './pisado.ts';
+import { esIdCrew } from '../comun/marcas.ts';
 
 /** `id`: el de su pieza. `valor`: lo que lleva, de 0 a 1. `queda`: segundos de juego. `p` y `calle`: dónde está, para los mapas y el aviso. En la calle compartida, además: `pintada`, cuándo se le pintó
- * algo por última vez (ms); `mios` y `capas`, como en pisado.ts. */
-export type Pendiente = { id: string; boceto: Trazo[]; valor: number; queda: number; p: Punto; calle: string; pintada?: number; mios?: string[]; capas?: string[] };
+ * algo por última vez (ms); `mios` y `capas`, como en pisado.ts; `crew`, si es la pieza de una crew. */
+export type Pendiente = { id: string; boceto: Trazo[]; valor: number; queda: number; p: Punto; calle: string; pintada?: number; mios?: string[]; capas?: string[]; crew?: string };
 /** `cerradas`: las que ya no están a medias (terminadas, dejadas, borradas o limpiadas), para que otra pestaña no las resucite. */
 export type Pendientes = { version: 1; lista: Pendiente[]; cerradas: string[] };
 export const SIN_PENDIENTES: Pendientes = { version: 1, lista: [], cerradas: [] };
@@ -24,7 +25,7 @@ function esPendiente(x: unknown): x is Pendiente {
  const p = x as Partial<Pendiente> | null;
  return !!p && typeof p === 'object' && typeof p.id === 'string' && ID.test(p.id) && Array.isArray(p.boceto) && p.boceto.length > 0 && p.boceto.every(esTrazo)
   && entre(p.valor, 0, 1) && entre(p.queda, 0, 1e6) && Array.isArray(p.p) && p.p.length === 2 && p.p.every(Number.isFinite) && typeof p.calle === 'string' && p.calle.length <= 100
-  && (p.pintada === undefined || entre(p.pintada, 0, 1e15)) && lista(p.mios, MIOS, TROZO) && lista(p.capas, CAPAS, ID);
+  && (p.pintada === undefined || entre(p.pintada, 0, 1e15)) && lista(p.mios, MIOS, TROZO) && lista(p.capas, CAPAS, ID) && (p.crew === undefined || esIdCrew(p.crew));
 }
 
 /** Lo guardado; lo que esté roto se descarta. */
@@ -77,6 +78,9 @@ export function dondeVa(suya: Pendiente | undefined, actual: string, piezas: Pie
  return (suya && cabeOtraCapa(suya) && loQueSeVe(suya, piezas, donde)?.tapada && nueva()) || actual;
 }
 export const cerrar = (x: Pendientes, id: string): Pendientes => ({ ...x, lista: x.lista.filter(p => p.id !== id), cerradas: [...x.cerradas.filter(c => c !== id), id].slice(-RECUERDA) });
+
+/** Al cambiar de crew, la pieza de la de antes ya no se puede firmar: se queda como está. */
+export const cerrarDeOtra = (x: Pendientes, crew: string): Pendientes => x.lista.filter(p => p.crew && p.crew !== crew).reduce((y, p) => cerrar(y, p.id), x);
 
 /** Pasan `dt` segundos de juego. La que se está pintando no los nota. Con `cierra` a false, las que caducan se quedan a cero, sin cerrar. */
 export function pasar(x: Pendientes, dt: number, pintando: string | null, cierra = true): { x: Pendientes; caducan: Pendiente[] } {

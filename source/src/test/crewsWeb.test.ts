@@ -1,0 +1,107 @@
+// Las crews en la web: elegir y cambiar, la hoja del cuaderno, la firma que cierra la pieza, los avisos y el mapa.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { avisoCalle, marcaDeFirma, textoQueda } from '../calle/firmaCrew.ts';
+import { conCrew, CREW, CUADERNO_NUEVO, elegirHoja, hojaParaPintar, usables } from '../calle/cuaderno.ts';
+import { cerrarDeOtra, conPendiente, leerPendiente, type Pendiente, SIN_PENDIENTES } from '../calle/pendientes.ts';
+import { chapasDeCalles, TINTE } from '../calle/minimapa.ts';
+import { letrero } from '../calle/red/useCompartido.ts';
+import { CREWS } from '../comun/crews.ts';
+import { idMarca, leerMarca } from '../comun/marcas.ts';
+import { piezaDe } from '../comun/piezasCrew.ts';
+import { Perfiles } from '../cuenta/perfil.ts';
+import { componente } from './componente.ts';
+
+const [ZERO, ASCO] = CREWS;
+
+function base(contesta: unknown = []) {
+ const pedidas: { method: string; ruta: string; cuerpo: unknown }[] = [];
+ return { pedidas, p: new Perfiles({ url: 'https://x', clave: 'c', token: async () => 't', traer: async (url, { method, body }) => { pedidas.push({ method, ruta: url.replace('https://x/rest/v1/', ''), cuerpo: body && JSON.parse(body) }); return { ok: true, status: 200, json: async () => contesta }; } }) };
+}
+test('perfil: la crew viene en la misma lectura; la que no está en juego es como no tener', async () => {
+ const con = async (crew: unknown) => { const { p, pedidas } = base([{ apodo: 'ana', crew }]), r = await p.leer(); assert.equal(pedidas.length, 1); assert.match(pedidas[0].ruta, /select=[^&]*\bcrew\b/); return r!.crew; };
+ assert.deepEqual([await con('zero'), await con('nada'), await con(null)], ['zero', null, null]);
+});
+test('perfil: elegir es una sola llamada, y no se manda una que no existe', async () => {
+ const { p, pedidas } = base();
+ assert.equal(await p.ponerCrew('id1', 'asco'), true); assert.equal(await p.ponerCrew('id1', 'nada'), false);
+ assert.deepEqual(pedidas, [{ method: 'PATCH', ruta: 'perfiles?id=eq.id1', cuerpo: { crew: 'asco' } }]);
+});
+test('perfil: cuánta gente hay en cada una; lo que no se entienda se salta', async () => {
+ assert.deepEqual(await base([{ crew: 'zero', gente: 3 }, { crew: 'nada', gente: 9 }, { crew: 'asco', gente: 'x' }]).p.crews(), { zero: 3 });
+});
+
+const M = await componente('calle/Menu.tsx'), C = await componente('calle/Cuaderno.tsx');
+let pedidas = 0;
+const cuenta = (perfil: object | null) => ({ hay: true, lista: true, dentro: !!perfil, id: 'i', perfil: perfil && { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: null, ...perfil }, fallo: false, crews: async () => { pedidas++; return {}; }, marcador: async () => [], entrar() {}, salir() {} });
+const menu = (c: object | null, mas = {}) => M.pintar('Menu', { pausa: false, parado: false, cuenta: c, online: false, alJugar() {}, alCerrar() {}, porEnviar: 0, ...mas });
+test('menú: sin crew se pide elegirla, con las cinco y su significado, y no se puede entrar', () => {
+ const h = menu(cuenta({}));
+ assert.match(h, /Elige tu crew/);
+ for (const c of CREWS) { assert.ok(h.includes(c.siglas)); assert.ok(h.includes(c.significado)); }
+ assert.match(h, /id="calle-menu-candado"[^>]*>[^<]*crew/);
+});
+test('menú: con crew sale «Tu crew» y no la lista; sin sesión, ninguna de las dos, y «Crear grupo» ya no está', () => {
+ pedidas = 0;
+ const h = menu(cuenta({ crew: 'zero' }));
+ assert.match(h, /Tu crew[^]*ZERO/); assert.doesNotMatch(h, /Elige tu crew|calle-menu-candado/);
+ for (const x of [menu(cuenta(null)), menu(null)]) assert.doesNotMatch(x, /[Cc]rew/);
+ for (const x of [h, menu(null)]) assert.doesNotMatch(x, /Crear grupo/);
+ assert.equal(pedidas, 0, 'cuánta gente hay no se pregunta hasta abrir la lista');
+});
+test('cambiar de crew espera a que salga lo pintado', () => {
+ const E = (porEnviar: number) => M.pintar('ElegirCrew', { cuenta: cuenta({ crew: 'zero' }), porEnviar, alElegir() {} });
+ assert.match(E(2), /<button[^>]*disabled=""[^>]*>Cambiar/); assert.match(E(2), /sin enviar/); assert.doesNotMatch(E(0), /sin enviar/);
+});
+
+const pieza = piezaDe('zero');
+test('cuaderno: online, la primera hoja es la de la crew y con ella se pinta si no se ha usado otra', () => {
+ const c = conCrew(CUADERNO_NUEVO, pieza);
+ assert.deepEqual(usables(c), [CREW]); assert.equal(hojaParaPintar(c), CREW); assert.equal(c.hojas[CREW].trazos, pieza);
+ assert.equal(conCrew(CUADERNO_NUEVO, null), CUADERNO_NUEVO);
+ assert.deepEqual(CUADERNO_NUEVO.hojas[CREW].trazos, [], 'lo guardado no cambia');
+ const propia = { ...CUADERNO_NUEVO, hojas: CUADERNO_NUEVO.hojas.map((h, i) => (i === 2 ? { trazos: pieza, cambiada: 1 } : h)) };
+ assert.equal(hojaParaPintar(conCrew(elegirHoja(propia, 2), pieza)), 2);
+ assert.equal(hojaParaPintar(conCrew(elegirHoja(elegirHoja(propia, 2), CREW), pieza)), CREW, 'se puede volver a la de la crew');
+});
+test('cuaderno: la hoja de la crew se mira y no se dibuja; en local, dice dónde se usa', () => {
+ const ver = (c: object, crew: string | null) => C.pintar('Cuaderno', { cuaderno: c, crew, alCambiar: () => true, alCerrar() {} });
+ const online = ver(conCrew(CUADERNO_NUEVO, pieza), 'ZERO'), local = ver(CUADERNO_NUEVO, null);
+ assert.match(online, /Pieza de ZERO/); assert.doesNotMatch(online, /Borrar todo|aria-label="Colores"/);
+ assert.match(local, /En el online, la pieza de tu crew/); assert.match(local, /Borrar todo/);
+ assert.match(ver(elegirHoja(CUADERNO_NUEVO, CREW), null), /aria-label="Hoja 2, para dibujar"/, 'en local no se abre por la de la crew aunque fuera la última');
+});
+
+const SITIO = { edificio: 'e1', tramo: 0, s: 5, y: 1.4, ancho: 2, alto: 1.5 };
+test('la firma: una sola marca válida, abajo a la derecha, con todas las piezas del intento', () => {
+ const [g, h] = [idMarca('g'), idMarca('g')], m = marcaDeFirma(ASCO, h, [g, h], SITIO);
+ assert.deepEqual(leerMarca(m), m); assert.deepEqual(m.fin, { crew: 'asco', piezas: [g, h] }); assert.equal(m.pieza, h); assert.equal(m.color, ASCO.color);
+ for (let i = 0; i < m.puntos.length; i += 2) { assert.ok(m.puntos[i] > 500 && m.puntos[i] < 1000); assert.ok(m.puntos[i + 1] < -500 && m.puntos[i + 1] > -750); }
+});
+
+test('piezas a medias: al cambiar de crew se cierran las de la anterior y siguen las propias', () => {
+ const de = (id: string, crew?: string): Pendiente => ({ id, boceto: pieza, valor: 0.2, queda: 100, p: [0, 0], calle: '', ...(crew && { crew }) });
+ const x = [de('ga'), de('gb', 'zero'), de('gc', 'asco')].reduce(conPendiente, SIN_PENDIENTES), y = cerrarDeOtra(x, 'asco');
+ assert.deepEqual(y.lista.map(p => p.id), ['ga', 'gc']); assert.deepEqual(y.cerradas, ['gb']);
+ assert.equal(cerrarDeOtra(y, 'asco'), y, 'sin nada que cerrar es la misma');
+ assert.equal(leerPendiente(JSON.stringify(de('gb', 'zero')))!.crew, 'zero'); assert.equal(leerPendiente(JSON.stringify(de('gb', 'NO'))), null);
+});
+
+test('avisos: a quien gana y a quien pierde; a los demás, nada', () => {
+ const pez = 'Calle del Pez';
+ assert.equal(avisoCalle(pez, '', 'zero', 'zero'), '¡Calle del Pez es de ZERO!');
+ assert.equal(avisoCalle(pez, 'zero', 'asco', 'zero'), 'ASCO os quita Calle del Pez.');
+ assert.equal(avisoCalle(pez, 'zero', '', 'zero'), 'Habéis perdido Calle del Pez.');
+ assert.equal(avisoCalle(pez, 'asco', 'guns', 'zero'), null);
+ assert.equal(textoQueda({ nombre: pez, duena: 'asco', cuantas: { zero: 2, asco: 4 } }), 'Pieza terminada. Calle del Pez: ASCO 4, ZERO 2.');
+});
+test('sin crew para el servidor: se dice dónde elegirla', () => {
+ assert.match(letrero({ estado: 'sin-crew', gente: 0, esperandoCupo: false }, null)!.texto, /crew/);
+});
+
+test('mapa: cada calle con dueña lleva su color y su inicial; las demás, nada', () => {
+ const calle = (nombre: string, eje: [number, number][]) => ({ id: nombre + eje, nombre, eje, ancho: 6, sentido: 'doble' as const, peatonal: false });
+ const calles = [calle('A', [[0, 0], [100, 0]]), calle('A', [[100, 0], [110, 0]]), calle('B', [[0, 50], [100, 50]]), calle('C', [[0, 90], [100, 90]])];
+ assert.deepEqual(chapasDeCalles(calles, { A: 'zero', C: 'asco', B: '' }), [{ p: [50, 0], crew: ZERO }, { p: [50, 90], crew: ASCO }]);
+ assert.equal(new Set(Object.values(TINTE)).size, CREWS.length);
+});

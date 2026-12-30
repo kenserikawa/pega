@@ -22,6 +22,9 @@ export const elegirHoja = (c: Cuaderno, n: number | null): Cuaderno => ({ ...c, 
 /** Con la que se pinta: la última usada o, si no hay, la primera que se pueda; null, ninguna. */
 export const hojaParaPintar = (c: Cuaderno): number | null => c.ultima ?? usables(c)[0] ?? null;
 
+/** El cuaderno con la pieza de la crew en su hoja, para verla y pintarla: esa hoja nunca se guarda ni se manda a la cuenta. */
+export const conCrew = (c: Cuaderno, pieza: Trazo[] | null): Cuaderno => (pieza ? { ...c, hojas: c.hojas.map((h, n) => (n === CREW ? { trazos: pieza, cambiada: 0 } : h)) } : c);
+
 function leerHoja(x: unknown): Hoja {
  const h = x as Partial<Hoja> | null | undefined;
  return h && typeof h === 'object' && Array.isArray(h.trazos) && h.trazos.every(esTrazo) && faltaEnHoja(h.trazos) !== 'larga' && typeof h.cambiada === 'number' && h.cambiada >= 0

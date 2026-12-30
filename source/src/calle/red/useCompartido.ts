@@ -15,7 +15,7 @@ import { claveDeAcceso, enLinea, secretoPropio, SERVIDOR } from './servidor.ts';
 import { HAY_CUENTAS } from '../../cuenta/config.ts';
 
 const AIRE_MS = 30_000, OCULTA_MS = 60_000, MOVER_MS = 1000, APUNTAR_MS = 100;
-const NADA: Vista = { posters: [], pegatinas: [], piezas: [], firmas: {}, estado: 'apagada', gente: 0, pendientes: 0, esperandoCupo: false };
+const NADA: Vista = { posters: [], pegatinas: [], piezas: [], firmas: {}, calles: {}, estado: 'apagada', gente: 0, pendientes: 0, esperandoCupo: false };
 
 /** Se conecta a pie de calle y con la pestaña a la vista; se corta tras un rato en el aire o con la pestaña oculta. */
 export class Presencia {
@@ -50,8 +50,8 @@ export class Presencia {
 
 /** `corto`: lo que se ve en una pantalla estrecha, donde el texto entero taparía otras cosas; quien no ve lo oye entero. */
 export type Letrero = { tipo: 'gente' | 'espera' | 'corte' | 'clave' | 'vieja'; texto: string; corto?: string };
-/** Quién entra, con cuentas: `id`, el de la cuenta (si cambia, se vuelve a conectar); `token`, el de la sesión, o null si ya no hay. */
-export type Acceso = { id: string; token: () => Promise<string | null> };
+/** Quién entra, con cuentas: `id`, el de la cuenta, y `crew`, la suya (si cambian, se vuelve a conectar); `token`, el de la sesión, o null si ya no hay. */
+export type Acceso = { id: string; crew: string; token: () => Promise<string | null> };
 
 /** Lo que dice el indicador; null si nada. `antes`: lo que decía. */
 export function letrero(v: Pick<Vista, 'estado' | 'gente' | 'esperandoCupo'>, antes: Letrero | null): Letrero | null {
@@ -59,6 +59,7 @@ export function letrero(v: Pick<Vista, 'estado' | 'gente' | 'esperandoCupo'>, an
   case 'rechazada': return { tipo: 'clave', texto: 'Clave incorrecta' };
   case 'sin-cuenta': return { tipo: 'clave', texto: 'La sesión ha caducado: vuelve a iniciarla en el menú', corto: 'Sesión caducada' };
   case 'no-invitada': return { tipo: 'clave', texto: 'El online todavía no está abierto para tu cuenta', corto: 'Aún no está abierto' };
+  case 'sin-crew': return { tipo: 'clave', texto: 'Elige tu crew en el menú para jugar online', corto: 'Elige tu crew' };
   case 'vieja': return { tipo: 'vieja', texto: 'Hay una versión nueva: recarga la página', corto: 'Recarga la página' };
   case 'sin-conexion': return { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego', corto: 'Sin conexión' };
   case 'conectando': return antes?.tipo === 'corte' ? antes : null; // lo está reintentando
@@ -97,7 +98,7 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
   const clave = SERVIDOR ? claveDeAcceso() : ''; // se quita de la dirección aunque no se vaya a usar
   return !HAY_CUENTAS && enLinea() ? clave : '';
  });
- const cuenta = HAY_CUENTAS && SERVIDOR ? acceso?.id ?? '' : '', pide = useRef(acceso);
+ const cuenta = HAY_CUENTAS && SERVIDOR && acceso ? `${acceso.id} ${acceso.crew}` : '', pide = useRef(acceso);
  pide.current = acceso;
  const [partes, setPartes] = useState<{ red: Compartido; conexion: Conexion; directo: Directo } | null>(null);
  const [turno] = useState(() => new Turno()), [deQuien, setDeQuien] = useState<DeQuien>('libre');

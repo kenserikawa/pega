@@ -4,7 +4,7 @@ import type { Punto } from '../../../datos/lib/tipos.ts';
 import { alrededor, avanzar, cuadroDe, type Novedad, type Seguido, vacio } from '../../comun/cuadros.ts';
 import { idMarca, leerMarca, type Marca } from '../../comun/marcas.ts';
 import type { DeDirecto } from './directo.ts';
-import type { DelNavegador, DelServidor } from '../../comun/protocolo.ts';
+import type { ComoQueda, DelNavegador, DelServidor } from '../../comun/protocolo.ts';
 import { type Indice, posicionDe } from '../../comun/sitio.ts';
 import type { Pieza, Trazo } from '../graffiti.ts';
 import type { Pegatina, Poster } from '../guardado.ts';
@@ -16,6 +16,8 @@ import { cuadroDeId, type EnCola, grupo, idDeMarca, idEnCalle, Mostrado, todas }
 /** Los ids de pósters, pegatinas y piezas son los de `idEnCalle`. `firmas`: las que ya se tienen, como data URL. */
 export type Vista = {
  posters: Poster[]; pegatinas: Pegatina[]; piezas: Pieza[]; firmas: Record<string, string>;
+ /** De qué crew es cada calle; las que faltan, de nadie. */
+ calles: Record<string, string>;
  estado: EstadoRed; gente: number; pendientes: number; esperandoCupo: boolean;
 };
 
@@ -55,6 +57,10 @@ export function alFotograma(f: () => void, reloj: Reloj = RELOJ): void {
 export class Compartido {
  alCambiar: (v: Vista) => void = () => {};
  alAvisar: (texto: string) => void = () => {};
+ /** Una calle ha cambiado de dueña ('' es nadie). Al entrar no se llama. */
+ alCalle: (nombre: string, antes: string, duena: string) => void = () => {};
+ /** Una pieza propia ha contado: cómo queda su calle. */
+ alTerminar: (x: ComoQueda) => void = () => {};
  /** Lo que llega de los demás jugadores; null al cortarse la conexión. */
  alMoverse: (m: DeDirecto | null) => void = () => {};
  /** Cuánto se tarda en enseñar las marcas ajenas que llegan (ms): a los demás se les ve por detrás, y su marca no puede salir antes que ellos. */
@@ -68,6 +74,7 @@ export class Compartido {
 
  private estado: EstadoRed = 'apagada';
  private gente = 0;
+ private calles: Record<string, string> = {};
  /** El cuadro en el que se está y los de alrededor, y los que ya se han leído del almacén. */
  private nueve: string[] = [];
  private cuadros = new Map<string, Seguido>();
@@ -313,7 +320,7 @@ export class Compartido {
   });
   this.enviar(); // las firmas que falten se piden cuando ya se sabe cuáles son todas
   this.alCambiar({
-   posters, pegatinas, piezas, firmas: this.firmas.todas(), estado: this.estado, gente: this.gente,
+   posters, pegatinas, piezas, firmas: this.firmas.todas(), calles: this.calles, estado: this.estado, gente: this.gente,
    pendientes: this.cola.length, esperandoCupo: this.esperandoCupo(),
   });
  }
@@ -495,6 +502,7 @@ export class Compartido {
   switch (m.t) {
    case 'hola': void this.identificar(m.servidor); return;
    case 'gente': this.gente = m.cuantos; this.cambio(); return;
+   case 'calles': this.recibirCalles(m); return;
    case 'firma': void this.recibirFirma(m.id, m.imagen); return;
    case 'cuadro': this.recibirCuadro(m); break;
    case 'ritmo': case 'ruta': case 'sefue': case 'lata': case 'coger': case 'dado': this.alMoverse(m); return;
@@ -513,9 +521,19 @@ export class Compartido {
   this.enviar();
  }
 
+ private recibirCalles({ todas, duenas }: Extract<DelServidor, { t: 'calles' }>) {
+  const antes = this.calles;
+  this.calles = todas ? duenas : { ...antes, ...duenas };
+  if (!todas) for (const [k, d] of Object.entries(duenas)) if ((antes[k] ?? '') !== d) this.alCalle(k, antes[k] ?? '', d);
+  this.cambio();
+ }
+
  private contestada(e: EnCola, m: Extract<DelServidor, { t: 'hecho' | 'cupo' | 'no' }>) {
   const { p } = e;
-  if (m.t === 'hecho') return this.confirmar(e, m.novedad);
+  if (m.t === 'hecho') {
+   if (m.calle) this.alTerminar(m.calle);
+   return this.confirmar(e, m.novedad);
+  }
   // no está en el servidor, y su dueño ya no la quiere
   if (this.condenada(e)) return this.sacar(e);
   if (m.t === 'cupo') {

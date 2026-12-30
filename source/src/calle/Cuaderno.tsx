@@ -19,13 +19,13 @@ export function aHoja(x: number, y: number, caja: { left: number; top: number; w
  return [en(((x - caja.left) / caja.width) * 2 - 1, ANCHO * 500), en(1 - ((y - caja.top) / caja.height) * 2, ALTO * 500)];
 }
 
-/** `alCambiar`: guarda la hoja; devuelve si ha podido. `alCerrar`: con la hoja que se estaba viendo. */
-export function Cuaderno({ sentado = false, cuaderno, alCambiar, alCerrar }: { cuaderno: Hojas; alCambiar: (n: number, trazos: Trazo[]) => boolean; alCerrar: (n: number) => void }) {
- const [n, setN] = useState(cuaderno.ultima ?? CREW + 1), [color, setColor] = useState(COLORES[0]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
+/** `crew`: las siglas de la suya, jugando online: su pieza está en la primera hoja, y no se toca. `alCambiar`: guarda la hoja; devuelve si ha podido. `alCerrar`: con la hoja que se estaba viendo. */
+export function Cuaderno({ sentado = false, cuaderno, crew = null, alCambiar, alCerrar }: { sentado?: boolean; cuaderno: Hojas; crew?: string | null; alCambiar: (n: number, trazos: Trazo[]) => boolean; alCerrar: (n: number) => void }) {
+ const [n, setN] = useState(cuaderno.ultima ?? (crew ? CREW : CREW + 1)), [color, setColor] = useState(COLORES[0]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
  const [borrar, setBorrar] = useState(false), [aviso, setAviso] = useState<string | null>(null);
  const panel = useRef<HTMLDivElement>(null), hoja = useRef<HTMLCanvasElement>(null), encima = useRef<HTMLCanvasElement>(null);
  const curso = useRef<{ dedo: number; puntos: number[] } | null>(null), pintados = useRef<Trazo[]>([]);
- const { trazos } = cuaderno.hojas[n], falta = faltaEnHoja(trazos);
+ const { trazos } = cuaderno.hojas[n], falta = faltaEnHoja(trazos), fija = n === CREW;
 
  // React escucha los toques en modo pasivo: para que la hoja no se desplace al dibujar, se corta aquí a mano (como en Paint).
  useEffect(() => {
@@ -97,18 +97,18 @@ export function Cuaderno({ sentado = false, cuaderno, alCambiar, alCerrar }: { c
   <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
    <div className="calle-cuaderno-cabeza"><h2 id="calle-cuaderno-titulo">Tu cuaderno</h2><button type="button" className="calle-boton" onClick={cerrar}>Cerrar</button></div>
    <div className="calle-cuaderno-hojas" role="tablist" aria-label="Hojas">
-    {cuaderno.hojas.map((h, i) => <button key={i} type="button" role="tab" aria-selected={i === n} disabled={i === CREW} title={i === CREW ? 'Pieza de tu crew: pronto' : undefined}
-     onClick={() => { setN(i); setBorrar(false); setAviso(null); }}>{i === CREW ? 'Crew' : `Hoja ${i + 1}`}{i !== CREW && h.trazos.length > 0 && faltaEnHoja(h.trazos) === null && <span aria-label="lista">✓</span>}</button>)}
+    {cuaderno.hojas.map((h, i) => <button key={i} type="button" role="tab" aria-selected={i === n} disabled={i === CREW && !crew}
+     onClick={() => { setN(i); setBorrar(false); setAviso(null); }}>{i === CREW ? crew ?? 'Crew' : `Hoja ${i + 1}`}{i !== CREW && h.trazos.length > 0 && faltaEnHoja(h.trazos) === null && <span aria-label="lista">✓</span>}</button>)}
    </div>
    <div className="calle-cuaderno-hoja">
     <canvas ref={hoja} width={LIENZO.width} height={LIENZO.height} aria-hidden="true" />
-    <canvas ref={encima} width={LIENZO.width} height={LIENZO.height} aria-label={`Hoja ${n + 1}, para dibujar`}
-     onPointerDown={e => { if (curso.current || e.button > 0) return; e.currentTarget.setPointerCapture(e.pointerId); curso.current = { dedo: e.pointerId, puntos: [] }; llevar(e); }}
+    <canvas ref={encima} width={LIENZO.width} height={LIENZO.height} aria-label={fija ? `Pieza de ${crew}` : `Hoja ${n + 1}, para dibujar`}
+     onPointerDown={e => { if (fija || curso.current || e.button > 0) return; e.currentTarget.setPointerCapture(e.pointerId); curso.current = { dedo: e.pointerId, puntos: [] }; llevar(e); }}
      onPointerMove={e => { if (curso.current?.dedo === e.pointerId) llevar(e); }}
      onLostPointerCapture={e => { if (curso.current?.dedo === e.pointerId) soltar(); }} />
    </div>
-   <p className="calle-cuaderno-falta" role="status">{aviso ?? (falta ? FALTA[falta] : 'Lista para pintar.')}</p>
-   <div className="calle-cuaderno-mandos">
+   <p className="calle-cuaderno-falta" role="status">{aviso ?? (fija ? `Pieza de ${crew}. Píntala en la calle tal cual.` : falta ? FALTA[falta] : 'Lista para pintar.')}</p>
+   {!fija && <><div className="calle-cuaderno-mandos">
     <div className="calle-paint-colores" role="group" aria-label="Colores">
      {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}
     </div>
@@ -121,7 +121,8 @@ export function Cuaderno({ sentado = false, cuaderno, alCambiar, alCerrar }: { c
     {borrar ? <><button type="button" className="calle-boton calle-paint-usar" onClick={() => guardar([])}>¿Borrar? Sí</button><button type="button" className="calle-boton" onClick={() => setBorrar(false)}>No</button></>
      : <button type="button" className="calle-boton" disabled={!trazos.length} onClick={() => setBorrar(true)}>Borrar todo</button>}
    </div>
-   <p className="calle-cuaderno-crew">Pieza de tu crew: pronto.</p>
+   </>}
+   {!crew && <p className="calle-cuaderno-crew">En el online, la pieza de tu crew.</p>}
   </div>
  </div>;
 }
