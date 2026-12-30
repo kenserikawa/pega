@@ -3,7 +3,8 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Jugador } from './fisica.ts';
-import { alturaPiso, alturaSuelo, apartar, clave, edificioBajo, edificiosAlrededor, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
+import { alturaPiso, alturaSuelo, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, libre, moverCuerpo, type Mundo, puntosDeAcera, salidaDe, sitioDePie, sobreLaCalle } from './mundo.ts';
+import type { Tramo } from './pared.ts';
 import { buscarAndando } from './patrulla.ts';
 import type { Alrededor } from './trapo.ts';
 
@@ -66,6 +67,13 @@ const cuadro = (p: Punto) => clave(Math.round(p[0] / CUADRO), Math.round(p[1] / 
 
 /** ¿Se llega andando a una acera desde p, a pie de calle? De un patio cerrado, no; de un recinto con rejas, sí: se trepan. Sin tope de metros: un «no» vale para todo lo visitado. */
 export function conSalida(m: Mundo, p: Punto): boolean {
+ const g = pasosSalida(m, p);
+ let r = g.next();
+ while (!r.done) r = g.next();
+ return r.value;
+}
+/** Lo mismo, a trozos de unos milisegundos. */
+function* pasosSalida(m: Mundo, p: Punto): Generator<void, boolean> {
  const de = sitioDePie(m, p); // pegado a una pared no se cabe: se empieza donde quedaría el cuerpo
  if (!libre(m, de) || Math.hypot(de[0] - p[0], de[1] - p[1]) > A_MANO) return false;
  let sabe = sabidas.get(m);
@@ -76,7 +84,7 @@ export function conSalida(m: Mundo, p: Punto): boolean {
  const calle = salidaDe(m, de), falta = (q: Punto) => (calle ? Math.hypot(q[0] - calle[0], q[1] - calle[1]) : 0);
  const g = buscarAndando(m, de, Infinity, q => { vistos.push(q); return sabe.get(cuadro(q)) ?? !puntosDeAcera(m, q, 0).next().done; }, falta, q => libre(m, q, false));
  let r = g.next();
- while (!r.done) r = g.next();
+ while (!r.done) { yield; r = g.next(); }
  for (const q of vistos) sabe.set(cuadro(q), !!r.value);
  return !!r.value;
 }
@@ -122,4 +130,96 @@ export const dondeCaerEnAlto = (m: Mundo, y: () => number): Alrededor => ({
 export function alturaBorde(m: Mundo, { a, b }: { a: Punto; b: Punto }, y: number): number {
  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, n: Punto = [((b[1] - a[1]) / l) * 0.05, ((a[0] - b[0]) / l) * 0.05];
  return Math.max(alturaPiso(m, [x + n[0], z + n[1]], y), alturaPiso(m, [x - n[0], z - n[1]], y));
+}
+
+// ---------- escaleras de incendios ----------
+
+/** `s`: a cuántos metros del principio del tramo está su centro. `pie` y `arriba`: dónde se está antes de subir y de bajar. `rumbo`: de cara a la pared. */
+export type Escalera = { tramo: Tramo; s: number; pie: Punto; arriba: Punto; yPie: number; yArriba: number; rumbo: number };
+/** Subiendo o bajando por ella; `t`: los segundos que lleva. */
+export type Subida = { e: Escalera; sube: boolean; t: number };
+
+/** m de la pared al pie y, hacia dentro, a donde se está arriba. */
+export const PIE_ESCALERA = 0.6;
+/** Por dónde va el cuerpo, en metros: a cuánto de la pared, y cuánto se aparta del centro en cada tramo de peldaños. */
+export const EN_ESCALERA = { fuera: 0.36, lado: 0.33 };
+const ENTRAR_S = 0.5;        // s de la acera al primer peldaño, y otro tanto del último al tejado
+const DE_FRENTE = Math.cos((60 * Math.PI) / 180);
+
+/** A `s` metros del principio del tramo y a `fuera` de la pared (negativo, hacia dentro). */
+export const enTramo = (t: Tramo, s: number, fuera: number): Punto =>
+ [t.a[0] + ((t.b[0] - t.a[0]) / t.largo) * s + t.normal[0] * fuera, t.a[1] + ((t.b[1] - t.a[1]) / t.largo) * s + t.normal[1] * fuera];
+
+/** La del tramo `t` a `s` metros de su principio; null si su edificio no está en este mundo. */
+export function crearEscalera(m: Mundo, t: Tramo, s: number): Escalera | null {
+ const e = edificiosCerca(m, t.a).find(x => x.id === t.edificio);
+ if (!e) return null;
+ const pie = enTramo(t, s, PIE_ESCALERA), arriba = enTramo(t, s, -PIE_ESCALERA);
+ return { tramo: t, s, pie, arriba, yPie: alturaSuelo(m, pie), yArriba: m.terreno.base(e) + e.altura, rumbo: Math.atan2(-t.normal[0], -t.normal[1]) };
+}
+
+/** Las de los ajustes cuyo tramo esté entre los que se dan. */
+export function ponerEscaleras(m: Mundo, tramos: readonly Tramo[]): void {
+ m.escaleras = V.escaleras.flatMap(({ edificio, tramo, s }) => { const t = tramos.find(x => x.edificio === edificio && x.indice === tramo); return (t && crearEscalera(m, t, s)) ?? []; });
+}
+
+/** La escalera que se tiene de frente y a mano: desde el pie se sube, y desde arriba, mirando hacia fuera, se baja. */
+export function escaleraAMano(m: Mundo, p: Punto, y: number, rumbo: number): { e: Escalera; sube: boolean } | null {
+ for (const e of m.escaleras ?? []) for (const sube of [true, false]) {
+  const q = sube ? e.pie : e.arriba, mira = Math.cos(rumbo - e.rumbo) * (sube ? 1 : -1);
+  if (Math.hypot(q[0] - p[0], q[1] - p[1]) > AJUSTES.sigilo.alcance || Math.abs(y - (sube ? e.yPie : e.yArriba)) > V.apoyo || mira < DE_FRENTE) continue;
+  if (!sube || !cruzaValla(m, p, q)) return { e, sube };
+ }
+ return null;
+}
+
+/** Los tramos de peldaños de una escalera de `alto` metros: hay un rellano cada planta contando desde el tejado, y el de abajo mide lo que sobre. */
+export function tramosDeEscalera(alto: number): { cuantos: number; primero: number } {
+ const cuantos = Math.max(1, Math.round(alto / V.planta));
+ return { cuantos, primero: alto - (cuantos - 1) * V.planta };
+}
+
+/** En los peldaños, a `alto` metros del pie: cuánto se aparta del centro a lo largo de la pared, y hacia qué lado sube (1 o −1). */
+function enPeldanos(e: Escalera, alto: number): { x: number; hacia: number } {
+ const { cuantos, primero } = tramosDeEscalera(e.yArriba - e.yPie), k = alto < primero ? 0 : Math.min(cuantos - 1, 1 + Math.floor((alto - primero) / V.planta));
+ const va = k ? (alto - primero) / V.planta - (k - 1) : alto / primero, hacia = k % 2 ? -1 : 1;
+ return { x: hacia * EN_ESCALERA.lado * (2 * Math.min(1, va) - 1), hacia };
+}
+
+/** Lo que dura entera, y de ella, desde abajo, por dónde va: `entra` y `sale` (de 0 a 1) son lo que lleva de los pasos de abajo y de arriba. */
+function porDonde({ e, sube, t }: Subida): { dura: number; alto: number; entra: number; sale: number } {
+ const metros = e.yArriba - e.yPie, dura = metros / V.sube, desde = sube ? t : dura - t, u = (x: number) => Math.max(0, Math.min(1, x));
+ return { dura, alto: metros * u((desde - ENTRAR_S) / (dura - 2 * ENTRAR_S)), entra: u(desde / ENTRAR_S), sale: u(1 - (dura - desde) / ENTRAR_S) };
+}
+
+/** Avanza `dt` y dice dónde están los pies. La escalera entera, a `vertical.sube` metros de altura por segundo, contando el paso de la acera a ella y de ella al tejado. */
+export function pasoSubida(x: Subida, dt: number): { p: Punto; y: number; acaba: boolean } {
+ x.t += dt;
+ const { e, sube } = x, { dura, alto, entra, sale } = porDonde(x);
+ if (x.t >= dura - 1e-9) return { p: sube ? e.arriba : e.pie, y: sube ? e.yArriba : e.yPie, acaba: true };
+ const p = enTramo(e.tramo, e.s + enPeldanos(e, alto).x, EN_ESCALERA.fuera), va = (a: Punto, b: Punto, k: number): Punto => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+ return { p: sale > 0 ? va(p, e.arriba, sale) : va(e.pie, p, entra), y: e.yPie + alto, acaba: false };
+}
+
+/** Cómo va el cuerpo: hacia dónde mira (de cara a los peldaños, también bajando), a cuántos metros del pie está y cuánto está agarrado a ellos, de 0 a 1. */
+export function posturaSubida(x: Subida): { rumbo: number; alto: number; agarra: number } {
+ const { e, sube } = x, { alto, entra, sale } = porDonde(x), agarra = Math.min(entra, 1 - sale), { a, b } = e.tramo, { hacia } = enPeldanos(e, alto);
+ return { rumbo: agarra < 1 ? e.rumbo + (sube || sale ? 0 : Math.PI) : Math.atan2((b[0] - a[0]) * hacia, (b[1] - a[1]) * hacia), alto, agarra };
+}
+
+/**
+ * Busca de antemano, a trozos cortos, la salida de la calle o el patio que hay bajo cada borde de los tejados a los que se llega desde las escaleras:
+ * la primera búsqueda de un sitio puede tardar décimas de segundo, y sería justo al asomarse. Cuenta los tejados pegados, sin mirar si algo corta el paso: sobra alguno.
+ */
+export function* calentarSalidas(m: Mundo): Generator<void> {
+ const tejados = new Set((m.escaleras ?? []).flatMap(e => edificioBajo(m, e.arriba, e.yArriba) ?? []));
+ for (const e of tejados) for (let k = 0; k + 1 < e.planta.length; k++) {
+  const { a, u, n, l } = ladoDe(e, k), alto = m.terreno.base(e) + e.altura;
+  for (let s = Math.min(CUADRO, l) / 2; s < l; s += CUADRO) {
+   const q: Punto = [a[0] + u[0] * s + n[0] * FUERA, a[1] + u[1] * s + n[1] * FUERA], otro = edificioBajo(m, q, Infinity);
+   if (!otro) yield* pasosSalida(m, q);
+   else { const cae = metrosCaidos(alto, m.terreno.base(otro) + otro.altura); if (cae >= -V.borde && !mortal(cae)) tejados.add(otro); }
+  }
+  yield;
+ }
 }

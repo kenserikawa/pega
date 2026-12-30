@@ -23,7 +23,7 @@ import { RECINTOS, VALLAS } from '../src/calle/recintosMalasana.ts';
 import { type Cartel, sitiosCarteles } from '../src/calle/rotulos.ts';
 import { puertaDe, SEDES } from '../src/calle/sedes.ts';
 import { MUROS } from '../src/calle/soportes.ts';
-import { alCaer, conSalida, metrosCaidos, mortal } from '../src/calle/vertical.ts';
+import { alCaer, conSalida, enTramo as en, metrosCaidos, mortal, PIE_ESCALERA as PIE } from '../src/calle/vertical.ts';
 import { zonaReal } from '../src/test/zonaReal.ts';
 
 /** Las escaleras y las cornisas aprobadas están en ajustes.ts. Aquí, solo las de reserva y la cornisa de la primera. */
@@ -42,12 +42,10 @@ const CARTELES = ((): Cartel[] => { const g = sitiosCarteles(Z, M); let r = g.ne
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const INICIO = Z.cruces.find(c => c.id === AJUSTES.esquina.cruce)!.p;
 const EDIFICIO = new Map(Z.edificios.map(e => [e.id, e])), tejado = (e: Edificio) => M.terreno.base(e) + e.altura;
-/** A `s` metros del principio del tramo y a `fuera` de la pared (negativo, hacia dentro). */
-const en = (t: Tramo, s: number, fuera: number): Punto => [t.a[0] + ((t.b[0] - t.a[0]) / t.largo) * s + t.normal[0] * fuera, t.a[1] + ((t.b[1] - t.a[1]) / t.largo) * s + t.normal[1] * fuera];
 
 // ---------- dónde cabe una escalera ----------
 
-const PIE = 0.6, SITIO = 2, ACERA = 3;     // m: del pie a la pared, sin nada alrededor del pie, y de acera delante
+const SITIO = 2, ACERA = 3;                // m: sin nada alrededor del pie, y de acera delante
 type Lugar = { t: Tramo; s: number; e: Edificio; pie: Punto };
 const cercaDe = (l: readonly Obstaculo[], p: Punto) => l.reduce((d, o) => Math.min(d, lejos(o.p, p) - o.r), Infinity);
 /** Los metros de acera seguida y libre que hay desde la pared, hasta 12. */

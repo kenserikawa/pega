@@ -4,6 +4,7 @@ import { BORDILLO, angulo, caja, dentro, distanciaASegmento } from '../../datos/
 import { cruzan, type Recinto, recintoDe, type Valla } from '../../datos/lib/recintos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { type Terreno, terrenoDe } from './terreno.ts';
+import type { Escalera } from './vertical.ts';
 
 const CELDA = 20;
 const FRANJA = 2;            // m de z de cada franja de bordillos: finas, porque la altura del suelo se pregunta muchas veces por fotograma
@@ -35,8 +36,8 @@ export type Obstaculo = { p: Punto; r: number };
 type Celda = { edificios: Edificio[]; cajas: number[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[]; vallas: Segmento[]; obstaculos?: Obstaculo[] };
 /** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de FRANJA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
-/** `dentro`, `techo` y `sube`, solo bajo tierra: fuera de ahí no hay suelo que pisar, hasta qué altura se cabe, y los metros que suben los pies al pasar una valla (los tornos son más bajos que las rejas). `gente`: por dónde anda, sin aceras. `peligro`: ahí no se salta ahora (viene un tren). `ocupa`: lo que se mueve y tapa el paso y la cámara (los trenes). */
-export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[]; dentro?: (p: Punto) => boolean; techo?: (p: Punto) => number; sube?: number; ocupa?: (p: Punto, r: number) => boolean; gente?: Paseo; peligro?: (p: Punto) => boolean };
+/** `dentro`, `techo` y `sube`, solo bajo tierra: fuera de ahí no hay suelo que pisar, hasta qué altura se cabe, y los metros que suben los pies al pasar una valla (los tornos son más bajos que las rejas). `gente`: por dónde anda, sin aceras. `peligro`: ahí no se salta ahora (viene un tren). `ocupa`: lo que se mueve y tapa el paso y la cámara (los trenes). `escaleras`: las de incendios, solo en la calle. */
+export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[]; dentro?: (p: Punto) => boolean; techo?: (p: Punto) => number; sube?: number; ocupa?: (p: Punto, r: number) => boolean; gente?: Paseo; peligro?: (p: Punto) => boolean; escaleras?: Escalera[] };
 
 /** Dónde está y por dónde pasea la gente cuando no hay aceras: los sitios en que puede aparecer, cuánta hay y qué suelo le vale. */
 export type Paseo = { sitios: readonly Punto[]; cuantos: number; vale: (p: Punto) => boolean };

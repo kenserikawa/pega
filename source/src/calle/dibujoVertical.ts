@@ -1,9 +1,10 @@
-// Lo que avisa del vacío estando en un tejado: el borde peligroso, señalado con una línea amarilla de borde oscuro.
+// Lo que se dibuja para jugar en alto: el borde peligroso de un tejado, señalado con una línea amarilla de borde oscuro, y las escaleras de incendios.
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import { AMARILLO, NEGRO } from './paleta.ts';
+import { AMARILLO, NEGRO, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
+import { EN_ESCALERA, enTramo, type Escalera, tramosDeEscalera } from './vertical.ts';
 
 const ANCHO = 0.07, BORDE = 0.03;  // m: lo amarillo, y lo oscuro que asoma a cada lado
 const SOBRE = 0.02, DELANTE = 0.004; // m sobre el tejado, y lo amarillo sobre lo oscuro
@@ -58,4 +59,61 @@ export class LineaBorde {
  }
 
  dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); this.malla.material.dispose(); }
+}
+
+const PLANTA = AJUSTES.vertical.planta, MEDIO = AJUSTES.vertical.anchoEscalera / 2;
+const HIERRO = { dentro: 0.08, fuera: 0.62, canto: 0.09, peldanos: 8, huella: 0.17, tabica: 0.05 }; // m desde la pared hasta cada lado, y lo que abultan las piezas
+const PASAMANOS = { alto: 1, amarillo: 0.045, borde: 0.022, poste: 0.02 };                          // m; `amarillo` y `borde`, medio ancho y lo oscuro a cada lado
+
+/**
+ * Un tramo de escalera de una planta: los peldaños suben hacia +x y acaban en un rellano. x va a lo largo de la pared, y hacia arriba y z hacia fuera.
+ * Son láminas de color liso, que se ven por las dos caras: con más grueso, el triple de triángulos para unas barras de pocos centímetros.
+ */
+function planta(): THREE.BufferGeometry {
+ type P = [number, number, number];
+ const puntos: number[] = [], colores: number[] = [];
+ const cara = (color: string, a: P, b: P, c: P, d: P) => { puntos.push(...a, ...b, ...c, ...a, ...c, ...d); const q = new THREE.Color(color).toArray(); for (let k = 0; k < 6; k++) colores.push(...q); };
+ const { lado } = EN_ESCALERA, { dentro, fuera, canto, peldanos, huella, tabica } = HIERRO, { alto, amarillo, borde, poste } = PASAMANOS;
+ /** Una barra de a hasta b, de canto: oscura por fuera y amarilla en medio. */
+ const pasamanos = (a: P, b: P) => {
+  const h = [-amarillo - borde, -amarillo, amarillo, amarillo + borde], sube = ([x, y, z]: P, k: number): P => [x, y + h[k], z];
+  for (const [k, color] of [NEGRO, AMARILLO, NEGRO].entries()) cara(color, sube(a, k), sube(b, k), sube(b, k + 1), sube(a, k + 1));
+ };
+ for (const z of [dentro, fuera]) cara(TINTA, [-lado - canto, 0, z], [-lado, 0, z], [lado, PLANTA, z], [lado - canto, PLANTA, z]); // las zancas
+ for (let k = 1; k < peldanos; k++) {
+  const x = lado * ((2 * k) / peldanos - 1) - canto / 2, y = (PLANTA * k) / peldanos, x0 = x - huella / 2, x1 = x + huella / 2;
+  cara(TINTA, [x0, y, dentro], [x1, y, dentro], [x1, y, fuera], [x0, y, fuera]);
+  cara(TINTA, [x0, y, dentro], [x0, y, fuera], [x0, y - tabica, fuera], [x0, y - tabica, dentro]);
+ }
+ const x0 = lado - canto, y = PLANTA, b = PLANTA - tabica * 2;
+ cara(TINTA, [x0, y, dentro], [MEDIO, y, dentro], [MEDIO, y, fuera], [x0, y, fuera]); // el rellano, con su canto
+ cara(TINTA, [x0, y, fuera], [MEDIO, y, fuera], [MEDIO, b, fuera], [x0, b, fuera]);
+ cara(TINTA, [MEDIO, y, dentro], [MEDIO, y, fuera], [MEDIO, b, fuera], [MEDIO, b, dentro]);
+ pasamanos([-lado - canto, alto, fuera], [x0, y + alto, fuera]);
+ pasamanos([x0, y + alto, fuera], [MEDIO, y + alto, fuera]);
+ pasamanos([MEDIO, y + alto, dentro], [MEDIO, y + alto, fuera]);
+ for (const [x, pie] of [[MEDIO - poste, y], [x0, y], [-canto / 2, y / 2]]) cara(TINTA, [x - poste, pie, fuera], [x + poste, pie, fuera], [x + poste, pie + alto, fuera], [x - poste, pie + alto, fuera]);
+ const g = new THREE.BufferGeometry();
+ g.setAttribute('position', new THREE.Float32BufferAttribute(puntos, 3));
+ g.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
+ return g;
+}
+
+/** Todas las escaleras de incendios en un solo dibujo: la misma planta repetida, un tramo hacia cada lado. */
+export class Escaleras {
+ readonly malla: THREE.InstancedMesh;
+
+ constructor(l: readonly Escalera[]) {
+  const sitios = l.flatMap(e => {
+   const { cuantos, primero } = tramosDeEscalera(e.yArriba - e.yPie), { a, b, largo, normal: n } = e.tramo, [x, z] = enTramo(e.tramo, e.s, 0), ux = (b[0] - a[0]) / largo, uz = (b[1] - a[1]) / largo;
+   // El de abajo se estira o se encoge para llegar justo a la acera.
+   return Array.from({ length: cuantos }, (_, k) => { const s = k % 2 ? -1 : 1, y = e.yPie + (k && primero + (k - 1) * PLANTA); return new THREE.Matrix4().set(ux * s, 0, n[0], x, 0, k ? 1 : primero / PLANTA, 0, y, uz * s, 0, n[1], z, 0, 0, 0, 1); });
+  });
+  this.malla = new THREE.InstancedMesh(planta(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), sitios.length);
+  sitios.forEach((x, k) => this.malla.setMatrixAt(k, x));
+  this.malla.name = 'escaleras';
+  this.malla.layers.set(CAPA_TRAZOS); // como las rejas: con el contorno de cómic, unas barras tan juntas se empastarían
+ }
+
+ dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); (this.malla.material as THREE.Material).dispose(); this.malla.dispose(); }
 }

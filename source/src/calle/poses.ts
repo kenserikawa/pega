@@ -256,6 +256,21 @@ const suave = (t: number) => t * t * (3 - 2 * t);
 
 // ---------- sigilo ----------
 
+/** Manos y pies a los barrotes o a los peldaños: `w`, de −1 a 1, qué lado va por delante. */
+function agarrado(w: number): Pose {
+ const sube: Pose = { ...base(), tronco: 6 * G, nuca: 18 * G };
+ for (const l of LADOS) {
+  const s = l === 'D' ? w : -w;
+  sube[`muslo${l}`] = (46 + 34 * s) * G; sube[`rodilla${l}`] = -(78 + 26 * s) * G; sube[`pie${l}`] = -24 * G;
+  sube[`brazo${l}`] = (138 - 22 * s) * G; sube[`codo${l}`] = (38 + 30 * s) * G; sube[`abre${l}`] = 12 * G;
+ }
+ return sube;
+}
+
+const ZANCADA = 0.8; // m que se suben con un pie y con el otro
+/** Por una escalera de incendios, a `alto` metros del pie; `peso`: cuánto está ya agarrado a ella, de 0 a 1. */
+export const poseEscalera = (p: Pose, alto: number, peso: number): Pose => mezclar(p, agarrado(Math.sin((alto / ZANCADA) * VUELTA)), peso);
+
 const CADERA_AGACHADO = 0.6;
 /** `p`, pero agachado: los pies hacen lo mismo con la cadera más baja, el tronco se echa adelante y la cabeza mira al frente. `k`, de 0 a 1. */
 export function poseSigilo(p: Pose, k: number): Pose {
@@ -270,12 +285,7 @@ export function poseSigilo(p: Pose, k: number): Pose {
 }
 /** Trepando una reja: se agarra arriba y sube a pulso, pasa por encima encogido y se deja caer. `k`, de 0 a 1; empieza y acaba en `p`. */
 export function poseTrepar(p: Pose, k: number): Pose {
- const sube: Pose = { ...base(), tronco: 6 * G, nuca: 18 * G }, w = Math.sin(((k - 0.12) / 0.36) * 2 * Math.PI);
- for (const l of LADOS) {
-  const s = l === 'D' ? w : -w;
-  sube[`muslo${l}`] = (46 + 34 * s) * G; sube[`rodilla${l}`] = -(78 + 26 * s) * G; sube[`pie${l}`] = -24 * G;
-  sube[`brazo${l}`] = (138 - 22 * s) * G; sube[`codo${l}`] = (38 + 30 * s) * G; sube[`abre${l}`] = 12 * G;
- }
+ const sube = agarrado(Math.sin(((k - 0.12) / 0.36) * 2 * Math.PI));
  const pasa: Pose = { ...base(), tronco: 52 * G, nuca: 24 * G };
  for (const l of LADOS) {
   const d = l === 'D' ? 12 : 0;

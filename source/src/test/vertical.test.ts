@@ -7,24 +7,27 @@ import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { alcance, camaraDetras, DETRAS } from '../calle/camara.ts';
-import { LineaBorde } from '../calle/dibujoVertical.ts';
+import { Escaleras, LineaBorde } from '../calle/dibujoVertical.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
 import { alturaPiso, alturaSuelo, crearMundo, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, RADIO_POSTE, recintoEn, sobreCalzada, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
 import { NOMBRES, type Puntos, Trapo } from '../calle/trapo.ts';
-import { tramos } from '../calle/pared.ts';
+import { type Tramo, tramos } from '../calle/pared.ts';
 import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { alCaer, porCaida, alturaBorde, bordeCerca, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, mortal } from '../calle/vertical.ts';
+import { alCaer, porCaida, alturaBorde, bordeCerca, conSalida, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, mortal, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
 import { MUROS } from '../calle/soportes.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { caja4 as planta, edificio, farola, ZONA_PRUEBA } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
+import { escribirRuta, GESTOS, leerRuta } from '../comun/recorrido.ts';
+import { medidas, type Pieza } from '../calle/graffiti.ts';
+import { zonaParaBoceto, zonaParaPintar } from '../calle/zonas.ts';
 
 const BASE = 5; // el terreno, plano pero no a cero: los tejados se cuentan desde él
 const caja4 = (id: string, x0: number, z0: number, x1: number, z1: number, altura: number): Edificio =>
@@ -703,4 +706,137 @@ test('Las escaleras y los aleros de los ajustes están en el barrio', () => {
   assert.ok(x.s0 >= 0 && x.s0 < x.s1 && x.s1 <= t.largo + 0.005, `${x.edificio}: ${x.s0}–${x.s1} de ${t.largo}`);
   assert.ok(x.y > 0 && x.y < e.altura, `${x.edificio}: a ${x.y} de ${e.altura}`);
  }
+});
+
+// ---------- escaleras ----------
+
+/** Uno de 16 m con la escalera en el centro de la fachada que da a z = 40. */
+function conEscalera(altura = 16): { w: Mundo; e: Escalera; t: Tramo } {
+ const w = crearMundo({ ...ZONA, edificios: [casa('alto', altura)] }), t = tramos(casa('alto', altura), w.terreno).find(x => x.normal[1] < -0.9)!;
+ const e = crearEscalera(w, t, 5)!;
+ w.escaleras = [e];
+ return { w, e, t };
+}
+const HACIA_FUERA = Math.PI; // la fachada mira a −z
+/** La recorre entera a 60 fotogramas por segundo. */
+function recorrer(e: Escalera, sube: boolean) {
+ const x: Subida = { e, sube, t: 0 }, pasos: { p: Punto; y: number; acaba: boolean }[] = [];
+ while (!pasos.at(-1)?.acaba && pasos.length < 6000) pasos.push(pasoSubida(x, 1 / 60));
+ return { s: pasos.length / 60, pasos, fin: pasos.at(-1)! };
+}
+
+test('Escalera: 16 m se suben en 10 s y se bajan en 10 s, sin saltos', () => {
+ const { e } = conEscalera();
+ cerca(e.yArriba - e.yPie, 16);
+ for (const sube of [true, false]) {
+  const { s, pasos, fin } = recorrer(e, sube);
+  assert.ok(Math.abs(s - 10) < 0.05, `${s}`);
+  assert.deepEqual([fin.p, fin.y], sube ? [e.arriba, e.yArriba] : [e.pie, e.yPie]);
+  pasos.reduce((a, b) => {
+   assert.ok(sube ? b.y >= a.y : b.y <= a.y, 'siempre hacia el mismo lado');
+   assert.ok(Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1], b.y - a.y) < 0.1, `de ${a.p} a ${b.p}`);
+   return b;
+  });
+ }
+});
+test('Escalera: al acabar se está de pie, quieto, en el tejado o en la calle: no se cae ni se cojea', () => {
+ const { w, e } = conEscalera();
+ for (const sube of [true, false]) {
+  const { p, y } = recorrer(e, sube).fin;
+  assert.equal(libre(w, p, true, y), true);
+  assert.equal(alturaPiso(w, p, y), y);
+  let j: Jugador = { ...crearJugador(w, p, 0), y };
+  for (let k = 0; k < 60; k++) { j = pasoJugador(w, j, QUIETO, 1 / 60); assert.ok(j.estado === 'suelo' && j.caida === undefined && j.y === y); }
+ }
+});
+test('Escalera: por dentro del edificio solo se pasa con los pies ya en el tejado', () => {
+ const { e } = conEscalera(13);
+ for (const { p, y } of recorrer(e, true).pasos) if (p[1] > 50) assert.ok(y >= e.yArriba - 1e-9, `${p} a ${y}`);
+});
+test('escaleraAMano: de frente y a 0,9 m; de espaldas, a 2 m o a otra altura, null', () => {
+ const { w, e } = conEscalera(), [x, z] = e.pie, abajo = e.yPie;
+ assert.deepEqual(escaleraAMano(w, [x, z - 0.8], abajo, e.rumbo), { e, sube: true });
+ assert.deepEqual(escaleraAMano(w, [x + 0.5, z], abajo, e.rumbo + 0.8), { e, sube: true }, 'de medio lado');
+ assert.equal(escaleraAMano(w, [x, z - 0.8], abajo, HACIA_FUERA), null, 'de espaldas');
+ assert.equal(escaleraAMano(w, [x, z - 2], abajo, e.rumbo), null, 'a 2 m');
+ assert.equal(escaleraAMano(w, [x, z], e.yArriba, e.rumbo), null, 'por encima');
+ const [u, v] = e.arriba;
+ assert.deepEqual(escaleraAMano(w, [u, v + 0.8], e.yArriba, HACIA_FUERA), { e, sube: false });
+ assert.equal(escaleraAMano(w, [u, v + 0.8], e.yArriba, e.rumbo), null, 'arriba, de espaldas');
+ assert.equal(escaleraAMano(w, [u, v + 2], e.yArriba, HACIA_FUERA), null, 'arriba, a 2 m');
+ assert.equal(escaleraAMano(m, [x, z], abajo, e.rumbo), null, 'sin escaleras');
+});
+test('Donde hay una escalera no se pinta: la zona se corre a un lado', () => {
+ const { w, e, t } = conEscalera(), medio = AJUSTES.vertical.anchoEscalera / 2;
+ let zonas = 0;
+ for (let x = 50.2; x < 60; x += 0.2) for (const buscar of [zonaParaPintar, zonaParaBoceto]) {
+  const r = buscar(w, [x, 48], []);
+  if (typeof r === 'string') continue;
+  zonas++;
+  assert.ok(r.sitio.tramo.indice !== t.indice || Math.abs(r.sitio.s - e.s) >= medio + medidas(r.sitio).ancho / 2 - 1e-9, `desde ${x}: ${r.sitio.s}`);
+ }
+ assert.ok(zonas > 60, `${zonas}`);
+ // Una pieza de antes que la pisa no se retoma.
+ const vieja = { id: 'v', edificio: t.edificio, tramo: t.indice, s: e.s + 1, y: 1.25, trazos: [], fecha: '' } as Pieza;
+ for (let x = 50.2; x < 60; x += 0.2) { const r = zonaParaPintar(w, [x, 48], [vieja]); assert.ok(typeof r === 'string' || r.pieza === null); }
+ w.escaleras = undefined;
+ assert.ok((zonaParaPintar(w, [55, 48], [vieja]) as { pieza: Pieza | null }).pieza, 'sin escalera, sí');
+});
+test('Los gestos nuevos viajan, y los de antes conservan su número', () => {
+ const ruta = (['escalera', 'colgado'] as const).map((gesto, k) => ({ t: k * 100, x: 1, y: 8.5, z: 2, rumbo: 0.5, gesto }));
+ assert.deepEqual(leerRuta(escribirRuta(ruta)), ruta);
+ assert.deepEqual(GESTOS.slice(0, 10), ['pie', 'agachado', 'aire', 'trepa', 'pinta', 'pega', 'bici', 'suelo', 'banana', 'pina']);
+});
+
+const BARRIO = crearMundo(REAL, VALLAS, RECINTOS, MUROS);
+ponerEscaleras(BARRIO, REAL.edificios.filter(e => AJUSTES.vertical.escaleras.some(x => x.edificio === e.id)).flatMap(e => tramos(e, BARRIO.terreno)));
+test('Las ocho del barrio: pie con sitio en la calle, tejado libre arriba y caída mortal', () => {
+ assert.equal(BARRIO.escaleras!.length, 8);
+ for (const e of BARRIO.escaleras!) {
+  assert.ok(libre(BARRIO, e.pie) && conSalida(BARRIO, e.pie), e.tramo.edificio);
+  for (const sube of [true, false]) {
+   const { p, y } = recorrer(e, sube).fin;
+   assert.equal(libre(BARRIO, p, true, y), true, e.tramo.edificio);
+   assert.ok(Math.abs(alturaPiso(BARRIO, p, y) - y) < 1e-9, e.tramo.edificio);
+  }
+  assert.ok(mortal(e.yArriba - e.yPie));
+ }
+});
+test('El dibujo: una sola malla, menos de 400 triángulos por escalera y siempre a su altura', () => {
+ const d = new Escaleras(BARRIO.escaleras!), g = d.malla.geometry, por = (g.index?.count ?? g.getAttribute('position').count) / 3, v = new THREE.Vector3(), mat = new THREE.Matrix4();
+ let k = 0;
+ for (const e of BARRIO.escaleras!) {
+  let n = 0, techo = 0, suelo = Infinity;
+  for (; k < d.malla.count; k++, n++) {
+   d.malla.getMatrixAt(k, mat);
+   const y = v.setFromMatrixPosition(mat).y;
+   if (Math.hypot(v.x - e.pie[0], v.z - e.pie[1]) > 2) break; // la siguiente
+   suelo = Math.min(suelo, y); techo = v.set(0, AJUSTES.vertical.planta, 0).applyMatrix4(mat).y;
+  }
+  assert.ok(n * por < 400, `${n * por} triángulos`);
+  assert.ok(Math.abs(suelo - e.yPie) < 1e-3 && Math.abs(techo - e.yArriba) < 1e-3, `de ${suelo} a ${techo}`);
+ }
+ assert.equal(k, d.malla.count);
+ d.dispose();
+});
+test('Con las salidas ya buscadas, asomarse al borde de los tejados no pone a buscar nada', () => {
+ // En vez del tiempo, que depende del ordenador: cuántas veces se consulta el mapa.
+ const contar = (caliente: boolean) => {
+  let n = 0;
+  const w: Mundo = { ...BARRIO, get celdas() { n++; return BARRIO.celdas; } };
+  if (caliente) for (const _ of calentarSalidas(w));
+  return Math.max(...BARRIO.escaleras!.flatMap(e => Array.from({ length: 21 }, (_, k) => { const q = enTramo(e.tramo, (e.tramo.largo * (k + 0.5)) / 21, 0.45); n = 0; conSalida(w, q); return n; })));
+ };
+ const frio = contar(false), caliente = contar(true);
+ assert.ok(caliente < 100 && frio > 5 * caliente, `${frio} en frío y ${caliente} después`);
+});
+test('El rastro apunta también lo que se sube en vertical, y en la calle queda como estaba', () => {
+ const puntos = (ys: number[]) => {
+  const c = new Persecucion(m, [30, 55], undefined, true, BASE);
+  for (const y of ys) c.mirar([30, 55], 0.1, true, y);
+  return (c as unknown as { alturas: number[] }).alturas;
+ };
+ const sube = puntos(Array.from({ length: 101 }, (_, k) => BASE + k * 0.12));
+ assert.ok(sube.length > 15 && sube.at(-1)! > BASE + 11.4, `${sube}`);
+ assert.deepEqual(puntos([BASE, BASE + 0.5, BASE + 1.75, BASE + 2.4, BASE]), [BASE], 'un salto o una reja');
 });

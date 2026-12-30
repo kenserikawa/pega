@@ -138,7 +138,12 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
   const ancho = esMuro(x.t.edificio) && !fija ? Math.min(AJUSTES.zona.ancho, alCm(x.t.largo - 2 * MARGEN - 0.005)) : AJUSTES.zona.ancho, hueco = ancho / 2 + MARGEN;
   if (x.t.largo < 2 * hueco || x.t.altura < abajo + alto) continue;
   const vista = aLaVista(m, x.t, x.s, anchoMax + 2 * MARGEN);
-  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
+  if (!vista) continue;
+  // El trozo de fachada de una escalera de incendios no se pinta: la zona se queda a un lado.
+  const escaleras = m.escaleras?.filter(e => e.tramo.edificio === x.t.edificio && e.tramo.indice === x.t.indice) ?? [], pisa = (q: number, mide: number) => escaleras.some(e => Math.abs(e.s - q) < (AJUSTES.vertical.anchoEscalera + mide) / 2 - 1e-9);
+  if (pisa(x.s, 0)) continue;
+  for (const e of escaleras) if (e.s < x.s) vista[0] = Math.max(vista[0], e.s + AJUSTES.vertical.anchoEscalera / 2); else vista[1] = Math.min(vista[1], e.s - AJUSTES.vertical.anchoEscalera / 2);
+  if (vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
   const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
   if (sitioCamara(m, { tramo: x.t, s, y }, FRENTE) === null) { motivo = 'sin-hueco'; continue; }
   let pieza: Pieza | null = null;
@@ -146,6 +151,7 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
    if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice || Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2) continue;
    if (!pieza || Math.abs(p.s - s) <= Math.abs(pieza.s - s)) pieza = p; // en el mismo sitio, la de encima
   }
+  if (pieza && pisa(pieza.s, medidas(pieza).ancho)) continue;
   if (pieza) return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
   if (fija) return { sitio: { tramo: x.t, s, y, ancho, alto }, pieza: null };
   // La mínima cabe: crece hasta la máxima sin salirse de lo que se ve de la pared ni pisar las piezas de al lado.

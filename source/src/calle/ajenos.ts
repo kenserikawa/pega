@@ -8,7 +8,7 @@ import { Puesto } from './atuendo.ts';
 import { COMPLEMENTOS, figurasDe } from './figuras.ts';
 import type { Muneco } from './muneco.ts';
 import { CANTO, TINTA } from './paleta.ts';
-import { Animador, poseBici, posePatinete, poseTrepar } from './poses.ts';
+import { Animador, poseBici, poseEscalera, posePatinete, poseTrepar } from './poses.ts';
 import type { Visto } from './red/reproductor.ts';
 import { Balanceo, ESTILO_BICI } from './rodar.ts';
 
@@ -79,7 +79,7 @@ class Ajeno {
   if (bici) this.pedal = (this.pedal + (v.velocidad * dt * 2 * Math.PI) / PEDALADA_M) % (2 * Math.PI);
   if (clase) { const { delante, detras, radio } = medidasDe(clase); (this.balanceo ??= new Balanceo(ESTILO_BICI)).avanzar({ p: [v.x, v.z], rumbo: v.rumbo, velocidad: v.velocidad }, () => v.y, [delante, detras], radio, dt); } else this.balanceo = null;
   const giro = this.balanceo?.giro ?? 0;
-  muneco.poner(clase ? (esPatinete(clase) ? posePatinete(giro) : poseBici(this.pedal, 0, giro)) : v.gesto === 'trepa' ? poseTrepar(pose, Math.min(1, this.t / TREPAR_S)) : pose);
+  muneco.poner(clase ? (esPatinete(clase) ? posePatinete(giro) : poseBici(this.pedal, 0, giro)) : v.gesto === 'trepa' ? poseTrepar(pose, Math.min(1, this.t / TREPAR_S)) : v.gesto === 'escalera' ? poseEscalera(pose, v.y, Math.min(1, this.t / 0.3)) : pose);
   muneco.colocar([v.x, v.y, v.z], v.rumbo, v.gesto === 'suelo' ? 1 : 0);
   if (this.balanceo) muneco.grupo.rotation.x = this.balanceo.ladeo;
   this.spray.visible = v.gesto === 'pinta';

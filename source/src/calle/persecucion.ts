@@ -71,7 +71,10 @@ export class Persecucion {
 
  /** Apunta por dónde va el jugador; `visto`, si alguien lo está viendo; `y`, la altura de sus pies. */
  mirar(p: Punto, dt: number, visto: boolean, y?: number): void {
-  if (lejos(this.rastro[this.rastro.length - 1], p) >= MIGA) { this.rastro.push([p[0], p[1]]); this.alturas.push(y); }
+  const ultima = this.alturas[this.alturas.length - 1];
+  // En una escalera se sube sin moverse apenas en planta: bien alto sobre la calle cuenta también la altura.
+  const sube = y !== undefined && Math.abs(y - (ultima ?? Infinity)) >= MIGA && sobreLaCalle(this.m, p, y);
+  if (sube || lejos(this.rastro[this.rastro.length - 1], p) >= MIGA) { this.rastro.push([p[0], p[1]]); this.alturas.push(y); }
   this.oculto = visto ? 0 : this.oculto + dt;
   if (visto) { this.yendo = false; this.descuento = 0; }
   if (this.oculto <= this.ritmo.intuye) this.saben = this.rastro.length - 1;
