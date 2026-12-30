@@ -170,6 +170,19 @@ export const AJUSTES = {
  moto: { sale: 1 / 3, velocidad: 7.8, alcance: 1.5, baja: 6, quieto: 4, sube: 20, fila: 3, rodada: { acelera: 6, frena: 11, rueda: 5, gira: 4.5, agarre: 15 } },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
+ /**
+  * Jugar en alto, en metros. `planta`: lo que separa un nivel de pintar del siguiente. `caidaMortal`: caer más de eso mata. `apoyo`: el escalón que los pies suben andando de un tejado a otro.
+  * `aviso`: a cuánto de un borde mortal se marca y suena el aire. `vistaAlta`: con los pies a más de eso sobre el suelo, la vista cuenta las alturas. `topeY`: lo más alto que se guarda algo pintado.
+  * `sube`: m/s por una escalera; `rapel`: m/s colgado. `borde`: el escalón más alto entre tejados pegados que se trepa. `alero`: lo que sale una cornisa. `anchoEscalera`: la fachada que ocupa una escalera, donde no se pinta.
+  * `magullado`: en vez de morir a `caidaMortal`, cojear `cojera` segundos y morir solo desde `muerte` metros; null, sin aplicar.
+  * `escaleras` y `aleros`, elegidos a mano: en qué tramo de qué edificio, en qué `s` (o de `s0` a `s1`) y, los aleros, a qué `y` del pie de la pared.
+  */
+ vertical: {
+  planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, vistaAlta: 2.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, anchoEscalera: 1.2,
+  magullado: null as null | { cojera: number; muerte: number },
+  escaleras: [] as { edificio: string; tramo: number; s: number }[],
+  aleros: [] as { edificio: string; tramo: number; s0: number; s1: number; y: number }[],
+ },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
  radioVigilada: 60,
