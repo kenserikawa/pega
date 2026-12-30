@@ -1,7 +1,7 @@
-// Busca dónde poner las bicis y escribe src/calle/bicisMalasana.ts. Desde source/:
-//   node --experimental-strip-types herramientas/colocar-bicis.ts [--n 30]
+// Busca dónde poner las bicis y los patinetes, y escribe src/calle/bicisMalasana.ts y patinetesMalasana.ts. Desde source/:
+//   node --experimental-strip-types herramientas/colocar-bicis.ts [--n 30] [--patinetes 10]
 // Cada una va en la acera, pegada a una fachada y mirando a lo largo de la calle, con vía libre a los dos lados: así siempre hay por dónde escapar.
-// Primero, a la salida de los recintos; después, donde más lejos quede cualquier otra.
+// Primero, a la salida de los recintos; después, donde más lejos quede cualquier otra. Los patinetes, al final: uno cerca de donde se empieza y el resto, en los huecos.
 import { readFile, writeFile } from 'node:fs/promises';
 import type { Punto } from '../datos/lib/tipos.ts';
 import { dentro } from '../datos/lib/plano.ts';
@@ -12,7 +12,8 @@ import { crearMundo, estorbo, libre, pegadoAPoste, ponerObstaculos, recintoEn, s
 import { RECINTOS, VALLAS } from '../src/calle/recintosMalasana.ts';
 import { zonaReal } from '../src/test/zonaReal.ts';
 
-const i = process.argv.indexOf('--n'), N = i < 0 ? 30 : Number(process.argv[i + 1]);
+const cuantos = (que: string, si: number) => { const i = process.argv.indexOf(que); return i < 0 ? si : Number(process.argv[i + 1]); };
+const N = cuantos('--n', 30), PATINETES = cuantos('--patinetes', 10);
 const Z = zonaReal(), M = crearMundo(Z, VALLAS, RECINTOS);
 // Los árboles, los bancos y las terrazas también ocupan la acera.
 ponerObstaculos(M, obstaculosVida(expandirVida(JSON.parse(await readFile('../assets/zonas/malasana-vida.json', 'utf8')))));
@@ -65,3 +66,9 @@ const num = (x: number) => Number(x.toFixed(2));
 await writeFile('src/calle/bicisMalasana.ts', `// Generado por herramientas/colocar-bicis.ts: dónde hay bicis, [x, z, rumbo]. La primera, junto al cruce donde se empieza; las ${deRecinto} siguientes, a la salida de los recintos.\nexport const BICIS: readonly (readonly [number, number, number])[] = ${JSON.stringify(puestos.map(x => [num(x.p[0]), num(x.p[1]), num(x.rumbo)])).replaceAll('],[', '],\n [').replace('[[', '[\n [').replace(']]', '],\n]')};\n`);
 const aCada = Z.cruces.filter(c => dentro(c.p, Z.limite)).map(c => cerca(c.p)).sort((a, b) => a - b);
 console.log(`${todos.length} sitios, ${salidas.length} de recintos; ${puestos.length} bicis (${deRecinto} junto a recintos). De un cruce a la más cercana: mediana ${aCada[aCada.length >> 1].toFixed(0)} m, máximo ${aCada.at(-1)!.toFixed(0)} m`);
+// Los patinetes, con las bicis ya puestas.
+const bicis = puestos.length, cercaDelInicio = todos.filter(s => lejos(s.p, inicio) > 25 && cerca(s.p) > 20);
+puestos.push(cercaDelInicio.reduce((a, b) => (lejos(b.p, inicio) < lejos(a.p, inicio) ? b : a)));
+repartir(todos, bicis + PATINETES, 25);
+await writeFile('src/calle/patinetesMalasana.ts', `// Generado por herramientas/colocar-bicis.ts: dónde hay patinetes, [x, z, rumbo]. El primero, cerca del cruce donde se empieza; el resto, lejos de las bicis.\nexport const PATINETES_MALASANA: readonly (readonly [number, number, number])[] = [\n${puestos.slice(bicis).map(x => ` [${num(x.p[0])},${num(x.p[1])},${num(x.rumbo)}],`).join('\n')}\n];\n`);
+console.log(`${puestos.length - bicis} patinetes; el primero, a ${lejos(puestos[bicis].p, inicio).toFixed(0)} m del inicio`);

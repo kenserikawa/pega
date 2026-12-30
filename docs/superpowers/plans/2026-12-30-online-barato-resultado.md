@@ -43,5 +43,5 @@ Con `npm run gasto` (el servidor de verdad sobre un SQLite en memoria y con el r
 
 - Si el servidor se cae y el autor no vuelve nunca con ese navegador, se pierde lo que pintó en los últimos 30 s, como se aceptó en el diseño.
 - Si el servidor se cae, la cuenta de trazos de esa hora de quien estaba dentro empieza de cero.
-- El protocolo pasa a la versión 5: hay que desplegar **primero el servidor** y publicar la web justo después. A quien tenga la página abierta le pide recargar; lo pendiente no se pierde.
+- El protocolo pasa a la versión 6 (la 5 son los patinetes de `main`): hay que desplegar **primero el servidor** y publicar la web justo después. A quien tenga la página abierta le pide recargar; lo pendiente no se pierde.
 - Que el temporizador de 30 s no impida dormir más de lo previsto solo se puede ver en Cloudflare.

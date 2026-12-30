@@ -8,13 +8,14 @@ import { gzipSync } from 'node:zlib';
 import { expandirZona } from './lib/compacto.ts';
 import { type ElementoOsm, montarVida, validarVida } from './lib/montarVida.ts';
 import { compactarVida } from './lib/vida.ts';
+import { BANDAS } from '../src/calle/bandasMalasana.ts';
 
 const CRUDO = fileURLToPath(new URL('./crudo/', import.meta.url)), ZONAS = fileURLToPath(new URL('../../assets/zonas/', import.meta.url));
 const BBOX = '40.4193,-3.7170,40.4313,-3.6998'; // la misma caja que descargar.ts
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
 const CONSULTA = `[out:json][timeout:120];
 ( node["natural"="tree"](${BBOX});
-  nwr["amenity"~"^(bench|waste_basket|bicycle_parking|bicycle_rental|drinking_water|fountain|bar|pub|cafe|ice_cream|restaurant|fast_food|pharmacy)$"](${BBOX});
+  nwr["amenity"~"^(bench|waste_basket|bicycle_parking|bicycle_rental|drinking_water|fountain|motorcycle_parking|recycling|post_box|bar|pub|cafe|ice_cream|restaurant|fast_food|pharmacy)$"](${BBOX});
   node["railway"="subway_entrance"](${BBOX}); node["highway"="bus_stop"](${BBOX});
   nwr["shop"](${BBOX}); );
 out tags center qt;`;
@@ -34,7 +35,7 @@ async function main() {
  }
  const osm = JSON.parse(await readFile(crudo, 'utf8')) as { elements: ElementoOsm[] };
  const zona = expandirZona(JSON.parse(await readFile(`${ZONAS}malasana.json`, 'utf8')));
- const { vida, quitados, fuera } = montarVida(osm, zona);
+ const { vida, quitados, fuera } = montarVida(osm, zona, BANDAS.map(b => b.contorno));
  const pegas = validarVida(vida, zona);
  if (pegas.length) throw new Error(`La vida montada no vale:\n ${pegas.slice(0, 20).join('\n ')}`);
  const texto = JSON.stringify(compactarVida(vida)) + '\n', peso = gzipSync(texto, { level: 9 }).length;

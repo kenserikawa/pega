@@ -8,7 +8,7 @@ import { abrirAlmacen, type Almacen, sinEnviar } from './almacen.ts';
 import { Compartido, type Vista } from './compartido.ts';
 import { Directo } from './directo.ts';
 import type { Foto } from './fotoPolicia.ts';
-import { type DeQuien, Turno } from './turno.ts';
+import type { DeQuien } from './turno.ts';
 import type { Muestra } from '../../comun/recorrido.ts';
 import { Conexion, RELOJ, type Reloj } from './conexion.ts';
 import { claveDeAcceso, enLinea, secretoPropio, SERVIDOR } from './servidor.ts';
@@ -89,14 +89,13 @@ export const guardadoSinEnviar = async (cuenta: string): Promise<number> => { tr
 
 const almacenLocal = (): Storage | null => { try { return localStorage; } catch { return null; } };
 
-/** `otra`: juega otra pestaña; `jugarAqui` se lo quita. */
-export type Compartida = { vista: Vista; red: Compartido; directo: Directo; otra: boolean; jugarAqui: () => void };
+export type Compartida = { vista: Vista; red: Compartido; directo: Directo };
 
 /**
  * null si todo se queda en este navegador: sin servidor; con cuentas, sin `acceso` (no se ha elegido jugar online, o no hay sesión); sin
- * cuentas, sin ?online=1 o sin clave.
+ * cuentas, sin ?online=1 o sin clave. `deQuien`: qué pestaña juega (useTurno).
  */
-export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null, miPolicia: () => Foto | null, acceso: Acceso | null = null): Compartida | null {
+export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null, miPolicia: () => Foto | null, deQuien: DeQuien, acceso: Acceso | null = null): Compartida | null {
  const [clave] = useState(() => {
   const clave = SERVIDOR ? claveDeAcceso() : ''; // se quita de la dirección aunque no se vaya a usar
   return !HAY_CUENTAS && enLinea() ? clave : '';
@@ -104,7 +103,6 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
  const cuenta = HAY_CUENTAS && SERVIDOR && acceso ? `${acceso.id} ${acceso.crew}` : '', pide = useRef(acceso);
  pide.current = acceso;
  const [partes, setPartes] = useState<{ red: Compartido; conexion: Conexion; directo: Directo } | null>(null);
- const [turno] = useState(() => new Turno()), [deQuien, setDeQuien] = useState<DeQuien>('libre');
  const [vista, setVista] = useState(NADA);
  const estoy = useRef(donde), soy = useRef(deMi), llevo = useRef(miPolicia);
  estoy.current = donde;
@@ -133,18 +131,11 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
   };
  }, [zona, clave, cuenta]);
 
- // En la calle juega una sola pestaña.
  useEffect(() => {
-  if (!partes || modo !== 'calle') return;
-  turno.alCambiar = setDeQuien;
-  turno.pedir();
-  return () => turno.soltar();
- }, [partes, modo, turno]);
- useEffect(() => {
-  if (!partes || deQuien !== 'mio') return;
+  if (!partes || deQuien !== 'mio' || modo !== 'calle') return;
   const t = setInterval(() => partes.directo.apuntar(soy.current(), llevo.current()), APUNTAR_MS);
   return () => clearInterval(t);
- }, [partes, deQuien]);
+ }, [partes, modo, deQuien]);
 
  // Uno por conexión, y no por modo: la cuenta de la pestaña oculta sigue aunque se cambie de modo.
  const presencia = useRef<Presencia | null>(null);
@@ -165,5 +156,5 @@ export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto 
   return () => { document.removeEventListener('visibilitychange', mirar); clearInterval(t); };
  }, [partes, modo, deQuien]);
 
- return partes && { vista, red: partes.red, directo: partes.directo, otra: deQuien === 'otra', jugarAqui: () => turno.quitar() };
+ return partes && { vista, red: partes.red, directo: partes.directo };
 }

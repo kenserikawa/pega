@@ -94,4 +94,4 @@ export function vecina(desde: Punto, hacia: Punto, lista: readonly { id: string;
 }
 
 /** Lo que se dice si no se puede viajar. */
-export const NO_VIAJA: Record<NoViaja, string> = { alerta: 'Con la policía detrás no puedes coger el metro.', vigilante: 'Con el vigilante detrás no puedes coger el metro.', ocupado: '' };
+export const NO_VIAJA: Record<NoViaja, string> = { alerta: 'Con la policía detrás no puedes coger el metro.', vigilante: 'Mientras te persigan no puedes coger el metro.', ocupado: '' };

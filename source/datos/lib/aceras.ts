@@ -121,3 +121,47 @@ export function calcularAceras(z: { limite: Punto[]; edificios: Edificio[]; call
   pegables,
  };
 }
+
+/** El contorno convexo de unos puntos. */
+function envoltura(puntos: Punto[]): Punto[] {
+ const l = [...puntos].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+ const media = (lista: Punto[]) => {
+  const r: Punto[] = [];
+  for (const p of lista) {
+   while (r.length > 1) { const a = r[r.length - 2], b = r[r.length - 1]; if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break; r.pop(); }
+   r.push(p);
+  }
+  return r.slice(0, -1);
+ };
+ return [...media(l), ...media(l.reverse())];
+}
+
+/** El eje de la calle más cercano a p: la calle, el punto y el sentido de ese tramo. */
+export function ejeCercano(calles: Calle[], p: Punto): { calle: Calle; q: Punto; u: Punto; d: number } {
+ let mejor: ReturnType<typeof ejeCercano> | null = null;
+ for (const calle of calles) for (let i = 0; i + 1 < calle.eje.length; i++) {
+  const a = calle.eje[i], b = calle.eje[i + 1], vx = b[0] - a[0], vz = b[1] - a[1], l = Math.hypot(vx, vz);
+  if (!l) continue;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / (l * l))), q: Punto = [a[0] + vx * t, a[1] + vz * t], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+  if (!mejor || d < mejor.d) mejor = { calle, q, u: [vx / l, vz / l], d };
+ }
+ if (!mejor) throw new Error('Una zona sin calles');
+ return mejor;
+}
+
+/**
+ * Las aceras sin las bandas de aparcamiento de las calles con tráfico, ni lo que quede entre ellas y la calzada: el ancho de la calzada es una
+ * estimación, y la banda dice hasta dónde llega de verdad. Los postes conservan su isla. En las peatonales, de un solo nivel, no se toca nada.
+ */
+export function abrirBandas(z: { aceras: Poligono[]; peatonales: Poligono[]; calles: Calle[]; pegables: Pegable[] }, bandas: Punto[][]): { aceras: Poligono[]; peatonales: Poligono[] } {
+ const centro = (b: Punto[]): Punto => [b.reduce((s, p) => s + p[0], 0) / b.length, b.reduce((s, p) => s + p[1], 0) / b.length];
+ const quitar = bandas.flatMap(b => {
+  const { calle } = ejeCercano(z.calles, centro(b));
+  return calle.peatonal ? [] : [ruta(envoltura([...b, ...b.map(p => ejeCercano([calle], p).q)]))];
+ });
+ const islas = z.pegables.flatMap(o => (o.tipo === 'senal' && o.soporte === 'pared' ? [] : ensanchar([ruta([o.p])], ISLA, ABIERTA)));
+ const derecha = (r: P[]) => (C.Clipper.Orientation(r) ? r : r.reverse());
+ const corte = operar(RESTA, operar(UNION, quitar.map(derecha)), operar(UNION, islas));
+ const rutas = (l: Poligono[]) => l.flatMap(([fuera, ...huecos]) => [derecha(ruta(fuera)), ...huecos.map(h => derecha(ruta(h)).reverse())]);
+ return { aceras: restarEnPoligonos(rutas(z.aceras), corte), peatonales: restarEnPoligonos(rutas(z.peatonales), corte) };
+}

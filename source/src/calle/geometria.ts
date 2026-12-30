@@ -28,7 +28,7 @@ export function agrupar<T>(items: T[], punto: (t: T) => Punto, lado: number): Ma
  * Acumula triángulos y les da el orden que hace que su cara mire hacia la normal.
  * Escribe directamente en arrays tipados que crecen al doble: sin arrays temporales por triángulo.
  */
-class Malla {
+export class Malla {
  private pos = new Float32Array(3 * 1024);
  private nor = new Float32Array(3 * 1024);
  private n = 0;
@@ -277,32 +277,40 @@ export function* trocear(partes: THREE.BufferGeometry[], lado: number): Generato
  return [...celdas.values()].map(c => c.geometria());
 }
 
-const FRANJA = 0.5, LARGO_FRANJA = 2.6, MARGEN_CEBRA = 0.6;
+const FRANJA = 0.5, MARGEN_CEBRA = 0.6;
+/** Lo que mide cada franja de una cebra en el sentido de la marcha. */
+export const LARGO_FRANJA = 2.6;
 
-type Paso = { centro: Punto; u: Punto };
+/** Un paso de cebra: de `desde` hacia `u`, de poste a poste. */
+export type Paso = { centro: Punto; u: Punto; desde: Punto; largo: number };
 /** Dos pasos casi en el mismo sitio y sentido: dibujados los dos, sus franjas harían un enrejado. */
 const sePisan = (a: Paso, b: Paso) =>
  Math.hypot(a.centro[0] - b.centro[0], a.centro[1] - b.centro[1]) < LARGO_FRANJA && Math.abs(a.u[0] * b.u[0] + a.u[1] * b.u[1]) > Math.SQRT1_2;
 
-/**
- * Cebras entre los dos postes de peatones (p1 y p2) de cada nodo semaforizado. Van sobre la calzada, 14 cm por debajo de la
- * acera (que tapa lo que caiga en una isla), salvo las de una calle peatonal, que no pisan calzada y van a ras.
- */
-export function geometriaCebras(pegables: Pegable[], enCalzada: (p: Punto) => boolean = () => false, t: Terreno = LLANO): THREE.BufferGeometry {
- const m = new Malla(), pasos: Paso[] = [], bajo = m.ponerSuelo(t, -BORDILLO), aRas = m.ponerSuelo(t);
- const porId = new Map(pegables.map(p => [p.id, p]));
+/** Los pasos entre los dos postes de peatones (p1 y p2) de cada nodo semaforizado. */
+export function pasosDeCebra(pegables: Pegable[]): Paso[] {
+ const pasos: Paso[] = [], porId = new Map(pegables.map(p => [p.id, p]));
  for (const p1 of pegables) {
   const nodo = /^semaforo:osm(\d+)-p1$/.exec(p1.id)?.[1];
   const p2 = nodo && porId.get(`semaforo:osm${nodo}-p2`);
   if (!p2) continue;
   const dx = p2.p[0] - p1.p[0], dz = p2.p[1] - p1.p[1], L = Math.hypot(dx, dz);
   if (L < 2 * MARGEN_CEBRA) continue;
-  const u: Punto = [dx / L, dz / L], w: Punto = [-u[1], u[0]];
-  const paso: Paso = { centro: [(p1.p[0] + p2.p[0]) / 2, (p1.p[1] + p2.p[1]) / 2], u };
-  if (pasos.some(x => sePisan(x, paso))) continue;
-  pasos.push(paso);
-  const franjas: Punto[] = [];
-  for (let k = MARGEN_CEBRA; k <= L - MARGEN_CEBRA + 1e-9; k += 1) franjas.push([p1.p[0] + u[0] * k, p1.p[1] + u[1] * k]);
+  const paso: Paso = { centro: [(p1.p[0] + p2.p[0]) / 2, (p1.p[1] + p2.p[1]) / 2], u: [dx / L, dz / L], desde: p1.p, largo: L };
+  if (!pasos.some(x => sePisan(x, paso))) pasos.push(paso);
+ }
+ return pasos;
+}
+
+/**
+ * Las cebras. Van sobre la calzada, 14 cm por debajo de la acera (que tapa lo que caiga en una isla), salvo las de una calle
+ * peatonal, que no pisan calzada y van a ras.
+ */
+export function ponerCebras(m: Malla, pegables: Pegable[], enCalzada: (p: Punto) => boolean = () => false, t: Terreno = LLANO): void {
+ const bajo = m.ponerSuelo(t, -BORDILLO), aRas = m.ponerSuelo(t);
+ for (const { u, desde, largo } of pasosDeCebra(pegables)) {
+  const w: Punto = [-u[1], u[0]], franjas: Punto[] = [];
+  for (let k = MARGEN_CEBRA; k <= largo - MARGEN_CEBRA + 1e-9; k += 1) franjas.push([desde[0] + u[0] * k, desde[1] + u[1] * k]);
   const poner = franjas.some(enCalzada) ? bajo : aRas;
   for (const [cx, cz] of franjas) {
    const a = (su: number, sw: number): Punto => [cx + u[0] * su * FRANJA / 2 + w[0] * sw * LARGO_FRANJA / 2, cz + u[1] * su * FRANJA / 2 + w[1] * sw * LARGO_FRANJA / 2];
@@ -310,6 +318,10 @@ export function geometriaCebras(pegables: Pegable[], enCalzada: (p: Punto) => bo
    tender(t, a(-1, -1), a(1, 1), a(-1, 1), poner);
   }
  }
+}
+export function geometriaCebras(pegables: Pegable[], enCalzada?: (p: Punto) => boolean, t?: Terreno): THREE.BufferGeometry {
+ const m = new Malla();
+ ponerCebras(m, pegables, enCalzada, t);
  return m.geometria();
 }
 

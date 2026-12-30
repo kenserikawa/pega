@@ -1,6 +1,8 @@
 // Los colores de la escena. La tinta va también en `--tinta` de style.css, para la interfaz.
 export const TINTA = '#1f3fae', SOMBRA = '#dfe6f6', CALZADA = '#c9cddb', PEATONAL = '#f2f4fa';
 export const PAPEL = '#fcfcfa', SUELO = '#fbfbf8', BLANCO = '#ffffff';
+/** La pintura del suelo desde el aire, donde una raya no llega a un píxel: en blanco puro saldría a trocitos. */
+export const PINTURA_AIRE = '#dfe3ec';
 /** La maqueta vista desde el aire: la mesa (el azul del icono), su canto y la sombra que echa. */
 export const MESA = TINTA, CANTO = '#9fb2ee', SOMBRA_MESA = '#17308a';
 /** El suelo de los recintos vallados: el azul claro del canto, para que se vea que no es calle. */

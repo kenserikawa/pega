@@ -30,6 +30,18 @@ export const AJUSTES = {
   * El muñeco espera con el eje del cuerpo a `aparte` metros del borde de la zona, fuera de ella, hasta que se empieza a pintar.
   */
  pintar: { ancho: 0.76, alto: 0.52, deLado: 12, deArriba: 4, aparte: 0.4 },
+ /**
+  * La pintura de la calzada, en metros. `borde`: una raya de `ancho` a `margen` del bordillo. `plaza`: el ancho de la `raya` de las de aparcar, que van en las
+  * bandas de bandasMalasana.ts. `eje`: trazo y hueco de la discontinua; la llevan las de doble sentido y las de `dosCarriles` m o más.
+  * `detencion`: a `antes` de la cebra, si tiene un semáforo de coches a `semaforo` o menos. `flecha`: a `antes` de esa línea o, si no la hay, del cruce.
+  */
+ calzada: {
+  borde: { ancho: 0.12, margen: 0.15 },
+  plaza: { raya: 0.12 },
+  eje: { ancho: 0.12, trazo: 2, hueco: 3, dosCarriles: 12 },
+  detencion: { ancho: 0.4, antes: 0.6, semaforo: 20 },
+  flecha: { largo: 3, ancho: 0.6, antes: 6 },
+ },
  /** El cruce al que se llega con una pared a mano (San Bernardo con Luna). */
  esquina: { cruce: 1071 },
  /** Tiempo pintando hasta la primera patrulla y hasta cada una de las siguientes. */
@@ -140,10 +152,17 @@ export const AJUSTES = {
   */
  vigilante: { corre: 8, cansado: 5.6, ronda: 1.2, ve: 18, angulo: 60, darseCuenta: 1.2, deCerca: 0.4, cerca: 5, sinVerte: 6, vigilado: 45 },
  /**
-  * Las bicis: se cogen a `alcance` metros. Van a `velocidad` m/s y, corriendo con stamina, a `esprinta`. `rodada`: lo que acelera, frena y pierde sola (m/s²), y lo que
-  * gira, `gira` rad/s como mucho y menos cuanto más deprisa (`agarre`, m/s² de lado).
+  * Los guardias del metro. El de dentro es como el vigilante, más lento (`corre`, `cansado`); si alguien le avisa va a `acude` m/s, mira allí `mira` segundos y durante `avisado` te reconoce con verte.
+  * Los de las entradas suben a `sube` m/s cuando te persiguen a menos de `cerca` metros, no se alejan más de `radio` de la escalera y te cogen a `alcance`; si te ven pintar a `ve` metros, avisan al de dentro.
   */
- bici: { alcance: 1.7, velocidad: 7.8, esprinta: 10.5, rodada: { acelera: 6, frena: 10, rueda: 2.5, gira: 4.5, agarre: 15 } },
+ guardia: { corre: 7.2, cansado: 5.4, acude: 3.4, mira: 6, avisado: 45, sube: 3.6, cerca: 40, radio: 3, alcance: 0.9, ve: 10 },
+ /**
+  * Las bicis: se cogen a `alcance` metros. Van a `velocidad` m/s y, corriendo con stamina, a `esprinta`. `rodada`: lo que acelera, frena y pierde sola (m/s²), y lo que
+  * gira, `gira` rad/s como mucho y menos cuanto más deprisa (`agarre`, m/s² de lado); `radio`: los metros de la curva más cerrada.
+  */
+ bici: { alcance: 1.7, velocidad: 7.8, esprinta: 10.5, rodada: { acelera: 6, frena: 10, rueda: 2.5, gira: 4.5, agarre: 15, radio: 0.9 } },
+ /** Los patinetes eléctricos: a 35 km/h sin gastar stamina, que mientras se recarga. Tardan más en coger velocidad y giran más abierto que las bicis. */
+ patinete: { velocidad: 35 / 3.6, rodada: { acelera: 4.5, frena: 9, rueda: 1.5, gira: 4, agarre: 12, radio: 1 } },
  /**
   * Las motos de la patrulla: vienen dos en vez del coche `sale` de cada una de las veces, y siempre que vayas en bici. Corren a `velocidad`, sin cansarse, y te cogen a `alcance`
   * metros. El policía se baja a menos de `baja` metros de ti si vas a menos de `quieto` m/s, o si hay una reja en medio, y vuelve a por ella si te alejas más de `sube`. Van a `fila` metros una de otra.
@@ -164,9 +183,11 @@ export const AJUSTES = {
  /**
   * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,
   * los muebles y dando sombra (el mapa de sombras no llega más lejos); se rehace al andar `paso` metros. Al bajar a la calle se espera al fichero `espera` segundos como mucho.
+  Mientras se pinta o se pega no se dibujan
+  * los coches aparcados a menos de `aparta` metros del sitio: taparían la pared a la cámara.
   */
  vida: {
-  vista: 130, sombra: 75, paso: 15, espera: 2.5,
+  vista: 130, sombra: 75, paso: 15, espera: 2.5, aparta: 6,
   /**
    * Lo que cambia de un árbol a otro, además de la escala y el porte: el `tronco` mide entre esas veces el de su talla y se `inclina` hasta esos radianes;
    * `otroBulto`, cuántos (tanto por uno, por talla) llevan un bulto más en la copa; `ramas`, a cuántos se les ven dos ramas de cerca;

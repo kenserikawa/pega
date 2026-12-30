@@ -32,9 +32,13 @@ const CASCO: Casco = [{ perfil: [[MORRO, -0.5], [MORRO, 3.4], [-MORRO, 3.4], [-M
 /** Lo que empuja al cuerpo caído: solo el morro, porque trapo.ts no mira más allá de lo que mide un coche. */
 export const morroDe = (t: Tren, via: number): EnElSuelo => ({ casco: CASCO, p: [t.x, centroDe(t)[1] + t.sentido * (LARGO / 2 - MORRO)], rumbo: rumboDe(t), velocidad: t.v, y: via });
 
+/** Dónde deja cada puerta, en el andén de su lado, a quien se baja. */
+export const bajadasDe = (t: Tren): Punto[] => PUERTAS.map(z => [NAVE.x + t.sentido * (NAVE.via + 0.55), centroDe(t)[1] + t.sentido * z]);
+
 /** m de su centro a p a lo largo, hacia delante. */
 const delante = (t: Tren, p: Punto) => (p[1] - MITAD) * t.sentido - t.s;
-const enSuVia = (t: Tren, p: Punto, r: number) => Math.abs(p[0] - t.x) < TREN.medio + r;
+// Solo entre los andenes: por el túnel, el tren pasa por debajo de los vestíbulos.
+const enSuVia = (t: Tren, p: Punto, r: number) => p[1] > NAVE.z0 && p[1] < NAVE.z1 && Math.abs(p[0] - t.x) < TREN.medio + r;
 const pisa = (t: Tren, p: Punto, r: number) => t.fase !== 'fuera' && enSuVia(t, p, r) && Math.abs(delante(t, p)) < LARGO / 2 + r;
 
 export class Trenes {

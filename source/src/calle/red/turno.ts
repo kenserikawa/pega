@@ -1,4 +1,4 @@
-// Una sola pestaña juega: la misma persona con dos sería dos muñecos. La primera que baja a la calle se queda el turno, y otra se lo puede quitar.
+// Una sola pestaña juega: la misma persona con dos sería dos muñecos. La primera que se abre se queda el turno, y otra se lo puede quitar.
 
 const NOMBRE = 'paint-and-run:jugador';
 /** `libre`: sin pedir. */

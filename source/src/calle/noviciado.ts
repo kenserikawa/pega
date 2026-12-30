@@ -4,7 +4,8 @@
 // no constan: son los que hacen falta para que quepa todo.
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { type Boca, enBoca, ESTACIONES, REBORDE } from './metro.ts';
-import { crearMundo, moverCuerpo, type Mundo, type Obstaculo, ponerObstaculos, ponerParedes } from './mundo.ts';
+import { crearMundo, libre, moverCuerpo, type Mundo, type Obstaculo, type Pared3, ponerEdificios, ponerObstaculos, ponerParedes } from './mundo.ts';
+import type { Ronda } from './rondas.ts';
 import type { Terreno } from './terreno.ts';
 
 type Altura = (p: Punto) => number;
@@ -17,7 +18,14 @@ export type Muro = { a: Punto; b: Punto; pieza: Pieza };
 /** `macizo`: la taquilla, en planta. */
 export type Tornos = { a: Punto; b: Punto; y: number; macizo: Punto[] };
 export type Noviciado = {
- mundo: Mundo; piezas: Pieza[]; muros: Muro[]; tornos: Tornos[]; bancos: { p: Punto; rumbo: number }[]; bocas: readonly Boca[];
+ mundo: Mundo;
+ /** El de los guardias: los tornos se les abren. */
+ guardia: Mundo;
+ /** El de pintar y pegar: la cámara no se pone donde puede pasar un tren. */
+ pintar: Mundo;
+ /** Los muros, para tapar la vista; en los de andenes, vestíbulos y pasillo se pinta. */
+ paredes: Pared3[];
+ piezas: Pieza[]; muros: Muro[]; tornos: Tornos[]; bancos: { p: Punto; rumbo: number }[]; bocas: readonly Boca[];
  /** Alturas: del andén, de la vía y de los dos vestíbulos. */
  y: { anden: number; via: number; norte: number; sur: number };
 };
@@ -43,6 +51,15 @@ export function aBoca({ p, rumbo }: Boca, q: Punto): Punto {
 }
 
 export const BOCAS_NOVICIADO: readonly Boca[] = ESTACIONES.find(e => e.id === 'noviciado')!.bocas;
+
+const METRO = 'metro:';
+/** ¿Es un muro del metro? Lo que hay en ellos es de abajo: ni cuenta como calle ni lo ve quien pasa por encima. */
+export const esDelMetro = (edificio: string): boolean => edificio.startsWith(METRO);
+/** Por dónde hace la ronda el guardia: un andén, el vestíbulo sur, el otro andén y el vestíbulo norte. */
+export const RONDA_METRO: Ronda = ([[82, -9.8, 3], [77, -9, 0], [77, 6, 0], [77.4, 30, 3], [77.4, 60, 3], [77, 92, 0], [77, 101, 0], [82, 102.5, 4], [87, 101, 0], [87, 92, 0], [86.6, 60, 3], [86.6, 30, 3], [87, 6, 0], [87, -9, 0]] as const).map(([x, z, para]) => ({ punto: [x, z], para }));
+/** Dónde espera el guardia de cada boca, junto a los tornos y por fuera. */
+export const PUESTOS: readonly Punto[] = [[82.2, -12.95], [79.8, 106.4]];
+const GENTE = 7;
 
 /** ¿Está en el primer peldaño, viniendo de la calle? */
 export const entraEn = (p: Punto): boolean => BOCAS_NOVICIADO.some(b => { const [x, z] = aBoca(b, p); return Math.abs(x) < hueco(b) && z < borde(b) + ENTRA && z > borde(b) - 1; });
@@ -136,17 +153,39 @@ export function crearNoviciado(t: Terreno): Noviciado {
  let ultima = piezas[0];
  const pieza = (p: Punto) => (enPlanta(ultima.planta, p) ? ultima : (ultima = piezas.find(q => enPlanta(q.planta, p)) ?? ultima, enPlanta(ultima.planta, p) ? ultima : null));
  const nada: Zona = { version: 1, id: 'noviciado', nombre: 'Noviciado', origen: { este: 0, norte: 0 } as unknown as Zona['origen'], limite: caja(50, -40, 110, 130), edificios: [], calles: [], pegables: [], aceras: [], peatonales: [], cruces: [] } as unknown as Zona;
+ const GROSOR = 0.6; // más que el paso con que se mira si algo tapa la vista
+ const suelto = (h: number): Terreno => ({ llano: false, cota: () => h, base: () => h });
+ const paredes: Pared3[] = piezas.flatMap(q => muros.filter(w => w.pieza === q).map(({ a, b }, k): Pared3 => {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), c = q.planta.reduce((s, v) => [s[0] + v[0] / q.planta.length, s[1] + v[1] / q.planta.length] as Punto, [0, 0] as Punto);
+  let n: Punto = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+  if (n[0] * (c[0] - a[0]) + n[1] * (c[1] - a[1]) > 0) n = [-n[0], -n[1]];
+  const fuera = (p: Punto): Punto => [p[0] + n[0] * GROSOR, p[1] + n[1] * GROSOR], plana = /^(anden|vestibulo|pasillo)$/.test(q.clase) && !(q.id === 'pasillo' && a[0] === REJA.x && b[0] === REJA.x);
+  const medio: Punto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], h = q.suelo(medio);
+  return { id: `${METRO}noviciado:${q.id}:${k}`, planta: [a, b, fuera(b), fuera(a), a], plantas: 1, altura: Math.min(ALTO, Math.min(q.techo(a), q.techo(b)) - h), terreno: suelto(h), caras: plana ? 1 : 0 };
+ }));
+ for (const [k, q] of tornos.entries()) paredes.push({ id: `${METRO}noviciado:taquilla:${k}`, planta: [...q.macizo, q.macizo[0]], plantas: 1, altura: ALTO, terreno: suelto(q.y), caras: 0 });
+ const crear = (vallas: [Punto, Punto][]): Mundo => {
  const mundo: Mundo = {
-  ...crearMundo(nada, [...tornos.map((q): [Punto, Punto] => [q.a, q.b]), ...filos]),
+  ...crearMundo(nada, vallas),
   // Fuera de las piezas, junto a una boca está la acera, que para la cámara; en lo demás no hay nada.
-  terreno: { llano: false, cota: (px, pz) => pieza([px, pz])?.suelo([px, pz]) ?? (juntoABoca([px, pz]) ? t.cota(px, pz) : y.via - 5), base: () => 0 },
+  terreno: { llano: false, cota: (px, pz) => pieza([px, pz])?.suelo([px, pz]) ?? (juntoABoca([px, pz]) ? t.cota(px, pz) : y.via - 5), base: e => (e as Pared3).terreno?.cota(0, 0) ?? 0 },
   sube: SALTA_TORNO,
   techo: p => pieza(p)?.techo(p) ?? Infinity,
   dentro: p => !!pieza(p) && !tornos.some(q => enPlanta(q.macizo, p)),
  };
  ponerParedes(mundo, [...muros.map(({ a, b, pieza }) => ({ a, b, alto: pieza.clase === 'boca' ? Math.max(t.cota(...a), t.cota(...b)) + MURETE : Infinity })), ...macizos]);
  ponerObstaculos(mundo, bancos.flatMap(({ p }): Obstaculo[] => [-0.7, 0, 0.7].map(k => ({ p: [p[0], p[1] + k], r: 0.35 }))));
- return { mundo, piezas, muros, tornos, bancos, bocas: BOCAS_NOVICIADO, y };
+ ponerEdificios(mundo, paredes);
+ return mundo;
+ };
+ const mundo = crear([...tornos.map((q): [Punto, Punto] => [q.a, q.b]), ...filos]), guardia = crear(filos);
+ // La gente va del vestíbulo a los andenes; a la calle no sale nadie, ni se mete en el pasillo cerrado.
+ const pasea = (p: Punto) => { const q = pieza(p); return !!q && /^(anden|vestibulo)-|^(no|ne|so|se)$/.test(q.id); };
+ const sitios: Punto[] = [];
+ for (const q of piezas) if (/^(anden|vestibulo)-/.test(q.id)) for (let px = 74.5; px < 91; px += 1) for (let pz = -14; pz < 109; pz += 2) if (enPlanta(q.planta, [px, pz]) && libre(mundo, [px, pz])) sitios.push([px, pz]);
+ mundo.gente = { sitios, cuantos: GENTE, vale: pasea };
+ const pintar: Mundo = { ...mundo, ocupa: ([px, pz], r) => Math.abs(px - x) < via - 0.25 + r && pz > z0 && pz < z1 };
+ return { mundo, guardia, pintar, paredes, piezas, muros, tornos, bancos, bocas: BOCAS_NOVICIADO, y };
 }
 
 /** La pieza en que está p; null, fuera. */

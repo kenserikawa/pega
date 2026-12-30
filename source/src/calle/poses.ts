@@ -3,16 +3,17 @@
 import { BRAZO, CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
 import type { Opinion } from './opiniones.ts';
 import { HOJA_EN_MANO } from './sentarse.ts';
+import type { Clase } from './vehiculos.ts';
 import { ANDAR, CORRER, DESPEGUE, ESPRINTAR, type Jugador } from './fisica.ts';
 
 const LADOS = ['I', 'D'] as const;
 type Lado = (typeof LADOS)[number];
-type DeLado = 'muslo' | 'rodilla' | 'pie' | 'brazo' | 'codo' | 'abre' | 'gira' | 'palma';
+type DeLado = 'separa' | 'muslo' | 'rodilla' | 'pie' | 'brazo' | 'codo' | 'abre' | 'gira' | 'palma';
 /**
  * `cadera`: su altura (m). Lo demás, en radianes: `pelvis` y `torso` giran a los lados, `ladeo` inclina la pelvis a un lado,
  * `tronco` inclina hacia delante, `cabeza` gira. De cada lado: `muslo` y `brazo` hacia delante, `rodilla` (negativo) y `codo`
  * doblan, `pie` es su inclinación respecto al suelo (negativo, de puntillas) y `abre` separa el brazo del cuerpo.
- * `gira` tuerce la muñeca sobre el antebrazo y `palma` la dobla hacia fuera; `nuca` echa la cabeza atrás y `oreja` la vence hacia la derecha.
+ * `separa` abre la pierna hacia fuera; `gira` tuerce la muñeca sobre el antebrazo y `palma` la dobla hacia fuera; `nuca` echa la cabeza atrás y `oreja` la vence hacia la derecha.
  */
 export type Articulacion = 'cadera' | 'pelvis' | 'ladeo' | 'tronco' | 'torso' | 'cabeza' | 'nuca' | 'oreja' | `${DeLado}${Lado}`;
 export type Pose = Record<Articulacion, number>;
@@ -23,7 +24,7 @@ const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
 const base = (): Pose => ({
  cadera: CADERA, pelvis: 0, ladeo: 0, tronco: 0, torso: 0, cabeza: 0, nuca: 0, oreja: 0,
- musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, giraI: 0, palmaI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0, giraD: 0, palmaD: 0,
+ separaI: 0, separaD: 0, musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, giraI: 0, palmaI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0, giraD: 0, palmaD: 0,
 });
 /** De pie, recto y con los brazos pegados: de aquí parte la postura de una estatua. */
 export const poseRecta = base;
@@ -288,29 +289,59 @@ export function poseTrepar(p: Pose, k: number): Pose {
 // ---------- en bici y en moto ----------
 
 /** Medidas (m) desde el suelo y desde la vertical de la cadera, hacia delante: las comparten el dibujo y la postura. `eje`: el de los pedales. */
-export const BICI = { radio: 0.34, delante: 0.74, detras: 0.36, sillin: 0.98, eje: [0.14, 0.29], biela: 0.165, manillar: [0.5, 1.04] } as const;
+export const BICI = { radio: 0.34, delante: 0.74, detras: 0.36, sillin: 0.98, eje: [0.14, 0.29], biela: 0.165, manillar: [0.5, 1.04], direccion: { en: [0.5, 0.95], cae: 0.3 } } as const;
+/** `tabla`: la altura a la que se pisa. En los dos, `direccion`: un punto del eje en que gira el manillar, y lo que ese eje cae hacia atrás. */
+export const PATINETE = { radio: 0.11, delante: 0.55, detras: 0.5, tabla: 0.17, manillar: [0.36, 1.15], direccion: { en: [0.47, 0.2], cae: 0.117 } } as const;
 export const MOTO = { radio: 0.31, delante: 0.86, detras: 0.6, sillin: 0.82, estribo: [0.08, 0.32], manillar: [0.46, 1.04] } as const;
 const PALMA = 0.3;                    // del codo al hueco de la mano
-/** Sentado con la cadera a `cadera` m, las manos en `manos` y cada tobillo donde diga `pie`. */
-function poseSentado(cadera: number, tronco: number, manos: readonly [number, number], pie: (l: Lado) => { x: number; y: number; punta: number }, abre: number): Pose {
+/** Un tobillo: lo que está por delante de la cadera, su altura, lo que se inclina el pie y cuánto se abre hacia fuera (m). */
+type Pisada = { x: number; y: number; punta: number; fuera?: number };
+/** Con la cadera a `cadera` m, las manos en `mano` y cada tobillo donde diga `pie`. */
+function poseSentado(cadera: number, tronco: number, mano: readonly [number, number] | ((l: Lado) => readonly [number, number]), pie: (l: Lado) => Pisada, abre: number): Pose {
  const p = base();
  p.cadera = cadera; p.tronco = tronco; p.nuca = tronco * 0.15;
- for (const l of LADOS) { const f = pie(l), a = pierna(f.x, f.y, cadera); p[`muslo${l}`] = a.muslo; p[`rodilla${l}`] = a.rodilla; p[`pie${l}`] = f.punta; }
+ for (const l of LADOS) { const f = pie(l), baja = cadera - f.y, a = pierna(f.x, cadera - Math.hypot(baja, f.fuera ?? 0), cadera); p[`separa${l}`] = Math.atan2(f.fuera ?? 0, Math.max(0.2, baja)); p[`muslo${l}`] = a.muslo; p[`rodilla${l}`] = a.rodilla; p[`pie${l}`] = f.punta; }
  // El hombro, según se reparte la inclinación por la espalda (Muneco.poner).
  const x = 0.14 * Math.sin(tronco * 0.25) + 0.16 * Math.sin(tronco * 0.6) + 0.185 * Math.sin(tronco), y = cadera + 0.14 * Math.cos(tronco * 0.25) + 0.16 * Math.cos(tronco * 0.6) + 0.185 * Math.cos(tronco);
- const dx = manos[0] - x, dy = y - manos[1], d = entre(Math.hypot(dx, dy), 0.1, (BRAZO + PALMA) * 0.998);
- const brazo = Math.atan2(dx, dy) - Math.acos(entre((BRAZO ** 2 + d * d - PALMA ** 2) / (2 * BRAZO * d), -1, 1));
- const codo = Math.PI - Math.acos(entre((BRAZO ** 2 + PALMA ** 2 - d * d) / (2 * BRAZO * PALMA), -1, 1));
- for (const l of LADOS) { p[`brazo${l}`] = brazo; p[`codo${l}`] = codo; p[`abre${l}`] = abre; }
+ for (const l of LADOS) {
+  const m = typeof mano === 'function' ? mano(l) : mano, dx = m[0] - x, dy = y - m[1], d = entre(Math.hypot(dx, dy), 0.1, (BRAZO + PALMA) * 0.998);
+  p[`brazo${l}`] = Math.atan2(dx, dy) - Math.acos(entre((BRAZO ** 2 + d * d - PALMA ** 2) / (2 * BRAZO * d), -1, 1));
+  p[`codo${l}`] = Math.PI - Math.acos(entre((BRAZO ** 2 + PALMA ** 2 - d * d) / (2 * BRAZO * PALMA), -1, 1));
+  p[`abre${l}`] = abre;
+ }
  return p;
 }
-/** Pedaleando: `vuelta`, rad que llevan los pedales; `aprieta`, de 0 a 1, lo que se echa adelante al esprintar. */
-export function poseBici(vuelta: number, aprieta: number): Pose {
- return poseSentado(BICI.sillin + 0.02, mezcla(0.5, 0.72, aprieta), BICI.manillar, l => {
+/** Los puños con el manillar girado `giro` rad (positivo, a la izquierda): el de dentro viene hacia atrás. */
+const punos = ([x, y]: readonly [number, number], giro: number) => (l: Lado) => [x - (l === 'I' ? 0.23 : -0.23) * Math.sin(giro), y] as const;
+/** La vista y algo el tronco van hacia donde se gira. */
+const mirando = (p: Pose, giro: number): Pose => ({ ...p, torso: giro * 0.12, cabeza: giro * 0.6 });
+/** Pedaleando: `vuelta`, rad que llevan los pedales; `aprieta`, de 0 a 1, lo que se echa adelante al esprintar; `giro`, el del manillar. */
+export function poseBici(vuelta: number, aprieta: number, giro = 0): Pose {
+ return mirando(poseSentado(BICI.sillin + 0.02, mezcla(0.5, 0.72, aprieta), punos(BICI.manillar, giro), l => {
   // La biela izquierda (+x del dibujo) empieza hacia delante; la rueda gira hacia abajo por delante.
   const a = vuelta + (l === 'I' ? 0 : Math.PI);
   return { x: BICI.eje[0] + BICI.biela * Math.cos(a) - 0.08, y: BICI.eje[1] - BICI.biela * Math.sin(a) + 0.1, punta: (-10 - 8 * Math.sin(a)) * G };
- }, 0.12);
+ }, 0.12), giro);
+}
+const EN_TABLA: Record<Lado, Pisada> = { D: { x: 0.14, y: PATINETE.tabla + TOBILLO, punta: 0, fuera: -0.03 }, I: { x: -0.18, y: PATINETE.tabla + TOBILLO, punta: 0, fuera: -0.03 } };
+/** De pie en la tabla, un pie delante del otro y las rodillas sueltas. `v`, de 0 a 1: lo que se agacha con la velocidad. */
+export function posePatinete(giro: number, v = 0): Pose {
+ return mirando(poseSentado(PATINETE.tabla + CADERA - 0.05 - 0.04 * v, 0.1 + 0.1 * v, punos(PATINETE.manillar, giro), l => EN_TABLA[l], 0.16), giro);
+}
+/**
+ * Subiéndose desde `lado` (1: por la izquierda): de `p`, de pie al lado (`k` = 0), a `fin`, ya encima (`k` = 1). Agarra el manillar, mete la pierna de
+ * dentro por delante del sillín (por encima de la barra, si la hay) o pone el pie en la tabla, pasa el peso y sube la otra. Al revés, se baja.
+ */
+export function poseSubir(p: Pose, fin: Pose, clase: Clase, k: number, lado: 1 | -1): Pose {
+ if (k <= 0) return p;
+ if (k >= 1) return fin;
+ const t = (a: number, b: number) => suave(entre((k - a) / (b - a))), tabla = clase === 'banana' || clase === 'pina', dentro: Lado = lado === 1 ? 'D' : 'I', pasa = t(0.25, 0.75);
+ const alza = tabla ? 0.2 : clase === 'reparto' ? 0.62 : 0.42, va = t(0.08, 0.6), arco = Math.sin(Math.PI * va), pisa = tabla ? EN_TABLA.D : { x: 0.12, y: 0.3, punta: 0 };
+ const medio = poseSentado(mezcla(CADERA - 0.03, fin.cadera, tabla ? t(0.3, 0.8) : t(0.55, 0.95)), 0.24, tabla ? PATINETE.manillar : BICI.manillar, l => l === dentro
+  // La de dentro llega antes que el cuerpo; la otra se queda en el suelo hasta el final.
+  ? { x: pisa.x * va + (tabla ? 0 : 0.16) * arco, y: mezcla(TOBILLO, pisa.y, va) + alza * arco, punta: -14 * G * arco, fuera: 0.24 * va * (1 - pasa) }
+  : { x: tabla ? -0.18 - 0.12 * t(0.45, 0.7) * (1 - t(0.7, 0.95)) : 0, y: TOBILLO + 0.1 * t(0.65, 0.9), punta: -22 * G * t(0.5, 0.8), fuera: 0.22 * pasa }, 0.2);
+ return mezclar(mezclar(p, medio, t(0, 0.22)), fin, t(0.68, 1));
 }
 export const poseMoto = (): Pose => poseSentado(MOTO.sillin + 0.07, 0.3, MOTO.manillar, () => ({ x: MOTO.estribo[0] - 0.04, y: MOTO.estribo[1] + 0.09, punta: 0 }), 0.3);
 

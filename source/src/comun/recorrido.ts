@@ -1,7 +1,7 @@
 // El recorrido de un jugador, tal como viaja: seis enteros por muestra. Lo comprueban igual el servidor y los navegadores.
 // Sin DOM ni Three.js.
 
-export const GESTOS = ['pie', 'agachado', 'aire', 'trepa', 'pinta', 'pega', 'bici', 'suelo'] as const;
+export const GESTOS = ['pie', 'agachado', 'aire', 'trepa', 'pinta', 'pega', 'bici', 'suelo', 'banana', 'pina'] as const; // los dos últimos, los patinetes
 export type Gesto = typeof GESTOS[number];
 /** `t`: ms del reloj de quien la manda. En metros y radianes. El gesto dura hasta la muestra siguiente. */
 export type Muestra = { t: number; x: number; y: number; z: number; rumbo: number; gesto: Gesto };

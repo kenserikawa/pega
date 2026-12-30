@@ -46,7 +46,7 @@ test('se hacen de uno en uno, y el de quien se va sirve para otro', () => {
  a.dispose();
 });
 
-test('todos los gestos se dibujan donde toca, y solo quien va en bici lleva bici', () => {
+test('todos los gestos se dibujan donde toca, y solo quien va en bici o en patinete lleva uno', () => {
  const a = new Ajenos(jugador, material);
  for (const gesto of GESTOS) {
   for (let k = 0; k < 40; k++) a.poner([visto(1, 5, { y: 2, gesto, velocidad: 2, rumbo: 1 })], [0, 0], 0.05, todo);
@@ -55,7 +55,7 @@ test('todos los gestos se dibujan donde toca, y solo quien va en bici lleva bici
   assert.ok(Math.hypot(x - 5, z) < (gesto === 'suelo' ? 1.1 : 0.1) && Math.abs(y - 2) < 0.5, `${gesto}: ${x}, ${y}, ${z}`);
   a.munecos[0].grupo.updateMatrixWorld(true);
   a.munecos[0].grupo.traverse(o => assert.ok(o.matrixWorld.elements.every(Number.isFinite), gesto));
-  assert.equal(a.bicis.length, gesto === 'bici' ? 1 : 0);
+  assert.deepEqual(a.bicis.map(b => b.clase), gesto === 'bici' ? ['bicimad'] : gesto === 'banana' || gesto === 'pina' ? [gesto] : []);
  }
  a.poner([visto(1, 5, { gesto: 'bici' })], [0, 0], 0.05, { ...todo, ve: () => false });
  assert.equal(a.bicis.length, 0);
