@@ -144,6 +144,7 @@ export class Figuras {
  private cabezas = new Map<string, THREE.BufferGeometry>();
  private complementos = new Map<number, THREE.BufferGeometry | null>();
  private sueltas = new Map<string, THREE.BufferGeometry>();
+ private ropas = new Map<string, THREE.BufferGeometry>();
  private base: THREE.BufferGeometry;
 
  constructor(base: THREE.BufferGeometry) { this.base = base; }
@@ -151,13 +152,25 @@ export class Figuras {
  /** La malla de todos con la ropa `atuendo`: comparte vértices, pesos y triángulos con la base, y solo añade sus colores. */
  vestido(atuendo: number): THREE.BufferGeometry {
   let g = this.vestidos.get(atuendo);
-  if (!g) {
-   g = new THREE.BufferGeometry();
-   g.setIndex(this.base.getIndex());
-   for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(n, this.base.getAttribute(n));
-   g.setAttribute('color', colorDeAtuendo(this.base, ATUENDOS[atuendo]));
-   this.vestidos.set(atuendo, g);
-  }
+  if (!g) this.vestidos.set(atuendo, g = this.conColores(ATUENDOS[atuendo]));
+  return g;
+ }
+
+ private conColores(a: Atuendo): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setIndex(this.base.getIndex());
+  for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(n, this.base.getAttribute(n));
+  g.setAttribute('color', colorDeAtuendo(this.base, a));
+  return g;
+ }
+
+ /** La malla de todos, sin ropa. */
+ get lisa(): THREE.BufferGeometry { return this.base; }
+
+ /** La malla de todos con la ropa de una skin (calle/atuendo.ts): una por `clave`, y `hacer` solo se llama la primera vez. */
+ ropa(clave: string, hacer: () => Atuendo): THREE.BufferGeometry {
+  let g = this.ropas.get(clave);
+  if (!g) this.ropas.set(clave, g = this.conColores(hacer()));
   return g;
  }
 
@@ -184,11 +197,11 @@ export class Figuras {
  }
 
  /** Cuántas formas hay hechas: no crece con la gente que pasa, solo con las combinaciones que salen. */
- get formas(): number { return this.vestidos.size + this.cabezas.size + [...this.complementos.values()].filter(Boolean).length + this.sueltas.size; }
+ get formas(): number { return this.vestidos.size + this.ropas.size + this.cabezas.size + [...this.complementos.values()].filter(Boolean).length + this.sueltas.size; }
 
  dispose(): void {
   // Los vestidos comparten con la base todo menos el color: se suelta solo eso.
-  for (const g of this.vestidos.values()) g.dispose();
+  for (const g of [...this.vestidos.values(), ...this.ropas.values()]) g.dispose();
   for (const g of [...this.cabezas.values(), ...this.complementos.values(), ...this.sueltas.values()]) g?.dispose();
   this.material.dispose(); this.cosas.dispose();
  }

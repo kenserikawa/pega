@@ -4,11 +4,13 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { crewActiva } from '../comun/crews.ts';
 import type { MiCuenta } from '../cuenta/useCuenta.ts';
 import { AJUSTES } from './ajustes.ts';
+import { Armario, type PropsArmario } from './Armario.tsx';
 import { Cuaderno, type PropsCuaderno, rodear } from './Cuaderno.tsx';
 import { estaAbierto, type EstadoLibro, type Motivo, type Pagina, PAGINAS } from './libro.ts';
 import { Candado, Cuenta } from './Menu.tsx';
 import { sinMovimiento } from './movimiento.ts';
 import { type DatosObra, ObraEnLibro } from './Obra.tsx';
+import { logros } from './skins.ts';
 
 const NOMBRE: Record<Pagina, string> = { dibujar: 'Dibujar', obra: 'Obra', ajustes: 'Ajustes' };
 
@@ -20,6 +22,7 @@ export type PropsLibro = {
  /** Con la hoja de dibujo que se estaba viendo, si se ha visto alguna. */ alCerrar: (hoja: number | null) => void; /** Volver al mapa; sin él, no sale el botón. */ alMapa?: () => void; /** Acabar la partida y ver el expediente; sin él, no sale. */ alTerminar?: () => void;
  /** La nota de que hoy no se puede jugar: los botones salen apagados, pero avisan igual a `alJugar`. */ calabozo?: string | null;
  cuaderno: Omit<PropsCuaderno, 'alCerrar'>; obra: DatosObra;
+ /** Lo que lleva puesto el muñeco y cómo cambiarlo; lo hecho sale de `obra` y del récord de la cuenta. */ armario: Omit<PropsArmario, 'logros'>;
  sonido: { si: boolean; al: () => void }; /** `sistema`: lo pide el sistema, y desde aquí no se quita. `sinGuardar`: no se ha podido guardar. */ quieto: { si: boolean; sistema: boolean; sinGuardar?: boolean; al: (si: boolean) => void };
 };
 
@@ -57,6 +60,9 @@ export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = fals
 const Interruptor = ({ nombre, si, fijo = false, nota, al }: { nombre: string; si: boolean; fijo?: boolean; nota?: string; al: (si: boolean) => void }) => <label className="calle-libro-interruptor">
  <input type="checkbox" role="switch" checked={si} disabled={fijo} onChange={e => al(e.target.checked)} /><span>{nombre}{nota && <small>{nota}</small>}</span>
 </label>;
+
+/** Las obras cerradas: las de antes y la de ahora, si ya tiene todas sus calles. */
+export const obrasCerradas = (o: Pick<DatosObra, 'numero' | 'calles' | 'hechas'>): number => o.numero + (o.calles.length > 0 && o.hechas >= o.calles.length ? 1 : 0);
 
 /** Abierto. Está entero desde el primer fotograma: la animación va por encima. */
 export function Abierto(x: PropsLibro) {
@@ -105,6 +111,7 @@ export function Abierto(x: PropsLibro) {
       <h2>Ajustes</h2>
       <Interruptor nombre="Sonido" si={x.sonido.si} al={x.sonido.al} />
       <Interruptor nombre="Reducir movimiento" si={x.quieto.si || x.quieto.sistema} fijo={x.quieto.sistema} nota={x.quieto.sistema ? 'Lo pide tu sistema.' : x.quieto.sinGuardar ? 'No se puede guardar en este navegador: vale hasta recargar.' : undefined} al={x.quieto.al} />
+      <Armario {...x.armario} logros={logros({ piezas: x.obra.piezas, record: x.obra.record, cuenta: x.cuenta?.perfil?.record, obras: obrasCerradas(x.obra) })} />
       {x.cuenta && <Cuenta cuenta={x.cuenta} porEnviar={x.porEnviar} alEntrar={() => x.alJugar(true)} />}
      </div>}
    </div>

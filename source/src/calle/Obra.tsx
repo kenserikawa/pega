@@ -30,7 +30,8 @@ export function ObraEnCalle({ escena, calles, calle, hechas, total, racha }: { e
  </p>;
 }
 
-export type DatosObra = { numero: number; calles: string[]; hechas: number; racha: number; record: number; alOtra: () => void };
+/** `piezas`: las que han contado para la racha (con el récord y las obras, lo que abre el armario). */
+export type DatosObra = { numero: number; calles: string[]; hechas: number; racha: number; record: number; piezas: number; alOtra: () => void };
 /** En el libro: la calle que toca y la cuenta, y al desplegarlo, la lista con las hechas tachadas. Terminada, el botón de empezar otra. */
 export function ObraEnLibro({ numero, calles, hechas, racha, record, alOtra }: DatosObra) {
  if (!calles.length) return <p>Preparando la obra…</p>;

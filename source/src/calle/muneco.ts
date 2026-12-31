@@ -41,6 +41,8 @@ export function cambiarForma(m: THREE.Mesh, g: THREE.BufferGeometry): void {
 export class Muneco {
  readonly grupo = new THREE.Group();
  private malla: THREE.SkinnedMesh;
+ /** La malla sin ropa, la de todos: de ella salen los gemelos y las vestidas, lleve lo que lleve este. */
+ private lisa: THREE.BufferGeometry;
  private huesos = new Map<string, THREE.Bone>();
  private espejo: Reflejo | null = null;
  /** La malla es de otro (un gemelo): al soltarlo no se suelta. */
@@ -48,12 +50,14 @@ export class Muneco {
 
  /** La malla se genera en tareas cortas. El material es suyo: se vuelve transparente cuando la cámara se le acerca. */
  static *crear(material: THREE.MeshToonMaterial): Generator<void, Muneco> {
-  return new Muneco(yield* pasosCuerpo(), material, false);
+  const lisa = yield* pasosCuerpo();
+  return new Muneco(lisa, material, false, lisa);
  }
 
- private constructor(geometria: THREE.BufferGeometry, material: THREE.MeshToonMaterial, prestada: boolean) {
+ private constructor(geometria: THREE.BufferGeometry, material: THREE.MeshToonMaterial, prestada: boolean, lisa: THREE.BufferGeometry) {
   this.grupo.name = 'muneco';
   this.prestada = prestada;
+  this.lisa = lisa;
   // Todos los cuerpos llevan el color en los vértices (la ropa de la gente): el del muñeco, blanco, deja el de su material. Así comparten programa.
   if (!geometria.getAttribute('color')) geometria.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(geometria.getAttribute('position').count * 3).fill(255), 3, true));
   material.vertexColors = true;
@@ -76,14 +80,16 @@ export class Muneco {
   this.grupo.add(this.malla);
  }
 
- /** Otro con la misma malla (o `vestida`, la misma con otros colores), pero con sus propios huesos y su material. */
- gemelo(material: THREE.MeshToonMaterial, vestida: THREE.BufferGeometry = this.malla.geometry): Muneco { return new Muneco(vestida, material, true); }
+ /** Otro con la malla lisa (o `vestida`, la misma con otros colores), pero con sus propios huesos y su material. No hereda la ropa de este. */
+ gemelo(material: THREE.MeshToonMaterial, vestida: THREE.BufferGeometry = this.lisa): Muneco { return new Muneco(vestida, material, true, this.lisa); }
 
- /** La misma malla con otros colores (solo en un gemelo: la suya no es de nadie más). */
- cambiarMalla(vestida: THREE.BufferGeometry): void { cambiarForma(this.malla, vestida); }
+ /** La misma malla con otros colores; su reflejo la sigue. */
+ cambiarMalla(vestida: THREE.BufferGeometry): void { if (this.malla.geometry !== vestida) cambiarForma(this.malla, vestida); }
 
- /** La malla de todos: de ella salen las vestidas. */
- get geometria(): THREE.BufferGeometry { return this.malla.geometry; }
+ /** La malla de todos, sin ropa: de ella salen las vestidas. */
+ get geometria(): THREE.BufferGeometry { return this.lisa; }
+ /** La que lleva ahora: la lisa o una vestida. */
+ get puesta(): THREE.BufferGeometry { return this.malla.geometry; }
 
  /** Más alto o más bajo (`talla`) y más o menos corpulento (`ancho`) que el muñeco de 1,75 m. Lo que cuelga de sus huesos crece con él. */
  medir(talla: number, ancho = 1): void { this.malla.scale.set(talla * ancho, talla, talla * ancho); }
@@ -225,5 +231,5 @@ export class Muneco {
  /** Su reflejo en los escaparates. Se hace la primera vez que se pide, con lo que lleve encima en ese momento. */
  get reflejo(): Reflejo { return this.espejo ??= new Reflejo(this.malla, COLOR_REFLEJO); }
 
- dispose(): void { this.espejo?.dispose(); if (!this.prestada) this.malla.geometry.dispose(); this.malla.skeleton.dispose(); }
+ dispose(): void { this.espejo?.dispose(); if (!this.prestada) this.lisa.dispose(); this.malla.skeleton.dispose(); }
 }

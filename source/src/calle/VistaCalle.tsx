@@ -21,6 +21,7 @@ import { COLORES, firmaCompartida, Paint } from './Paint.tsx';
 import { enMundo, SEPARACION, type Sitio } from './pared.ts';
 import { avanzarObra, callesDeObra, conVisto, guardarObra, haciaCalle, leerObra, type Obra, otraObra, planDeObras } from './obra.ts';
 import { guardarRacha, leerRacha, perderRacha, type Racha, rachaNueva, sumarPieza } from './racha.ts';
+import { avisoEstreno, estrenos, guardarPuesto, leerPuesto, logrosDe } from './skins.ts';
 import { lineasSalida } from './salida.ts';
 import { CartelSalida } from './Salida.tsx';
 import { detener, diaDeMadrid, enCalabozo, horaDeSalida, juntar, medianocheDeMadrid } from './calabozo.ts';
@@ -31,7 +32,7 @@ import type { TipoSede } from './sedes.ts';
 import { LeccionRejas, ObraEnCalle } from './Obra.tsx';
 import { conParedAMano, distanciaPintar, type NoPintar, posterAMano } from './zonas.ts';
 import type { VistaHoja } from './bloc.ts';
-import { Libro } from './Libro.tsx';
+import { Libro, obrasCerradas } from './Libro.tsx';
 import { abrir, acabar, cerrar as cerrarLibro, CERRADO, controlesQuietos, estaAbierto, guardarQuieto, leerQuieto, type Motivo, mundoParado, type Pagina, pasarA, porDonde } from './libro.ts';
 import { loPideElSistema, ponerQuieto, sinMovimiento } from './movimiento.ts';
 import { conCrew, CREW, hojaParaPintar, usables } from './cuaderno.ts';
@@ -650,9 +651,19 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   }, 1000);
   return () => clearInterval(t);
  }, [estado.tipo, red, idsPendientes]);
- // Lo que lleva puesto el muñeco de quien ha pagado, también en local.
- const aspecto = miCuenta.perfil?.pago ? miCuenta.perfil.aspecto : '';
+ // Lo que lleva puesto el muñeco: lo de este navegador (en su clave) y, con cuenta de pago, lo de la cuenta, que es lo que ven los demás.
+ const clavePuesto = claveLocal(location.pathname, 'puesto'), pago = miCuenta.perfil?.pago ?? false;
+ const [puestoAqui, setPuestoAqui] = useState(() => leerPuesto(almacenLocal(), clavePuesto)), [armarioFallo, setArmarioFallo] = useState(false);
+ const aspecto = pago ? miCuenta.perfil!.aspecto : puestoAqui, aspectoActual = useRef(aspecto);
+ aspectoActual.current = aspecto;
  useEffect(() => { if (estado.tipo === 'lista') escena.current?.ponerAspecto(aspecto); }, [aspecto, estado.tipo]);
+ const ponerAspecto = (texto: string) => {
+  setPuestoAqui(texto); guardarPuesto(almacenLocal(), clavePuesto, texto);
+  escena.current?.ponerAspecto(texto); // el muñeco se viste en el sitio
+  setArmarioFallo(false);
+  // Sin pago no se manda: la base lo rechaza. Si la cuenta no lo guarda, el muñeco vuelve a lo que sí tiene.
+  if (pago) void miCuenta.ponerAspecto(texto).then(si => { if (!si) { setArmarioFallo(true); escena.current?.ponerAspecto(aspectoActual.current); } });
+ };
  useEffect(() => { if (estado.tipo === 'lista' && descartadas) setNota('Algún graffiti guardado estaba estropeado y no se ha podido recuperar.'); }, [estado.tipo, descartadas]);
  useEffect(() => {
   if (estado.tipo !== 'lista' || !recuperado.current) return;
@@ -1140,16 +1151,19 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const alDejarPieza = useRef<(x: Pintando) => void>(() => {});
  alDejarPieza.current = x => {
   // La racha, en cualquier calle; la obra, solo en la que toca.
-  cambiarRacha(r => sumarPieza(r, { id: x.intento, vale: true }));
+  const rachaAntes = cambiarRacha(r => sumarPieza(r, { id: x.intento, vale: true })), obrasAntes = obrasCerradas({ numero: obraActual.current.numero, calles: callesObra, hechas: obraActual.current.hechas.length });
+  // Lo que se gana para el armario con esta pieza: se compara lo hecho antes y después, sin apuntar nada.
+  const estreno = (obras = obrasAntes) => avisoEstreno(estrenos(logrosDe(rachaAntes, miCuenta.perfil?.record, obrasAntes), logrosDe(rachaActual.current, miCuenta.perfil?.record, obras)));
   // La del marcador solo cuenta lo pintado online y con sesión, y la lleva la base. La que ya se cerró en otro aparato no cuenta otra vez.
   if (red && miCuenta.dentro) void (sincro.current?.cerrar(x.intento) ?? Promise.resolve(null)).then(si => { if (si !== false) miCuenta.pieza(); });
-  if (!zona || !tocaCalle || esDelMetro(x.sitio.tramo.edificio)) return; // lo del metro no es de la calle de arriba
+  if (!zona || !tocaCalle || esDelMetro(x.sitio.tramo.edificio)) { const e = estreno(); if (e) setNota(e); return; } // lo del metro no es de la calle de arriba
   const { centro } = enMundo(x.sitio.tramo, x.sitio.s, x.sitio.y, SEPARACION);
   const r = avanzarObra(obraActual.current, callesObra.length, { id: x.intento, vale: true, lejos: haciaCalle(zona.calles, tocaCalle, [centro[0], centro[2]])?.d ?? null });
-  if (r.paso !== 'hecha' && r.paso !== 'terminada') return;
+  if (r.paso !== 'hecha' && r.paso !== 'terminada') { const e = estreno(); if (e) setNota(e); return; }
   ponerObra(r.obra);
-  if (r.paso === 'terminada') setFinObra(true);
-  else setNota(`Pieza terminada. ${tocaCalle}, hecha: ${r.obra.hechas.length} de ${callesObra.length}. Ahora, ${callesObra[r.obra.hechas.length]}.`);
+  const e = estreno(obrasCerradas({ numero: r.obra.numero, calles: callesObra, hechas: r.obra.hechas.length }));
+  if (r.paso === 'terminada') { setFinObra(true); if (e) setNota(e); }
+  else setNota(`Pieza terminada. ${tocaCalle}, hecha: ${r.obra.hechas.length} de ${callesObra.length}. Ahora, ${callesObra[r.obra.hechas.length]}.${e ? ` ${e}` : ''}`);
  };
  // El final: en cuanto se ha salido de pintar y no hay nadie detrás, el libro por la página de la obra.
  useEffect(() => { if (finObra && fase === 'nada' && !alerta) { setFinObra(false); mirabaConRaton.current = false; abrirLibro('obra'); } }, [finObra, fase, alerta]);
@@ -1346,7 +1360,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas}
    alJugar={alJugar} alAbrir={modo === 'calle' ? abrirLibro : undefined} alPagina={alPagina} alCerrar={cerrarCuaderno} alMapa={modo === 'calle' && AJUSTES.libro.mapaDesdeLaPausa ? volverAlMapa : undefined}
    cuaderno={{ cuaderno, crew: crew?.siglas ?? null, alCambiar: dibujar, vista: vistaHoja, alHoja: (d, x, dir) => { if (dir) sonidos.current?.sonar('hoja', 1, ++hojasPasadas.current); escena.current?.ponerHoja(d, x, dir); } }}
-   obra={{ numero: obra.numero, calles: callesObra, hechas: obra.hechas.length, racha: racha.cuenta, record: racha.record, alOtra: () => ponerObra(otraObra(obraActual.current)) }}
+   armario={{ puesto: aspecto, ponerAspecto, fallo: armarioFallo }}
+   obra={{ numero: obra.numero, calles: callesObra, hechas: obra.hechas.length, racha: racha.cuenta, record: racha.record, piezas: racha.contadas.length, alOtra: () => ponerObra(otraObra(obraActual.current)) }}
    sonido={{ si: !silencio, al: alSilencio }} quieto={{ si: quieto, sistema: loPideElSistema(), sinGuardar, al: alQuieto }} />}
   {enCalle && fase === 'nada' && !menu && tocaCalle && !alerta && !testigo && escena.current && zona && <ObraEnCalle escena={escena.current} calles={zona.calles} calle={tocaCalle} hechas={obra.hechas.length} total={callesObra.length} racha={racha.cuenta} />}
   {enCalle && fase === 'nada' && !menu && !tocaCalle && !alerta && !testigo && racha.cuenta > 0 && <p className="calle-obra" aria-label={`Racha de ${racha.cuenta}`}><em aria-hidden="true">Racha {racha.cuenta}</em></p>}

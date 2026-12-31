@@ -125,9 +125,11 @@ test('mapa ampliado: la inicial se corre por su calle para no tapar un nombre; s
  assert.deepEqual(chapasDeCalles(calles, { A: 'zero' }, [letrero(300)], 1)[0].p, [50, 0]);
 });
 
-test('menú: con sesión y sin crew siguen el marcador, el aspecto y cerrar sesión', () => {
+test('menú: con sesión y sin crew siguen el marcador y cerrar sesión; el aspecto ya no es de la cuenta, que es del armario', () => {
  const h = suya(cuenta({}));
- for (const x of [/Marcador/, /Aspecto/, /Cerrar sesión/, /Elige tu crew/]) assert.match(h, x);
+ for (const x of [/Marcador/, /Cerrar sesión/, /Elige tu crew/]) assert.match(h, x);
+ assert.doesNotMatch(h, /Aspecto|calle-menu-aspecto|<select/);
+ assert.doesNotMatch(suya(cuenta({ pago: true, aspecto: '100' })), /Aspecto|<select/);
 });
 test('avisos: al ganar la calle con tu pieza se dice también cómo queda', () => {
  const x = { nombre: 'Calle del Pez', duena: 'zero', cuantas: { zero: 2, asco: 1 } };

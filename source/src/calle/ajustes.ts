@@ -10,6 +10,11 @@ export const AJUSTES = {
  /** El panel de la obra y los ajustes: lo que tarda en abrirse o cerrarse y en pasar de página (ms); y si desde la pausa se puede volver al mapa. */
  libro: { abre: 350, pasa: 250, mapaDesdeLaPausa: true },
  /**
+  * Lo que hay que haber hecho para ganar las skins de cada rareza (comun/skins.ts): `piezas` que han contado, mejor `racha` (la local o la de la
+  * cuenta, la mayor) u `obras` cerradas. Sale de lo que ya se guarda: no hay nada nuevo que apuntar.
+  */
+ skins: { toy: { de: 'piezas', hace: 1 }, biter: { de: 'piezas', hace: 5 }, clean: { de: 'racha', hace: 5 }, fresh: { de: 'racha', hace: 10 }, king: { de: 'obras', hace: 1 } } as Record<'toy' | 'biter' | 'clean' | 'fresh' | 'king', { de: 'piezas' | 'racha' | 'obras'; hace: number }>,
+ /**
   * La obra: el objetivo en local. Una pieza en cada calle de una lista, en orden; la primera obra tiene `primera` calles y las siguientes, `calles`.
   * Una pieza cuenta si lleva `metros` de trazo como poco y su pared está a `cerca` m o menos del borde de la calle que toca.
   */
