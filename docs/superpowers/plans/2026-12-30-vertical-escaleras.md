@@ -23,7 +23,7 @@ Ocho escaleras, tres aleros y tres escaleras de reserva (una, con su alero). Las
 | **7 · Puebla** | Siete edificios en esquina, de Ballesta a Barco. Se vuelve con una caída de algo menos de 9,6 m, al límite de lo que mata: se llega cojo. | ![desde la calle](capturas-vertical/escaleras/7-calle.jpg) | ![desde el aire](capturas-vertical/escaleras/7-aire.jpg) |
 | **8 · San Bernardo** | La pequeña y alta: 141 m² a 16,8 m de la calle, sobre una acera ancha con árboles. | ![desde la calle](capturas-vertical/escaleras/8-calle.jpg) | ![desde el aire](capturas-vertical/escaleras/8-aire.jpg) |
 
-La escalera amarilla de las capturas es una marca para ver el sitio, no el dibujo definitivo. Se puede correr un poco a los lados para no tapar ventanas.
+La escalera amarilla de las capturas es una marca para ver el sitio, no el dibujo definitivo: la 1 y la 2 son verticales, y las demás, en zigzag con rellanos. Se puede correr un poco a los lados para no tapar ventanas.
 
 <!-- escaleras -->
 | N.º | Dónde | Edificio | Tramo | `s` | Altura | Caída a la calle | Tejados (edificios) | m² ida y vuelta / total | Alturas | Pared para colgarse (niveles) | ¿Se vuelve sin morir? | Hundidos |
