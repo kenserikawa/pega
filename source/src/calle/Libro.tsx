@@ -4,7 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { crewActiva } from '../comun/crews.ts';
 import type { MiCuenta } from '../cuenta/useCuenta.ts';
 import { AJUSTES } from './ajustes.ts';
-import { Armario, type PropsArmario } from './Armario.tsx';
+import { Armario, type PropsArmario, Retrato } from './Armario.tsx';
 import { Cuaderno, type PropsCuaderno, rodear } from './Cuaderno.tsx';
 import { estaAbierto, type EstadoLibro, type Motivo, type Pagina, PAGINAS } from './libro.ts';
 import { Candado, Cuenta } from './Menu.tsx';
@@ -12,13 +12,14 @@ import { sinMovimiento } from './movimiento.ts';
 import { type DatosObra, ObraEnLibro } from './Obra.tsx';
 import { logros } from './skins.ts';
 
-const NOMBRE: Record<Pagina, string> = { dibujar: 'Dibujar', obra: 'Obra', ajustes: 'Ajustes' };
+const NOMBRE: Record<Pagina, string> = { dibujar: 'Dibujar', obra: 'Obra', ropa: 'Ropa', ajustes: 'Ajustes' };
 
 export type PropsLibro = {
  /** El cuaderno cerrado está puesto. */
  tapa: boolean; estado: EstadoLibro; enCalle: boolean; /** Con el juego parado; en la calle compartida, no. */ parado: boolean;
  /** null si esta web no tiene cuentas: entonces hay un solo «Jugar». */ cuenta: MiCuenta | null; online: boolean; /** Lo pintado online que aún no ha salido. */ porEnviar: number;
  /** `online`: null, como se estaba. */ alJugar: (online: boolean | null) => void; /** Abrir el cuaderno; sin él (en el menú inicial), no se puede, y la cuenta va en la propia tapa. */ alAbrir?: (motivo: Motivo) => void; alPagina: (p: Pagina) => void;
+ /** Abrir la página de la ropa: también desde el menú inicial, donde el cuaderno no se abre para nada más. Sin él, no sale el botón. */ alRopa?: () => void;
  /** Con la hoja de dibujo que se estaba viendo, si se ha visto alguna. */ alCerrar: (hoja: number | null) => void; /** Volver al mapa; sin él, no sale el botón. */ alMapa?: () => void; /** Acabar la partida y ver el expediente; sin él, no sale. */ alTerminar?: () => void;
  /** La nota de que hoy no se puede jugar: los botones salen apagados, pero avisan igual a `alJugar`. */ calabozo?: string | null;
  cuaderno: Omit<PropsCuaderno, 'alCerrar'>; obra: DatosObra;
@@ -27,7 +28,7 @@ export type PropsLibro = {
 };
 
 /** El frente. En la pausa, tocarlo fuera de un botón abre el cuaderno; en el menú inicial, no. */
-export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = false, alJugar, alAbrir, alMapa, alTerminar, calabozo = null }: Pick<PropsLibro, 'alTerminar' | 'calabozo' | 'enCalle' | 'parado' | 'cuenta' | 'online' | 'porEnviar' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
+export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = false, alJugar, alAbrir, alRopa, alMapa, alTerminar, calabozo = null }: Pick<PropsLibro, 'alRopa' | 'alTerminar' | 'calabozo' | 'enCalle' | 'parado' | 'cuenta' | 'online' | 'porEnviar' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
  const jugar = useRef<HTMLButtonElement>(null), [aviso, setAviso] = useState<string | null>(null);
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
  const perfil = cuenta?.dentro ? cuenta.perfil : null, conApodo = !!perfil?.apodo, crew = crewActiva(perfil?.crew), puede = conApodo && !!perfil!.crew;
@@ -46,6 +47,7 @@ export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = fals
   {calabozo && <p id="calle-libro-calabozo" className="calle-libro-calabozo">{calabozo}</p>}
   {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuaderno')}>Cuaderno</button>}
   {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('obra')}>Obra</button>}
+  {alRopa && <button className="calle-boton" type="button" onClick={alRopa}>Ropa</button>}
   {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuenta')}>Ajustes</button>}
   {alMapa && <button className="calle-boton" type="button" onClick={alMapa}>Volver al mapa</button>}
   {alTerminar && <button className="calle-boton" type="button" onClick={alTerminar}>Terminar la partida</button>}
@@ -97,21 +99,30 @@ export function Abierto(x: PropsLibro) {
   document.addEventListener('keydown', tecla, true);
   return () => document.removeEventListener('keydown', tecla, true);
  }, [vivo]);
- return <div ref={raiz} className={`calle-paint calle-libro calle-libro-${paso}`} role="dialog" aria-modal="true" aria-label="La obra y los ajustes"
+ return <div ref={raiz} className={`calle-paint calle-libro calle-libro-${paso}`} role="dialog" aria-modal="true" aria-label={x.enCalle ? 'La obra, la ropa y los ajustes' : 'La ropa'}
   style={{ '--abre': `${AJUSTES.libro.abre}ms`, '--pasa': `${AJUSTES.libro.pasa}ms` } as React.CSSProperties}>
   {/* Cerrándose, el libro no responde, pero sigue parando los toques: si no, un segundo clic bajaría a la calle de detrás. */}
   <div className="calle-libro-cuerpo" ref={cuerpo} inert={!vivo}>
    <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
     <div className="calle-libro-cabeza">
-     <div className="calle-libro-pestanas" role="tablist" aria-label="Páginas">{PAGINAS.map(p => <button key={p} type="button" role="tab" aria-selected={p === pagina} onClick={() => pasar(p)}>{NOMBRE[p]}</button>)}</div>
+     {/* Sobre la maqueta solo está la ropa: la obra y los ajustes son de la partida. */}
+     {x.enCalle ? <div className="calle-libro-pestanas" role="tablist" aria-label="Páginas">{PAGINAS.map(p => <button key={p} type="button" role="tab" aria-selected={p === pagina} onClick={() => pasar(p)}>{NOMBRE[p]}</button>)}</div> : <span />}
      <button type="button" className="calle-boton" onClick={cerrar}>Cerrar</button>
     </div>
     {pagina === 'obra' ? <div className="calle-libro-pagina"><ObraEnLibro {...x.obra} /></div>
+     : pagina === 'ropa' ? <div className="calle-libro-pagina">
+      <h2>Ropa</h2>
+      <p className="calle-armario-nota">Las skins se ganan jugando y no cambian cómo se juega.</p>
+      <div className="calle-ropa">
+       {x.armario?.retrato && <Retrato de={x.armario.retrato} puesto={x.armario.puesto} />}
+       <Armario {...x.armario} logros={logros({ piezas: x.obra.piezas, record: x.obra.record, cuenta: x.cuenta?.perfil?.record, obras: obrasCerradas(x.obra) })} />
+      </div>
+     </div>
      : <div className="calle-libro-pagina">
       <h2>Ajustes</h2>
       <Interruptor nombre="Sonido" si={x.sonido.si} al={x.sonido.al} />
       <Interruptor nombre="Reducir movimiento" si={x.quieto.si || x.quieto.sistema} fijo={x.quieto.sistema} nota={x.quieto.sistema ? 'Lo pide tu sistema.' : x.quieto.sinGuardar ? 'No se puede guardar en este navegador: vale hasta recargar.' : undefined} al={x.quieto.al} />
-      <Armario {...x.armario} logros={logros({ piezas: x.obra.piezas, record: x.obra.record, cuenta: x.cuenta?.perfil?.record, obras: obrasCerradas(x.obra) })} />
+      <button className="calle-boton" type="button" onClick={() => pasar('ropa')}>Ropa</button>
       {x.cuenta && <Cuenta cuenta={x.cuenta} porEnviar={x.porEnviar} alEntrar={() => x.alJugar(true)} />}
      </div>}
    </div>
@@ -132,7 +143,7 @@ export function Libro(x: PropsLibro) {
  }, [modal, cerrado]);
  return <>
   {tapa && <div ref={marco} className={`calle-libro-cerrado${enCalle ? ' calle-libro-en-calle' : ''}${cerrado ? '' : ' calle-libro-oculto'}`} role={enCalle ? 'dialog' : 'region'} aria-modal={enCalle || undefined} aria-label={x.parado ? 'Pausa' : 'Menú'}>
-   <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado)} alJugar={x.alJugar} alAbrir={x.alAbrir} alMapa={x.alMapa} alTerminar={x.alTerminar} calabozo={x.calabozo} />
+   <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado)} alJugar={x.alJugar} alAbrir={x.alAbrir} alRopa={x.alRopa} alMapa={x.alMapa} alTerminar={x.alTerminar} calabozo={x.calabozo} />
   </div>}
   {!cerrado && (estado.pagina !== 'dibujar' ? <Abierto {...x} /> : estaAbierto(estado) && <Cuaderno {...x.cuaderno} alCerrar={x.alCerrar} />)}
  </>;

@@ -389,8 +389,12 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-crew em{font-style:normal;font-weight:700}
 .calle-crew-pieza{box-sizing:border-box;width:100%;height:auto;border:2px solid #16151c;background:#efe9dc}
 .calle-menu .calle-boton .calle-crew-chapa{border-width:3px;font-size:12px}
-/* El armario: una fila de botones por parte; cada skin, con su rareza. Lo bloqueado se ve, a rayas y con lo que falta. Como el menú, sin moverse. */
-.calle-armario{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:2px solid #16151c}
+/* La ropa, en su página del cuaderno: el retrato del muñeco, que se queda a la vista, y una fila de botones por parte; cada skin, con su rareza. Lo bloqueado se ve, a rayas y con lo que falta. Como el menú, sin moverse. */
+.calle-ropa{display:flex;align-items:flex-start;gap:14px}
+.calle-ropa-retrato{flex:none;position:sticky;top:0;box-sizing:border-box;width:150px;aspect-ratio:470/800;border:2px solid #16151c;background:#fcfcfa}
+.calle-ropa-retrato canvas{display:block;width:100%;height:auto}
+@media (max-width:599px){.calle-ropa{gap:10px}.calle-ropa-retrato{width:84px}}
+.calle-armario{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
 .calle-armario h2,.calle-armario h3,.calle-armario p{margin:0}
 .calle-armario h3{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
 .calle-armario-nota{font-size:12px}

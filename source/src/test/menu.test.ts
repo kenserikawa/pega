@@ -23,7 +23,7 @@ test('la pantalla de carga va escrita en index.html, con la imagen del juego, y 
 
 test('el menú, la carga y el armario no se animan: ni transición ni animación en sus estilos', () => {
  const css = readFileSync(new URL('source/src/style.css', raiz), 'utf8');
- const reglas = css.split('\n').filter(l => /^\.calle-(menu|carga|armario)/.test(l));
+ const reglas = css.split('\n').filter(l => /^\.calle-(menu|carga|armario|ropa)/.test(l));
  assert.ok(reglas.length >= 8);
  assert.ok(reglas.some(l => l.startsWith('.calle-armario')), 'el armario estrena bloque');
  assert.doesNotMatch(css, /calle-menu-aspecto|calle-menu-pestanas/, 'la pestaña «Aspecto» ya no está');

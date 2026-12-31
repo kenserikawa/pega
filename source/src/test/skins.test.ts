@@ -54,11 +54,11 @@ test('el aviso: al cruzar un escalón se dice lo nuevo; si no se cruza, nada', (
  assert.equal(avisoEstreno([]), null);
  const toy = estrenos(SIN_LOGROS, con({ piezas: 1, racha: 1 }));
  assert.deepEqual(toy, PARTES.flatMap(p => SKINS[p].filter(s => s.rareza === 'toy').map(s => s.nombre)));
- assert.equal(avisoEstreno(toy), `Nuevo en el armario: Gorra, Banderín y ${toy.length - 2} más.`);
+ assert.equal(avisoEstreno(toy), `Ropa nueva: Gorra, Banderín y ${toy.length - 2} más.`);
  assert.deepEqual(estrenos(con({ piezas: 9, racha: 4 }), con({ piezas: 10, racha: 5 })), ['Cono de obra', 'Pañuelo', 'Alas de cartón', 'Roll-top']);
- assert.equal(avisoEstreno(estrenos(con({ obras: 0 }), con({ obras: 1 }))), 'Nuevo en el armario: Pasamontañas, Paloma al hombro y 1 más.');
- assert.equal(avisoEstreno(['Capa']), 'Nuevo en el armario: Capa.');
- assert.equal(avisoEstreno(['Capa', 'Chándal', 'Chándal']), 'Nuevo en el armario: Capa y Chándal.');
+ assert.equal(avisoEstreno(estrenos(con({ obras: 0 }), con({ obras: 1 }))), 'Ropa nueva: Pasamontañas, Paloma al hombro y 1 más.');
+ assert.equal(avisoEstreno(['Capa']), 'Ropa nueva: Capa.');
+ assert.equal(avisoEstreno(['Capa', 'Chándal', 'Chándal']), 'Ropa nueva: Capa y Chándal.');
 });
 
 test('lo puesto va en su clave: se guarda limpio y lo que no se entiende es nada', () => {

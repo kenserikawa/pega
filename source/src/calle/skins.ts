@@ -45,7 +45,7 @@ export function estrenos(antes: Logros, despues: Logros): string[] {
 export function avisoEstreno(nombres: string[]): string | null {
  if (!nombres.length) return null;
  const [a, b, ...mas] = [...new Set(nombres)];
- return `Nuevo en el armario: ${!b ? a : !mas.length ? `${a} y ${b}` : `${a}, ${b} y ${mas.length} más`}.`;
+ return `Ropa nueva: ${!b ? a : !mas.length ? `${a} y ${b}` : `${a}, ${b} y ${mas.length} más`}.`;
 }
 
 /** Lo puesto en este navegador (estrato.v2:<ruta>:puesto); vacío si no hay nada o no se entiende. */

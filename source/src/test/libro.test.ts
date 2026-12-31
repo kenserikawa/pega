@@ -32,7 +32,7 @@ test('reducir movimiento: se pregunta en un solo sitio, y la clase del juego qui
 });
 
 test('por dónde se abre: a dibujar, a la cuenta o a la obra', () => {
- assert.deepEqual((['cuaderno', 'cuenta', 'obra'] as const).map(porDonde), ['dibujar', 'ajustes', 'obra']);
+ assert.deepEqual((['cuaderno', 'cuenta', 'obra', 'ropa'] as const).map(porDonde), ['dibujar', 'ajustes', 'obra', 'ropa']);
 });
 test('abrir, pasar de página y cerrar; con reducir movimiento no hay estados intermedios', () => {
  const a = abrir(CERRADO, 'dibujar', 'tapa', false);
@@ -105,9 +105,9 @@ test('en la calle es la pausa: seguir, y volver al mapa; sobre la maqueta no tap
  assert.match(red, />Pasar a local</); assert.match(red, />Seguir online</); assert.doesNotMatch(red, /En pausa/);
  assert.match(css, /^\.calle-libro-cerrado\{[^}]*pointer-events:none/m, 'el hueco alrededor de la tapa deja tocar la maqueta');
 });
-test('dibujar es el cuaderno de la escena, sin panel; la obra y los ajustes, un panel de dos páginas', () => {
+test('dibujar es el cuaderno de la escena, sin panel; la obra, la ropa y los ajustes, un panel de tres páginas', () => {
  assert.match(abierto('dibujar'), /calle-cuaderno/); assert.doesNotMatch(abierto('dibujar'), /calle-paint-panel/);
- assert.equal(abierto('obra').match(/role="tab"/g)!.length, 2); assert.doesNotMatch(abierto('obra'), /calle-cuaderno/);
+ assert.equal(abierto('obra', { enCalle: true }).match(/role="tab"/g)!.length, 3); assert.doesNotMatch(abierto('obra'), /calle-cuaderno/);
  assert.doesNotMatch(libro({ estado: { paso: 'cerrandose', pagina: 'dibujar', desde: 'juego' } }), /calle-cuaderno/, 'al cerrar no se queda delante');
  const p = libro({ enCalle: true }); for (const x of ['Cuaderno', 'Obra', 'Ajustes']) assert.ok(p.includes(`>${x}</button>`), x);
  assert.match(abierto('obra'), /<summary><b>1\/2<\/b><span>Pez<\/span>/); assert.doesNotMatch(abierto('obra'), /Otra obra/);

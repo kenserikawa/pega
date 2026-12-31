@@ -1,10 +1,10 @@
-// Lo que se abre jugando: el cuaderno, para dibujar sentado en la calle, y el panel de la obra y los ajustes, desde la pausa. Aquí, lo que se decide sin navegador.
+// Lo que se abre jugando: el cuaderno, para dibujar sentado en la calle, y el panel de la obra, la ropa y los ajustes, desde la pausa. La ropa se abre también desde el menú del principio. Aquí, lo que se decide sin navegador.
 // «Página» es cuál de ellos se ve; «hoja», de las cuatro del cuaderno.
 import { AJUSTES } from './ajustes.ts';
 
-export type Pagina = 'dibujar' | 'obra' | 'ajustes';
+export type Pagina = 'dibujar' | 'obra' | 'ropa' | 'ajustes';
 /** Las del panel. Dibujar no es una de ellas: va en el cuaderno de la escena. */
-export const PAGINAS: readonly Pagina[] = ['obra', 'ajustes'];
+export const PAGINAS: readonly Pagina[] = ['obra', 'ropa', 'ajustes'];
 /** `desde`: adónde se vuelve al cerrarlo. Abriéndose y cerrándose solo se ve; el juego ya ha cambiado. */
 export type EstadoLibro = { paso: 'cerrado' | 'abriendose' | 'abierto' | 'cerrandose'; pagina: Pagina; desde: 'tapa' | 'juego' };
 export const CERRADO: EstadoLibro = { paso: 'cerrado', pagina: 'dibujar', desde: 'tapa' };
@@ -17,9 +17,11 @@ export const cerrar = (e: EstadoLibro, quieto: boolean): EstadoLibro => (!estaAb
 export const acabar = (e: EstadoLibro): EstadoLibro => (e.paso === 'abriendose' ? { ...e, paso: 'abierto' } : e.paso === 'cerrandose' ? { ...e, paso: 'cerrado' } : e);
 export const pasarA = (e: EstadoLibro, pagina: Pagina): EstadoLibro => (!estaAbierto(e) || e.pagina === pagina ? e : { ...e, pagina });
 
-/** A qué se abre: a bocetar, a los ajustes y la cuenta, o a la obra. */
-export type Motivo = 'cuaderno' | 'cuenta' | 'obra';
-export const porDonde = (motivo: Motivo): Pagina => (motivo === 'cuenta' ? 'ajustes' : motivo === 'obra' ? 'obra' : 'dibujar');
+/** A qué se abre: a bocetar, a los ajustes y la cuenta, a la obra o a vestir al muñeco. */
+export type Motivo = 'cuaderno' | 'cuenta' | 'obra' | 'ropa';
+export const porDonde = (motivo: Motivo): Pagina => (motivo === 'cuenta' ? 'ajustes' : motivo === 'obra' ? 'obra' : motivo === 'ropa' ? 'ropa' : 'dibujar');
+/** Sobre la maqueta, antes de jugar, el cuaderno solo se abre por la ropa. */
+export const seAbre = (motivo: Motivo, enCalle: boolean): boolean => enCalle || motivo === 'ropa';
 
 /** Lo que hay delante del juego. `tapa`: el cuaderno cerrado. `red`: en la calle compartida. */
 export type Delante = { tapa: boolean; abierto: boolean; enCalle: boolean; red: boolean };
