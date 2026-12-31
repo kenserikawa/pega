@@ -15,6 +15,10 @@ export const AMARILLO = '#ffd23f', NEGRO = '#16151c';
 export const ROJO = '#d3122c';
 /** El cristal de ventanas y escaparates: oscuro, con un poco de cielo reflejado. */
 export const CRISTAL = '#18234f', CIELO = '#5d74c4';
+/** El cristal de la claraboya de un patio tapado, visto desde arriba: el cielo que refleja, aclarado para que no sea una mancha en el tejado. */
+export const CLARABOYA = '#c3cff2';
+/** Un hueco sin salida en el mapa de revisión (`?huecos=1`). */
+export const AMBAR = '#ff9d00';
 /** Los botes de spray, para «Pintar», el cuaderno y la firma. */
 export const COLORES = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3', '#2fb457'];
 export const NOMBRES = ['Negro', 'Crema', 'Lima', 'Coral', 'Violeta', 'Menta', 'Azul', 'Verde'];

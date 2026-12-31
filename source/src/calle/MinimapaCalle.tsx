@@ -10,7 +10,7 @@ import { AZUL_GRIS } from './paleta.ts';
 import { type Viaje, Rombo, ViajeMetro } from './ViajeMetro.tsx';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
-const escalerasDe = (e: Escena) => (e.mundo().escaleras ?? []).map(x => x.pie);
+const escalerasDe = (e: Escena) => [...(e.mundo().escaleras ?? []), ...(e.mundo().manos ?? [])].map(x => x.pie);
 const bocasDe = (e: Escena) => (e.zona.id === 'malasana' ? BOCAS.map(b => b.p) : []);
 
 /** `duenas`: de qué crew es cada calle, jugando online. */

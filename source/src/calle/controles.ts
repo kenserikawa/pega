@@ -546,6 +546,11 @@ export class Controles {
   const abajo = this.escena.modo === 'calle' && this.escena.bajoTierra;
   if (abajo) this.lanzarRayo(x, y);
   const i = abajo ? null : this.impacto(x, y); // null: el cielo
+  if (this.escena.modo === 'aire' && this.escena.revision) {
+   // Revisando los huecos, tocar uno lo elige en vez de bajar.
+   const x = this.escena.revision.tocado(this.rayo, i?.distance);
+   if (x) { this.interaccion(); this.escena.alRevisar?.(x); return; }
+  }
   if (this.escena.modo === 'aire') {
    // Una boca de metro no es del suelo, que ahí está abierto: se baja a su entrada.
    const b = this.escena.bocas?.tocada(this.rayo);

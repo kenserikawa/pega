@@ -100,8 +100,26 @@ export function materialTrazosAire(tinta: string, densidad = globalThis.devicePi
 }
 
 /** Un solo objeto de líneas con las aristas de los edificios dados. */
-export function crearAristas(edificios: Edificio[], material: LineMaterial, t: Terreno = LLANO): LineSegments2 {
- const g = new LineSegmentsGeometry().setPositions(aristasEdificios(edificios, t));
+export const crearAristas = (edificios: Edificio[], material: LineMaterial, t: Terreno = LLANO): LineSegments2 => crearLineas(aristasEdificios(edificios, t), material);
+
+/** Lo que mide la raya de brillo de un cristal, de su diagonal. */
+const BRILLO = 0.3;
+/** Segmentos de las claraboyas de los patios tapados: el marco de cada cristal y una raya de brillo en diagonal. `alto`: la altura a la que va cada una. */
+export function aristasClaraboyas(l: readonly { esquinas: readonly Punto[]; alto: number }[]): Float32Array {
+ const pos = new Float32Array(l.length * 30);
+ let n = 0;
+ const poner = (a: Punto, b: Punto, y: number) => { pos[n] = a[0]; pos[n + 1] = y; pos[n + 2] = a[1]; pos[n + 3] = b[0]; pos[n + 4] = y; pos[n + 5] = b[1]; n += 6; };
+ for (const { esquinas: q, alto } of l) {
+  for (let i = 0; i < 4; i++) poner(q[i], q[(i + 1) % 4], alto);
+  const en = (k: number): Punto => [q[1][0] + (q[3][0] - q[1][0]) * k, q[1][1] + (q[3][1] - q[1][1]) * k];
+  poner(en(0.5 - BRILLO / 2), en(0.5 + BRILLO / 2), alto);
+ }
+ return pos;
+}
+
+/** Un solo objeto de líneas con esos segmentos (x, y, z, x, y, z…). */
+export function crearLineas(segmentos: Float32Array, material: LineMaterial): LineSegments2 {
+ const g = new LineSegmentsGeometry().setPositions(segmentos);
  g.setIndex([2, 4, 3, 4, 5, 3]); // sin los remates de los extremos: a este grosor no se notan y son dos tercios de los triángulos
  const l = new LineSegments2(g, material);
  l.layers.set(CAPA_TRAZOS);

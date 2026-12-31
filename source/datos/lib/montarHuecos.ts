@@ -6,16 +6,16 @@ import { alcanzables, areaDe, centroDe, claveDe, contornos, conVuelta, escaleras
 import type { Recinto, Valla } from './recintos.ts';
 import type { Edificio, Punto, Zona } from './tipos.ts';
 import { AJUSTES } from '../../src/calle/ajustes.ts';
-import { type Hueco, type Mano, claveHueco, esTapa, tapar, tapasDe } from '../../src/calle/huecos.ts';
+import { type Excepcion, type Hueco, type Mano, claveHueco, esTapa, tapar, tapasDe } from '../../src/calle/huecos.ts';
 import { altoAlero, alturaPiso, alturaSuelo, crearMundo, edificioBajo, edificiosCerca, FUERA_LIMITE, libre, type Mundo, recintoEn } from '../../src/calle/mundo.ts';
-import { MARGEN, susTramos, type Tramo, tramos } from '../../src/calle/pared.ts';
+import { lados, MARGEN, susTramos, type Tramo, tramos } from '../../src/calle/pared.ts';
 import { terrenoDe } from '../../src/calle/terreno.ts';
 import { PEGADO } from '../../src/calle/trepar.ts';
 import { enTramo, metrosCaidos, mortal, nivelesDe, PIE_ESCALERA, ponerAleros } from '../../src/calle/vertical.ts';
 
 const V = AJUSTES.vertical;
 /** Lo que se marca a mano en el mapa (`?huecos=1`) y se pega en datos/huecos.json. A un hueco, por su casilla: `dejar` abierto o `tapar`. A un tejado, por su edificio: `dejar` sin salida o darle `salida`. */
-export type Excepcion = 'dejar' | 'tapar' | 'salida';
+export type { Excepcion };
 export type Opciones = {
  excepciones?: Record<string, Excepcion>;
  /** Un sitio de una calle de verdad, de donde sale el relleno. */
@@ -32,7 +32,8 @@ export type Informe = {
  despues: { alcanzables: number };
  quedan: { huecos: number; m2: number; tejados: string[]; sinSitio: string[] };
 };
-export type Montado = { huecos: Hueco[]; manos: Mano[]; informe: Informe; zona: Zona };
+/** `sinVuelta`: los tejados a los que se llega y de los que no se volvía antes de poner las escaleras de mano. `excepciones`: las que se han aplicado. */
+export type Montado = { huecos: Hueco[]; manos: Mano[]; sinVuelta: { id: string; alto: number }[]; excepciones: Record<string, Excepcion>; informe: Informe; zona: Zona };
 
 /** Lo que el detector le pregunta al juego en un barrio. `suelto`: sin rejas ni muros, que es como se mira dónde cabe el cuerpo. */
 function juegoDe(m: Mundo, suelto: Mundo): Juego {
@@ -71,7 +72,7 @@ function pasosDeAleros(m: Mundo, t: Tejados, aleros: Opciones['aleros']): Paso[]
 function sitioDeMano(m: Mundo, de: Edificio, a: Edificio): Mano | null {
  const yDe = m.terreno.base(de) + de.altura, yA = m.terreno.base(a) + a.altura, medio = V.anchoEscalera.vertical / 2;
  let mejor: { t: Tramo; s0: number; s1: number } | null = null;
- for (const t of susTramos(a, m.terreno)) {
+ for (const t of lados(a, m.terreno)) {
   const vale = (s: number) => {
    const pie = enTramo(t, s, PIE_ESCALERA), arriba = enTramo(t, s, -PIE_ESCALERA);
    return [-medio, 0, medio].every(d => edificioBajo(m, enTramo(t, s + d, PEGADO), yDe) === de) && libre(m, pie, true, yDe) && Math.abs(alturaPiso(m, pie, yDe) - yDe) <= V.apoyo
@@ -87,6 +88,27 @@ function sitioDeMano(m: Mundo, de: Edificio, a: Edificio): Mano | null {
 }
 
 const m2De = (r: Rejilla, n: number) => r.huecos[n].length * 0.25;
+
+const LUZ = { minimo: 1.2, maximo: 6 }; // m de lado del cristal
+/**
+ * La claraboya de un patio tapado: un cristal cuadrado donde más sitio hay, girado como su pared más larga, para que desde el aire se siga leyendo que ahí había un patio.
+ * [x, z, lado, giro (rad), en qué trozo de la tapa cae]; null si no cabe uno de `LUZ.minimo`.
+ */
+function claraboya(r: Rejilla, casillas: number[], anillos: Punto[][]): Hueco['luz'] | null {
+ // A cuántas casillas queda cada una del borde del hueco, contando también en diagonal: dentro de ese cuadro cabe el círculo.
+ const suyas = new Set(casillas), lejos = new Map<number, number>(), VECINAS = [1, -1, r.ancho, -r.ancho, r.ancho + 1, r.ancho - 1, -r.ancho + 1, -r.ancho - 1];
+ let borde = casillas.filter(k => VECINAS.some(d => !suyas.has(k + d))), n = 1, ultimo = borde[0];
+ for (const k of borde) lejos.set(k, 1);
+ while (borde.length) { ultimo = borde[0]; n++; const sig: number[] = []; for (const k of borde) for (const d of VECINAS) if (suyas.has(k + d) && !lejos.has(k + d)) { lejos.set(k + d, n); sig.push(k + d); } borde = sig; }
+ const radio = (lejos.get(ultimo)! - 1) * 0.5 + 0.4, lado = Math.min(LUZ.maximo, Math.round(radio * Math.SQRT2 * 10) / 10);
+ if (lado < LUZ.minimo) return null;
+ const p = centroDe(r, ultimo), trozo = anillos.findIndex(a => dentro(p, a));
+ let largo = 0, giro = 0;
+ for (const a of anillos) for (let i = 0; i + 1 < a.length; i++) { const dx = a[i + 1][0] - a[i][0], dz = a[i + 1][1] - a[i][1], l = Math.hypot(dx, dz); if (l > largo) { largo = l; giro = Math.atan2(dx, dz); } }
+ // Un cuadrado es el mismo cada cuarto de vuelta.
+ giro = Math.round((((giro % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2)) * 100) / 100;
+ return trozo < 0 ? null : [p[0], p[1], lado, giro, trozo];
+}
 
 export function montarHuecos(zona: Zona, o: Opciones): Montado {
  const { excepciones = {}, vallas = [], recintos = [], muros = [], escaleras = V.escaleras, aleros = V.aleros } = o;
@@ -119,6 +141,7 @@ export function montarHuecos(zona: Zona, o: Opciones): Montado {
   // La altura se cuenta desde el suelo más alto que pisa cada trozo, como la de cualquier edificio.
   const base = terrenoDe(zona), sinAltura = tapasDe([{ ...h, deja: undefined }]);
   h.tapas.forEach((t, k) => { const b = base.base(sinAltura[k]); t[0] = Math.max(50, Math.round(((alto ?? b + V.planta) - b) * 100)); });
+  if (!h.deja) { const luz = claraboya(r, casillas, s.anillos); if (luz) h.luz = luz; }
   huecos.push(h);
  });
  const falsos = suelos.filter(s => s.abierto).length, juntos = suelos.filter(s => s.con !== undefined).length;
@@ -135,13 +158,17 @@ export function montarHuecos(zona: Zona, o: Opciones): Montado {
  const nuevos = r2.huecos.filter(l => !l.every(sabido));
  const t2 = tejadosDe(tapada.edificios, cerca(m2), juegoDe(m2, suelta2), r2), entradas = entradasDe(t2), pasos = pasosDeAleros(m2, t2, aleros);
  const vetados = new Set(t2.e.flatMap((e, n) => (excepciones[e.id] === 'dejar' ? [n] : [])));
- const { manos: subidas, sinArreglo } = escalerasDeMano(t2, reglas, entradas, entradas, pasos, vetados);
+ // Un tejado marcado con `salida` se da por abierto: se llega a él, aunque hoy no haya por dónde, y tiene que tener vuelta.
+ const llegan = [...entradas, ...t2.e.flatMap((e, n) => (excepciones[e.id] === 'salida' ? [n] : []))];
+ const llega0b = alcanzables(t2, reglas, llegan, pasos), vuelve0b = conVuelta(t2, reglas, entradas, pasos);
+ const sinVuelta = t2.e.flatMap((e, n) => (llega0b[n] && !vuelve0b[n] ? [{ id: e.id, alto: e.altura }] : []));
+ const { manos: subidas, sinArreglo } = escalerasDeMano(t2, reglas, llegan, entradas, pasos, vetados);
  const manos: Mano[] = [], sinSitio: string[] = [];
  for (const x of subidas) { const s = sitioDeMano(m2, t2.e[x.de], t2.e[x.a]); if (s) manos.push(s); else sinSitio.push(t2.e[x.de].id); }
- const llega = alcanzables(t2, reglas, entradas, [...pasos, ...subidas.map(x => ({ de: x.de, a: x.a, vuelve: true }))]);
+ const llega = alcanzables(t2, reglas, llegan, [...pasos, ...subidas.map(x => ({ de: x.de, a: x.a, vuelve: true }))]);
  const tapados = huecos.filter(h => !h.deja);
  return {
-  huecos, manos, zona: tapada,
+  huecos, manos, sinVuelta, excepciones, zona: tapada,
   informe: {
    antes, tapados: tapados.length, m2Tapados: Math.round(tapados.reduce((s, h) => s + tapasDe([h]).reduce((q, e) => q + areaDe(e.planta.slice(0, -1)), 0), 0)), dejados: huecos.length - tapados.length, manos: manos.length, sinVecinoConVuelta,
    despues: { alcanzables: llega.reduce((s, x) => s + x, 0) },

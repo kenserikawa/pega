@@ -105,6 +105,19 @@ test('un tejado bajo rodeado de altos, al que se llega desde una escalera, recib
  assert.deepEqual(dejado.informe.quedan.tejados, []);
 });
 
+test('la excepción «salida» abre un tejado al que hoy no se llega: el generador le busca vuelta', () => {
+ // La del medio, de una planta entre casas de cinco: caer a ella mata (12,8 m), así que hoy nadie llega y no hay nada que arreglar.
+ const z = zona([...manzana(5, 5, 5, 5), caja('medio', 55, 55, 59, 59, 1)]), escaleras = [{ edificio: 'norte' }];
+ const hoy = montarHuecos(z, { calle: FUERA, escaleras, aleros: [] });
+ assert.deepEqual([hoy.manos.length, hoy.sinVuelta.length], [0, 0]);
+ // Si se abre (un puente, una madera, una escalera nueva), tiene que poder volverse: una de mano a una de las de al lado.
+ const abierto = montarHuecos(z, { calle: FUERA, escaleras, aleros: [], excepciones: { medio: 'salida' } });
+ assert.deepEqual(abierto.sinVuelta, [{ id: 'medio', alto: 3.2 }]);
+ assert.equal(abierto.manos.length, 1);
+ assert.deepEqual(abierto.informe.quedan.tejados, []);
+ assert.deepEqual(abierto.excepciones, { medio: 'salida' });
+});
+
 test('grafo de tejados: se trepan 2 m, no se cae lo que mata, y con cada escalera de mano se vuelve a mirar', () => {
  // 0 baja a la calle. 1, pegado, 1,5 m más bajo: trepa. 2, pegado a 1 y 5 m más bajo: encerrado. 3, pegado a 2 y 1 m más bajo: sale con él.
  const t: Tejados = { e: Array.from({ length: 4 }, (_, n) => ({ id: `t${n}` }) as Edificio), alto: [20, 18.5, 13.5, 12.5], junto: [new Set([1]), new Set([0, 2]), new Set([1, 3]), new Set([2])], baja: [true, false, false, false], patio: [new Set(), new Set(), new Set(), new Set()] };

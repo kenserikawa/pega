@@ -13,8 +13,8 @@ const de = (f: string) => new URL(f, import.meta.url);
 export const CALLE: Punto = [-63, 85];
 
 /** Lo que se escribe en el módulo, tal cual. */
-export const escribir = ({ huecos, manos, informe }: Montado): string => `// Generado por datos/huecos.ts: no se edita a mano.
-import type { Hueco, Mano } from './huecos.ts';
+export const escribir = ({ huecos, manos, sinVuelta, excepciones, informe }: Montado): string => `// Generado por datos/huecos.ts: no se edita a mano.
+import type { Excepcion, Hueco, Mano } from './huecos.ts';
 
 /** Los patios sin salida, de mayor a menor. Los que no llevan \`deja\` se tapan al montar el mundo. */
 export const HUECOS: Hueco[] = [
@@ -22,6 +22,10 @@ ${huecos.map(h => ` ${JSON.stringify(h).replace(/"(\w+)":/g, '$1:')},`).join('\n
 ];
 /** Las escaleras de mano entre tejados: una por cada tejado alcanzable del que no se volvía. */
 export const MANOS: Mano[] = ${JSON.stringify(manos).replace(/"(\w+)":/g, '$1:')};
+/** Los tejados a los que se llega y de los que no se volvía sin esas escaleras de mano: su edificio y su altura en metros. */
+export const SIN_VUELTA: { id: string; alto: number }[] = ${JSON.stringify(sinVuelta).replace(/"(\w+)":/g, '$1:')};
+/** Las excepciones de datos/huecos.json con las que se generó: el mapa de revisión parte de ellas. */
+export const EXCEPCIONES: Record<string, Excepcion> = ${JSON.stringify(excepciones)};
 /** Lo que había antes de arreglar nada, para el mapa de revisión. */
 export const ANTES = ${JSON.stringify({ huecos: informe.antes.huecos, m2: informe.antes.m2, tejados: informe.antes.sinVuelta }).replace(/"(\w+)":/g, '$1:')};
 `;
