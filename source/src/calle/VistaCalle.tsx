@@ -53,7 +53,7 @@ import { Efectos } from './efectos.ts';
 import { Sonidos } from './sonido.ts';
 import { normal } from './teclado.ts';
 import { alVolver, Castigo } from './castigo.ts';
-import { type Calor, calorNuevo, guardarCalor, leerCalor, Perseguidas } from './calor.ts';
+import { calorNuevo, guardarCalor, leerCalor, Perseguidas } from './calor.ts';
 import { guardarPartida, leerPartida } from './partida.ts';
 import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
@@ -196,10 +196,6 @@ const DEL_GUARDIA: Partial<Record<SucesoVigilante, string>> = {
 const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') !== null;
 /** Y con ?patrulla=motos, además, en moto. */
 const EN_MOTO = new URLSearchParams(location.search).get('patrulla') === 'motos';
-/** TEMPORAL, para las capturas y las pruebas de la rama vertical (borrar antes de unir): con ?pintar=1, la primera vez que se para colgado en un nivel se abre sola la zona de pintar. */
-const PINTAR_YA = new URLSearchParams(location.search).get('pintar') === '1';
-/** TEMPORAL, para probar el calor de la rama vertical (borrar antes de unir): con ?calor=N, de 0 a 4, se empieza siempre con ese. */
-const CALOR = ((v: string | null): Calor | null => (v === null ? null : { ...calorNuevo(), nivel: Math.max(0, Math.min(AJUSTES.calor.maximo, Math.floor(Number(v)) || 0)) }))(new URLSearchParams(location.search).get('calor'));
 /** Con ?pegatinas=2000, esa cantidad repartida por los objetos a menos de 60 m de donde se baja, sin guardarlas (para medir lo que cuestan). */
 const PEGATINAS = Math.min(10_000, Math.floor(Number(new URLSearchParams(location.search).get('pegatinas'))) || 0);
 /** Con ?multitud=1, 200 pósters y 100 pintadas de otros tantos autores alrededor de donde se baja, sin guardarlos ni mandarlos (para medir lo que cuestan). */
@@ -578,7 +574,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alSigilo = (s, viene, quien) => manejadores.current.alSigilo(s, viene, quien);
    e.alGuardia = () => setNota('Han avisado al guardia: viene hacia aquí.');
    e.alVigilada = (p, cuenta) => castigo.current?.vigilar(p, cuenta);
-   if (ATROPELLO || MEDIR || PINTAR_YA) (window as unknown as { estrato: Escena }).estrato = e;
+   if (ATROPELLO || MEDIR) (window as unknown as { estrato: Escena }).estrato = e;
    e.suerteTestigo = SUERTE_TESTIGO;
    e.opinionFija = OPINION;
    e.alCalor = c => { guardarCalor(almacenLocal(), claveCalor, c); };
@@ -619,13 +615,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (perdida.current) { location.reload(); return; }
   if (seguida.current === e) return;
   seguida.current = e;
-  const guardado = CALOR ?? leerCalor(almacenLocal(), claveCalor) ?? calorNuevo();
+  const guardado = leerCalor(almacenLocal(), claveCalor) ?? calorNuevo();
   // Con calor te ha perseguido hace poco: lo que estaba a medias no se sabe si fue antes o después.
   if (guardado.nivel) perseguidas.current.anotar(pendientesActual.current.lista.map(p => p.id));
   const partida = leerPartida(almacenLocal(), CLAVE_PARTIDA), cae = !!partida && partida.estado !== 'libre', { cogido, calor } = alVolver(castigo.current!, guardado, partida);
   if (cogido || cae) { const r = cambiarRacha(perderRacha); if (cae) rachaPerdida.current = r; } // el cartel sale al bajar
-  if (!CALOR && calor !== guardado) guardarCalor(almacenLocal(), claveCalor, calor);
-  e.calor = CALOR ?? calor;
+  if (calor !== guardado) guardarCalor(almacenLocal(), claveCalor, calor);
+  e.calor = calor;
   e.radioAlCargar = castigo.current!.ahora().vigilada?.radio ?? 0;
   if (partida) e.retomar(partida);
   if (aJugar.current && cruce === null) jugar();
@@ -801,12 +797,6 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const t = setInterval(mirar, 250);
   return () => clearInterval(t);
  }, [fase, modo, graffiti, comunes?.piezas, idsPendientes, loLlevas(llevas)]);
- const pintarYa = useRef(PINTAR_YA);
- useEffect(() => {
-  if (!pintarYa.current || !colgando || fase !== 'nada') return;
-  const t = setInterval(() => { if (pintarYa.current && escena.current?.colgado) { pintarYa.current = false; empezarACrear(); } }, 200);
-  return () => clearInterval(t);
- }, [escalera, fase]);
  // Cada segundo, y al irse: recargar o cerrar no cambia dónde se está ni libra de nada.
  useEffect(() => {
   // Quien pierde el turno ya no guarda, ni siquiera al recuperarlo: pisaría la partida buena.
