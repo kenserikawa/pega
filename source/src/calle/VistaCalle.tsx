@@ -6,6 +6,8 @@ import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './air
 import { Brujula } from './Brujula.tsx';
 import { Controles } from './controles.ts';
 import { Escena, type Modo, type QueTrepa, type QuienVigila, type SucesoAtropello, type Salida } from './escena.ts';
+import { type Hueco, tapar } from './huecos.ts';
+import { type DatosHuecos, RevisionHuecos } from './RevisionHuecos.tsx';
 import { claveLocal, conFirma, conPegatina, conPoster, deOtraPestana, escribir, GIRO_MAX, GIRO_PEGATINA, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Pegatina, type Poster, sinPegatina, sinPoster } from './guardado.ts';
 import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type HojaEnPared, type Testigo } from './Crear.tsx';
 import type { SucesoGente, Transeunte } from './transeuntes.ts';
@@ -213,6 +215,10 @@ function hayWebgl2(): boolean {
 const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
 
 const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
+/** Herramienta de desarrollo: `?huecos=1` enseña en la vista aérea los patios sin salida y lo que se ha hecho con cada uno; `?huecos=antes`, el barrio sin tapar. */
+const REVISION = ((v: string | null): '1' | 'antes' | null => (v === '1' || v === 'antes' ? v : null))(new URLSearchParams(location.search).get('huecos'));
+/** Con `?huecos=1&hueco=<n>`, el hueco que se quiere ver (el 1 es el mayor). */
+const HUECO = REVISION ? Math.floor(Number(new URLSearchParams(location.search).get('hueco'))) || null : null;
 const TACTIL = matchMedia('(pointer: coarse)').matches;
 const SIN_BOCETOS = `Dibuja un boceto en tu cuaderno${TACTIL ? '' : ' (L)'} para que la pieza cuente.`, SIN_SITIO_BOCETO = 'Aquí no cabe un boceto: a mano alzada.';
 const MUCHAS = `Tienes ${AJUSTES.pendientes.tope} piezas a medias: termina o deja alguna.`;
@@ -247,6 +253,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const escena = useRef<Escena | null>(null);
  const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' });
  const [zona, setZona] = useState<Zona | null>(null);
+ const huecos = useRef<readonly Hueco[]>([]);
+ const datosHuecos = useRef<DatosHuecos | null>(null);
+ /** Las veces que la red de seguridad ha sacado a la calle en esta partida: solo se enseña al revisar (`?huecos`). */
+ const [rescates, setRescates] = useState(0);
  const [intento, setIntento] = useState(0);
  const [modo, setModo] = useState<Modo>('aire');
  // El cuaderno cerrado (el menú) sale al llegar, sobre la maqueta; con un enlace a un cruce (#/3d/…) se baja sin pasar por él.
@@ -473,8 +483,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!hayWebgl2()) { setEstado({ tipo: 'sinWebgl' }); return; }
   let vivo = true;
   setEstado({ tipo: 'cargando' });
-  cargar()
-   .then(z => { if (vivo) setZona(z); })
+  // Con la zona llegan sus patios sin salida, que se tapan antes de montar nada: el fichero del barrio no cambia.
+  Promise.all([cargar(), import('./huecosMalasana.ts')])
+   .then(([z, datos]) => { if (!vivo) return; const suya = z.id === 'malasana', tapa = suya && REVISION !== 'antes'; huecos.current = tapa ? datos.HUECOS : []; datosHuecos.current = suya ? datos : null; setZona(tapa ? tapar(z, datos.HUECOS) : z); })
    .catch(e => { if (vivo) setEstado({ tipo: 'error', mensaje: e instanceof TypeError ? 'Comprueba tu conexión e inténtalo de nuevo.' : e instanceof Error ? e.message : String(e) }); });
   return () => { vivo = false; };
  }, [intento, cargar]);
@@ -490,7 +501,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   // Se monta tras pintar «Cargando…», en tareas cortas: la pantalla no se congela mientras se construye la ciudad.
   const t = setTimeout(() => {
    try {
-    e = new Escena(lienzo.current!, zona);
+    e = new Escena(lienzo.current!, zona, huecos.current, huecos.current.length ? datosHuecos.current?.MANOS : []);
    } catch (err) { fallo(err); return; }
    e.alCambiarModo = setModo;
    e.alVolar = setVuela;
@@ -508,6 +519,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.variante = MARCAS;
    e.alAtropello = (x, kmh, mata) => manejadores.current.alAtropello(x, kmh, mata);
    e.alMalaCaida = metros => manejadores.current.alMalaCaida(metros);
+   e.alRescate = veces => { setRescates(veces); setNota('De ahí no se podía salir: estás en la calle más cercana.'); };
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
    e.alLatas = setLatas;
    e.alBlanco = setBlanco;
@@ -1404,6 +1416,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     {!TACTIL && <kbd aria-hidden="true">N</kbd>}
    </button>}
    {medida && <span className="calle-medida">{medida}</span>}
+   {REVISION && enCalle && <span className="calle-medida">red de seguridad: {rescates}</span>}
   </header>
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
   {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} cuelga={colgando} />}
@@ -1420,6 +1433,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {estado.tipo === 'sinWebgl' && <p className="calle-mensaje" role="alert">Tu navegador no puede mostrar la calle en 3D (necesita WebGL2).</p>}
   {estado.tipo === 'error' && <div className="calle-mensaje" role="alert"><p>No se pudo cargar Malasaña. {estado.mensaje}</p><button className="calle-boton" type="button" onClick={() => setIntento(i => i + 1)}>Reintentar</button></div>}
   {/* La nota (pasajera, y a veces de que algo no se pudo guardar) pasa por delante del aviso fijo, que vuelve al irse. */}
+  {REVISION && estado.tipo === 'lista' && escena.current && datosHuecos.current && modo === 'aire' && <RevisionHuecos escena={escena.current} modo={modo} datos={datosHuecos.current} antes={REVISION === 'antes'} hueco={HUECO} rescates={rescates} />}
   {(nota || aviso) && !(pintandoAhora && (alerta || testigo)) && <p className="calle-aviso" role="status">{nota ?? aviso}</p>}
   {estado.tipo === 'lista' && (modo === 'calle' && fase === 'apuntar'
    ? <p className="calle-pista calle-pista-apuntar" role="status">{!apuntado ? `Por aquí no ${tam === 'p' ? 'hay dónde pegar: ' : 'cabe en este tamaño: prueba otro o '}acércate a una pared, una farola, una señal o una estatua.`

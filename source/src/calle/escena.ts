@@ -45,7 +45,7 @@ import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { BocasMetro, dibujarRotulosMetro, huecoDe } from './bocas.ts';
-import { aleroBajo, alrededor, alturaPiso, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, libre, moverCuerpo, ponerObstaculos, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
+import { aleroBajo, alrededor, enTejado, alturaPiso, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, libre, moverCuerpo, ponerObstaculos, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
 import { type Foto, Muneco } from './muneco.ts';
@@ -74,7 +74,9 @@ import { Estacion as Estacion3D } from './estacion.ts';
 import { aLaCalle, crearNoviciado, enPlanta, entraEn, esDelMetro, haciaFuera, hondo, type Noviciado, RONDA_METRO, saleDe } from './noviciado.ts';
 import { Portero } from './portero.ts';
 import { Cabo, Cornisas, DibujoHelicoptero, Escaleras, LineaBorde, MarcasNivel } from './dibujoVertical.ts';
-import { altoNivel, desatascar, type Escalera, pasosDesatascar, type Sitio, sitioConSalida, alturaBorde, anclajeAMano, bordeCerca, type Colgado, altoDeColgado, cuerpoColgado, dondeGuardar, ladoMarcas, marcasNivel, dondeLoCogen, dondeSeguir, engancharse, enTramo, ordenCuerda, paradoEnNivel, pasoColgado, soltar, teclaCuerda, bordeDelante, caidaMortalEnCurso, calentarSalidas, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, type Escalada, escaleraAMano, pasoBorde, pasoSubida, ponerAleros, PIE_ESCALERA, ponerEscaleras, porCaida, posturaSubida, type Subida } from './vertical.ts';
+import { type Revisado, Revision } from './revision.ts';
+import { type Claraboya, claraboyasDe, type Hueco, type Mano, pasoRed, type Red, redNueva } from './huecos.ts';
+import { altoNivel, desatascar, ponerManos, type Escalera, pasosDesatascar, type Sitio, sitioConSalida, alturaBorde, anclajeAMano, bordeCerca, type Colgado, altoDeColgado, cuerpoColgado, dondeGuardar, ladoMarcas, marcasNivel, dondeLoCogen, dondeSeguir, engancharse, enTramo, ordenCuerda, paradoEnNivel, pasoColgado, soltar, teclaCuerda, bordeDelante, caidaMortalEnCurso, calentarSalidas, dondeCaerEnAlto, dondeLlamar, enLoAlto, enPlenaCaida, type Escalada, escaleraAMano, pasoBorde, pasoSubida, ponerAleros, PIE_ESCALERA, ponerEscaleras, porCaida, posturaSubida, type Subida } from './vertical.ts';
 import type { Partida, Situacion } from './partida.ts';
 import { DibujoTrenes } from './tren.ts';
 import { aSalvo, bajadasDe, caidaEnVia, centroDe, morroDe, rumboDe, type Tren, Trenes, vistaDelAnden } from './trenes.ts';
@@ -529,7 +531,11 @@ export class Escena {
  private giro: { de: { rumbo: number; cabeceo: number }; a: { rumbo: number; cabeceo: number }; t: number; s: number } | null = null;
  private transicion: { de: Encuadre; a: Encuadre | null; t: number; s: number } | null = null;
 
- constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona) {
+ /** Las claraboyas de los patios tapados de la zona (huecos.ts). */
+ private readonly claraboyas: Claraboya[];
+ /** `huecos`: los patios sin salida de la zona, que ya viene con ellos tapados. `manos`: sus escaleras de mano entre tejados. */
+ constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona, huecos: readonly Hueco[] = [], private readonly manos: readonly Mano[] = []) {
+  this.claraboyas = claraboyasDe(huecos);
   this.vallas = zona.id === 'malasana' ? VALLAS : [];
   if (zona.id === 'malasana') this.bicis = [...BICIS.map(([x, z, rumbo], k): Bici => ({ p: [x, z], rumbo, clase: CLASES[k % CLASES.length] })), ...PATINETES_MALASANA.map(([x, z, rumbo], k): Bici => ({ p: [x, z], rumbo, clase: PATINETES[k % PATINETES.length] }))];
   this.contorno = contornoMaqueta(zona);
@@ -609,7 +615,7 @@ export class Escena {
   * Los objetos, los trazos, el mundo y los programas de la calle se preparan después, en segundo plano.
   */
  async montar(): Promise<void> {
-  const ciudad = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null, this.bocas ? BOCAS.map(huecoDe) : [], this.vallas.length ? BANDAS : []);
+  const ciudad = pasosCiudad(this.grafico, this.zona, this.materiales, this.vallas, this.vallas.length ? PRIVADO : null, this.bocas ? BOCAS.map(huecoDe) : [], this.vallas.length ? BANDAS : [], this.claraboyas);
   const hacer = () => {
    const n = this.noviciado!, { anden, via } = n.y;
    this.escena.add((this.estacion = new Estacion3D(n)).raiz);
@@ -640,7 +646,7 @@ export class Escena {
    if (this.zona.id === 'malasana') ponerObstaculos(m, [...obstaculosMonumentos([...MONUMENTOS, ...FUENTES]), ...obstaculosBocas()]);
    if (this.zona.id === 'malasana') {
     const { escaleras, aleros } = AJUSTES.vertical, suyos = this.zona.edificios.filter(e => [...escaleras, ...aleros].some(x => x.edificio === e.id)).flatMap(e => tramos(e, m.terreno));
-    ponerEscaleras(m, suyos); ponerAleros(m, suyos);
+    ponerEscaleras(m, suyos); ponerAleros(m, suyos); ponerManos(m, this.manos, this.zona.edificios);
    }
    return m;
   });
@@ -1034,8 +1040,8 @@ export class Escena {
   const falta = this.bajada ? null : this.faltaEnElAire();
   if (falta) { falta(); this.ajustarProfundidad(); this.pedirDibujo(); return true; }
   if (!this.mundoHecho) { this.mundo(); return true; }
-  const { escaleras, aleros } = this.mundoHecho;
-  if (!this.escaleras && escaleras?.length) { this.escena.add((this.escaleras = new Escaleras(escaleras)).grupo); this.pedirDibujo(); return true; }
+  const { aleros } = this.mundoHecho, escaleras = [...(this.mundoHecho.escaleras ?? []), ...(this.mundoHecho.manos ?? [])];
+  if (!this.escaleras && escaleras.length) { this.escena.add((this.escaleras = new Escaleras(escaleras)).grupo); this.pedirDibujo(); return true; }
   if (!this.cornisas && aleros?.length) { this.escena.add((this.cornisas = new Cornisas(this.mundoHecho)).malla); this.pedirDibujo(); return true; }
   if (!this.muneco) { this.crearMuneco(); return true; }
   if (this.conTrafico && !this.trafico) { this.prepararTrafico(); return true; }
@@ -2925,18 +2931,52 @@ export class Escena {
   */
  desatascar(): void {
   const { p, y } = this.jugador;
-  if (this.buscando || !this.desatascable) return;
-  this.buscando = { p: [p[0], p[1]], y, pasos: pasosDesatascar(this.mundo(), [p[0], p[1]], y, this.cruceDeSiempre) };
+  if (this.buscando || !(this.desatascable || (this.redSeguridad?.desde != null && this.rescatable))) return;
+  this.buscando = { p: [p[0], p[1]], y, t: performance.now() / 1000, pasos: pasosDesatascar(this.mundo(), [p[0], p[1]], y, this.cruceDeSiempre) };
   this.seguirBuscando();
   if (this.buscando) this.despertar();
  }
- private buscando: { p: Punto; y: number; pasos: Generator<void, Sitio | null> } | null = null;
+ private buscando: { p: Punto; y: number; t: number; pasos: Generator<void, Sitio | null> } | null = null;
  /** Tras moverlo fuera de un guardado. */
  alDesatascar?: () => void;
 
+ // ---------- el mapa de revisión (?huecos=1) ----------
+
+ /** Lo que se está revisando, pintado sobre la vista aérea. */
+ revision: Revision | null = null;
+ /** Se ha tocado desde el aire algo de lo que se revisa. */
+ alRevisar?: (x: Revisado) => void;
+ /** Pone sobre el barrio los huecos y los tejados que se revisan: solo se ven desde el aire. */
+ revisar(huecos: readonly Hueco[], tejados: readonly { id: string; alto: number }[]): Revision {
+  const suyos = new Map(this.zona.edificios.map(e => [e.id, e])), t = this.grafico.terreno;
+  if (this.revision) { this.escena.remove(this.revision.grupo); this.revision.dispose(); }
+  this.revision = new Revision(huecos, tejados.flatMap(x => { const e = suyos.get(x.id); return e ? [{ e, alto: x.alto }] : []; }), id => { const e = suyos.get(id); return e ? t.base(e) + e.altura : null; }, p => t.cota(...p));
+  this.revision.grupo.visible = this.modo !== 'calle';
+  this.escena.add(this.revision.grupo);
+  this.pedirDibujo();
+  return this.revision;
+ }
+ /** Dónde cae en la pantalla ese punto del barrio, en píxeles de CSS desde la esquina del lienzo; null si queda detrás o fuera. */
+ enPantalla(x: number, y: number, z: number): [number, number] | null {
+  const v = new THREE.Vector3(x, y, z).project(this.camara);
+  return v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 ? null : [((v.x + 1) / 2) * this.lienzo.clientWidth, ((1 - v.y) / 2) * this.lienzo.clientHeight];
+ }
+ /** La vista aérea, de cerca y encima de ese punto. */
+ mirarDesdeElAire(c: Punto): void {
+  this.aireActual = { ...this.aireActual, zoom: zoomMinimo(this.distanciaAerea()), centro: [c[0], c[1]] };
+  if (this.modo === 'aire') this.aerea();
+ }
+
+ /** Cuántas veces ha tenido que sacar a la calle la red de seguridad, y desde cuándo se sabe que no hay salida (huecos.ts). */
+ redSeguridad: Red = redNueva();
+ /** La red de seguridad te ha sacado a la calle: cuántas van. */
+ alRescate?: (veces: number) => void;
+
  /** De pie y quieto, y sin nadie detrás, avisado ni avisando: serviría para escapar. */
- private get desatascable(): boolean {
-  return this.modo === 'calle' && !this.volando && !this.abajo && !this.trepa && !this.bici && !this.paso && !this.atropello && !this.reaparicion && !this.cogido && !this.creacion && !this.pegando && parado(this.jugador)
+ private get desatascable(): boolean { return this.rescatable && parado(this.jugador); }
+ /** Lo mismo, aunque ande: en un sitio sin salida se puede dar vueltas. */
+ private get rescatable(): boolean {
+  return this.modo === 'calle' && !this.volando && !this.abajo && !this.trepa && !this.bici && !this.paso && !this.atropello && !this.reaparicion && !this.cogido && !this.creacion && !this.pegando && this.jugador.estado === 'suelo'
    && !this.perseguido && !this.patrulla?.alerta && !this.chivatazo && !this.vigilantes.some(x => x.v.fase === 'acude') && !this.transeuntes?.gente.some(x => x.animo === 'llama');
  }
 
@@ -2944,15 +2984,22 @@ export class Escena {
  private seguirBuscando(): boolean {
   const b = this.buscando, j = this.jugador;
   if (!b) return false;
-  if (this.modo !== 'calle' || j.p[0] !== b.p[0] || j.p[1] !== b.p[1] || j.y !== b.y) { this.buscando = null; return false; }
-  const hasta = performance.now() + AJUSTES.vertical.busca;
+  // Quien se va de donde se miraba, se deja; salvo que ya se sepa que está donde no hay salida, que ahí se dan vueltas.
+  const red = this.redSeguridad ?? redNueva(), movido = j.p[0] !== b.p[0] || j.p[1] !== b.p[1] || j.y !== b.y;
+  if (this.modo !== 'calle' || (movido && red.desde === null)) { this.buscando = null; return false; }
+  // Un tejado grande sin salida lleva más de un segundo de cuentas: pasada la espera, se acaba de mirar con más prisa, que quien está ahí ya no juega a nada.
+  const hasta = performance.now() + (performance.now() / 1000 - b.t > AJUSTES.calle.red.espera ? AJUSTES.calle.red.prisa : AJUSTES.vertical.busca);
   let r = b.pasos.next();
   while (!r.done && performance.now() < hasta) r = b.pasos.next();
   if (!r.done) return false;
   this.buscando = null;
-  const q = r.value;
-  if (!q || !this.desatascable) return false;
-  console.warn('desatascado', j.p, j.y, '->', q.p, q.y);
+  const q = r.value, seQueda = !movido && this.desatascable, m = this.mundo(), cabia = libre(m, b.p, true, enTejado(m, b.p, b.y) ? b.y : undefined);
+  // Apartarlo de una pared o sacarlo de dentro de un edificio, al momento y solo si sigue quieto; sacarlo de donde cabe pero no hay salida, a los segundos de saberlo.
+  const { red: sig, hace } = pasoRed(red, { de: b.p, a: q && q.p, cabia, seQueda, ahora: performance.now() / 1000, empezo: b.t }, AJUSTES.calle.red);
+  this.redSeguridad = sig;
+  if (!q || hace === 'nada' || !this.rescatable) return false;
+  console.warn(hace === 'saca' ? 'sin salida: a la calle' : 'desatascado', j.p, j.y, '->', q.p, q.y);
+  if (hace === 'saca') this.alRescate?.(sig.rescates);
   this.dejarDePie([q.p[0], q.p[1]], q.y, j.rumbo);
   this.calleActual.p = [q.p[0], q.p[1]];
   this.colocarCamaraCalle();
@@ -3164,6 +3211,7 @@ export class Escena {
   if (cambia) { this.modo = m; this.alCambiarModo?.(m); }
   const enCalle = m === 'calle';
   for (const x of this.grafico.aristas) x.visible = !enCalle;
+  if (this.revision) this.revision.grupo.visible = !enCalle;
   this.materiales.cristal.uniforms.aire.value = enCalle ? 0 : 1;
   if (enCalle) { this.materiales.blanco.color.copy(this.blanco); this.conDetalle.clear(); if (this.marcas) this.marcas.puntos.visible = false; }
   this.materiales.edificio.polygonOffset = !enCalle; // las paredes, un píxel por detrás de sus aristas

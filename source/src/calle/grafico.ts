@@ -6,10 +6,11 @@ import { geometriaRejas } from './reja.ts';
 import * as THREE from 'three';
 import type { Pegable, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { caja, dentroDePoligono } from '../../datos/lib/plano.ts';
-import { crearAristas } from './aristas.ts';
+import { aristasClaraboyas, crearAristas, crearLineas } from './aristas.ts';
 import type { Atlas } from './caras.ts';
 import { ORDEN_DESPEJE } from './despeje.ts';
 import type { Materiales } from './estilo.ts';
+import type { Claraboya } from './huecos.ts';
 import { BORDILLO, Malla, agrupar, geometriaBordillos, geometriaEdificios, pasosPoligonos, pasosSuelo, ponerCebras, trocear, perforar } from './geometria.ts';
 import { type Tramo, construirObjetos } from './objetos.ts';
 import { pasosPintura } from './pintura.ts';
@@ -18,6 +19,8 @@ import { type Terreno, terrenoDe } from './terreno.ts';
 import { CAPA_TRAZOS, type Fachada, fachadasACalle } from './trazos.ts';
 
 export const LADO_TROZO = 200;
+/** m que va el cristal de una claraboya por encima de su tejado. */
+const ALZA_CLARABOYA = 0.04;
 /** El suelo va en celdas más grandes: con 200 m se ahorra poco más a pie de calle y desde el aire serían un centenar de dibujos más. */
 const LADO_SUELO = 400;
 export type Caja = [Punto, Punto];
@@ -71,7 +74,7 @@ export function crearGrafico(zona: Zona): Grafico {
  * Monta la calzada, la acera con sus bordillos, los edificios, las calles peatonales, el suelo de los recintos y la pintura de la calzada (cebras incluidas). La calzada es un plano
  * hundido bajo todo el barrio, que se ve por los huecos de la acera. `huecos`: donde no hay suelo ninguno (las bocas de metro). `bandas`: dónde se aparca. Con un fichero sin aceras, todo el suelo es liso. Cede después de cada trozo para poder repartir el trabajo en tareas cortas.
  */
-export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = [], bandas: readonly Banda[] = []): Generator<void, void, void> {
+export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Valla[] = [], privado: SueloPrivado | null = null, huecos: readonly Punto[][] = [], bandas: readonly Banda[] = [], claraboyas: readonly Claraboya[] = []): Generator<void, void, void> {
  const poner = (x: THREE.Mesh) => { g.ciudad.push(x); g.raiz.add(x); };
  const hay = zona.aceras.length > 0, t = terrenoDe(zona);
  const suelo = function* (partes: THREE.BufferGeometry[], material: THREE.Material, y = 0) {
@@ -94,6 +97,23 @@ export function* pasosCiudad(g: Grafico, zona: Zona, m: Materiales, vallas: Vall
  }
  if (zona.peatonales.length) {
   yield* suelo([yield* pasosPoligonos(zona.peatonales, t)], m.peatonal);
+ }
+ // Las claraboyas de los patios tapados: el cristal, un pelo por encima de su tejado, y su marco, que como las aristas solo se ve desde el aire.
+ if (claraboyas.length) {
+  const tapas = new Map(zona.edificios.map(e => [e.id, e])), cristal = new Malla();
+  const puestas = claraboyas.flatMap(c => { const e = tapas.get(c.tapa); return e ? [{ esquinas: c.esquinas, alto: t.base(e) + e.altura + ALZA_CLARABOYA }] : []; });
+  for (const { esquinas: [a, b, c, d], alto } of puestas) for (const [p, q, r] of [[a, b, c], [a, c, d]]) {
+   // Mirando hacia arriba, vayan como vayan las esquinas.
+   const [u, v] = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]) >= 0 ? [q, r] : [r, q];
+   cristal.triXYZ(p[0], alto, p[1], u[0], alto, u[1], v[0], alto, v[1], 0, 1, 0);
+  }
+  if (puestas.length) {
+   poner(malla(cristal.geometria(), m.claraboya, { recibe: true }));
+   const marco = crearLineas(aristasClaraboyas(puestas), m.aristas);
+   g.aristas.push(marco);
+   g.raiz.add(marco);
+  }
+  yield;
  }
  for (const [poligonos, y] of privado ? [[privado.acera, 0], [privado.calzada, -BORDILLO]] as const : []) {
   if (!poligonos.length) continue;

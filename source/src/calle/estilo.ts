@@ -5,7 +5,7 @@ import { FACHADA_LEJOS, materialAristas, materialTrazosAire } from './aristas.ts
 import type { Atlas } from './caras.ts';
 import { despejable } from './despeje.ts';
 import type { EstadoLuces } from './luces.ts';
-import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, PRIVADO, SOMBRA, SUELO, TINTA } from './paleta.ts';
+import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, CLARABOYA, PRIVADO, SOMBRA, SUELO, TINTA } from './paleta.ts';
 import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 
 export type Materiales = {
@@ -15,6 +15,8 @@ export type Materiales = {
  calzada: THREE.MeshToonMaterial;
  peatonal: THREE.MeshToonMaterial;
  privado: THREE.MeshToonMaterial;
+ /** El cristal de las claraboyas de los patios tapados (huecos.ts). */
+ claraboya: THREE.MeshToonMaterial;
  suelo: THREE.MeshToonMaterial;
  cebra: THREE.MeshToonMaterial;
  tinta: THREE.MeshBasicMaterial;
@@ -129,6 +131,7 @@ export function crearMateriales(atlas: Atlas): Materiales {
   calzada: toon(CALZADA), // sin adelantarla: de lejos se vería a través de la acera
   peatonal: toon(PEATONAL, -1),
   privado: toon(PRIVADO, -1.5), // entre la peatonal y las cebras
+  claraboya: toon(CLARABOYA, -1),
   suelo: toon(SUELO),
   cebra: toon(BLANCO, -2),
   tinta: despejable(new THREE.MeshBasicMaterial({ color: TINTA })),

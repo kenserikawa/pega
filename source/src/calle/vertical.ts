@@ -4,7 +4,8 @@ import { dentro } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import { ALTURA_SALTO, CORRER, DESPEGUE, GRAVEDAD, type Jugador } from './fisica.ts';
 import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, apartar, clave, cruzaValla, edificioBajo, edificiosAlrededor, edificiosCerca, enTejado, estorbo, libre, moverCuerpo, type Mundo, puntosDeAcera, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
-import { altoDePared, franjasDe, MARGEN, pieDe, susTramos, type Tramo } from './pared.ts';
+import type { Mano } from './huecos.ts';
+import { altoDePared, franjasDe, lados, MARGEN, pieDe, susTramos, type Tramo } from './pared.ts';
 import { buscarAndando } from './patrulla.ts';
 import type { Alrededor } from './trapo.ts';
 import { avance, DE_FRENTE, LADOS, PEGADO, suave, type Trepada } from './trepar.ts';
@@ -363,7 +364,7 @@ export function queImpide(e: { trepando: string | null; colgado: unknown; enPlen
 
 /** Lo que se guarda de quien está en alto: en una escalera, su pie; colgado, el tejado junto al anclaje; trepando a otro tejado, de donde viene; cayendo, lo que tiene debajo. Sin `y`, en la calle. */
 export function dondeGuardar(m: Mundo, j: { p: Punto; y: number; estado: Jugador['estado'] }, x: { subida?: Subida | null; colgado?: Colgado | null; escalada?: Escalada | null } = {}): { p: Punto; y?: number } {
- if (x.subida) return { p: x.subida.e.pie };
+ if (x.subida) { const { pie, yPie } = x.subida.e; return enTejado(m, pie, yPie) ? { p: pie, y: yPie } : { p: pie }; } // el pie de una de mano está en un tejado
  if (x.colgado) { const p = x.colgado.r.arriba; return { p, y: alturaPiso(m, p, Infinity) }; }
  const p = x.escalada ? x.escalada.desde : j.p, y = alturaPiso(m, p, j.y + (x.escalada ? V.apoyo : 0));
  if (sobreLaCalle(m, p, y)) return { p: sitioDePie(m, p, y), y };
@@ -431,6 +432,9 @@ export function* pasosArriba(m: Mundo, p: Punto, y: number, soloCuerda = false):
  let sale = false;
  for (const x of vistos.values()) {
   if (sabe.get(llave(x.p, x.y)) || porEscalera(x.p, x.y)) { sale = true; break; }
+  // Por una escalera de mano, al tejado de arriba o al de abajo.
+  if (!soloCuerda) for (const e of m.manos ?? []) for (const [de, yDe, a, yA] of [[e.pie, e.yPie, e.arriba, e.yArriba], [e.arriba, e.yArriba, e.pie, e.yPie]] as const)
+   if (Math.abs(yDe - x.y) <= V.apoyo && Math.hypot(de[0] - x.p[0], de[1] - x.p[1]) <= AJUSTES.sigilo.alcance) va(a, yA);
   // Por un alero, a lo largo: es más estrecho que un paso.
   const t = aleroBajo(m, x.p, x.y)?.alero.tramo, largo: Punto[] = t ? [1, -1].map(k => [((t.b[0] - t.a[0]) / t.largo) * k, ((t.b[1] - t.a[1]) / t.largo) * k]) : [];
   const hacia = (u: Punto): boolean => {
@@ -530,9 +534,23 @@ export function ponerEscaleras(m: Mundo, tramos: readonly Tramo[]): void {
  m.escaleras = V.escaleras.flatMap(({ edificio, tramo, s, tipo }) => { const t = tramos.find(x => x.edificio === edificio && x.indice === tramo); return (t && crearEscalera(m, t, s, tipo)) ?? []; });
 }
 
+/**
+ * Las escaleras de mano de la lista (huecos.ts) que tienen sitio en este mundo: apoyadas en el tejado de abajo y contra la pared del edificio de al lado, hasta su tejado.
+ * No van con las de incendios: la policía no las usa ni las espera abajo, y el helicóptero no las corta. `edificios`: los del barrio, con sus tapas.
+ */
+export function ponerManos(m: Mundo, manos: readonly Mano[], edificios: readonly Edificio[]): void {
+ m.manos = manos.flatMap(x => {
+  const e = edificios.find(q => q.id === x.edificio), t = e && lados(e, m.terreno).find(q => q.indice === x.tramo);
+  if (!e || !t) return [];
+  const pie = enTramo(t, x.s, PIE_ESCALERA), arriba = enTramo(t, x.s, -PIE_ESCALERA), yArriba = m.terreno.base(e) + e.altura, yPie = alturaPiso(m, pie, yArriba - V.apoyo);
+  // Tiene que salir de un tejado y subir: desde la calle se sube por las de incendios.
+  return enTejado(m, pie, yPie) && yArriba - yPie > V.apoyo && libre(m, pie, true, yPie) ? [{ tipo: 'vertical' as const, tramo: t, s: x.s, pie, arriba, yPie, yArriba, rumbo: Math.atan2(-t.normal[0], -t.normal[1]) }] : [];
+ });
+}
+
 /** La escalera que se tiene de frente y a mano: desde el pie se sube, y desde arriba, mirando hacia fuera, se baja. */
 export function escaleraAMano(m: Mundo, p: Punto, y: number, rumbo: number): { e: Escalera; sube: boolean } | null {
- for (const e of m.escaleras ?? []) if (!e.cortada) for (const sube of [true, false]) {
+ for (const e of [...(m.escaleras ?? []), ...(m.manos ?? [])]) if (!e.cortada) for (const sube of [true, false]) {
   const q = sube ? e.pie : e.arriba, mira = Math.cos(rumbo - e.rumbo) * (sube ? 1 : -1);
   if (Math.hypot(q[0] - p[0], q[1] - p[1]) > AJUSTES.sigilo.alcance || Math.abs(y - (sube ? e.yPie : e.yArriba)) > V.apoyo || mira < DE_FRENTE) continue;
   if (!sube || !cruzaValla(m, p, q)) return { e, sube };

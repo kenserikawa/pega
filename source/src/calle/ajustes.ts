@@ -244,6 +244,11 @@ export const AJUSTES = {
   * Su policía baja por la cuerda a `baja` m/s (despacio: tiene que darte tiempo a bajar en rapel del tejado más alto), a `aparte` de ti como poco y a `cerca` de la escalera como mucho. `busca`: los segundos que hay, antes de anunciar nada, para confirmar que tienes salida; si no, vienen por la calle.
   */
  helicoptero: { lejos: 150, alto: 18, sigue: 4, vista: 60, baja: 1.5, aparte: 2, cerca: 8, busca: 1 },
+ /** La regla de la calle (huecos.ts): de donde puedes acabar, puedes volver a la calle. */
+ calle: {
+  /** La red de seguridad. `espera`: s sin poder salir antes de sacarte a la calle; `cerca`: m; lo que te mueve menos que eso es solo apartarte de una pared, sin aviso ni cuenta. `prisa`: ms por fotograma para acabar de mirarlo cuando ya se lleva `espera` segundos mirando (hasta entonces, `vertical.busca`). */
+  red: { espera: 3, cerca: 1.5, prisa: 8 },
+ },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
  radioVigilada: 60,

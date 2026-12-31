@@ -178,6 +178,16 @@ Malasaña a pie de calle, con edificios blancos de contorno de cómic, cada casa
 - **Helicóptero** (`helicoptero.ts`; ajustes en `helicoptero`): con calor 4 y en una azotea, o colgado donde no te alcanzan desde la calle, vienen en él en vez de en coche, solo si hay una cuerda por la que escapar. Uno baja y corta la escalera; el otro te alumbra, y si el foco te da, te ven. Los demás jugadores del online no lo ven.
 - `node herramientas/elegir-escaleras.ts` (con `--experimental-strip-types`) busca fachadas para más escaleras, y `simular-patrulla.ts --calor N` prueba la patrulla con cada calor. Medidas y lo que falta por comprobar: [resultado](docs/superpowers/plans/2026-12-30-vertical-resultado.md).
 
+### La regla de la calle
+
+**De donde puedes acabar, puedes volver a la calle.**
+
+- **Patios tapados** (`huecos.ts`, `huecosMalasana.ts`): Malasaña tenía 1.437 patios de manzana de los que no se salía. Ahora cada uno lleva un tejado encima, a la altura del tejado más bajo de los que lo rodean del que se pueda volver, con una claraboya dibujada (un cristal y su marco) para que desde el aire se siga leyendo que ahí hay un patio. Se tapan al cargar el barrio: `assets/zonas/malasana.json` no cambia, y `?huecos=antes` lo enseña sin tapar. En una tapa no se pega ni se pinta.
+- **Detector** (`npm --prefix source run datos:huecos`; `datos/huecos.ts`, `datos/lib/huecos.ts`, `datos/lib/montarHuecos.ts`): rellena el barrio desde la calle con las mismas reglas con las que se anda, y lo que no alcanza es un hueco. Mira también los tejados: parte de las escaleras de incendios y de las cornisas, sigue por donde se trepa y se cae sin matarse, y por cada tejado al que se llega y del que no se vuelve propone una **escalera de mano** al tejado de al lado. Escribe `source/src/calle/huecosMalasana.ts` y sale con error si queda algo sin arreglar. Hoy no hace falta ninguna escalera de mano; el juego ya sabe ponerlas (`ponerManos`), para cuando se abran más tejados.
+- **Excepciones** (`source/datos/huecos.json`): `{"<clave del hueco o id del edificio>": "dejar" | "tapar" | "salida"}`. `dejar` no toca ese hueco o ese tejado; `salida`, en un tejado, lo da por abierto y le busca vuelta. Después, `datos:huecos` otra vez.
+- **Mapa de revisión** (`?huecos=1`, en la vista aérea; `revision.ts`, `RevisionHuecos.tsx`): los huecos en ámbar con sus m² y los tejados sin vuelta en rojo con su altura, y arriba «sin salida: N huecos · M m² · T tejados». Tocar uno lo elige y deja marcarlo; «copiar JSON» da lo que hay que pegar en `huecos.json`. `?huecos=1&hueco=<n>` va al hueco n (el 1 es el mayor). Lo marcado y aún sin pasar al fichero se guarda en `estrato.v2:<ruta>:huecos`.
+- **Red de seguridad** (ajustes en `calle.red`): si aun así se acaba donde no hay salida, a los 3 s se aparece en la calle más cercana, con un aviso. Cada vez cuenta, y la cuenta se ve con `?huecos=1`: debería ser siempre 0. Medidas, límites del método y lo que falta por decidir: [resultado](docs/superpowers/plans/2026-12-31-calle-sin-trampas-resultado.md).
+
 El mapa 2D de toda la ciudad (buscador de cruces, Paint de la firma y pegatinas guardadas en el navegador) se quitó el 26 de diciembre de 2026; sigue en el historial de git. El Paint volvió el 27 de diciembre para los pósters de la calle.
 
 ## Datos y código

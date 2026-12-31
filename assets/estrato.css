@@ -483,3 +483,16 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @keyframes calle-libro-velo{from{opacity:0}}
 @keyframes calle-libro-crece{from{transform:translate(var(--x),var(--y)) scale(var(--sx),var(--sy))}}
 @keyframes calle-libro-gira{from{transform:perspective(1800px) rotateY(0)}80%{opacity:1}to{transform:perspective(1800px) rotateY(-150deg);opacity:0}}
+
+/* El mapa de revisión de los huecos sin salida (?huecos=1): herramienta de desarrollo. */
+.calle-huecos{position:absolute;left:12px;top:64px;z-index:6;max-width:min(360px,calc(100vw - 24px));padding:8px 10px;background:#fff;border:2px solid var(--tinta);font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums}
+.calle-huecos p{margin:0 0 6px}
+.calle-huecos p:last-child{margin-bottom:0}
+.calle-huecos code{font-size:11px;word-break:break-all}
+.calle-huecos .calle-boton{padding:3px 8px;margin:0 4px 4px 0;font-size:12px}
+.calle-huecos .calle-boton[aria-pressed=true]{background:var(--tinta);color:#fff}
+.calle-huecos-ficha{margin:6px 0;padding-top:6px;border-top:2px solid var(--tinta)}
+.calle-huecos-copiado{white-space:pre-wrap;max-height:160px;overflow:auto}
+.calle-huecos-rotulos{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+.calle-huecos-rotulos span{position:absolute;left:0;top:0;padding:1px 4px;background:#fff;border:2px solid;color:#16151c;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.calle-huecos-rotulos .calle-huecos-elegido{font-weight:700;z-index:1}

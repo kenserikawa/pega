@@ -4,6 +4,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abierto, areaConSigno } from './formas.ts';
+import { esTapa } from './huecos.ts';
 import { cruzaValla, edificiosAlrededor, edificiosCerca, type Mundo, type Pared3 } from './mundo.ts';
 import type { Rayo } from './superficies.ts';
 import { conTam, type ConTam, ladoPoster, type Tam } from './tamano.ts';
@@ -33,8 +34,14 @@ export type Sitio = { tramo: Tramo; s: number; y: number } & Partial<Medidas> & 
 /** Lo que mide la zona donde se pinta, en metros. */
 export type Medidas = { ancho: number; alto: number };
 
-/** Un tramo por lado de la planta; la normal hacia fuera, como en geometriaEdificios. Los lados de largo 0 se saltan sin descontar el índice. */
-export function tramos(e: Edificio, terreno: Terreno = LLANO): Tramo[] {
+/**
+ * Un tramo por lado de la planta; la normal hacia fuera, como en geometriaEdificios. Los lados de largo 0 se saltan sin descontar el índice.
+ * La tapa de un patio no tiene fachada: ni se pega, ni se pinta, ni se cuelga nadie de ella (para apoyarle una escalera de mano, `lados`).
+ */
+export const tramos = (e: Edificio, terreno: Terreno = LLANO): Tramo[] => (esTapa(e.id) ? [] : lados(e, terreno));
+
+/** Los lados de cualquier planta, también la de una tapa. */
+export function lados(e: Edificio, terreno: Terreno = LLANO): Tramo[] {
  const anillo = abierto(e.planta), { terreno: suyo = terreno, caras = anillo.length } = e as Pared3;
  if (anillo.length < 3) return [];
  const sg = areaConSigno(anillo) >= 0 ? 1 : -1;
