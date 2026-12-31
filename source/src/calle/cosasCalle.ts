@@ -1,5 +1,6 @@
 // Lo del extintor que hay por la calle: dónde salen las válvulas y los extintores, y cómo se cogen y vuelven. Sin three.
-import type { Punto, Zona } from '../../datos/lib/tipos.ts';
+import { distanciaASegmento } from '../../datos/lib/plano.ts';
+import type { Calle, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { parcela, vanosDe } from './casas.ts';
 import { libre, type Mundo, puntosDeAcera, recintoEn } from './mundo.ts';
@@ -8,6 +9,7 @@ import { fachadasACalle } from './trazos.ts';
 const { extintor: E, latasCalle: { alcance: ALCANCE } } = AJUSTES;
 const DEL_PORTON = 0.8, DEL_PORTAL = 0.6; // m delante de la fachada
 const CERCA = 30;                         // m del medio de la calle hasta los que se busca un portal o, si no, acera
+const MARGEN = 1.5;                       // m más allá de su borde hasta los que un sitio es de la calle
 
 /** Un sitio de la calle; `rumbo`, hacia donde mira lo que hay en él. */
 export type Puesto = { p: Punto; rumbo: number };
@@ -47,27 +49,33 @@ function portales({ edificios, calles, vados }: Zona, centros: Punto[]): Puesto[
  });
 }
 
-/** Los extintores: en las calles más estrechas, junto al portal más cercano a su mitad o, si no lo hay a mano, en la acera. Separados entre sí. */
+const alEje = (p: Punto, { eje }: Calle) => Math.min(...eje.slice(1).map((b, i) => distanciaASegmento(p, eje[i], b)));
+
+/** ¿Está p en `calle`, y no a la vuelta de la esquina? Junto a ella, y sin otra más cercana que sea de otro ancho. */
+function enSuCalle(p: Punto, calle: Calle, calles: Calle[]): boolean {
+ const d = alEje(p, calle);
+ if (d > calle.ancho / 2 + MARGEN) return false;
+ let otra = calle, menos = d;
+ for (const c of calles) { const hasta = alEje(p, c); if (hasta < menos) { otra = c; menos = hasta; } }
+ return otra.ancho === calle.ancho;
+}
+
+/** Los extintores: en las calles más estrechas, junto a su portal más cercano a la mitad o, si no lo hay a mano, en su acera. Separados entre sí. */
 export function sitiosExtintor(m: Mundo): Puesto[] {
  const zona = m.zona, l: Puesto[] = [];
  if (!zona) return l;
- const vale = (p: Punto) => libre(m, p) && recintoEn(m, p) === null && l.every(x => lejos(x.p, p) >= E.separados);
+ const vale = (p: Punto, calle: Calle) => libre(m, p) && recintoEn(m, p) === null && l.every(x => lejos(x.p, p) >= E.separados) && enSuCalle(p, calle, zona.calles);
  // De las más estrechas a las más anchas y, con el mismo ancho, en el orden en que vienen: salen siempre los mismos.
  for (const ancho of [...new Set(zona.calles.map(c => c.ancho))].sort((a, b) => a - b)) {
   if (l.length >= E.sitios) break;
-  const centros = zona.calles.filter(c => c.ancho === ancho).map(c => medio(c.eje)), puertas = portales(zona, centros);
-  for (const c of centros) {
+  const suyas = zona.calles.filter(c => c.ancho === ancho).map(calle => ({ calle, c: medio(calle.eje) })), puertas = portales(zona, suyas.map(x => x.c));
+  for (const { calle, c } of suyas) {
    if (l.length >= E.sitios) break;
    // Con uno ya puesto tan cerca, nada de lo que hay a mano quedaría bastante separado.
    if (l.some(x => lejos(x.p, c) < E.separados - CERCA)) continue;
-   let portal: Puesto | null = null, d = CERCA;
-   for (const x of puertas) {
-    const hasta = lejos(x.p, c);
-    if (hasta <= d && libre(m, x.p) && recintoEn(m, x.p) === null) { portal = x; d = hasta; }
-   }
-   if (portal) { if (vale(portal.p)) l.push(portal); continue; }
-   const p: Punto | undefined = puntosDeAcera(m, c, CERCA).next().value;
-   if (p && vale(p)) l.push({ p, rumbo: 0 });
+   const portal = puertas.map(x => ({ x, d: lejos(x.p, c) })).filter(x => x.d <= CERCA).sort((a, b) => a.d - b.d).find(({ x }) => vale(x.p, calle));
+   if (portal) { l.push(portal.x); continue; }
+   for (const p of puntosDeAcera(m, c, CERCA)) if (vale(p, calle)) { l.push({ p, rumbo: 0 }); break; }
   }
  }
  return l;

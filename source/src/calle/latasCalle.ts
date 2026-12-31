@@ -115,7 +115,7 @@ export class DibujoLatas {
  private c: typeof C;
  private alto: number;
  private radio: number;
- /** `forma`: con el culo en el origen; sin ella, la lata. `c`: los ajustes de las que se dibujan. */
+ /** `forma`: con el culo en el origen; sin ella, la lata. Se queda con la geometría que recibe y la libera en `dispose()`. `c`: los ajustes de las que se dibujan. */
  constructor(cosas: THREE.Material, forma?: THREE.BufferGeometry, c: typeof C = C) {
   this.c = c;
   forma?.computeBoundingBox();

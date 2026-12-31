@@ -11,6 +11,7 @@ import { crearMundo, libre, puntoDeAcera, recintoEn } from '../calle/mundo.ts';
 import { MUROS } from '../calle/soportes.ts';
 import { AMARILLO, NEGRO, ROJO_EXTINTOR } from '../calle/paleta.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
+import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const { extintor: E, latasCalle: C } = AJUSTES, DT = 1 / 60;
@@ -50,7 +51,9 @@ test('DibujoLatas: por defecto, la lata; con otra forma, apoyada en el suelo y c
  assert.ok(Math.abs(caja.max.y - 2 - 0.24 * E.botesCalle.tamano) < 1e-6);
 });
 
-const todosLibres = (l: Puesto[]) => l.forEach(x => assert.ok(libre(m, x.p), `${x.p} no está libre`));
+const todosLibres = (l: Puesto[]) => l.forEach((x, i) => assert.ok(libre(m, x.p), `el puesto ${i} no está libre`));
+const alEje = (p: Punto, eje: Punto[]) => Math.min(...eje.slice(1).map((b, i) => distanciaASegmento(p, eje[i], b)));
+const ANCHO_MAXIMO = 4; // el de las calles más anchas en las que hace falta poner uno
 
 test('válvulas: delante de cada vado y en la primera salida de cada recinto, si hay sitio', () => {
  const l = sitiosValvula(m);
@@ -63,15 +66,21 @@ test('válvulas: delante de cada vado y en la primera salida de cada recinto, si
  for (const r of RECINTOS) assert.equal(l.some(x => lejos(x.p, r.salidas[0]) < 1e-9), libre(m, r.salidas[0]));
 });
 
-test('extintores: los que tocan, separados, libres, en la calle y siempre los mismos', () => {
+test('extintores: los que tocan, separados, libres, en su calle estrecha y siempre los mismos', () => {
  const l = sitiosExtintor(m);
  assert.equal(l.length, E.sitios);
  todosLibres(l);
  for (const a of l) {
   assert.equal(recintoEn(m, a.p), null);
-  for (const b of l) assert.ok(a === b || lejos(a.p, b.p) >= E.separados);
+  for (const b of l) assert.ok(a === b || lejos(a.p, b.p) >= E.separados, 'dos demasiado juntos');
  }
- assert.deepEqual(sitiosExtintor(crearMundo(zonaReal(), VALLAS, RECINTOS, MUROS)), l);
+ l.forEach((x, i) => {
+  const [d, ancho] = zona.calles.map(c => [alEje(x.p, c.eje), c.ancho]).reduce((a, b) => (b[0] < a[0] ? b : a));
+  assert.ok(ancho <= ANCHO_MAXIMO, `el ${i}, junto a una de ${ancho} m`);
+  assert.ok(d <= ancho / 2 + 1.5, `el ${i}, a ${d.toFixed(1)} m del eje`);
+ });
+ const otra = sitiosExtintor(crearMundo(zonaReal(), VALLAS, RECINTOS, MUROS));
+ assert.ok(otra.length === l.length && otra.every((x, i) => x.rumbo === l[i].rumbo && lejos(x.p, l[i].p) === 0), 'no salen los mismos');
 });
 
 const DOS: Puesto[] = [{ p: [0, 0], rumbo: 0 }, { p: [50, 0], rumbo: 0 }];
