@@ -268,8 +268,9 @@ export class Contornos {
   }
  }
 
- render(renderer: THREE.WebGLRenderer, escena: THREE.Scene, camara: THREE.PerspectiveCamera, enAire: boolean) {
-  renderer.getDrawingBufferSize(this.tam);
+ /** `aparte`: en vez de en la pantalla, en `a`, con el contorno de `trazo` píxeles. */
+ render(renderer: THREE.WebGLRenderer, escena: THREE.Scene, camara: THREE.PerspectiveCamera, enAire: boolean, aparte?: { a: THREE.WebGLRenderTarget; trazo: number }) {
+  if (aparte) this.tam.set(aparte.a.width, aparte.a.height); else renderer.getDrawingBufferSize(this.tam);
   this.preparar(this.tam.x, this.tam.y);
   camara.layers.enable(CAPA_TRAZOS);
   renderer.setRenderTarget(this.rtColor);
@@ -291,9 +292,9 @@ export class Contornos {
   u.tDepth.value = this.rtNormal!.depthTexture;
   u.texel.value.set(1 / this.tam.x, 1 / this.tam.y);
   u.near.value = camara.near; u.far.value = camara.far;
-  u.thick.value = 0.8 * renderer.getPixelRatio();
+  u.thick.value = aparte?.trazo ?? 0.8 * renderer.getPixelRatio();
   u.detectar.value = !enAire;
-  renderer.setRenderTarget(null);
+  renderer.setRenderTarget(aparte?.a ?? null);
   renderer.render(this.plano, this.ortho);
  }
 

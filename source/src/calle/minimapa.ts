@@ -19,8 +19,12 @@ const AZUL = '#1a3fd6';
 export type EnSuSitio = { p: Punto; tipo: TipoSede };
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
 export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[]; aMedias: AMedias[];
+ /** Los demás jugadores de los que ya se sabe por dónde van. */
+ jugadores: OtroJugador[];
  /** Bajo tierra: lo que se pisa, en vez del barrio. */
  planta?: readonly { clase: string; planta: Punto[] }[] };
+/** `cuerpo`: hacia dónde va. */
+export type OtroJugador = { p: Punto; cuerpo: number };
 /** Una pieza empezada: lo que lleva, de 0 a 1, y los segundos que le quedan. */
 export type AMedias = { p: Punto; valor: number; queda: number };
 export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[]; metros: readonly Punto[]; calles: Calle[] };
@@ -160,7 +164,7 @@ function chapaBici(g: CanvasRenderingContext2D, q: Punto, clase: Clase, radio: n
 }
 
 /** Las que caen dentro del minimapa estando en `p`. */
-export const chapasCerca = (p: Punto, l: EnSuSitio[]): EnSuSitio[] => l.filter(x => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) < ALCANCE);
+export const chapasCerca = <T extends { p: Punto }>(p: Punto, l: readonly T[]): T[] => l.filter(x => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) < ALCANCE);
 
 /** Las que salen en el minimapa: las de alrededor y, si no hay ninguna, la más cercana, en el borde. */
 export function aMediasEnMinimapa(p: Punto, l: AMedias[]): (AMedias & { borde: boolean })[] {
@@ -226,14 +230,20 @@ function chapaMetro(g: CanvasRenderingContext2D, q: Punto, radio: number, u: num
  g.restore();
 }
 
-/** Tú: la flecha amarilla, girada `giro` desde arriba. */
-function flecha(g: CanvasRenderingContext2D, q: Punto, giro: number, u: number) {
+/** Un jugador: tú, la flecha amarilla, y los demás, blanca. Girada `giro` desde arriba. */
+function flecha(g: CanvasRenderingContext2D, q: Punto, giro: number, u: number, color = AMARILLO) {
  g.save();
  g.translate(q[0], q[1]); g.rotate(giro);
  g.beginPath(); g.moveTo(0, -9 * u); g.lineTo(6.5 * u, 7 * u); g.lineTo(0, 3.5 * u); g.lineTo(-6.5 * u, 7 * u); g.closePath();
  g.lineJoin = 'round'; g.strokeStyle = NEGRO; g.lineWidth = 3.5 * u; g.stroke();
- g.fillStyle = AMARILLO; g.fill();
+ g.fillStyle = color; g.fill();
  g.restore();
+}
+
+/** Otro jugador: su flecha blanca sobre negro, que en blanco sola se pierde en las calles. */
+function chapaJugador(g: CanvasRenderingContext2D, q: Punto, giro: number, radio: number, u: number) {
+ punto(g, q, radio, NEGRO, BLANCO, u);
+ flecha(g, q, giro, (radio * u) / RADIO_BICI, BLANCO);
 }
 
 /** La estación por dentro: lo que se pisa, en claro, y las vías más oscuras. */
@@ -310,6 +320,7 @@ export class Minimapa {
   g.fillStyle = TINTA; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${10 * u}px ui-monospace,Consolas,monospace`;
   g.fillText('N', n[0], n[1] + 0.5 * u);
 
+  for (const o of x.planta ? [] : chapasCerca(x.p, x.jugadores)) chapaJugador(g, en(o.p), x.mira - o.cuerpo, 8, u);
   // Los que te persiguen se ven siempre: si están lejos, en el borde.
   x.policias.forEach((q, i) => punto(g, alBorde(en(q), R - 7 * u), 5, (t === null ? i : Math.floor(t * 4) + i) % 2 ? AZUL : ROJO, BLANCO, u));
 
@@ -357,6 +368,13 @@ export function centrar(c: number, desde: number, hasta: number, visible: number
  return hasta - desde <= visible ? (desde + hasta) / 2 : Math.max(desde + visible / 2, Math.min(hasta - visible / 2, c));
 }
 
+const HOLGURA = 0.4; // de la pantalla: lo que se puede arrastrar más allá de cada borde del barrio
+
+/** Dónde queda el centro de la vista en un eje: hasta un trozo de pantalla más allá del barrio. Si cabe entero, centrado hasta que se arrastra. */
+export function encajarVista(c: number, desde: number, hasta: number, visible: number, arrastrado: boolean): number {
+ return !arrastrado && hasta - desde <= visible ? (desde + hasta) / 2 : centrar(c, desde - HOLGURA * visible, hasta + HOLGURA * visible, visible);
+}
+
 /** El barrio a pantalla completa, con el norte arriba y los nombres de las calles. Se dibuja al abrirlo, al arrastrarlo y al cambiar de tamaño. */
 export class MapaGrande {
  private lienzo: HTMLCanvasElement;
@@ -382,7 +400,8 @@ export class MapaGrande {
   return true;
  }
 
- arrastrar(dx: number, dy: number) { if (this.k) this.centro = [this.centro[0] - dx / this.k, this.centro[1] - dy / this.k]; }
+ private arrastrado = false;
+ arrastrar(dx: number, dy: number) { if (!this.k) return; this.arrastrado = true; this.centro = [this.centro[0] - dx / this.k, this.centro[1] - dy / this.k]; }
 
  /** Dónde cae `q`, en px de interfaz desde la esquina del lienzo. */
  enPantalla(q: Punto): Punto { return [this.lienzo.clientWidth / 2 + (q[0] - this.centro[0]) * this.k, this.lienzo.clientHeight / 2 + (q[1] - this.centro[1]) * this.k]; }
@@ -413,7 +432,7 @@ export class MapaGrande {
   if (!w || !h) return;
   const k = Math.max(POR_METRO, Math.min(w / (x1 - x0), h / (z1 - z0)));
   if (k !== this.k) this.pintarFondo(k, u);
-  this.centro = [centrar(this.centro[0], x0, x1, w / k), centrar(this.centro[1], z0, z1, h / k)];
+  this.centro = [encajarVista(this.centro[0], x0, x1, w / k, this.arrastrado), encajarVista(this.centro[1], z0, z1, h / k, this.arrastrado)];
   const g = this.lienzo.getContext('2d')!, pw = Math.round(w * u), ph = Math.round(h * u);
   if (this.lienzo.width !== pw || this.lienzo.height !== ph) { this.lienzo.width = pw; this.lienzo.height = ph; }
   const en = (q: Punto): Punto => { const [a, b] = this.enPantalla(q); return [a * u, b * u]; };
@@ -432,6 +451,7 @@ export class MapaGrande {
    g.strokeStyle = NEGRO; g.lineWidth = 4 * u; g.strokeText(texto, q[0], y);
    g.fillStyle = AMARILLO; g.fillText(texto, q[0], y);
   }
+  for (const o of x.jugadores) chapaJugador(g, en(o.p), Math.PI - o.cuerpo, 13, u);
   x.policias.forEach((q, i) => punto(g, en(q), 7, i % 2 ? AZUL : ROJO, BLANCO, u));
   flecha(g, en(x.p), Math.PI - x.cuerpo, 1.7 * u);
  }

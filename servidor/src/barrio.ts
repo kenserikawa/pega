@@ -25,6 +25,8 @@ export type Filas = { leidas: number; escritas: number };
 export type Ficha = { autor: string | null; cuadros: string[]; ip: string;
  /** Lo que lleva puesto, si entró con cuenta. */
  aspecto?: string;
+ /** Su nombre para los demás, si entró con cuenta. */
+ apodo?: string;
  /** Su crew, si entró con cuenta. */
  crew?: string;
  /** Si se le ve por la calle: null hasta que dice dónde está, o si ya hay demasiada gente. */
@@ -331,7 +333,7 @@ export class Barrio {
   const { ficha } = c;
   if (ficha.presente) ficha.presente.cuadros = ficha.cuadros;
   else if (this.dentro().filter(x => x.ficha.presente).length < MAX_PRESENTES) {
-   ficha.presente = { quien: crypto.getRandomValues(new Uint32Array(1))[0], cuadros: ficha.cuadros, donde: null, cada: 0, ve: [], ...(ficha.aspecto && { aspecto: ficha.aspecto }) };
+   ficha.presente = { quien: crypto.getRandomValues(new Uint32Array(1))[0], cuadros: ficha.cuadros, donde: null, cada: 0, ve: [], ...(ficha.aspecto && { aspecto: ficha.aspecto }), ...(ficha.apodo && { apodo: ficha.apodo }) };
   }
   c.guardarFicha();
   if (ficha.presente) this.animar(repartir);
@@ -403,6 +405,7 @@ export class Barrio {
    const quien = await cuentas(m.token ?? '');
    if (!quien.si) return this.echar(c, quien.motivo);
    autor = await hash(quien.autor); // como el del secreto: en la base no queda de qué cuenta es
+   if (quien.apodo) c.ficha.apodo = quien.apodo;
    if (quien.aspecto) c.ficha.aspecto = quien.aspecto;
    if (quien.crew) c.ficha.crew = quien.crew;
   } else {

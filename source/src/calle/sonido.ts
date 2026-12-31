@@ -5,7 +5,7 @@
 import { AJUSTES } from './ajustes.ts';
 import { type Altavoz, type Muestra, MUESTRAS } from './efectos.ts';
 
-export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda' | 'puertas' | 'pitido' | 'aire' | 'radio';
+export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda' | 'puertas' | 'pitido' | 'aire' | 'radio' | 'hoja';
 /** Dónde se recuerda el silencio: aparte de lo pintado y lo pegado (estrato.v2:…), que no se toca. */
 export const CLAVE_SILENCIO = 'agua.silencio';
 const { sonido: S, efectos: E } = AJUSTES;
@@ -181,6 +181,12 @@ export class Sonidos implements Altavoz {
    this.soplo(t, da ? 0.09 : 0.04, da ? 420 : 1500, 1.4, da ? 1.6 : 0.7);
    this.tin(t, da ? 880 : 2500, da ? 0.16 : 0.06, da ? 0.4 : 0.2);
    this.tin(t + (da ? 0.012 : 0.14), da ? 1330 : 2900, da ? 0.1 : 0.05, da ? 0.2 : 0.12);
+  } else if (s === 'hoja') {
+   // Una hoja que se pasa: se despega de la esquina, el papel cruje al doblarse y cae detrás con un golpe de aire.
+   this.soplo(t, 0.05, [5200 * vario, 3400], 1.1, 0.5 * fuerza, 'highpass');
+   this.soplo(t + 0.05, 0.34, [1500 * vario, 4600], 0.7, 0.75 * fuerza);
+   for (let k = 0; k < 4; k++) this.soplo(t + 0.09 + k * 0.06 + 0.012 * Math.sin(n + k * 3), 0.022, 3000 + 900 * Math.sin(n * 1.7 + k * 2.3), 2.2, 0.55 * fuerza);
+   this.soplo(t + 0.42, 0.08, [1100, 420], 0.8, 0.8 * fuerza, 'lowpass');
   } else if (s === 'puertas') {
    // Las puertas del tren: el aire y las hojas que corren.
    this.soplo(t, 0.35, [2600, 900], 0.8, 0.5 * fuerza);

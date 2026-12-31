@@ -7,6 +7,7 @@ import * as esbuild from 'esbuild';
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
+import { Patrulla } from '../calle/patrulla.ts';
 import { Controles } from '../calle/controles.ts';
 import type { Escena } from '../calle/escena.ts';
 import { crearJugador } from '../calle/fisica.ts';
@@ -45,7 +46,7 @@ function montar(nivel: number) {
   creacion: { sitio, entra: true, t: 1, puesto: puestoParaPintar(M, sitio, cuerpo.p, 4, cuerpo.y) }, brazo: { apuntar: NADA }, piezas: { enCurso: NADA }, estaban: new Map(), alPerder: NADA,
  });
  // Lo que solo se ve.
- for (const k of ['colocarCamaraCalle', 'ponerModo', 'despertar', 'pedirDibujo', 'quitarMarco', 'apuntarMano', 'dejarloLosVigilantes', 'nuevasLatasCalle', 'apartarImagen']) e[k] = NADA;
+ for (const k of ['colocarCamaraCalle', 'ponerModo', 'despertar', 'pedirDibujo', 'quitarMarco', 'apuntarMano', 'dejarloLosVigilantes', 'nuevasLatasCalle']) e[k] = NADA;
  e.nuevasLatasCalle = () => ({ dejar: NADA, vaciar: NADA });
  const lienzo = Object.assign(new EventTarget(), { setPointerCapture: NADA }) as unknown as HTMLCanvasElement, c = new Controles(e as Escena, lienzo);
  c.alTrazo = tr => { cambiarGraffiti(almacen, 'k', SIN_PIEZAS, g => conTrazo(g, { id: 'g1', edificio: sitio.tramo.edificio, tramo: sitio.tramo.indice, s: sitio.s, y: sitio.y, ancho: sitio.ancho, alto: sitio.alto }, tr)); };
@@ -66,7 +67,7 @@ for (const [nivel, desde] of [[2, 'el tejado'], [0, 'el tejado'], [0, 'la calle'
  assert.equal(e.jugador.y, desde === 'el tejado' ? ata.y : alturaSuelo(M, e.jugador.p));
  assert.equal(e.jugador.estado, 'suelo');
  // Pillado: a la comisaría o al hospital, y se sale por la puerta.
- e.llevarASede([...e.jugador.p] as Punto, [...e.jugador.p] as Punto);
+ e.llevarASede([...e.jugador.p] as Punto, [...e.jugador.p] as Punto, 'policia');
  assert.ok(e.reaparicion);
  for (let t = 0; t < 40 && e.reaparicion; t++) e.avanzarReaparicion(0.1);
  assert.equal(e.reaparicion, null);
@@ -171,4 +172,35 @@ test('Colgado, la vista baja con la altura y al soltarse o al cogerte vuelve a d
  e.soltarCuerda(null);
  for (let k = 0; k < 20; k++) e.girarCamara(0.1);
  assert.ok(Math.abs(e.calleActual.cabeceo - 0.1) < 1e-9, `${e.calleActual.cabeceo}`);
+});
+
+test('La cámara se centra sola de pie en la calle; colgado, en una escalera, trepando, pintando o en un tejado, no', () => {
+ const { arriba, yArriba, pie } = M.escaleras![4], calle = () => Object.assign(dePie(pie, alturaSuelo(M, pie)), { dibuja: { meta: 0, k: 0 } });
+ assert.equal(calle().enReposo, true);
+ for (const x of [{ cuerda: {} }, { subida: {} }, { escalada: {} }, { trepada: {} }, { creacion: {} }]) assert.equal(Object.assign(calle(), x).enReposo, false, Object.keys(x)[0]);
+ assert.equal(Object.assign(calle(), { jugador: { ...crearJugador(M, arriba, 0), y: yArriba } }).enReposo, false, 'en el tejado');
+});
+test('Al calabozo desde la cuerda, una escalera o cayendo: se sale de la calle igual, sin helicóptero ni escalera cortada', () => {
+ const esc = M.escaleras![4];
+ const casos: [string, (e: ReturnType<typeof montar>['e']) => void][] = [
+  ['colgado', () => {}],
+  ['en la escalera', e => { Object.assign(e, { cuerda: null, subida: { e: esc } }); }],
+  ['trepando', e => { Object.assign(e, { cuerda: null, escalada: {} }); }],
+  ['cayendo', e => { Object.assign(e, { cuerda: null, jugador: { ...e.jugador, estado: 'aire', cima: e.jugador.y, deAlto: true } }); }],
+ ];
+ for (const [como, poner] of casos) {
+  const { e } = montar(2), x = new Patrulla(M, () => null, () => 0.5);
+  Object.assign(x, { heli: { fase: 'encima', p: [...e.jugador.p], y: 40, cuenta: 0, corta: esc } });
+  esc.cortada = true;
+  let vuela = 0;
+  Object.assign(e, { modo: 'calle', animacion: null, creacion: null, patrulla: x, aireActual: { zoom: 1 }, poseAereaActual: () => ({ posicion: new THREE.Vector3(0, 9, 0), mira: new THREE.Vector3() }), volar: () => { vuela++; } });
+  poner(e);
+  e.dejarLaCalle();
+  assert.equal(vuela, 0, `${como}: por las buenas no se libra`);
+  e.dejarLaCalle(true);
+  assert.equal(vuela, 1, como);
+  assert.equal(e.trepando, null);
+  assert.equal(x.estado.helicoptero, null);
+  assert.equal(esc.cortada, false);
+ }
 });

@@ -39,7 +39,7 @@ class Mundo {
  abrir(): Barrio {
   return new Barrio(this.base, ZONA, { clave: null, ahora: () => this.ahora, conexiones: () => this.conexiones, azar: () => 1, maxCuadro: this.maxCuadro, calleDe,
    reloj: { poner: f => this.alarma = f, quitar: () => { this.alarma = null; } }, vale: c => !this.retiradas.has(c),
-   cuentas: async token => { const [autor, crew] = token.split(':'); return { si: true, autor, aspecto: '', crew }; } });
+   cuentas: async token => { const [autor, crew] = token.split(':'); return { si: true, autor, apodo: '', aspecto: '', crew }; } });
  }
  /** Con el temporizador puesto no se puede dormir: antes guarda. */
  despertar() { const f = this.alarma; this.alarma = null; f?.(); this.barrio = this.abrir(); }

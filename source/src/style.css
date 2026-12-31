@@ -70,6 +70,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-escritorio:has(.calle-alerta) .calle-aviso{top:90px}
 @media (max-width:839px){.calle-teclas{justify-content:center}.calle-escritorio .calle-pista{bottom:252px}.calle-escritorio .calle-crear{bottom:248px}.calle.calle-escritorio .calle-pista-crear{bottom:330px}}
 @media (prefers-reduced-motion:reduce){.calle-cap{transition:none}}
+.calle-quieta .calle-cap{transition:none}
 
 /* El ojo de sigilo: por encima del muñeco y por debajo de los avisos. */
 .calle-ojo{position:absolute;z-index:10;left:0;right:0;top:27%;margin:0 auto;width:76px;height:48px;overflow:visible;pointer-events:none;visibility:hidden;fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -130,12 +131,12 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-viendo{display:block;height:6px;margin-top:6px;background:rgba(255,255,255,.35)}
 .calle-viendo span{display:block;height:100%;background:currentColor;transform-origin:left}
 .calle-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.calle-fundido{position:absolute;inset:0;z-index:8;background:#fcfcfa;pointer-events:none;opacity:0;animation:calle-fundido 1.1s linear}
+.calle-fundido{position:absolute;inset:0;z-index:8;background:#2b3768;pointer-events:none;opacity:0;animation:calle-fundido 1.1s linear}
 @keyframes calle-fundido{0%{opacity:0}35%,60%{opacity:1}100%{opacity:0}}
 /* Al salir de la comisaría o del hospital: el fondo tapa la calle hasta que se está en la puerta; la tarjeta queda un poco más */
 .calle-salida{position:absolute;inset:0;z-index:12;pointer-events:none}
-.calle-salida-fondo{position:absolute;inset:0;background:#fcfcfa;animation:calle-tapa .4s linear}
-.calle-salida-fuera .calle-salida-fondo{opacity:0;animation:none;transition:opacity .5s linear}
+.calle-salida-fondo{position:absolute;inset:0;background:#2b3768;animation:calle-tapa 1.2s ease-in-out}
+.calle-salida-fuera .calle-salida-fondo{opacity:0;animation:none;transition:opacity 1.2s ease-in-out}
 @keyframes calle-tapa{0%{opacity:0}100%{opacity:1}}
 .calle-salida-tarjeta{position:absolute;left:0;right:0;top:12%;margin:0 auto;width:max-content;max-width:calc(100% - 32px);box-sizing:border-box;padding:0 18px 14px;overflow:hidden;background:#fff;color:#16151c;border:2px solid #16151c;text-align:center;font-size:16px;line-height:1.5}
 .calle-salida-tarjeta b{display:block;margin:0 -18px 10px;padding:8px 18px;background:#2039b8;color:#fff;font:800 22px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.04em}
@@ -143,14 +144,26 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-salida-tarjeta p{margin:0}
 .calle-salida-tarjeta p:last-child{margin-top:8px;font-weight:700}
 @media (max-height:480px){.calle-salida-tarjeta{top:8%}}
+.calle-salida-tarjeta .calle-salida-aviso{margin:0 0 10px;padding:6px 10px;background:#ffd23f;border:2px solid #16151c;font-weight:700}
+/* El expediente: se ve el mismo lienzo que se comparte, encogido */
+.calle-expediente{position:fixed;inset:0;z-index:16;display:flex;align-items:center;justify-content:center;background:rgba(31,63,174,.45)}
+.calle-expediente-panel{position:relative;box-sizing:border-box;width:min(100%,calc((100dvh - 132px)*.8 + 32px));max-width:572px;max-height:100%;padding:max(12px,env(safe-area-inset-top)) 16px max(8px,env(safe-area-inset-bottom));outline:none}
+.calle-expediente-ficha{aspect-ratio:4/5;display:flex;align-items:center;justify-content:center;background:#fcfcfa;color:#16151c;box-shadow:6px 6px 0 #16151c}
+.calle-expediente-ficha canvas{display:block;width:100%;height:100%}
+.calle-expediente-botones{display:flex;gap:12px;margin-top:18px}
+.calle-expediente-botones .calle-boton{flex:1;justify-content:center;min-height:48px;border-color:#16151c;color:#16151c;box-shadow:3px 3px 0 #16151c}
+.calle-expediente-botones .calle-expediente-dar{background:#ffd23f}
+.calle-expediente-dicho{min-height:20px;margin:10px 0 0;color:#fff;font-size:13px;text-align:center;text-shadow:0 0 4px #16151c}
 .calle-alerta~.calle-aviso,.calle:has(.calle-alerta) .calle-aviso{top:180px}
 @media (max-width:599px){.calle-alerta{top:120px}}
 @media (prefers-reduced-motion:reduce){.calle-borde,.calle-alerta{animation:none}}
+.calle-quieta .calle-borde{animation:none}
+.calle-quieta .calle-alerta{animation:none}
 
 /* Paint de la firma: en el móvil, toda la pantalla; desde 600 px, un panel centrado */
 .calle-paint{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(252,252,250,.7)}
 .calle-paint-panel{box-sizing:border-box;width:100%;height:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));background:#fff;outline:none}
-@media (min-width:600px){.calle-paint-panel{width:min(420px,92vw);height:auto;max-height:94vh;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta)}.calle-cuaderno .calle-paint-panel{width:min(680px,92vw)}}
+@media (min-width:600px){.calle-paint-panel{width:min(420px,92vw);height:auto;max-height:94vh;border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta)}}
 .calle-paint h2{margin:0;font-size:18px;text-transform:uppercase;letter-spacing:.04em}
 .calle-paint p{margin:0}
 .calle-paint-lienzo{display:block;box-sizing:border-box;width:min(100%,56vh);aspect-ratio:1;margin:0 auto;background:#f4eedf;border:2px solid var(--tinta);touch-action:none;cursor:crosshair}
@@ -164,29 +177,59 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-paint-herramientas .calle-boton[aria-pressed=true],.calle-paint-usar{background:var(--tinta);color:#fff}
 .calle-paint-grosor{display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.06em}
 .calle-paint-grosor input{flex:1;accent-color:var(--tinta)}
-.calle-cuaderno{z-index:15}
-.calle-cuaderno-cabeza{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.calle-cuaderno-hojas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.calle-cuaderno-hojas button{min-height:44px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;gap:4px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;cursor:pointer}
-.calle-cuaderno-hojas button[aria-selected=true]{background:var(--tinta);color:#fff}
-.calle-cuaderno-hojas button:disabled{border-style:dashed;opacity:.6;cursor:default}
-.calle-cuaderno-hoja{position:relative;width:min(100%,64vh);aspect-ratio:4/3;margin:0 auto;box-sizing:border-box;border:2px solid var(--tinta);background:#fff;flex:none}
+/* Dibujar en el cuaderno: el papel es de la escena; aquí, la tinta ajustada a él y los mandos, alrededor del bloc (--izq, --der, --arr y --aba: sus bordes). */
+.calle-cuaderno{position:fixed;inset:0;z-index:15;overflow:hidden;outline:none;font-size:14px;color:#16151c}
+.calle-cuaderno-hoja{position:absolute;left:0;top:0;transform-origin:0 0}
 .calle-cuaderno-hoja canvas{position:absolute;inset:0;width:100%;height:100%}
 .calle-cuaderno-hoja canvas+canvas{touch-action:none;cursor:crosshair}
-.calle-paint .calle-cuaderno-falta{font-weight:700}
-.calle-cuaderno-mandos{display:flex;flex-wrap:wrap;gap:10px}
-.calle-paint .calle-cuaderno-crew{font-size:12px}
-/* En la calle, primero se sienta y luego sube la hoja; donde cabe, a su derecha, para que se le vea. */
-.calle-cuaderno-sentado{animation:calle-velo .25s .4s both}
-.calle-cuaderno-sentado .calle-paint-panel{animation:calle-hoja .3s .4s cubic-bezier(.2,.8,.3,1) both}
-/* Lo de debajo asomaría por el lado donde se le ve sentado. */
-.calle:has(.calle-cuaderno-sentado) :is(.calle-menu,.calle-aviso,.calle-pista){visibility:hidden}
-@keyframes calle-velo{from{opacity:0}}
-@keyframes calle-hoja{from{transform:translateY(40vh)}}
-@media (min-width:1100px) and (min-height:481px){.calle-cuaderno-sentado{justify-content:flex-end;padding-right:3vw;background:linear-gradient(90deg,rgba(252,252,250,0) 25%,rgba(252,252,250,.7) 50%)}}
-@media (prefers-reduced-motion:reduce){.calle-cuaderno-sentado,.calle-cuaderno-sentado .calle-paint-panel{animation:none}}
+.calle-cuaderno :is(.calle-cuaderno-colores,.calle-cuaderno-mandos){transition:opacity .15s}
+.calle-cuaderno:is(.calle-cuaderno-llegando,.calle-cuaderno-pasando) .calle-cuaderno-hoja{visibility:hidden}
+.calle-cuaderno-llegando :is(.calle-cuaderno-colores,.calle-cuaderno-mandos){opacity:0;pointer-events:none}
+.calle-cuaderno .calle-boton,.calle-cuaderno-puntas button,.calle-cuaderno-colores button{border:3px solid #16151c;color:#16151c;box-shadow:3px 3px 0 #16151c;cursor:pointer}
+.calle-cuaderno .calle-boton{min-height:44px;padding:0 14px;font-size:13px;white-space:nowrap}
+.calle-cuaderno .calle-boton:disabled{opacity:1;background:#e9eaf0;color:#6b6a72;border-color:#6b6a72;box-shadow:none;cursor:default}
+.calle-cuaderno .calle-cuaderno-si{background:#d3122c;color:#fff}
+.calle-cuaderno-colores{position:absolute;left:calc(var(--der) + 22px);top:calc((var(--arr) + var(--aba))/2);transform:translateY(-50%);display:flex;flex-direction:column;gap:12px}
+.calle-cuaderno-colores button{box-sizing:border-box;width:48px;height:48px;padding:0;border-radius:50%;transition:transform .12s}
+.calle-cuaderno-colores button[aria-pressed=true]{transform:translate(-6px) scale(1.12);box-shadow:0 0 0 3px #fcfcfa,0 0 0 6px #16151c}
+.calle-cuaderno-mandos{position:absolute;left:calc((var(--izq) + var(--der))/2);top:calc(var(--aba) + 34px);transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:12px;width:max-content;max-width:calc(100vw - 24px)}
+.calle-cuaderno-falta{margin:0;padding:5px 10px;background:#ffd23f;border:2px solid #16151c;font-weight:800;line-height:1.3}
+.calle-cuaderno-puntas{display:flex;gap:8px}
+.calle-cuaderno-puntas button{box-sizing:border-box;width:46px;height:46px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#fff}
+.calle-cuaderno-puntas i{border-radius:50%;background:currentColor}
+.calle-cuaderno-puntas button[aria-pressed=true]{background:#16151c;color:#fff}
+.calle-cuaderno-cerrar{position:absolute;right:max(16px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top))}
+.calle-cuaderno-esquina{position:absolute;width:84px;height:84px;margin:-76px 0 0 -8px;padding:0;border:0;background:none;clip-path:polygon(0 0,100% 100%,0 100%);cursor:pointer}
+.calle-cuaderno-siguiente{margin-left:-76px;clip-path:polygon(100% 0,100% 100%,0 100%)}
+.calle-cuaderno-esquina:hover{background:rgba(255,210,63,.55)}
+.calle-cuaderno :focus-visible{outline:3px solid #1f3fae;outline-offset:3px}
+.calle-cuaderno-esquina:focus-visible{outline:none;background:#ffd23f}
+@media (max-width:699px) and (min-height:481px){
+.calle-cuaderno-colores{left:auto;right:10px;gap:9px}
+.calle-cuaderno-colores button{width:44px;height:44px}
+.calle-cuaderno-colores button[aria-pressed=true]{transform:scale(1.08)}
+.calle-cuaderno-mandos{left:50%;flex-wrap:wrap;top:max(calc(var(--aba) + 18px),calc((var(--arr) + var(--aba))/2 + 226px))}
+.calle-cuaderno-falta{flex:0 1 auto}
+.calle-cuaderno-esquina{width:60px;height:60px;margin:-54px 0 0 -6px}
+.calle-cuaderno-siguiente{margin-left:-54px}
+}
+@media (max-height:480px){
+.calle-cuaderno-colores{display:grid;grid-template-columns:44px 44px;gap:10px;left:auto;right:12px;top:58%}
+.calle-cuaderno-colores button{width:44px;height:44px}
+.calle-cuaderno-colores button[aria-pressed=true]{transform:scale(1.06)}
+.calle-cuaderno-mandos{left:max(10px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);flex-direction:column;align-items:flex-start;gap:10px;width:140px}
+.calle-cuaderno-puntas{gap:5px}
+.calle-cuaderno-puntas button{width:43px;height:43px}
+.calle-cuaderno-falta{font-size:12px}
+.calle-cuaderno-esquina{width:64px;height:64px;margin:-58px 0 0 -6px}
+.calle-cuaderno-siguiente{margin-left:-58px}
+}
+@media (prefers-reduced-motion:reduce){.calle-cuaderno-colores,.calle-cuaderno-mandos,.calle-cuaderno-colores button{transition:none}}
+.calle-quieta .calle-cuaderno-colores{transition:none}
+.calle-quieta .calle-cuaderno-mandos{transition:none}
+.calle-quieta .calle-cuaderno-colores button{transition:none}
+.calle-libro-cabeza{display:flex;align-items:center;justify-content:space-between;gap:10px}
 /* Con el móvil tumbado, los mandos al lado de la hoja: debajo quedarían fuera. */
-@media (max-height:480px){.calle-cuaderno .calle-paint-panel{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto auto auto 1fr;gap:8px 14px;width:min(800px,96vw);padding-top:8px;padding-bottom:8px}.calle-cuaderno-cabeza,.calle-cuaderno-hojas{grid-column:1/-1}.calle-cuaderno-hoja{grid-column:1;grid-row:3/7;width:min(46vw,74vh)}.calle-cuaderno .calle-paint-panel>:nth-child(n+4){grid-column:2}}
 .calle-paint-acciones{display:flex;justify-content:space-between;gap:8px;margin-top:auto}
 .calle-sonido{pointer-events:auto;gap:6px;padding:0 10px;margin-left:auto}
 .calle-sonido[aria-pressed=false]{background:var(--tinta);color:#fff}
@@ -207,6 +250,8 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @keyframes lata-agita{0%,50%,100%{transform:rotate(0)}25%,75%{transform:rotate(-24deg) translateY(-3px)}}
 @keyframes lata-cambia{0%{transform:translateY(9px)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.calle-crear-lata,.calle-crear-lata g{animation:none}}
+.calle-quieta .calle-crear-lata{animation:none}
+.calle-quieta .calle-crear-lata g{animation:none}
 /* El minimapa: arriba a la izquierda, que abajo están el joystick o las teclas. Solo el círculo recoge toques, y abre el mapa ampliado. */
 .calle-mapa{--lado:132px;position:absolute;z-index:3;left:max(12px,env(safe-area-inset-left));top:calc(66px + env(safe-area-inset-top));width:var(--lado);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none}
 .calle-escritorio .calle-mapa{--lado:168px;top:16px;left:16px}
@@ -349,3 +394,92 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-menu-aspecto{display:flex;flex-direction:column;gap:8px}
 .calle-menu-aspecto label{display:flex;flex-direction:column;gap:4px;font-size:12px}
 .calle-menu-aspecto select:disabled{opacity:.55}
+
+/* El cuaderno: cerrado es el menú y la pausa; abierto, un libro. Todo su aspecto está en este bloque: la lógica no depende de nada de aquí. */
+.calle-libro-cerrado{--ancho:min(40vw,340px);position:absolute;inset:0;z-index:9;pointer-events:none;color:#16151c}
+.calle-libro-en-calle{z-index:14;pointer-events:auto;background:rgba(31,63,174,.2)}
+.calle-libro-tapa{position:absolute;right:28px;bottom:44px;box-sizing:border-box;width:var(--ancho);max-height:calc(100% - 140px);overflow:auto;display:flex;flex-direction:column;gap:12px;padding:24px 20px 16px 46px;background:linear-gradient(90deg,#16151c 0 24px,#fcfcfa 24px 27px,#d3122c 27px);border:3px solid #16151c;border-radius:4px 10px 10px 4px;box-shadow:4px 4px 0 #fcfcfa,6px 6px 0 #16151c,10px 10px 0 #a00d21,12px 12px 0 #16151c;pointer-events:auto}
+.calle-libro-abrible{cursor:pointer}
+.calle-libro-tapa .calle-libro-pagina{flex:none;padding:0 12px 12px;background:#fcfcfa;border:3px solid #16151c}
+.calle-libro-tapa .calle-libro-pagina :is(.calle-menu-cuenta,.calle-menu-apodo){border-top:0}
+/* Abierto, la tapa sigue en su sitio sin verse: de ahí sale el libro y ahí vuelve. */
+.calle-libro-oculto .calle-libro-tapa{opacity:0;pointer-events:none}
+.calle-libro-tapa h1,.calle-libro-cubierta b{margin:0;padding:8px 10px;align-self:flex-start;background:#fcfcfa;border:3px solid #16151c;font:800 26px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.02em;text-transform:uppercase;color:#d3122c}
+.calle-libro-tapa h1 i,.calle-libro-cubierta i{font-style:normal;color:#16151c}
+.calle-libro-pausa{align-self:flex-start;margin:0;padding:3px 8px;background:#ffd23f;border:2px solid #16151c;text-transform:uppercase;letter-spacing:.06em}
+:is(.calle-libro-tapa,.calle-libro-pagina) .calle-boton{justify-content:space-between;min-height:46px;font-size:14px;text-align:left;border-color:#16151c;color:#16151c;box-shadow:3px 3px 0 #16151c}
+:is(.calle-libro-tapa,.calle-libro-pagina) .calle-boton.calle-libro-jugar{background:#ffd23f;font-size:16px}
+.calle-libro-pagina .calle-boton:disabled{opacity:.55;box-shadow:none;cursor:default}
+.calle-libro-pagina .calle-boton[aria-expanded=true]{background:#16151c;color:#fff}
+.calle-libro-pagina .calle-boton span{padding:1px 6px;border:2px solid currentColor;font-size:10px}
+.calle-libro-pagina .calle-boton .calle-crew-chapa{border-width:3px;font-size:12px}
+.calle-libro-tapa .calle-boton[aria-disabled=true]{background:#d9d6cd;color:#55535c;box-shadow:none}
+.calle-libro-calabozo{margin:0;padding:6px 8px;background:#ffd23f;border:2px solid #16151c;font-weight:700;grid-column:1/-1}
+.calle-libro-nota{margin:-4px 0 0;color:#fff;font-size:12px;line-height:1.4}
+.calle-libro-cuenta{min-height:44px;padding:0;border:0;background:none;color:#fff;font:inherit;font-size:13px;text-align:left;text-decoration:underline;cursor:pointer}
+.calle-libro-pie{margin:0;color:#fff;font-size:11px}
+.calle-libro-pie a{color:inherit;display:inline-block;padding:4px 0}
+.calle-libro-tapa :focus-visible{outline:3px solid #fff;outline-offset:2px}
+/* La tapa deja sitio a las teclas, la pista y los créditos. */
+.calle-aire:has(.calle-libro-cerrado) :is(.calle-teclas,.calle-pista){right:calc(min(40vw,340px) + 56px)}
+
+.calle-libro{background:none;--tinta:#16151c;color:#16151c}
+.calle-libro::before{content:'';position:absolute;inset:0;background:rgba(252,252,250,.45)}
+.calle-libro-cuerpo{position:relative;width:100%;height:100%;transform-origin:0 0}
+.calle-libro .calle-libro-cuerpo .calle-paint-panel{width:100%;border-left:20px solid #16151c}
+.calle-libro-pestanas{display:flex;flex-wrap:wrap;gap:4px}
+.calle-libro-pestanas button{min-height:44px;padding:0 10px;border:0;border-bottom:4px solid transparent;background:none;color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.calle-libro-pestanas button[aria-selected=true]{border-bottom-color:#d3122c;font-weight:800}
+.calle-libro-pagina{grid-column:1/-1;display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:1.4}
+.calle-libro-pagina .calle-menu-cuenta>*{flex:none}
+.calle-libro-obra{display:flex;flex-direction:column;gap:12px}
+.calle-libro-obra summary{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-size:16px;font-weight:800}
+.calle-libro-obra summary b{padding:6px 10px;background:#ffd23f;border:2px solid #16151c}
+.calle-libro-obra summary::after{content:'▾';margin-left:auto}
+.calle-libro-obra [open] summary::after{content:'▴'}
+.calle-libro-obra ol{margin:8px 0;padding:0 0 0 28px;line-height:1.8}
+.calle-libro-obra .calle-hecha{text-decoration:line-through;opacity:.6}
+.calle-libro-obra .calle-toca{font-weight:800}
+.calle-libro-interruptor{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.calle-libro-interruptor input{width:22px;height:22px;margin:0;accent-color:#16151c}
+.calle-libro-interruptor small{display:block;font-size:12px}
+@media (min-width:600px){.calle-libro-cuerpo{width:min(700px,92vw);height:min(790px,94vh)}.calle-libro .calle-libro-cuerpo .calle-paint-panel{height:100%;max-height:none}}
+/* Sentado en la calle: el libro a la derecha, donde cabe, para que se le vea. */
+.calle:has(.calle-libro,.calle-cuaderno) :is(.calle-aviso,.calle-pista){visibility:hidden}
+.calle:has(.calle-cuaderno) .calle-barra{visibility:hidden}
+.calle:has(.calle-libro-en-calle) .calle-pista{visibility:hidden}
+@media (max-width:599px){
+.calle-libro-cerrado{--ancho:calc(100vw - 40px)}
+.calle-libro-tapa{right:22px;bottom:calc(46px + env(safe-area-inset-bottom));gap:8px;padding:12px 14px 6px 38px;max-height:calc(100% - 100px)}
+.calle-libro-tapa h1{font-size:20px;padding:5px 8px}
+.calle-aire:has(.calle-libro-cerrado) .calle-pista{display:none}
+.calle-libro .calle-libro-cuerpo .calle-paint-panel{border-left-width:10px}
+}
+/* Con el móvil tumbado, en dos columnas: baja y entera. */
+@media (max-height:480px){
+.calle-libro-cerrado{--ancho:min(58vw,480px)}
+.calle-libro-tapa{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:8px 12px;padding:12px 14px 6px 40px;max-height:calc(100% - 60px)}
+.calle-libro-tapa h1{font-size:20px;padding:5px 8px;justify-self:start}
+.calle-libro-tapa .calle-libro-pausa{justify-self:start;align-self:center}
+.calle-libro-tapa .calle-boton{padding:0 10px;font-size:13px}
+.calle-libro-tapa .calle-libro-nota,.calle-libro-tapa .calle-libro-pie{grid-column:1/-1;margin:0}
+.calle-libro-tapa h1:not(:has(+.calle-libro-pausa)){grid-column:1/-1}
+.calle-aire:has(.calle-libro-cerrado) :is(.calle-teclas,.calle-pista){right:calc(min(58vw,480px) + 48px)}
+}
+/* La apertura: el libro crece desde el sitio de la tapa mientras la tapa gira sobre el lomo. Sin clase de paso no hay animación: así va con «reducir movimiento». */
+.calle-libro-abriendose,.calle-libro-cerrandose{overflow:hidden}
+.calle-libro-abriendose .calle-libro-cuerpo{pointer-events:none}
+.calle-libro-abriendose::before{animation:calle-libro-velo var(--abre) both}
+.calle-libro-cerrandose::before{animation:calle-libro-velo var(--abre) reverse both}
+.calle-libro-abriendose .calle-libro-cuerpo{animation:calle-libro-crece var(--abre) cubic-bezier(.3,.7,.3,1) both}
+.calle-libro-cerrandose .calle-libro-cuerpo{animation:calle-libro-crece var(--abre) cubic-bezier(.7,0,.7,.3) reverse both}
+.calle-libro-cubierta,.calle-libro-vuelta{position:absolute;inset:0;transform-origin:0 50%;pointer-events:none}
+.calle-libro-cubierta{display:flex;align-items:flex-start;padding:8% 8% 8% 14%;box-sizing:border-box;background:#d3122c;border:3px solid #16151c;border-left-width:20px}
+.calle-libro-cubierta b{font-size:clamp(24px,7vw,52px);white-space:nowrap}
+.calle-libro-abriendose .calle-libro-cubierta{animation:calle-libro-gira var(--abre) ease-in-out both}
+.calle-libro-cerrandose .calle-libro-cubierta{animation:calle-libro-gira var(--abre) ease-in-out reverse both}
+.calle-libro-vuelta{left:20px;background:linear-gradient(90deg,#d9d6cd,#fff 30%);border:2px solid #16151c;animation:calle-libro-gira var(--pasa) ease-in both}
+.calle-libro-atras{animation-direction:reverse;animation-timing-function:ease-out}
+@keyframes calle-libro-velo{from{opacity:0}}
+@keyframes calle-libro-crece{from{transform:translate(var(--x),var(--y)) scale(var(--sx),var(--sy))}}
+@keyframes calle-libro-gira{from{transform:perspective(1800px) rotateY(0)}80%{opacity:1}to{transform:perspective(1800px) rotateY(-150deg);opacity:0}}

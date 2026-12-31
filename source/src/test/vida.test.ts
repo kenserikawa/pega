@@ -220,17 +220,21 @@ test('Vida: si el fichero no llega, lo dice en la consola, una vez; si llega, no
  } finally { console.warn = antes; }
 });
 
-test('Vida: en el navegador, la textura son los pictogramas, dibujados al arrancar en un lienzo de 256 × 256 (no se descarga ninguna imagen)', () => {
+test('Vida: en el navegador, la textura son los pictogramas, dibujados al arrancar en un lienzo de 256 × 256 y guardados como píxeles (si el navegador vacía el lienzo, los árboles no salen negros)', () => {
  const llamadas = new Set<string>();
- const lapiz = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? () => { llamadas.add(k); } : undefined), set: () => true });
+ const pixeles = new Uint8ClampedArray(256 * 256 * 4).fill(255);
+ const lapiz = new Proxy({}, { get: (_, k) => (k === 'getImageData' ? () => ({ data: pixeles, width: 256, height: 256 }) : typeof k === 'string' ? () => { llamadas.add(k); } : undefined), set: () => true });
  const lienzo = { width: 0, height: 0, getContext: (tipo: string) => (tipo === '2d' ? lapiz : null) };
  const mundo = globalThis as { document?: unknown };
  mundo.document = { baseURI: 'http://prueba/', createElement: (que: string) => { assert.equal(que, 'canvas'); return lienzo; } };
  try {
   const { vida } = montar(buena);
-  const mapa = ((vida.pruebas[0] as THREE.Mesh).material as THREE.MeshToonMaterial).map as THREE.CanvasTexture;
-  assert.ok(mapa.isCanvasTexture);
-  assert.equal(mapa.image, lienzo);
+  const mapa = ((vida.pruebas[0] as THREE.Mesh).material as THREE.MeshToonMaterial).map as THREE.DataTexture;
+  assert.ok(mapa.isDataTexture, 'no depende del lienzo');
+  assert.deepEqual([mapa.image.width, mapa.image.height, mapa.image.data!.length], [256, 256, 256 * 256 * 4]);
+  assert.equal(mapa.image.data![0], 255);
+  assert.equal(mapa.flipY, true, 'la primera fila es la de arriba, como en un lienzo');
+  assert.ok(mapa.generateMipmaps);
   assert.deepEqual([lienzo.width, lienzo.height], [256, 256]);
   assert.equal(mapa.colorSpace, THREE.SRGBColorSpace, 'los colores del dibujo son los de la paleta');
   for (const k of ['fillRect', 'strokeRect', 'stroke', 'fill']) assert.ok(llamadas.has(k), k);

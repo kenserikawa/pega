@@ -10,6 +10,8 @@ export const AJUSTES = {
   * semáforos, gente y sonido parados); como con el mapa, en una partida con más gente no debe pararlo.
   */
  menu: { cruce: 1071, paraElTiempo: true },
+ /** El panel de la obra y los ajustes: lo que tarda en abrirse o cerrarse y en pasar de página (ms); y si desde la pausa se puede volver al mapa. */
+ libro: { abre: 350, pasa: 250, mapaDesdeLaPausa: true },
  /**
   * La obra: el objetivo en local. Una pieza en cada calle de una lista, en orden; la primera obra tiene `primera` calles y las siguientes, `calles`.
   * Una pieza cuenta si lleva `metros` de trazo como poco y su pared está a `cerca` m o menos del borde de la calle que toca.
@@ -21,8 +23,8 @@ export const AJUSTES = {
   * Una hoja vale con `metros` de trazo, si ocupa `ocupa` de los cuadraditos y no pasa de `trazos` ni de `bytes`.
   */
  boceto: { celda: 30, columnas: 67, filas: 50, margen: 2, perdon: 0.1, resta: 0.5, termina: 0.8, metros: 4, ocupa: 0.05, trazos: 120, bytes: 24_576 },
- /** El cuaderno: cuántas hojas (la primera, reservada para la pieza de la crew) y si para el tiempo mientras se dibuja (solo en local). */
- cuaderno: { hojas: 4, paraElTiempo: true },
+ /** El cuaderno: cuántas hojas (la primera, reservada para la pieza de la crew), lo que tarda en pasarse una (s) y si para el tiempo mientras se dibuja (solo en local). */
+ cuaderno: { hojas: 4, pasa: 0.6, paraElTiempo: true },
  /** Las piezas a medias: a los `caduca` segundos de juego sin tocarlas las limpian (algo más del doble de cruzar el barrio en bici); en los últimos `avisa` parpadean. `tope`: a la vez. `seVe`: a cuántos metros se ve su boceto. */
  pendientes: { caduca: 600, avisa: 120, tope: 20, seVe: 12 },
  /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
@@ -251,6 +253,10 @@ export const AJUSTES = {
   * `lata`: entre cuántos metros queda la que te espera al salir de comisaría. El `rotulo`, en metros, con el centro a `y`.
   */
  sedes: { lejos: 60, latas: { comisaria: 0, hospital: 1 }, cojera: 10, lata: [3, 8] as [number, number], rotulo: { ancho: 2.4, alto: 0.5, y: 3.2 } },
+ /** El calabozo (calabozo.ts): con cuántas `detenciones` en el día, que es el de Madrid, no se vuelve a la calle hasta medianoche. */
+ calabozo: { detenciones: 3 },
+ /** La ficha que se comparte (expediente.ts). `multa`: en euros, siempre la misma. */
+ expediente: { multa: 600 },
  maxTrazos: 300,
  /**
   * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,

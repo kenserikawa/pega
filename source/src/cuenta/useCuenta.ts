@@ -48,9 +48,9 @@ export type MiCuenta = {
  /** Cuánta gente tiene cada crew. */
  crews(): Promise<Record<string, number>>;
  marcador(): Promise<Puesto[]>;
- /** Una pieza más en la racha online, y que te han pillado. No esperan a nada ni fallan. */
+ /** Una pieza más en la racha online, y que se ha perdido (`detenido`: te han cogido). No esperan a nada ni fallan. */
  pieza(): void;
- perdida(): void;
+ perdida(detenido: boolean): void;
  token(): Promise<string | null>;
  /** Su cuaderno y sus piezas a medias; null sin sesión. */
  bocetos: BocetosDeCuenta | null;
@@ -105,7 +105,7 @@ export function useCuenta(): MiCuenta {
  const crews = useCallback(async () => (p ? p.perfiles.crews() : {}), [p]);
  const marcador = useCallback(async () => (p ? p.perfiles.marcador() : []), [p]);
  const pieza = useCallback(() => { void p?.perfiles.pieza().then(r => { if (r) setPerfil(x => x && { ...x, ...r }); }); }, [p]);
- const perdida = useCallback(() => { void p?.perfiles.perdida().then(() => setPerfil(x => x && { ...x, racha: 0 })); }, [p]);
+ const perdida = useCallback((detenido: boolean) => { void p?.perfiles.perdida(detenido).then(() => setPerfil(x => x && { ...x, racha: 0 })); }, [p]);
  const token = useCallback(async () => { try { return await p?.cuenta.token() ?? null; } catch (e) { throw e instanceof Error ? e : new Error('sin red'); } }, [p]);
 
  const id = dentro ? p?.cuenta.id ?? null : null, bocetos = useMemo(() => (p && id ? new BocetosDeCuenta(deCuenta(p.base, id, () => p.cuenta.id)) : null), [p, id]);

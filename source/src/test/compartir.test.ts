@@ -117,9 +117,9 @@ class RelojFalso implements Reloj {
   for (const [id, t] of [...this.tareas]) if (t.cuando <= this.ms) { this.tareas.delete(id); t.f(); }
  }
 }
-function presencia() {
+function presencia(ocupado = () => false) {
  const reloj = new RelojFalso(), c = { si: false, encender() { this.si = true; }, apagar() { this.si = false; } };
- return { reloj, c, p: new Presencia(c, reloj) };
+ return { reloj, c, p: new Presencia(c, reloj, ocupado) };
 }
 test('se conecta a pie de calle y se corta tras 30 s en el aire', () => {
  const { reloj, c, p } = presencia();
@@ -134,11 +134,11 @@ test('se conecta a pie de calle y se corta tras 30 s en el aire', () => {
  p.poner(false, true); reloj.avanza(30);
  assert.equal(c.si, false);
 });
-test('se corta tras 60 s con la pestaña oculta y vuelve al verla', () => {
+test('se corta tras 30 s con la pestaña oculta y vuelve al verla', () => {
  const { reloj, c, p } = presencia();
  p.poner(true, false);
  assert.equal(c.si, false, 'cargada sin verse');
- p.poner(true, true); p.poner(true, false); reloj.avanza(59);
+ p.poner(true, true); p.poner(true, false); reloj.avanza(29);
  assert.equal(c.si, true);
  reloj.avanza(1);
  assert.equal(c.si, false);
@@ -153,6 +153,41 @@ test('en el aire, ocultar la pestaña no alarga los 30 s; y al irse no queda nin
  assert.equal(c.si, false, 'verla desde el aire no conecta');
  p.poner(true, true); p.poner(false, false); p.soltar();
  assert.equal(reloj.vivas, 0);
+});
+test('se corta tras 3 min sin tocar nada y vuelve al primer toque', () => {
+ const { reloj, c, p } = presencia();
+ p.poner(true, true); reloj.avanza(100); p.toca(); reloj.avanza(80); reloj.avanza(99);
+ assert.equal(c.si, true, 'cuenta desde el último toque');
+ reloj.avanza(1);
+ assert.equal(c.si, false);
+ assert.equal(reloj.vivas, 0);
+ p.toca();
+ assert.equal(c.si, true);
+ reloj.avanza(180);
+ assert.equal(c.si, false, 'y vuelve a contar');
+});
+test('sin tocar nada no se corta mientras haya algo a medias', () => {
+ let ocupado = true;
+ const { reloj, c, p } = presencia(() => ocupado);
+ p.poner(true, true); reloj.avanza(180); reloj.avanza(10);
+ assert.equal(c.si, true);
+ ocupado = false; reloj.avanza(10);
+ assert.equal(c.si, false);
+});
+test('un toque en el aire o con la pestaña oculta no conecta', () => {
+ const { reloj, c, p } = presencia();
+ p.poner(true, true); reloj.avanza(180); p.poner(true, false); p.toca();
+ assert.equal(c.si, false);
+ p.poner(false, true); p.toca();
+ assert.equal(c.si, false);
+});
+test('si el navegador congela la página se corta ya, y vuelve al verla', () => {
+ const { reloj, c, p } = presencia();
+ p.poner(true, true); p.poner(true, false); p.congelar();
+ assert.equal(c.si, false);
+ assert.equal(reloj.vivas, 0);
+ p.poner(true, true);
+ assert.equal(c.si, true);
 });
 
 // ——— lo que se dice ———
@@ -169,6 +204,7 @@ test('el indicador dice cuánta gente hay o qué pasa', () => {
  assert.deepEqual(letrero(vista('conectando'), cortada), cortada, 'mientras lo reintenta no parpadea');
  assert.equal(letrero(vista('conectando'), { tipo: 'gente', texto: '3 en la calle' }), null);
  assert.deepEqual(letrero(vista('rechazada'), null), { tipo: 'clave', texto: 'Clave incorrecta' });
+ assert.deepEqual(letrero(vista('en-calabozo'), null), { tipo: 'clave', texto: 'Estás en el calabozo: hoy ya no se vuelve a la calle', corto: 'En el calabozo' });
  assert.deepEqual(letrero(vista('vieja'), null), { tipo: 'vieja', texto: 'Hay una versión nueva: recarga la página', corto: 'Recarga la página' });
 });
 test('una lista que no cambia sigue siendo la misma', () => {

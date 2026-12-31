@@ -57,6 +57,8 @@ Las primeras órdenes no llevaban `--segundos 3000`. Sin él, la herramienta par
 
 Referencia rehecha con `main` `c2fa420` el 30-12 tras la fusión: sale igual, byte a byte (`cmp`), que la de `7cbc2f1`.
 
+Y otra vez con `main` `87f3989` el 31-12, tras la segunda unión: `main`, la rama unida y la referencia anterior dan lo mismo, byte a byte (`cmp`).
+
 ## Etapa 4 · La patrulla con calor (tarea 14)
 
 Con `--calor 0`, `quieto` y `huir` salen iguales byte a byte (`cmp`) que las de `vertical-referencia/`. Desde `source/`, con N de 0 a 4:

@@ -141,7 +141,7 @@ function escena(nivel: number) {
  const e = Object.assign(Object.create(Clase.prototype), {
   zona: Z, mundoHecho: M, patrulla: x, calor: { version: 1, nivel, frio: 30 }, conMotos: null, calleActual: { p: PARED, rumbo: 0, cabeceo: 0 }, jugador: crearJugador(M, PARED, 0), cuerda: null, creacion: null, abajo: false, bici: null,
   latas: 3, castigado: false, ayuda: { rellena: true }, coche: null, motos: [], policias: [], secreta: null, vigilantes: [], porteros: [], guardia: null, caida: 0, alCalor: (c: { nivel: number }) => niveles.push(c.nivel),
-  abrirsePaso: nada, llevarASede: (...q: unknown[]) => sede.push(q[3]),
+  abrirsePaso: nada, llevarASede: (...q: unknown[]) => sede.push(q[4]),
  });
  return { e, x, niveles, sede, pasa: (...s: Suceso[]) => { cola.push(s); e.avanzarPatrulla(DT); } };
 }

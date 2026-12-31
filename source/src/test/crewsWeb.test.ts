@@ -31,22 +31,36 @@ test('perfil: cuánta gente hay en cada una; lo que no se entienda se salta', as
  assert.deepEqual(await base([{ crew: 'zero', gente: 3 }, { crew: 'nada', gente: 9 }, { crew: 'asco', gente: 'x' }]).p.crews(), { zero: 3 });
 });
 
-const M = await componente('calle/Menu.tsx'), C = await componente('calle/Cuaderno.tsx');
+test('perfil: las detenciones y el calabozo vienen en la misma lectura', async () => {
+ const { pedidas, p } = base([{ apodo: 'ana', detenciones_dia: '2026-12-31', detenciones: 3, castigado_hasta: '2026-12-31T23:00:00+00:00' }]);
+ assert.deepEqual((await p.leer())!.calabozo, { dia: '2026-12-31', detenciones: 3, hasta: Date.parse('2027-01-01T00:00:00+01:00') });
+ assert.equal(pedidas.length, 1);
+ assert.match(pedidas[0].ruta, /^perfiles\?select=.*detenciones_dia,detenciones,castigado_hasta$/);
+ for (const mal of [{}, { detenciones_dia: null, detenciones: 0, castigado_hasta: null }, { detenciones_dia: 7, detenciones: -1, castigado_hasta: 'x' }])
+  assert.deepEqual((await base([{ apodo: 'ana', ...mal }]).p.leer())!.calabozo, { dia: null, detenciones: 0, hasta: null });
+});
+test('perfil: al perder la racha se dice si ha sido una detención, en la misma llamada', async () => {
+ const { pedidas, p } = base(null);
+ await p.perdida(true); await p.perdida(false);
+ assert.deepEqual(pedidas, [true, false].map(detenido => ({ method: 'POST', ruta: 'rpc/racha_perdida', cuerpo: { detenido } })));
+});
+
+const M = await componente('calle/Menu.tsx'), C = await componente('calle/Cuaderno.tsx'), L = await componente('calle/Libro.tsx');
 let pedidas = 0;
 const cuenta = (perfil: object | null) => ({ hay: true, lista: true, dentro: !!perfil, id: 'i', perfil: perfil && { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: null, ...perfil }, fallo: false, crews: async () => { pedidas++; return {}; }, marcador: async () => [], entrar() {}, salir() {} });
-const menu = (c: object | null, mas = {}) => M.pintar('Menu', { pausa: false, parado: false, cuenta: c, online: false, alJugar() {}, alCerrar() {}, porEnviar: 0, ...mas });
+const tapa = (c: object | null) => L.pintar('Tapa', { enCalle: true, parado: false, cuenta: c, online: false, porEnviar: 0, alAbrir() {} }), suya = (c: object) => M.pintar('Cuenta', { cuenta: c, porEnviar: 0, alEntrar() {} });
 test('menú: sin crew se pide elegirla, con las cinco y su significado, y no se puede entrar', () => {
- const h = menu(cuenta({}));
+ const h = suya(cuenta({}));
  assert.match(h, /Elige tu crew/);
  for (const c of CREWS) { assert.ok(h.includes(c.siglas)); assert.ok(h.includes(c.significado)); }
- assert.match(h, /id="calle-menu-candado"[^>]*>[^<]*crew/);
+ assert.match(tapa(cuenta({})), /id="calle-menu-candado"[^>]*>[^<]*crew/);
 });
 test('menú: con crew sale «Tu crew» y no la lista; sin sesión, ninguna de las dos, y «Crear grupo» ya no está', () => {
  pedidas = 0;
- const h = menu(cuenta({ crew: 'zero' }));
- assert.match(h, /Tu crew[^]*ZERO/); assert.doesNotMatch(h, /Elige tu crew|calle-menu-candado/);
- for (const x of [menu(cuenta(null)), menu(null)]) assert.doesNotMatch(x, /[Cc]rew/);
- for (const x of [h, menu(null)]) assert.doesNotMatch(x, /Crear grupo/);
+ const h = suya(cuenta({ crew: 'zero' })), t = tapa(cuenta({ crew: 'zero' }));
+ assert.match(h, /Tu crew[^]*ZERO/); assert.doesNotMatch(h + t, /[Ee]lige tu crew|calle-menu-candado/); assert.match(t, /ana · ZERO/);
+ for (const x of [tapa(cuenta(null)), tapa(null), suya(cuenta(null))]) assert.doesNotMatch(x, /[Cc]rew/);
+ for (const x of [h, t, tapa(null)]) assert.doesNotMatch(x, /Crear grupo/);
  assert.equal(pedidas, 0, 'cuánta gente hay no se pregunta hasta abrir la lista');
 });
 test('cambiar de crew espera a que salga lo pintado', () => {
@@ -64,11 +78,11 @@ test('cuaderno: online, la primera hoja es la de la crew y con ella se pinta si 
  assert.equal(hojaParaPintar(conCrew(elegirHoja(propia, 2), pieza)), 2);
  assert.equal(hojaParaPintar(conCrew(elegirHoja(elegirHoja(propia, 2), CREW), pieza)), CREW, 'se puede volver a la de la crew');
 });
-test('cuaderno: la hoja de la crew se mira y no se dibuja; en local, dice dónde se usa', () => {
- const ver = (c: object, crew: string | null) => C.pintar('Cuaderno', { cuaderno: c, crew, alCambiar: () => true, alCerrar() {} });
+test('cuaderno: la hoja de la crew se mira y no se dibuja; en local no sale', () => {
+ const ver = (c: object, crew: string | null) => C.pintar('Cuaderno', { cuaderno: c, crew, alCambiar: () => true, vista: null, alHoja() {}, alCerrar() {} });
  const online = ver(conCrew(CUADERNO_NUEVO, pieza), 'ZERO'), local = ver(CUADERNO_NUEVO, null);
- assert.match(online, /Pieza de ZERO/); assert.doesNotMatch(online, /Borrar todo|aria-label="Colores"/);
- assert.match(local, /En el online, la pieza de tu crew/); assert.match(local, /Borrar todo/);
+ assert.match(online, /Pieza de ZERO/); assert.doesNotMatch(online, />Borrar<|aria-label="Colores"/);
+ assert.doesNotMatch(local, /[Cc]rew|Pieza de/); assert.match(local, />Borrar</);
  assert.match(ver(elegirHoja(CUADERNO_NUEVO, CREW), null), /aria-label="Hoja 2, para dibujar"/, 'en local no se abre por la de la crew aunque fuera la última');
 });
 
@@ -112,7 +126,7 @@ test('mapa ampliado: la inicial se corre por su calle para no tapar un nombre; s
 });
 
 test('menú: con sesión y sin crew siguen el marcador, el aspecto y cerrar sesión', () => {
- const h = menu(cuenta({}));
+ const h = suya(cuenta({}));
  for (const x of [/Marcador/, /Aspecto/, /Cerrar sesión/, /Elige tu crew/]) assert.match(h, x);
 });
 test('avisos: al ganar la calle con tu pieza se dice también cómo queda', () => {

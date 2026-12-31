@@ -231,8 +231,6 @@ export const encuadreObjeto = (aspecto: number, metros: number): Encuadre =>
 /** El encuadre de la detención: bajo, para ver a quien está en el suelo y a los dos de pie. */
 export const encuadreSuelo = (aspecto: number): Encuadre & { cabeceo: number } => ({ distancia: aspecto < 1 ? 4.6 : 3.4, lado: 0, altura: 0.75, cabeceo: -24 * GRADO });
 
-/** El encuadre de quien se sienta a dibujar: bajo y cerca. */
-export const encuadreDibujo = (aspecto: number): Encuadre & { cabeceo: number } => ({ distancia: aspecto < 1 ? 2.6 : 2.4, lado: 0, altura: 0.6, cabeceo: -10 * GRADO });
 
 /** Desde qué rumbo mirar a `pies` para que ni una pared ni `estorban` se pongan por medio, girando lo menos posible. */
 export function rumboDespejado(m: Mundo, pies: Vec, rumbo: number, estorban: readonly (readonly [number, number])[], e: Encuadre, cabeceo: number): number {
@@ -243,6 +241,25 @@ export function rumboDespejado(m: Mundo, pies: Vec, rumbo: number, estorban: rea
   const hueco = Math.min(1.05, ...estorban.map(q => { const a = Math.atan2(q[0] - pies[0], q[1] - pies[2]) - r - Math.PI; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }));
   const n = camaraDetras(m, pies, r, cabeceo, e).distancia * 1.5 + hueco * 4 - Math.abs(giro) * 0.3;
   if (n > nota) { nota = n; mejor = r; }
+ }
+ return mejor;
+}
+
+const TRES_CUARTOS = 45 * GRADO;
+
+/**
+ * Hacia dónde mira la cámara al centrarse sola: hacia el `frente` del muñeco. Con la espalda tan pegada a una pared que detrás no
+ * cabe, en tres cuartos, y más de lado solo si así tampoco. Entre los dos lados, el que gira menos y, si dan igual, el más cercano a `ahora`.
+ */
+export function rumboDeFrente(m: Mundo, pies: Vec, frente: number, ahora: number, e: Encuadre): number {
+ const sitio = (r: number) => camaraDetras(m, pies, r, 0, { ...e, lado: ladoLibre(m, pies, r, 0, e) }).distancia;
+ let mejor = frente, d = sitio(frente);
+ if (d >= SITIO_DETRAS) return frente;
+ const lados = giro(frente + TRES_CUARTOS, ahora) <= giro(frente - TRES_CUARTOS, ahora) ? [1, -1] : [-1, 1];
+ for (let g = TRES_CUARTOS; g <= Math.PI / 2 + 1e-9; g += CADA) for (const l of lados) {
+  const r = frente + l * g, suyo = sitio(r);
+  if (suyo >= SITIO_DETRAS) return r;
+  if (suyo > d + 1e-6) { mejor = r; d = suyo; }
  }
  return mejor;
 }
