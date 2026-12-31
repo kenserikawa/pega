@@ -1812,7 +1812,7 @@ test('Recargar: subiendo se sigue al pie, cayendo en el suelo de debajo y colgad
  const sigue = (g: { p: Punto; y?: number }) => { const y = dondeSeguir(w, g.p, g.y); assert.ok(libre(w, g.p, true, y ?? alturaSuelo(w, g.p)), `${g.p} ${y}`); return y; };
  const enPie = { p: e.pie, y: BASE + 9, estado: 'suelo' as const };
  assert.equal(sigue(dondeGuardar(w, enPie, { subida: { e, sube: true, t: 5 } })), undefined);
- // Cayendo pegado a la fachada: abajo se aparta de ella lo justo.
+ // Cayendo pegado a la fachada: abajo se aparta de ella lo justo. Nueve metros no matan; la caída mortal se guarda como hospital (cogidoColgado.test.ts).
  const cae = dondeGuardar(w, { p: enTramo(t, 2, 0.1), y: BASE + 9, estado: 'aire' });
  assert.equal(sigue(cae), undefined);
  assert.ok(Math.hypot(cae.p[0] - enTramo(t, 2, 0.1)[0], cae.p[1] - enTramo(t, 2, 0.1)[1]) < 1);

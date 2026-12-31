@@ -2976,7 +2976,8 @@ export class Escena {
   const avisan = this.transeuntes?.gente.some(x => x.animo === 'llama') || (this.abajo && (!!this.chivatazo || !!g?.avisado));
   return {
    ...comun, p: llega?.p ?? en.p, ...(!llega && !a && !r && en.y !== undefined && { y: en.y }), rumbo: llega?.rumbo ?? rumbo, abajo: this.abajo && !llega,
-   estado: a?.muere ? 'hospital' : r && !llega ? r.puerta?.sede.tipo ?? 'comisaria' : perseguido ? 'cogido' : 'libre',
+   // Cayendo a matarse ya está perdido: guardarlo como libre dejaría que recargar librara.
+   estado: a?.muere || caidaMortalEnCurso(this.aqui(), this.jugador) ? 'hospital' : r && !llega ? r.puerta?.sede.tipo ?? 'comisaria' : perseguido ? 'cogido' : 'libre',
    cojera: a ? AJUSTES.atropello.cojera : this.cojera, stamina: this.stamina.valor, llamando: avisan ? [this.lugarDelito[0], this.lugarDelito[1]] : null,
   };
  }
