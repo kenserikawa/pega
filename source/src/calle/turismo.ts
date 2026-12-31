@@ -22,17 +22,17 @@ const { rodar: R } = AJUSTES.trafico;
  * Una silueta, de lado: (hacia delante, hacia arriba). `carroceria` y `cabina` son las formas con las que golpea (TURISMO en atropello.ts);
  * `lunas`, los huecos de los lados de la cabina, y `tapas`, los cristales que no dejan ver dentro (los de atrás de la furgoneta).
  */
-type Silueta = { nombre: string; carroceria: Perfil; cabina: Perfil; ancho: number; lunas: Perfil[]; faros: number; freno: number; conductor: V3; ropa: string; pelo: string; extra: (a: number) => [THREE.BufferGeometry, string][] };
+type Silueta = { nombre: string; carroceria: Perfil; cabina: Perfil; ancho: number; lunas: Perfil[]; faros: number; freno: number; extra: (a: number) => [THREE.BufferGeometry, string][] };
 export const SILUETAS: readonly Silueta[] = [
  {
-  nombre: 'turismo', ancho: 0.72, faros: 0.58, freno: 0.72, conductor: [0.34, 0, -0.12], ropa: CANTO, pelo: CRISTAL,
+  nombre: 'turismo', ancho: 0.72, faros: 0.58, freno: 0.72,
   carroceria: [[2.15, 0.3], [2.15, 0.5], [1.98, 0.72], [0.9, 0.92], [-1.95, 0.96], [-2.15, 0.7], [-2.15, 0.3]],
   cabina: [[1, 0.88], [0.2, 1.4], [-1.05, 1.43], [-1.75, 0.9]],
   lunas: [[[0.74, 0.96], [0.14, 1.34], [-0.4, 1.35], [-0.4, 0.96]], [[-0.5, 0.96], [-0.5, 1.35], [-1, 1.36], [-1.48, 0.98]]],
   extra: () => [],
  },
  {
-  nombre: 'furgoneta', ancho: 0.8, faros: 0.66, freno: 0.8, conductor: [0.38, 0.16, 0.5], ropa: '#ffffff', pelo: CIELO,
+  nombre: 'furgoneta', ancho: 0.8, faros: 0.66, freno: 0.8,
   carroceria: [[2.15, 0.3], [2.15, 0.62], [2.02, 0.9], [1.5, 1.0], [-2.15, 1.0], [-2.15, 0.3]],
   cabina: [[1.52, 0.96], [0.95, 1.82], [-2.08, 1.82], [-2.13, 0.96]],
   lunas: [[[1.26, 1.06], [0.86, 1.68], [0.22, 1.68], [0.22, 1.06]]],
@@ -86,26 +86,19 @@ function unir(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 const GROSOR = 0.05; // m de chapa en los lados y el techo de la cabina
-/** `conducido`: con alguien al volante. */
-export function crearSilueta(s: Silueta, conducido = true) {
- const a = s.ancho, [cx, cy, cz] = s.conductor, techo = s.cabina.slice(1, -1), alto = Math.max(...s.cabina.map(p => p[1]));
+/** Dentro no va nadie ni se ve nada: las lunas son opacas, de tinta. */
+export function crearSilueta(s: Silueta) {
+ const a = s.ancho, techo = s.cabina.slice(1, -1), alto = Math.max(...s.cabina.map(p => p[1]));
  // La cabina, hueca: dos costados con sus ventanillas y el techo. Por delante y por detrás queda abierta: son el parabrisas y la luneta.
  const costados = [-1, 1].map(l => extruir(s.cabina, l > 0 ? a : -a + GROSOR, { huecos: s.lunas, desde: l > 0 ? a - GROSOR : -a }));
  const tapa = extruir([...techo, ...techo.map(([z, y]): [number, number] => [z, y - GROSOR]).reverse()], a);
- const cabeza: V3 = [cx, 1.2 + cy, cz];
  return {
   chapa: unir([extruir(s.carroceria, 0.9, { pasos: true }), ...costados, tapa]),
   detalle: unirColor([
-   // El fondo de la cabina, de la tinta de las lunas de siempre, y quien conduce: se le ve por el parabrisas y por su ventanilla.
+   // El fondo de la cabina, de la tinta de las lunas de siempre: no deja ver a nadie dentro.
    [delReves(extruir(encoger(s.cabina, 0.02), a - GROSOR)), TINTA],
    // El suelo de la cabina, sobre la chapa de la caja: que por las lunas no asome el color del coche.
    [caja(2 * (a - GROSOR), 0.01, s.cabina[0][0] - s.cabina[s.cabina.length - 1][0] - 0.16, [0, Math.max(...s.carroceria.map(p => p[1])) + 0.012, (s.cabina[0][0] + s.cabina[s.cabina.length - 1][0]) / 2]), TINTA],
-   ...(conducido ? [
-   [new THREE.CapsuleGeometry(0.15, 0.2, 3, 10).scale(0.8, 1, 1.25).translate(cx, 0.94 + cy, cz - 0.02), s.ropa],
-   [new THREE.SphereGeometry(0.105, 12, 8).translate(...cabeza), '#e3bd9c'],
-   [new THREE.SphereGeometry(0.11, 12, 6, 0, 2 * Math.PI, 0, Math.PI * 0.5).rotateX(-0.5).translate(cabeza[0], cabeza[1] + 0.012, cabeza[2] - 0.006), s.pelo],
-   ] as [THREE.BufferGeometry, string][] : []),
-   [new THREE.TorusGeometry(0.15, 0.018, 6, 14).rotateX(-0.45).translate(cx, 1.0 + cy, cz + 0.36), CRISTAL],
    [caja(1.1, 0.1, 0.03, [0, 0.42, 2.15]), TINTA],
    ...[-0.68, 0.68].map((x): [THREE.BufferGeometry, string] => [caja(0.32, 0.13, 0.05, [x, s.faros, 2.1]), FARO]),
    ...s.extra(a),

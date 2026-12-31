@@ -70,7 +70,7 @@ export class Coche {
   this.grupo.name = 'patrulla';
   this.grupo.add(this.caja);
   // Mira hacia +z, con el suelo en y = 0. Es el turismo del tráfico, sin quien lo conduce: los dos agentes van aparte, porque se bajan.
-  const s = crearSilueta({ ...SILUETAS[0], extra }, false);
+  const s = crearSilueta({ ...SILUETAS[0], extra });
   this.pieza('cuerpo', s.chapa, this.blanco, [0, 0, 0]);
   this.pieza('detalle', s.detalle, this.plano, [0, 0, 0]);
   this.pieza('freno', s.freno, this.freno, [0, 0, 0]);
