@@ -368,6 +368,13 @@ export function centrar(c: number, desde: number, hasta: number, visible: number
  return hasta - desde <= visible ? (desde + hasta) / 2 : Math.max(desde + visible / 2, Math.min(hasta - visible / 2, c));
 }
 
+const HOLGURA = 0.4; // de la pantalla: lo que se puede arrastrar más allá de cada borde del barrio
+
+/** Dónde queda el centro de la vista en un eje: hasta un trozo de pantalla más allá del barrio. Si cabe entero, centrado hasta que se arrastra. */
+export function encajarVista(c: number, desde: number, hasta: number, visible: number, arrastrado: boolean): number {
+ return !arrastrado && hasta - desde <= visible ? (desde + hasta) / 2 : centrar(c, desde - HOLGURA * visible, hasta + HOLGURA * visible, visible);
+}
+
 /** El barrio a pantalla completa, con el norte arriba y los nombres de las calles. Se dibuja al abrirlo, al arrastrarlo y al cambiar de tamaño. */
 export class MapaGrande {
  private lienzo: HTMLCanvasElement;
@@ -393,7 +400,8 @@ export class MapaGrande {
   return true;
  }
 
- arrastrar(dx: number, dy: number) { if (this.k) this.centro = [this.centro[0] - dx / this.k, this.centro[1] - dy / this.k]; }
+ private arrastrado = false;
+ arrastrar(dx: number, dy: number) { if (!this.k) return; this.arrastrado = true; this.centro = [this.centro[0] - dx / this.k, this.centro[1] - dy / this.k]; }
 
  /** Dónde cae `q`, en px de interfaz desde la esquina del lienzo. */
  enPantalla(q: Punto): Punto { return [this.lienzo.clientWidth / 2 + (q[0] - this.centro[0]) * this.k, this.lienzo.clientHeight / 2 + (q[1] - this.centro[1]) * this.k]; }
@@ -424,7 +432,7 @@ export class MapaGrande {
   if (!w || !h) return;
   const k = Math.max(POR_METRO, Math.min(w / (x1 - x0), h / (z1 - z0)));
   if (k !== this.k) this.pintarFondo(k, u);
-  this.centro = [centrar(this.centro[0], x0, x1, w / k), centrar(this.centro[1], z0, z1, h / k)];
+  this.centro = [encajarVista(this.centro[0], x0, x1, w / k, this.arrastrado), encajarVista(this.centro[1], z0, z1, h / k, this.arrastrado)];
   const g = this.lienzo.getContext('2d')!, pw = Math.round(w * u), ph = Math.round(h * u);
   if (this.lienzo.width !== pw || this.lienzo.height !== ph) { this.lienzo.width = pw; this.lienzo.height = ph; }
   const en = (q: Punto): Punto => { const [a, b] = this.enPantalla(q); return [a * u, b * u]; };

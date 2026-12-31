@@ -190,6 +190,25 @@ export function rumboDespejado(m: Mundo, pies: Vec, rumbo: number, estorban: rea
  return mejor;
 }
 
+const TRES_CUARTOS = 45 * GRADO;
+
+/**
+ * Hacia dónde mira la cámara al centrarse sola: hacia el `frente` del muñeco. Con la espalda tan pegada a una pared que detrás no
+ * cabe, en tres cuartos, y más de lado solo si así tampoco. Entre los dos lados, el que gira menos y, si dan igual, el más cercano a `ahora`.
+ */
+export function rumboDeFrente(m: Mundo, pies: Vec, frente: number, ahora: number, e: Encuadre): number {
+ const sitio = (r: number) => camaraDetras(m, pies, r, 0, { ...e, lado: ladoLibre(m, pies, r, 0, e) }).distancia;
+ let mejor = frente, d = sitio(frente);
+ if (d >= SITIO_DETRAS) return frente;
+ const lados = giro(frente + TRES_CUARTOS, ahora) <= giro(frente - TRES_CUARTOS, ahora) ? [1, -1] : [-1, 1];
+ for (let g = TRES_CUARTOS; g <= Math.PI / 2 + 1e-9; g += CADA) for (const l of lados) {
+  const r = frente + l * g, suyo = sitio(r);
+  if (suyo >= SITIO_DETRAS) return r;
+  if (suyo > d + 1e-6) { mejor = r; d = suyo; }
+ }
+ return mejor;
+}
+
 const PASO_LIBRE = 12;       // m despejados con los que ya da para huir por ahí
 const CIEGO = 6;             // m: con menos, por ahí no hay salida
 const DE_LADO = [90, 105, 120, 135, 150, 165, 180]; // grados desde la pared: de a lo largo de ella a darle la espalda
