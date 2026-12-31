@@ -7,7 +7,8 @@
     "datos:zona": "node --experimental-strip-types datos/zona.ts",
     "datos:recintos": "node --experimental-strip-types datos/recintos.ts",
     "datos:aparcamientos": "node --experimental-strip-types datos/aparcamientos.ts",
-    "datos:vida": "node --experimental-strip-types datos/vida.ts"
+    "datos:vida": "node --experimental-strip-types datos/vida.ts",
+    "datos:huecos": "node --experimental-strip-types --disable-warning=ExperimentalWarning datos/huecos.ts"
   },
   "private": true,
   "name": "estrato-source",
