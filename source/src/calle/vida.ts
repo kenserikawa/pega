@@ -107,7 +107,12 @@ export class Vida {
   // Los pictogramas de las banderolas y las rayas de los toldos, dibujados aquí mismo; casi todo lo demás apunta a su celda blanca.
   // Sin navegador (en las pruebas), un píxel blanco.
   if (typeof document === 'undefined') this.textura = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
-  else { this.textura = new THREE.CanvasTexture(dibujarPictogramas()); this.textura.anisotropy = 4; }
+  else {
+   const { data, width, height } = dibujarPictogramas();
+   this.textura = new THREE.DataTexture(new Uint8Array(data.buffer), width, height, THREE.RGBAFormat);
+   // Como la de un lienzo: la primera fila es la de arriba, y suavizada.
+   Object.assign(this.textura, { flipY: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4 });
+  }
   this.textura.colorSpace = THREE.SRGBColorSpace;
   this.textura.needsUpdate = true;
   // Un pelo hacia la cámara: el alcorque va a un dedo de la acera y de lejos parpadearía con ella.

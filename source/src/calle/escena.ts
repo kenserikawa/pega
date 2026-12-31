@@ -85,6 +85,7 @@ import { dibujarRotulos, RotulosSedes } from './rotulosSedes.ts';
 import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede } from './sedes.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
+import { Nombres } from './nombres.ts';
 import type { Obra, Opinion } from './opiniones.ts';
 import { type Cuerpo, toparse } from './toparse.ts';
 import { blancoDe, type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
@@ -159,8 +160,8 @@ function medido<T>(nombre: string, f: () => T): T {
 const suave = (t: number) => t * t * (3 - 2 * t);
 /** Un valor que se acerca a otro sin tirones: a los `s` segundos ha hecho casi dos tercios. */
 const hacia = (x: number, meta: number, s: number, dt: number) => { const y = x + (meta - x) * (1 - Math.exp(-dt / s)); return Math.abs(meta - y) < 1e-3 ? meta : y; };
-/** Lo que tarda en fundirse la pantalla cuando te pillan (s); a mitad se cambia de sitio. */
-export const FUNDIDO_S = 0.45;
+/** Lo que tarda en taparse la pantalla (s); ya tapada, se cambia de sitio. A la comisaría y al hospital, más despacio (los tiempos de `calle-salida-fondo`, en style.css, van con este). */
+export const FUNDIDO_S = 0.45, FUNDIDO_SEDE_S = 1.35;
 /** Avanza una búsqueda unos milisegundos por fotograma; al acabar, su resultado. */
 function aRatos<T>(g: Generator<void, T>): { valor: T } | null {
  const t0 = performance.now();
@@ -390,6 +391,7 @@ export class Escena {
  /** Lo último que has pintado: a eso se acerca quien te ha visto. */
  private obra: Obra | null = null;
  private frases = new Frases();
+ private nombres = new Nombres();
  private escupitajos = new Escupitajos();
  /** Quién te puede ver o te ha visto, y lo que acaba de pasar con la gente. */
  alTestigo: ((t: Transeunte | null, s: SucesoGente[]) => void) | null = null;
@@ -401,7 +403,7 @@ export class Escena {
  private caida = 0;
  private golpe = 0;
  /** `g`: busca dónde, si aún no se sabe. `llega`: se llega en metro, sin que haya pasado nada malo. */
- private reaparicion: { g?: Generator<void, Punto>; t: number; p: Punto | null; puerta?: Puerta | null; llega?: Pose } | null = null;
+ private reaparicion: { g?: Generator<void, Punto>; t: number; p: Punto | null; puerta?: Puerta | null; llega?: Pose; sede?: boolean } | null = null;
  /** Te han quitado las latas: no se rellenan solas. */
  private castigado = false;
  /** Fotogramas que faltan para decir que ya se está en la puerta. */
@@ -1576,7 +1578,7 @@ export class Escena {
   r.t += dt;
   if (r.g) r.p ??= aRatos(r.g)?.valor ?? null;
   // Se espera a que la pantalla se haya fundido, para que no se vea el salto.
-  if (!r.p || r.t < FUNDIDO_S) return;
+  if (!r.p || r.t < (r.sede ? FUNDIDO_SEDE_S : FUNDIDO_S)) return;
   this.reaparicion = null;
   if (r.llega) { this.llegarEnMetro(r.llega); return; }
   if (r.puerta) this.salirPor(r.puerta); else this.recolocar(r.p);
@@ -1590,7 +1592,7 @@ export class Escena {
   this.castigado = true;
   this.alLatas?.(this.latas);
   // Sin puerta donde salir, cerca de donde te cogieron, como cuando te echa el vigilante.
-  this.reaparicion = { g: pasosReaparicion(m, coche, desde), t: 0, p: puerta?.sale ?? null, puerta };
+  this.reaparicion = { g: pasosReaparicion(m, coche, desde), t: 0, p: puerta?.sale ?? null, puerta, sede: true };
   this.alPerder?.({ tipo: sede.tipo, latas: Math.max(0, antes - this.latas) });
  }
 
@@ -2953,6 +2955,7 @@ export class Escena {
   const tapado = this.quitarCalle();
   this.contornos.render(this.renderer, this.escena, this.camara, this.modo === 'aire');
   for (const o of tapado) o.visible = true;
+  this.nombres.dibujar(this.modo === 'calle' && !this.enLoHondo ? this.ajenos?.nombres ?? [] : [], this.camara, this.renderer);
   this.frases.dibujar(this.renderer);
   if (this.saliendo) { if (--this.saliendo) this.pedirDibujo(); else this.alSalir?.(); }
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
@@ -2985,6 +2988,8 @@ export class Escena {
    bicis: this.bicis.filter((_, k) => k !== suya),
    sedes: this.sedes,
    aMedias: this.aMedias,
+   // abajo no se sabe por dónde van
+   jugadores: this.enLoHondo ? [] : this.vistos.map(v => ({ p: [v.x, v.z], cuerpo: v.rumbo })),
    policias: [...(e?.fase === 'persecucion' ? e.agentes : []), ...this.vigilantes.filter(x => x.v.teSigue).map(x => x.v.agente), ...(this.guardia?.v.teSigue ? [this.guardia.v.agente] : [])].map(a => a.p),
   };
  }
@@ -3016,6 +3021,7 @@ export class Escena {
   this.pegatinas.destruir();
   this.piezas.destruir();
   this.bocetos.destruir();
+  this.nombres.vaciar();
   this.frases.vaciar();
   this.escupitajos.vaciar();
   this.carteles?.destruir();
