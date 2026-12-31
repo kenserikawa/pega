@@ -5,16 +5,16 @@ import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { cualCorta, debeSalir, dondeBaja, haySalida, type Helicoptero, llamar, pasoHelicoptero, retirar } from '../calle/helicoptero.ts';
 import { crearMundo, enTejado, libre, type Mundo } from '../calle/mundo.ts';
-import { tramos } from '../calle/pared.ts';
+import { susTramos, tramos } from '../calle/pared.ts';
 import { MUROS } from '../calle/soportes.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
-import { alturaSuelo } from '../calle/mundo.ts';
+import { alturaPiso, alturaSuelo, edificioBajo } from '../calle/mundo.ts';
 import { crearJugador } from '../calle/fisica.ts';
-import { Patrulla, type Suceso } from '../calle/patrulla.ts';
+import { buscarAndando, Patrulla, type Suceso } from '../calle/patrulla.ts';
 import { fotoPolicia } from '../calle/red/fotoPolicia.ts';
 import { crearRed, rutaHasta } from '../calle/red.ts';
 import { DibujoHelicoptero } from '../calle/dibujoVertical.ts';
-import { crearEscalera, escaleraAMano, pasoSubida, ponerAleros, ponerEscaleras } from '../calle/vertical.ts';
+import { anclajeAMano, crearEscalera, cuerpoColgado, dondeLoCogen, engancharse, enTramo, escaleraAMano, paradoEnNivel, pasoColgado, pasoSubida, ponerAleros, ponerEscaleras } from '../calle/vertical.ts';
 import { zonaReal } from './zonaReal.ts';
 
 const BASE = 5;
@@ -218,7 +218,7 @@ test('calor 4 en una azotea: viene solo el helicóptero, y a los 4 s hay un poli
  const [a] = x.estado.agentes;
  assert.ok(a.cabo !== undefined && a.y > E5.yArriba + 5);
  assert.equal(fotoPolicia(x.estado, p => alturaSuelo(M, p)), null, 'por la cuerda, los demás no lo ven');
- hasta(() => x.estado.agentes[0].cabo === undefined, 10);
+ hasta(() => x.estado.agentes[0].cabo === undefined, 15);
  const [b] = x.estado.agentes;
  assert.ok(Math.abs(b.y - E5.yArriba) < 0.05 && lejos(b.p, E5.arriba) >= AJUSTES.helicoptero.aparte - 0.5 && lejos(b.p, E5.arriba) < AJUSTES.helicoptero.cerca);
  assert.equal(E5.cortada, true);
@@ -230,7 +230,7 @@ test('calor 4 en una azotea: viene solo el helicóptero, y a los 4 s hay un poli
 test('mientras baja por la cuerda ni ve ni coge', () => {
  const { x, hasta } = volando();
  hasta(() => x.estado.fase === 'persecucion', 7);
- const { s } = hasta(() => x.estado.agentes[0].y < E5.yArriba + 0.2, 10, { p: x.estado.agentes[0].p, y: E5.yArriba });
+ const { s } = hasta(() => x.estado.agentes[0].y < E5.yArriba + 0.2, 15, { p: x.estado.agentes[0].p, y: E5.yArriba });
  assert.ok(!s.includes('atrapado') && x.estado.agentes[0].cabo !== undefined);
  x.sinHelicoptero();
 });
@@ -326,4 +326,118 @@ test('el dibujo: menos de 600 triángulos y cuatro mallas; con «reducir movimie
  assert.ok(palas() > 0 && d.grupo.visible);
  d.poner(null, null, 0.1, true);
  assert.equal(d.grupo.visible, false);
+});
+
+test('siempre con salida: en las ocho escaleras, reaccionando a los 3 s y corriendo, hay una cuerda por la que se llega a la calle', () => {
+ const dt = 1 / 20, REACCION = 3, CORRE = 6;
+ const en = (c: Punto[], s: number): Punto => { for (let i = 0; i + 1 < c.length; i++) { const l = lejos(c[i], c[i + 1]); if (s <= l) return [c[i][0] + ((c[i + 1][0] - c[i][0]) * s) / (l || 1), c[i][1] + ((c[i + 1][1] - c[i][1]) * s) / (l || 1)]; s -= l; } return c.at(-1)!; };
+ const sinSalida: string[] = [];
+ for (const [k, e] of M.escaleras!.entries()) {
+  const y = e.yArriba, b = edificioBajo(M, e.arriba, y)!, xs = b.planta.map(p => p[0]), zs = b.planta.map(p => p[1]), pasa = (p: Punto) => edificioBajo(M, p, y) === b && libre(M, p, true, y), pts: Punto[] = [];
+  for (let x = Math.min(...xs) + 0.3; x < Math.max(...xs); x += 1.5) for (let z = Math.min(...zs) + 0.3; z < Math.max(...zs); z += 1.5) if (pasa([x, z]) && Math.abs(alturaPiso(M, [x, z], y) - y) < 0.1) pts.push([x, z]);
+  const cuerdas = susTramos(b, M.terreno).flatMap(t => Array.from({ length: Math.floor((t.largo - 0.8) / 2.5) + 1 }, (_, i) => {
+   const p = enTramo(t, 0.8 + 2.5 * i, -0.6), a = anclajeAMano(M, p, y, Math.atan2(t.normal[0], t.normal[1]));
+   return a ? [{ a, p }] : [];
+  }).flat());
+  /** Corre a esa cuerda y baja. null: no llegó a salir el helicóptero. */
+  const baja = (ini: Punto, { a, p: atada }: (typeof cuerdas)[number]): boolean | null => {
+   const g = buscarAndando(M, ini, 80, p => lejos(p, atada) < 0.5, p => Math.max(0, lejos(p, atada) - 0.5), pasa);
+   let q = g.next(); while (!q.done) q = g.next();
+   if (!q.value) return false;
+   const { x } = volando(), { camino, metros } = q.value;
+   let p = ini, py = y, cu: ReturnType<typeof engancharse> | null = null, s = 0, desde = -1;
+   for (let t = 0; t < 60; t += dt) {
+    const h = x.estado.helicoptero;
+    if (h && desde < 0) desde = t;
+    if (desde < 0 && t > 1.5) return null;
+    if (desde >= 0 && t - desde >= REACCION) {
+     if (cu) { cu = pasoColgado(cu, -1, dt).x; ({ p, y: py } = cuerpoColgado(cu)); if (paradoEnNivel(cu) && cu.r.nivel === 0) { x.sinHelicoptero(); return true; } }
+     else { p = en(camino, s += CORRE * dt); if (s >= metros) cu = engancharse(M, a, p); }
+    }
+    const lo = cu && dondeLoCogen(M, cu), cuelga = lo?.arriba ? { p, y: py } : null;
+    if (x.avanzar(dt, { p: cuelga ? lo!.p : p, y: cuelga ? lo!.y : py, cuelga, ata: lo && !lo.arriba ? lo.ata : null, v: [0, 0], creando: desde < 0, subio: e }).includes('atrapado')) return false;
+   }
+   return false;
+  };
+  for (const ini of [e.arriba, pts[Math.floor(pts.length / 4)], pts[Math.floor((3 * pts.length) / 4)]]) {
+   let hay = false;
+   for (const c of cuerdas.sort((q, w) => lejos(q.p, ini) - lejos(w.p, ini)).filter((_, i) => i % Math.ceil(cuerdas.length / 6) === 0)) if (baja(ini, c) !== false) { hay = true; break; }
+   if (!hay) sinSalida.push(`${k + 1}: ${ini.map(v => v.toFixed(1))}`);
+  }
+ }
+ assert.deepEqual(sinSalida, []);
+});
+
+test('mientras se confirma la salida no se anuncia nada; después, un solo aviso, el del helicóptero', () => {
+ const { x, hasta } = volando();
+ x.avanzar(1 / 30, { ...quieto, p: E5.arriba, y: E5.yArriba });
+ const e = x.estado;
+ assert.deepEqual([e.fase, e.coche, e.motos, e.helicoptero], ['calma', null, null, null]);
+ assert.ok(!x.libreDelTodo, 'pero ya viene: ni un prestado ni un secreta');
+ let coche = false;
+ const { s } = hasta(() => (coche ||= !!x.estado.coche) || !!x.estado.helicoptero, 2);
+ assert.ok(!coche);
+ assert.deepEqual([s, x.estado.fase], [['aviso'], 'aviso']);
+ assert.ok(x.estado.cuenta > AJUSTES.aviso - 0.1);
+ x.sinHelicoptero();
+});
+
+test('si no se confirma, viene el coche con su aviso entero; y si mueres o te vas mientras tanto, no viene nadie', () => {
+ const antes = AJUSTES.helicoptero.busca;
+ try {
+  AJUSTES.helicoptero.busca = 0;
+  // Lejos de los bordes la búsqueda no acaba en el primer trozo.
+  const b = edificioBajo(M, M.escaleras![5].arriba, M.escaleras![5].yArriba)!, e = M.escaleras![5], p: Punto = [-226.37, -452.91];
+  assert.equal(edificioBajo(M, p, e.yArriba), b);
+  const { x, hasta } = volando(4, p, e.yArriba), { s } = hasta(() => x.estado.fase === 'aviso', 3, { p, y: e.yArriba });
+  assert.deepEqual([s, x.estado.helicoptero, !!x.estado.coche], [['aviso'], null, true]);
+  assert.ok(x.estado.cuenta > AJUSTES.aviso - 0.1);
+ } finally { AJUSTES.helicoptero.busca = antes; }
+ for (const como of ['abandonar', 'sinHelicoptero'] as const) {
+  const { x, hasta } = volando();
+  x.avanzar(1 / 30, { ...quieto, p: E5.arriba, y: E5.yArriba });
+  assert.ok(!x.libreDelTodo);
+  x[como]();
+  assert.ok(x.libreDelTodo);
+  assert.deepEqual(hasta(() => false, 5).s, []);
+ }
+});
+
+test('si se quita el helicóptero o se va con el policía aún en la cuerda, él desaparece también', () => {
+ for (const como of ['abandonar', 'escapas'] as const) {
+  const { x, hasta } = volando(), lejisimos = { p: [E5.pie[0] + 200, E5.pie[1] + 100] as Punto, y: undefined, creando: false };
+  hasta(() => x.estado.fase === 'persecucion', 7);
+  assert.ok(x.estado.agentes[0].cabo !== undefined);
+  if (como === 'abandonar') x.abandonar();
+  else { (x as unknown as { caza: { seRinden: number } }).caza.seRinden = 0.5; hasta(() => x.estado.fase === 'calma', 6, lejisimos); assert.equal(x.estado.fase, 'calma'); }
+  assert.deepEqual(x.estado.agentes, [], como);
+  hasta(() => x.libreDelTodo, 6, lejisimos);
+  assert.ok(x.libreDelTodo, 'y no queda nada a medias');
+ }
+});
+
+test('si no hay sitio para que baje, no la corta, y no avisa de que la va a cortar', () => {
+ const antes = AJUSTES.helicoptero.aparte;
+ try {
+  const uno = volando();
+  uno.hasta(() => !!uno.x.estado.helicoptero, 2);
+  assert.equal(uno.x.estado.helicoptero!.corta, true);
+  uno.x.sinHelicoptero();
+  AJUSTES.helicoptero.aparte = 100;
+  const { x, hasta } = volando();
+  hasta(() => !!x.estado.helicoptero, 2);
+  assert.equal(x.estado.helicoptero!.corta, false);
+  hasta(() => x.estado.fase === 'persecucion', 6);
+  assert.deepEqual([x.estado.fase, x.estado.agentes.length, !!E5.cortada], ['persecucion', 0, false]);
+  x.sinHelicoptero();
+ } finally { AJUSTES.helicoptero.aparte = antes; }
+});
+
+test('mientras se le ve irse no empieza nadie más: ni un prestado ni un secreta', () => {
+ const { x } = volando(), j = crearJugador(M, E5.pie, 0);
+ Object.assign(x, { heli: { fase: 'se-va', p: [0, 0], y: 40, cuenta: 1, corta: null } });
+ assert.ok(!x.libreDelTodo);
+ assert.ok(!x.prestar(j, 7, E5.arriba) && !x.secreta(j, E5.arriba));
+ for (let k = 0; k < 20 && x.alejarHelicoptero(0.1); k++);
+ assert.ok(x.libreDelTodo && x.secreta(j, E5.arriba));
 });

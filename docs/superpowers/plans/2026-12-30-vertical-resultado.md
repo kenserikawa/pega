@@ -90,7 +90,7 @@ Sonido (`herramientas/mezcla.mjs`): la radio de la policía, sintetizada, −33,
 
 Con calor 4 y tú en una azotea con salida en rapel, vienen en helicóptero en vez de en coche: aviso de 4 s, uno de los dos policías baja por una cuerda junto a la escalera y la corta, y el otro se queda alumbrando. Si el foco te da, te ven. Con calor 0, `quieto` y `huir` siguen iguales byte a byte (`cmp`) que las de `vertical-referencia/`.
 
-- Al empezar el aviso se confirma, a trozos y en 1 s como mucho, que desde donde estás se llega andando a un borde del que colgarse. Si no se confirma, viene el coche. Si al llegar ya no estás en alto, se va y viene el coche con otros 4 s de aviso.
+- Antes de anunciar nada se confirma, a trozos y en 1 s como mucho, que desde donde estás se llega andando a un borde del que colgarse. Si no se confirma, viene el coche, con su aviso entero. Si al llegar ya no estás en alto, se va y viene el coche con otros 4 s de aviso.
 - **Para que se le pueda perder, solo se mueve mientras te ven, y a 4 m/s** (`helicoptero.sigue`; antes 10). Yendo siempre a lo último que sabía de ti, en cinco de las ocho escaleras no se le perdía en ningún sitio.
 - Los 30 s de tope (`policia.maximo`) valen también con él.
 
@@ -98,16 +98,18 @@ Sitios de la calle donde se les pierde de vista, con la patrulla real: un jugado
 
 | Escalera | Puntos | Se les pierde (los dos) | Solo él | Te coge el policía |
 |---|---|---|---|---|
-| 1 | 87 | 50 | 54 | 0 |
+| 1 | 87 | 58 | 54 | 6 |
 | 2 | 38 | 32 | 35 | 0 |
-| 3 | 35 | 2 | 1 | 17 |
-| 4 | 79 | 31 | 79 | 0 |
-| 5 | 62 | 54 | 62 | 0 |
-| 6 | 79 | 40 | 79 | 0 |
-| 7 | 67 | 29 | 29 | 20 |
-| 8 | 115 | 35 | 30 | 64 |
+| 3 | 35 | 9 | 1 | 11 |
+| 4 | 79 | 26 | 79 | 11 |
+| 5 | 62 | 58 | 62 | 0 |
+| 6 | 82 | 60 | 79 | 0 |
+| 7 | 67 | 37 | 28 | 15 |
+| 8 | 115 | 38 | 31 | 35 |
 
-En el resto de puntos se llega a los 30 s. La 3 es la difícil: a 70 m hay un solo sitio. Hasta 130 m, con cuadrícula de 6 m, 45 de 163 (43 de 181 sin contar al policía).
+En el resto de puntos se llega a los 30 s. Las dos columnas no salen siempre por la misma cuerda, y por eso una no es siempre mayor que la otra. La 3 es la difícil. El metro no es una salida: con la patrulla detrás está cerrado.
+
+**Siempre da tiempo a bajar.** El policía baja por la cuerda a 1,5 m/s (`helicoptero.baja`). A 3 m/s, en las escaleras 4 y 8 llegaba antes de que acabaras el rapel y te cogía colgado. Simulado desde 12 puntos de cada tejado, reaccionando a los 3 s y corriendo a 6 m/s: en las ocho hay alguna cuerda que llega a la calle desde los 12, y por la más cercana en 11 o 12.
 
 Sonido: el rotor, sintetizado, −34,8 LUFS con él encima (la sirena a 5 m, −33,5) y −53,0 a 100 m.
 

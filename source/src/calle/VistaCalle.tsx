@@ -1048,7 +1048,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (s.includes('atrapado')) setFase('nada');
   if (s.includes('aviso') && x.motos) notaUnaVez('motos', '¡Vienen en moto! No saltan las rejas con ella.');
   const heli = x.helicoptero && x.helicoptero.fase !== 'se-va' ? x.helicoptero : null;
-  if (heli?.fase === 'viene') notaUnaVez('helicoptero', 'El helicóptero te va a cortar la escalera: baja colgándote de la fachada.');
+  if (heli?.fase === 'viene' && heli.corta) notaUnaVez('helicoptero', 'El helicóptero te va a cortar la escalera: baja colgándote de la fachada.');
   if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
   if (x.fase !== 'calma') perseguidas.current.paso(x, [...pendientesActual.current.lista.map(p => p.id), ...(pintando.current ? [pintando.current.intento] : [])]);
   const c = castigo.current!, peligro = x.fase !== 'calma';

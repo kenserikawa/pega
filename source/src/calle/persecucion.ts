@@ -142,6 +142,8 @@ export class Persecucion {
   this.yendo = false;
   this.t = this.oculto = this.descuento = 0;
  }
+ /** Ya no hay helicóptero, ni foco; y quien aún bajaba por su cuerda se va con él. */
+ sinHelicoptero(): void { this.foco = null; this.alumbrado = false; this.dos = this.dos.filter(x => x.a.cabo === undefined); }
  private bajarDelCabo(x: Interno, dt: number) {
   const { cabo, y } = x.a, queda = Math.max(cabo!, y - AJUSTES.helicoptero.baja * dt);
   x.a = { ...x.a, y: queda, v: [0, 0], cabo: queda > cabo! ? cabo : undefined };

@@ -233,3 +233,11 @@ test('escena: dibuja el helicóptero que haya; en la vista aérea se acaba yendo
  assert.ok(n > 10 && n < 30, `${n}`);
  assert.deepEqual([puesto.at(-1), e.helicoptero.grupo.visible, e.alejarHelicoptero(9e3)], [null, false, false]);
 });
+
+test('escena: mientras se mira si vienen en helicóptero, sin nada a la vista, sigue pidiendo fotogramas', () => {
+ const { e, x } = escena(4);
+ e.creacion = null;
+ assert.equal(e.avanzarPatrulla(DT), false);
+ Object.assign(x, { porSalir: { p: PARED, llamada: true } });
+ assert.equal(e.avanzarPatrulla(DT), true);
+});

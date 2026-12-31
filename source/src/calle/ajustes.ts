@@ -239,9 +239,9 @@ export const AJUSTES = {
  },
  /**
   * El helicóptero del calor 4, en metros: sale a `lejos` y llega en `aviso` segundos, a `alto` sobre tus pies; encima, va a `sigue` m/s hacia lo último que saben de ti y te alumbra hasta a `vista`. Al acabar la persecución se aleja igual que llegó.
-  * Su policía baja por la cuerda a `baja` m/s, a `aparte` de ti como poco y a `cerca` de la escalera como mucho. `busca`: los segundos del aviso en los que hay que confirmar que tienes salida; si no, vienen por la calle.
+  * Su policía baja por la cuerda a `baja` m/s (despacio: tiene que darte tiempo a bajar en rapel del tejado más alto), a `aparte` de ti como poco y a `cerca` de la escalera como mucho. `busca`: los segundos que hay, antes de anunciar nada, para confirmar que tienes salida; si no, vienen por la calle.
   */
- helicoptero: { lejos: 150, alto: 18, sigue: 4, vista: 60, baja: 3, aparte: 2, cerca: 8, busca: 1 },
+ helicoptero: { lejos: 150, alto: 18, sigue: 4, vista: 60, baja: 1.5, aparte: 2, cerca: 8, busca: 1 },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
  radioVigilada: 60,

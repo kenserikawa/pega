@@ -2380,7 +2380,7 @@ export class Escena {
   if (sucesos.includes('pillado')) this.llevarASede([p[0], p[1]], e.coche?.p ?? p, undefined, e.vigilada?.radio);
   if (sucesos.includes('escapas') && !this.perseguido) this.fx?.esquinazo();
   this.alPatrulla?.(e, sucesos);
-  return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.motos || !!e.helicoptero || !!e.vigilada || !!this.reaparicion;
+  return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.motos || !x.libreDelTodo || !!e.vigilada || !!this.reaparicion;
  }
  private ponerHelicoptero(e: EstadoPatrulla, dt: number) {
   const a = e.agentes.find(q => q.cabo !== undefined);
