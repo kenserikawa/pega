@@ -9,6 +9,9 @@ export const calorNuevo = (): Calor => ({ version: 1, nivel: 0, frio: 0 });
 /** Te ven y empieza una persecución: uno más, o dos si estabas en alto. La calma vuelve a contar desde 0, y otra pieza podrá enfriarlo. */
 export const alVerte = (c: Calor, enAlto: boolean): Calor => ({ version: 1, nivel: Math.min(AJUSTES.calor.maximo, c.nivel + (enAlto ? 2 : 1)), frio: 0 });
 
+/** Una pared entera a chorro: un escalón más, y la calma vuelve a contar desde 0. No es una persecución: si ya se había enfriado, sigue así. */
+export const alPintarPared = (c: Calor): Calor => ({ ...c, nivel: Math.min(AJUSTES.calor.maximo, c.nivel + 1), frio: 0 });
+
 export const alCogerte = (_: Calor): Calor => calorNuevo();
 
 /** Una pieza de `metros` pintados, sin que te vieran: enfría si no es una cosa de nada y desde la última persecución no ha enfriado ya otra. Si no, devuelve el mismo. */

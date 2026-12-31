@@ -40,8 +40,8 @@ export type Obstaculo = { p: Punto; r: number };
 type Celda = { edificios: Edificio[]; cajas: number[]; paredes: Pared[]; calles: Segmento[]; postes: Punto[]; vallas: Segmento[]; obstaculos?: Obstaculo[] };
 /** El suelo con acera: su caja y las aristas de los bordillos, repartidas en franjas de FRANJA m de z. */
 type Suelo = { caja: [Punto, Punto]; franjas: Map<number, [Punto, Punto][]> };
-/** `dentro`, `techo` y `sube`, solo bajo tierra: fuera de ahí no hay suelo que pisar, hasta qué altura se cabe, y los metros que suben los pies al pasar una valla (los tornos son más bajos que las rejas). `gente`: por dónde anda, sin aceras. `peligro`: ahí no se salta ahora (viene un tren). `ocupa`: lo que se mueve y tapa el paso y la cámara (los trenes). `escaleras` y `aleros`: las de incendios y las cornisas por las que se pasa, solo en la calle. */
-export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[]; dentro?: (p: Punto) => boolean; techo?: (p: Punto) => number; sube?: number; ocupa?: (p: Punto, r: number) => boolean; gente?: Paseo; peligro?: (p: Punto) => boolean; escaleras?: Escalera[]; /** Las escaleras de mano que van de un tejado a otro más alto (huecos.ts): solo para el jugador. */ manos?: Escalera[]; aleros?: Alero[] };
+/** `dentro`, `techo` y `sube`, solo bajo tierra: fuera de ahí no hay suelo que pisar, hasta qué altura se cabe, y los metros que suben los pies al pasar una valla (los tornos son más bajos que las rejas). `gente`: por dónde anda, sin aceras. `peligro`: ahí no se salta ahora (viene un tren). `ocupa`: lo que se mueve y tapa el paso y la cámara (los trenes). `escaleras` y `aleros`: las de incendios y las cornisas por las que se pasa, solo en la calle. `zona`: de la que sale, para buscar sitios en ella (cosasCalle.ts). */
+export type Mundo = { celdas: Map<number, Celda>; limite: Punto[]; suelo: Suelo | null; terreno: Terreno; recintos: Recinto[]; dentro?: (p: Punto) => boolean; techo?: (p: Punto) => number; sube?: number; ocupa?: (p: Punto, r: number) => boolean; gente?: Paseo; peligro?: (p: Punto) => boolean; escaleras?: Escalera[]; /** Las escaleras de mano que van de un tejado a otro más alto (huecos.ts): solo para el jugador. */ manos?: Escalera[]; aleros?: Alero[]; zona?: Zona };
 
 /** Una cornisa: una franja de `vertical.alero` metros hacia fuera de la fachada, de `s0` a `s1` a lo largo del tramo. `y`: sobre el pie de la pared, así que se inclina con la calle. */
 export type Alero = { tramo: Tramo; s0: number; s1: number; y: number };
@@ -150,7 +150,7 @@ export function crearMundo(zona: Zona, vallas: Valla[] = [], recintos: Recinto[]
   }
  for (const x of zona.pegables) enCeldas(celdas, ...cajaSegmento(x.p, x.p, POSTE), c => c.postes.push(x.p));
  for (const [a, b] of vallas) enCeldas(celdas, ...cajaSegmento(a, b, JUNTO_A_VALLA), c => c.vallas.push({ a, b, r: RADIO }));
- return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras), terreno, recintos };
+ return { celdas, limite: zona.limite, suelo: crearSuelo(zona.aceras), terreno, recintos, zona };
 }
 
 /** Lo que tapa la vista y, si tiene caras, donde se pinta. No para el cuerpo: para eso, ponerParedes. */

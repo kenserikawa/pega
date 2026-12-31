@@ -1,0 +1,89 @@
+{
+ "raiz": "/home/ken/Desktop/html/urban-sticker-extintor",
+ "movil": false,
+ "escenas": {
+  "memoria": {
+   "puntos": [
+    {
+     "s": 0,
+     "monton": 121327520,
+     "geometrias": 286,
+     "texturas": 26,
+     "programas": 65
+    },
+    {
+     "s": 30,
+     "monton": 120960592,
+     "geometrias": 292,
+     "texturas": 28,
+     "programas": 65
+    },
+    {
+     "s": 60,
+     "monton": 121055212,
+     "geometrias": 292,
+     "texturas": 29,
+     "programas": 65
+    },
+    {
+     "s": 90,
+     "monton": 121209204,
+     "geometrias": 292,
+     "texturas": 29,
+     "programas": 65
+    },
+    {
+     "s": 120,
+     "monton": 121265920,
+     "geometrias": 292,
+     "texturas": 29,
+     "programas": 65
+    },
+    {
+     "s": 150,
+     "monton": 121150875,
+     "geometrias": 293,
+     "texturas": 29,
+     "programas": 65
+    },
+    {
+     "s": 180,
+     "monton": 121277168,
+     "geometrias": 293,
+     "texturas": 29,
+     "programas": 65
+    },
+    {
+     "s": 210,
+     "monton": 121236592,
+     "geometrias": 293,
+     "texturas": 29,
+     "programas": 65
+    },
+    {
+     "s": 240,
+     "monton": 121567256,
+     "geometrias": 293,
+     "texturas": 29,
+     "programas": 65
+    },
+    {
+     "s": 270,
+     "monton": 121321852,
+     "geometrias": 293,
+     "texturas": 29,
+     "programas": 65
+    },
+    {
+     "s": 300,
+     "monton": 121703328,
+     "geometrias": 293,
+     "texturas": 29,
+     "programas": 65
+    }
+   ]
+  }
+ },
+ "tarjeta": "ANGLE (Intel, Mesa Intel(R) Graphics (MTL), OpenGL ES 3.2)",
+ "errores": []
+}

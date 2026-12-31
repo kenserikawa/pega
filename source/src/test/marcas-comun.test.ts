@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { leerGraffiti } from '../calle/graffiti.ts';
 import { piezasDe } from '../comun/cuadros.ts';
+import { largo } from '../calle/extintor.ts';
 import { rociar } from '../calle/spray.ts';
-import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
+import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, marcasDeTrazo, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
 
 const firma = 'f' + 'A'.repeat(43);
 const poster: MarcaPoster = { tipo: 'poster', id: idMarca('p'), firma, edificio: 'e1', tramo: 0, s: 2, y: 1.5, giro: 0 };
@@ -131,6 +132,19 @@ test('el peor trazo que se acepta es barato de rociar con cualquier boquilla', (
   const { linea, motas } = rociar(m!);
   assert.ok(motas.length < 75_000 && linea.length / 2 < 10_000, `${nombre}, ${grosor}: ${motas.length} motas y ${linea.length / 2} puntos`);
  }
+ // El chorro del extintor, que solo vale en piezas altas. 'corto' llega justo a sus 4,5 m.
+ const chorro = { ...PEORES, corto: (i: number): [number, number] => [i % 2 ? 450 : -450, 0] };
+ for (const [nombre, f] of Object.entries(chorro)) {
+  let m: MarcaTrazo | null = null;
+  for (let i = 0, puntos: number[] = []; ; i++) {
+   puntos = [...puntos, ...f(i)];
+   const cabe = leerMarca({ ...alta, puntos }) as MarcaTrazo | null;
+   if (!cabe) break;
+   m = cabe;
+  }
+  const { linea, motas, salpicado } = rociar(m!), cuantas = motas.length + salpicado!.motas.length;
+  assert.ok(cuantas < 75_000 && linea.length / 2 < 10_000, `${nombre}, chorro: ${cuantas} motas y ${linea.length / 2} puntos`);
+ }
 });
 
 test('los ids no se repiten y pasan la validación', () => {
@@ -187,4 +201,54 @@ test('un trazo puede cerrar una pieza: con su crew y los ids de lo que la forma'
  for (const fin of malos) assert.equal(con(fin), null, JSON.stringify(fin));
  assert.ok(con({ crew: 'zero', piezas: [trazo.pieza, ...Array.from({ length: 8 }, () => idMarca('g'))] }));
  assert.ok(!('fin' in leerMarca({ ...poster, fin: { crew: 'zero', piezas: [trazo.pieza] } })!), 'un póster no cierra nada');
+});
+
+// El extintor de pintura: piezas altas, de hasta 6 × 6 m, con un chorro que la lata no da.
+const alta: MarcaTrazo = { ...trazo, alto: 6, ancho: 6, y: 8, grosor: 240 };
+
+test('un alto de 6 y un y de 8 pasan', () => {
+ assert.deepEqual(leerMarca(alta), alta);
+ assert.notEqual(leerMarca({ ...alta, grosor: 110 }), null, 'una alta también admite la lata');
+});
+
+test('un alto de 6,1 no pasa', () => {
+ assert.equal(leerMarca({ ...alta, alto: 6.1 }), null);
+ assert.equal(leerMarca({ ...alta, ancho: 6.1 }), null);
+ assert.equal(leerMarca({ ...alta, grosor: 239 }), null, 'entre la lata y el chorro, nada');
+ assert.equal(leerMarca({ ...alta, grosor: 241 }), null);
+});
+
+test('el chorro no vale en una pieza de lata', () => {
+ assert.equal(leerMarca({ ...trazo, ancho: 2, alto: 1.5, grosor: 240 }), null);
+ assert.equal(leerMarca({ ...trazo, grosor: 240 }), null);
+});
+
+test('la de siempre sigue igual', () => {
+ assert.notEqual(leerMarca({ ...trazo, alto: 1.9, grosor: 110 }), null);
+});
+
+test('entre la zona de la lata y la pieza del extintor no hay pieza que valga', () => {
+ for (const alto of [2, 2.39]) assert.equal(leerMarca({ ...trazo, alto, grosor: 110 }), null, `${alto}`);
+ assert.notEqual(leerMarca({ ...trazo, alto: 2.4, grosor: 110 }), null);
+});
+
+test('un trazo de chorro no pasa de 4,5 m; los de lata siguen con sus 60', () => {
+ const de = (largo: number, grosor: number) => leerMarca({ ...alta, grosor, puntos: [-2500, 0, -2500 + largo, 0] });
+ assert.notEqual(de(4400, 240), null);
+ assert.notEqual(de(4500, 240), null);
+ assert.equal(de(4600, 240), null);
+ assert.notEqual(de(4600, 110), null);
+});
+
+test('un chorro de 10 m sale en marcas de 3 m o menos, todas válidas, que juntas son el mismo', () => {
+ const sitio = { edificio: 'e1', tramo: 0, s: 5, y: 8, ancho: 6, alto: 6 };
+ const seguido = Array.from({ length: 101 }, (_, i) => [i <= 50 ? -2500 + i * 100 : 2500 - (i - 50) * 100, i <= 50 ? 0 : 500]).flat(), aSaltos = [-2500, 0, 2500, 0, -2500, 0];
+ for (const puntos of [seguido, aSaltos]) {
+  const m = marcasDeTrazo(idMarca('g'), sitio, { color: '#ff00aa', grosor: 240, puntos });
+  assert.ok(m.length >= 4 && m.every(x => largo(x.puntos) <= 3000 && leerMarca(x)), String(m.map(x => largo(x.puntos))));
+  assert.ok(Math.abs(m.reduce((s, x) => s + largo(x.puntos), 0) - largo(puntos)) < 5);
+  m.slice(1).forEach((x, i) => assert.deepEqual(x.puntos.slice(0, 2), m[i].puntos.slice(-2)));
+ }
+ // El mismo recorrido con la lata sigue siendo uno.
+ assert.equal(marcasDeTrazo(idMarca('g'), sitio, { color: '#ff00aa', grosor: 110, puntos: seguido }).length, 1);
 });

@@ -447,6 +447,16 @@ test('varios trazos en un mensaje: cada uno con su respuesta, y si uno no vale l
  assert.deepEqual(leerDelNavegador(JSON.stringify({ t: 'marcas', marcas: [t[0], poster('f' + 'x'.repeat(43))], malas: ['inventada'] }))!.t, 'marcas');
 });
 
+test('una pieza alta, con el chorro del extintor, se acepta hasta 6 m de alto', async () => {
+ const m = new Mundo(), ana = await m.cliente().entra(A), alta = { ancho: 6, alto: 6, y: 3.5, grosor: 240 };
+ const buena = trazo(idMarca('g'), alta), mala = trazo(idMarca('g'), { ...alta, s: 20, alto: 6.1 });
+ assert.equal((await ana.marca(buena))?.t, 'hecho');
+ ana.olvidar();
+ await ana.manda(JSON.stringify({ t: 'marcas', marcas: [mala] }));
+ assert.deepEqual(ana.mensajes.map(x => [x.t, 'id' in x && x.id]), [['no', mala.id]]);
+ assert.deepEqual(ids((await deCero(m)).trazos), [buena.id]);
+});
+
 test('volver con 200 trazos no es ir con prisa', async () => {
  const m = new Mundo(), ana = await m.cliente().entra(A);
  for (let k = 0; k < 4; k++) { const pieza = idMarca('g'); await ana.manda({ t: 'marcas', marcas: Array.from({ length: 50 }, () => trazo(pieza)) }); }

@@ -9,7 +9,7 @@ import type { Obra } from './opiniones.ts';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { subirTrozos, type Tarjeta, type Trozo } from './atlas.ts';
 import { dosTonos } from './estilo.ts';
-import { medidas, type Pieza, type Trazo } from './graffiti.ts';
+import { esAlta, medidas, type Pieza, type Trazo } from './graffiti.ts';
 import { enMundo, type Medidas, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
 import { rociar, type Spray } from './spray.ts';
 import { LLANO, type Terreno } from './terreno.ts';
@@ -18,7 +18,7 @@ import { CAPA_TRAZOS } from './trazos.ts';
 const VISTA = 150;
 const SOLTAR = 190;         // más lejos se suelta el lienzo (con margen, para no soltar y preparar en el borde)
 export const DETRAS = 0.005;      // por detrás de los pósters
-export const PX = 0.512;          // píxeles por milímetro: 2 m son 1024
+export const PX = 0.512;          // píxeles por milímetro: 2 m son 1024; como mucho (ver pxDe)
 const PREPARAR_MS = 4;      // de cada fotograma, lo que se dedica a pintar piezas guardadas
 const PREPARAR_COSTE = 1500; // y lo que se le manda a la tarjeta gráfica, que lo pinta después y no sale en el reloj (ver `coste`)
 const ENTERAS = 12, PEQUENAS = 24, PEQUENA = 1 / 4; // cuántas van enteras, cuántas en pequeño y a qué escala de lado
@@ -28,10 +28,19 @@ const MISMA_PARED = 0.001;  // m: dos piezas a la misma distancia, una encima de
 const MOTA = 0.8;           // lo opaco de las salpicaduras
 
 /** Lo que le cuesta un trazo a la tarjeta, en puntos de línea repasados (unos 3 µs cada uno en una Intel); una mota es como un cuarto. */
-const coste = (s: Spray) => (s.linea.length / 2) * s.pasadas.length + s.motas.length / 4;
+const coste = (s: Spray) => (s.linea.length / 2) * s.pasadas.length + (s.motas.length + (s.salpicado?.motas.length ?? 0)) / 4;
 
-/** El lienzo de una zona, en píxeles. */
-export const lienzoDe = ({ ancho, alto }: Medidas, escala: number) => ({ width: Math.round(ancho * 1000 * PX * escala), height: Math.round(alto * 1000 * PX * escala) });
+/** Los píxeles por milímetro de una zona: PX, salvo que así pasara del tope de píxeles de una hoja. Se comparan áreas: las que caben dan PX exacto. */
+export const pxDe = ({ ancho, alto }: Medidas): number => {
+ const mm2 = ancho * alto * 1e6;
+ return mm2 * PX * PX <= AJUSTES.extintor.pixeles ? PX : Math.sqrt(AJUSTES.extintor.pixeles / mm2);
+};
+
+/** El lienzo de una zona, en píxeles. Con el tope, hacia abajo: redondeando, los dos lados a la vez se podrían pasar. */
+export const lienzoDe = (m: Medidas, escala: number) => {
+ const px = pxDe(m), entero = px < PX ? Math.floor : Math.round;
+ return { width: entero(m.ancho * 1000 * px * escala), height: entero(m.alto * 1000 * px * escala) };
+};
 
 /** Dónde cae en la zona un punto de su pared: mm desde el centro (x a la derecha mirando de frente); null si queda fuera. */
 export function aZona(sitio: Sitio, p: THREE.Vector3): [number, number] | null {
@@ -46,8 +55,8 @@ export function obraDe(sitio: Sitio): Obra {
  return { id: lugar(sitio), p: [centro[0], centro[2]], normal, ancho: mide.ancho, pie: centro[1] };
 }
 
-/** ¿Está en el nivel de la calle? La gente solo se para a mirar esas. */
-export const aPieDeCalle = (sitio: Sitio): boolean => sitio.y < AJUSTES.vertical.planta;
+/** ¿Empieza en el nivel de la calle? La gente solo se para a mirar esas. Cuenta el borde de abajo: el centro de una alta pasa de la primera planta. */
+export const aPieDeCalle = (sitio: Sitio): boolean => sitio.y - medidas(sitio).alto / 2 < AJUSTES.vertical.planta;
 
 /** Al revés que aZona: el punto de la pared que está a (x, y) mm del centro de la zona. */
 export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
@@ -55,27 +64,36 @@ export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
  return new THREE.Vector3(centro[0] + (normal[1] * x) / 1000, centro[1] + y / 1000, centro[2] - (normal[0] * x) / 1000);
 }
 
+/** ¿Es `t` un chorro cortado que sigue al anterior? Mismo color y empieza donde aquel acabó (el que se está pintando, aún sin redondear). */
+export const continua = (antes: Trazo | null | undefined, t: Trazo): boolean => {
+ const g = AJUSTES.extintor.grosor;
+ return !!antes && t.grosor === g && antes.grosor === g && antes.color === t.color && Math.abs(antes.puntos.at(-2)! - t.puntos[0]) <= 1 && Math.abs(antes.puntos.at(-1)! - t.puntos[1]) <= 1;
+};
+
 const juntar = (a: Trozo, b: Trozo): Trozo => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 
 /**
  * Todo lo que puede tocar un trazo al pintarlo, con dos píxeles de más por el suavizado del borde. Con `antes`, el mismo trazo
- * un momento antes: solo donde los dos difieren (al alargarlo, la punta). null si no hay nada.
+ * un momento antes: solo donde los dos difieren (al alargarlo, la punta). null si no hay nada. `px`: el pxDe de su zona.
  */
-export function trozoDe(spray: Spray, lienzo: { width: number; height: number }, antes?: Spray, escala = 1): Trozo | null {
+export function trozoDe(spray: Spray, lienzo: { width: number; height: number }, antes?: Spray, escala = 1, px = PX): Trozo | null {
  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; // mm, con y hacia arriba
  const punto = (x: number, y: number, r: number) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
- let l = 0, m = 0; // desde dónde difieren el recorrido y las motas
+ let l = 0, m = 0, n = 0; // desde dónde difieren el recorrido, las motas y las manchas del borde
+ const iguales = (a: Spray['motas'], b: Spray['motas']) => { let i = 0; while (i < a.length && i < b.length && a[i].every((v, k) => v === b[i][k])) i++; return i; };
  if (antes) {
   const a = antes.linea, b = spray.linea;
   while (l < a.length && l < b.length && a[l] === b[l]) l++;
   l = a.length === b.length && l === a.length ? l : Math.max(0, l - (l % 2) - 2); // el tramo que llega al primer punto distinto
-  while (m < antes.motas.length && m < spray.motas.length && antes.motas[m].every((v, k) => v === spray.motas[m][k])) m++;
+  m = iguales(antes.motas, spray.motas);
+  n = iguales(antes.salpicado?.motas ?? [], spray.salpicado?.motas ?? []);
  }
  for (const [q, otro] of [[spray, antes], [antes, spray]] as const) {
   if (!q) continue;
   const radio = Math.max(...q.pasadas.map(p => p.ancho)) / 2;
   for (let i = l; i < q.linea.length; i += 2) punto(q.linea[i], q.linea[i + 1], radio);
   for (let i = m; i < q.motas.length; i++) punto(...q.motas[i]);
+  for (let i = n; i < (q.salpicado?.motas.length ?? 0); i++) punto(...q.salpicado!.motas[i]);
   q.chorretones.forEach((c, i) => {
    if (otro?.chorretones[i]?.every((v, k) => v === c[k])) return;
    const [x, y, largo, ancho] = c;
@@ -83,14 +101,14 @@ export function trozoDe(spray: Spray, lienzo: { width: number; height: number },
   });
  }
  if (x0 > x1) return null;
- const en = (v: number, max: number) => Math.max(0, Math.min(max, v)), { width: w, height: h } = lienzo, k = PX * escala;
+ const en = (v: number, max: number) => Math.max(0, Math.min(max, v)), { width: w, height: h } = lienzo, k = px * escala;
  return [en(Math.floor(w / 2 + x0 * k) - 2, w), en(Math.floor(h / 2 - y1 * k) - 2, h), en(Math.ceil(w / 2 + x1 * k) + 2, w), en(Math.ceil(h / 2 - y0 * k) + 2, h)];
 }
 
-/** Pinta en `lienzo` un trazo de spray entero de una vez: así el borde flojo no se acumula y se ve igual al pintarlo que al recargar. `escala`: la del lienzo. */
-export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { width: number; height: number }, spray = rociar(t), escala = 1): void {
- const k = PX * escala, px = (x: number) => lienzo.width / 2 + x * k, py = (y: number) => lienzo.height / 2 - y * k;
- const { linea, pasadas, motas, chorretones } = spray, punto = linea.length === 2;
+/** Pinta en `lienzo` un trazo de spray entero de una vez: así el borde flojo no se acumula y se ve igual al pintarlo que al recargar. `escala`: la del lienzo; `porMm`: el pxDe de su zona. */
+export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { width: number; height: number }, spray = rociar(t), escala = 1, porMm = PX): void {
+ const k = porMm * escala, px = (x: number) => lienzo.width / 2 + x * k, py = (y: number) => lienzo.height / 2 - y * k;
+ const { linea, pasadas, motas, chorretones, salpicado } = spray, punto = linea.length === 2;
  c.fillStyle = c.strokeStyle = t.color;
  c.lineCap = c.lineJoin = 'round';
  c.beginPath();
@@ -102,14 +120,18 @@ export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { wid
   c.lineWidth = ancho * k;
   c.stroke();
  }
- c.globalAlpha = MOTA;
- c.beginPath();
- for (const [x, y, r] of motas) {
-  const X = px(x), Y = py(y), R = r * k;
-  if (R < 1.4) { c.rect(X - R * 0.9, Y - R * 0.9, R * 1.8, R * 1.8); continue; } // tan pequeñas no se distinguen y cuestan mucho menos
-  c.moveTo(X + R, Y); c.arc(X, Y, R, 0, Math.PI * 2);
- }
- c.fill();
+ const salpicar = (manchas: Spray['motas'], alfa: number) => {
+  c.globalAlpha = alfa;
+  c.beginPath();
+  for (const [x, y, r] of manchas) {
+   const X = px(x), Y = py(y), R = r * k;
+   if (R < 1.4) { c.rect(X - R * 0.9, Y - R * 0.9, R * 1.8, R * 1.8); continue; } // tan pequeñas no se distinguen y cuestan mucho menos
+   c.moveTo(X + R, Y); c.arc(X, Y, R, 0, Math.PI * 2);
+  }
+  c.fill();
+ };
+ salpicar(motas, MOTA);
+ if (salpicado) salpicar(salpicado.motas, salpicado.alfa);
  c.globalAlpha = 1;
  for (const [x, y, largo, ancho] of chorretones) {
   const r = (ancho * k) / 2, X = px(x), Y = py(y), fin = py(y - largo);
@@ -251,7 +273,8 @@ export class Piezas {
   if (!desde) { this.repartidoEn = null; return; } // al volver a mirar
   this.repartidoEn = desde;
   const van: { id: string; d: number; orden: number; donde: string }[] = [], ventaja = new Map<string, number>();
-  let enteras = ENTERAS;
+  let enteras = ENTERAS, pequenas = PEQUENAS;
+  const peso = (s: Sitio) => (esAlta(s) ? 2 : 1); // una alta cuenta como dos: su lienzo llega al tope
   for (const [id, { orden }] of this.lista) {
    const sitio = this.sitios.get(id);
    if (!sitio) continue;
@@ -264,9 +287,17 @@ export class Piezas {
    van.push({ id, d: id === this.pintada ? -1 : d, orden, donde });
   }
   for (const x of van) if (x.d > 0) x.d *= ventaja.get(x.donde) ?? 1;
-  for (const h of this.hojas.values()) if (h.base && !this.lista.has(h.id)) enteras--; // recién empezada: aún no está en la lista
+  for (const h of this.hojas.values()) if (h.base && !this.lista.has(h.id)) enteras -= peso(h.sitio); // recién empezada: aún no está en la lista
   van.sort((a, b) => a.d - b.d || b.orden - a.orden); // en el mismo lugar, antes la de encima
-  this.reparto = new Map(van.slice(0, enteras + PEQUENAS).map(({ id }, i) => [id, i < enteras ? 1 : PEQUENA]));
+  this.reparto = new Map();
+  for (const { id } of van) {
+   const n = peso(this.sitios.get(id)!);
+   if (n <= enteras) { enteras -= n; this.reparto.set(id, 1); continue; }
+   enteras = 0; // en cuanto una no cabe entera, ninguna de más lejos va entera
+   if (n > pequenas) break;
+   pequenas -= n;
+   this.reparto.set(id, PEQUENA);
+  }
   for (const h of this.hojas.values()) {
    if (h.base) continue; // se está pintando: ya va entera
    const escala = this.reparto.get(h.id);
@@ -425,12 +456,12 @@ export class Piezas {
   // Los que han llegado mientras tanto, si van detrás, también: así están ya en su sitio cuando se enseñe.
   if (t.trazos.length < p.trazos.length && t.trazos.every((x, i) => firma(x) === firma(p.trazos[i]))) t.trazos = p.trazos;
   for (let van = 0; t.hechos < t.trazos.length;) {
-   const x = t.trazos[t.hechos], spray = t.espera?.trazo === x ? t.espera.spray : rociar(x), suyo = coste(spray);
+   const x = t.trazos[t.hechos], spray = t.espera?.trazo === x ? t.espera.spray : rociar(x, continua(t.trazos[t.hechos - 1], x)), suyo = coste(spray);
    if (van && van + suyo > tope) { t.espera = { trazo: x, spray }; return false; }
    van += suyo;
    t.espera = undefined;
    t.hechos++;
-   pintarTrazo(c, x, t.lienzo, spray, t.escala);
+   pintarTrazo(c, x, t.lienzo, spray, t.escala, pxDe(medidas(h.sitio)));
    if (t.hechos < t.trazos.length && performance.now() - t0 >= ms) return false;
   }
   h.taller = null;
@@ -449,10 +480,10 @@ export class Piezas {
 
  /** Lo que se ve = lo terminado (`base`) y, encima, el trazo en curso. */
  private componer(h: Hoja, t: Trazo | null, mas: Trozo | null = null) {
-  const c = this.ctx(h.lienzo), spray = t && rociar(t), antes = h.curso;
+  const c = this.ctx(h.lienzo), spray = t && rociar(t, continua(this.lista.get(h.id)?.p.trazos.at(-1), t)), antes = h.curso, px = pxDe(medidas(h.sitio));
   h.trazo = t; h.curso = spray;
   // Solo donde el trazo ha cambiado: lo demás ya está pintado.
-  let z = spray ? trozoDe(spray, h.lienzo, antes ?? undefined) : antes && trozoDe(antes, h.lienzo);
+  let z = spray ? trozoDe(spray, h.lienzo, antes ?? undefined, 1, px) : antes && trozoDe(antes, h.lienzo, undefined, 1, px);
   if (mas) z = z ? juntar(z, mas) : mas;
   if (!z || z[2] <= z[0] || z[3] <= z[1]) return;
   const [x, y] = z, w = z[2] - x, a = z[3] - y;
@@ -461,7 +492,7 @@ export class Piezas {
   if (t) {
    c.save();
    c.beginPath(); c.rect(x, y, w, a); c.clip();
-   pintarTrazo(c, t, h.lienzo, spray!);
+   pintarTrazo(c, t, h.lienzo, spray!, 1, px);
    c.restore();
   }
   this.ensuciar(h, z);
@@ -532,20 +563,20 @@ export class Piezas {
   h.sobra = !sigue;
   h.atrasada = false;
   if (desde >= van.length) return;
-  const c = this.ctx(h.base ?? h.lienzo);
+  const c = this.ctx(h.base ?? h.lienzo), px = pxDe(medidas(h.sitio));
   let z: Trozo | null = null, faltan = false;
   const nuevos: string[] = [];
   for (let i = desde; i < trazos.length; i++) {
    const t = trazos[i], ya = seVeian?.has(van[i]) || (!!h.base && i === trazos.length - 1);
    if (!ya && (faltan || lleno(cupo))) { faltan = true; continue; }
-   const spray = h.espera?.trazo === t ? h.espera.spray : rociar(t), cuesta = coste(spray);
+   const spray = h.espera?.trazo === t ? h.espera.spray : rociar(t, continua(trazos[i - 1], t)), cuesta = coste(spray);
    if (!ya && lleno(cupo, cuesta)) { h.espera = { trazo: t, spray }; faltan = true; continue; }
    h.espera = undefined;
    cupo.van += cuesta;
    if (faltan) h.sobra = true;
    nuevos.push(van[i]);
-   const suyo = trozoDe(spray, h.lienzo, undefined, h.escala);
-   pintarTrazo(c, t, h.lienzo, spray, h.escala);
+   const suyo = trozoDe(spray, h.lienzo, undefined, h.escala, px);
+   pintarTrazo(c, t, h.lienzo, spray, h.escala, px);
    z = z && suyo ? juntar(z, suyo) : suyo ?? z;
   }
   h.pintados = [...h.pintados, ...nuevos];

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { cambiarGraffiti, conTrazo, esSitioPieza, leerGraffiti, llena, medidas, seSolapanEnAlto, simplificarTrazo, sinPieza, SIN_PIEZAS, type Graffiti, type Pieza, type Trazo } from '../calle/graffiti.ts';
+import { cambiarGraffiti, conTrazo, esAlta, esSitioPieza, leerGraffiti, llena, medidas, seSolapanEnAlto, simplificarTrazo, sinPieza, SIN_PIEZAS, type Graffiti, type Pieza, type Trazo } from '../calle/graffiti.ts';
 
 const CLAVE = 'estrato.v2:/pega/:graffiti';
 function falso(inicial: Record<string, string> = {}): Storage {
@@ -120,4 +120,9 @@ test('seSolapanEnAlto: una pieza estorba a lo que le queda encima o debajo sin l
  const { alto } = AJUSTES.zona;
  assert.ok(seSolapanEnAlto({ y: 1.25 }, 1.25 + alto - 0.01));
  assert.ok(!seSolapanEnAlto({ y: 1.25 }, 1.25 + alto));
+});
+
+test('es alta la pieza que pasa del alto de la lata; y la del extintor, con su y, tiene sitio', () => {
+ assert.equal(esSitioPieza({ ...SITIO, y: 8, alto: 6 }), true);
+ assert.deepEqual([{ alto: 1.9 }, { alto: 2.4 }, {}].map(esAlta), [false, true, false]);
 });

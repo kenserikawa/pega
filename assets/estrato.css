@@ -106,10 +106,31 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @media (max-height:480px){.calle:not(.calle-escritorio) .calle-velocimetro{left:calc(max(16px,env(safe-area-inset-left)) + 132px);bottom:calc(98px + env(safe-area-inset-bottom));width:88px}}
 @media (orientation:portrait) and (max-width:599px){.calle-con-mandos .calle-velocimetro{bottom:calc(178px + env(safe-area-inset-bottom))}}
 
+/* La mochila con válvulas o botes, o el extintor a cuestas: un hueco por espacio (amarillo entero, lo del extintor; en negro y blanco, las latas) y los metros de chorro. Donde el velocímetro; si está él, al lado. */
+.calle-llevas{position:absolute;z-index:12;left:max(16px,env(safe-area-inset-left));bottom:calc(218px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:3px;color:#16151c;pointer-events:none}
+.calle-llevas i{box-sizing:border-box;width:12px;height:16px;border:2px solid #16151c;border-radius:4px;background:rgba(255,255,255,.9)}
+.calle-llevas .calle-llevas-lata{background:linear-gradient(#16151c 35%,#fff 35%)}
+.calle-llevas .calle-llevas-cosa{background:#ffd23f}
+.calle-llevas b{margin-left:4px;padding:1px 5px;background:#ffd23f;border:2px solid #16151c;font-size:13px;white-space:nowrap}
+.calle-llevas:has(~.calle-velocimetro){margin-bottom:66px}
+.calle-escritorio .calle-llevas{top:108px;right:16px;bottom:auto;left:auto}
+.calle-escritorio .calle-llevas:has(~.calle-velocimetro){top:192px;margin:0}
+@media (max-width:839px){.calle-escritorio .calle-llevas{top:82px;right:12px}.calle-escritorio .calle-llevas:has(~.calle-velocimetro){top:146px}}
+@media (max-height:480px){.calle:not(.calle-escritorio) .calle-llevas{left:calc(max(16px,env(safe-area-inset-left)) + 132px);bottom:calc(98px + env(safe-area-inset-bottom))}}
+@media (orientation:portrait) and (max-width:599px){.calle-con-mandos .calle-llevas{bottom:calc(178px + env(safe-area-inset-bottom))}}
+/* Por encima de la cabeza del muñeco: más abajo taparía lo que hace con las manos. */
+.calle .calle-pista.calle-labor{bottom:59%;max-width:200px}
+@media (orientation:portrait){.calle.calle-con-mandos .calle-pista.calle-labor{box-sizing:border-box;left:max(16px,env(safe-area-inset-left));right:auto;width:min(174px,100vw - 186px);margin:0}}
+/* Y lo que llevas, encima de la barra: en su sitio pisaría el extintor, que está en el suelo. */
+@media (orientation:portrait){.calle.calle-con-mandos:has(.calle-labor) .calle-llevas{bottom:calc(59% + 62px);margin-bottom:0}}
+.calle-labor i{display:block;box-sizing:border-box;height:14px;margin-top:6px;overflow:hidden;border:2px solid #16151c;border-radius:8px;background:rgba(255,255,255,.9)}
+.calle-labor i::after{content:"";display:block;height:100%;background:#ffd23f;transform:scaleX(var(--queda,0));transform-origin:left}
+
 /* Pintar en la pared y la patrulla */
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
 .calle-crear .calle-paint-colores button,.calle-crear-boquillas button{width:42px;height:42px}
 .calle-crear-boquillas{display:flex;gap:6px}
+.calle-crear-chorro{align-self:center;min-width:52px;padding:4px 6px;border:2px solid var(--tinta);border-bottom-width:8px;text-align:center;font-variant-numeric:tabular-nums}
 .calle-crear-hoja{flex:1 0 100%;display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
 /* Donde cabe, en la misma línea: otra más taparía la pared que se pinta. */
 @media (min-width:840px),(max-height:480px){.calle-crear-hoja{flex:none}}
@@ -288,6 +309,9 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 /* Pintando: solo la paleta, una línea de aviso arriba y el marco; el ojo, pequeño y en la esquina. */
 .calle-pintando .calle-creditos{display:none}
 .calle-pintando:not(.calle-escritorio) .calle-crear{bottom:max(12px,env(safe-area-inset-bottom))}
+/* Con el extintor el joystick corre el encuadre: encima de los colores, sin taparlos. */
+.calle-pintando .calle-mandos{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 182px)}
+@media (max-height:480px){.calle-pintando .calle-mandos{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 76px)}}
 .calle.calle-pintando :is(.calle-alerta,.calle-aviso,.calle-pista){top:max(10px,env(safe-area-inset-top));bottom:auto;left:12px;right:68px;width:auto;max-width:none;margin:0;padding:6px 10px;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .calle-pintando .calle-viendo{position:absolute;left:0;right:0;bottom:0;height:3px;margin:0}
 .calle-pintando .calle-ojo{top:max(8px,env(safe-area-inset-top));left:auto;right:12px;bottom:auto;margin:0;width:44px;height:28px}
@@ -302,7 +326,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 /* Lo que se puede hacer ahora (tirar una lata, coger la bici, quitar algo) va sobre los botones de la derecha, al alcance del pulgar: arriba ya está el minimapa. */
 .calle-con-mandos:not(.calle-aire,.calle-pintando) .calle-barra{bottom:calc(182px + env(safe-area-inset-bottom));flex-direction:column;flex-wrap:nowrap;align-items:flex-end;justify-content:flex-end;padding-bottom:0;padding-right:max(16px,env(safe-area-inset-right))}
 .calle-con-mandos:not(.calle-aire,.calle-pintando) .calle-barra .calle-sonido{order:-1;margin:0 -4px auto 0}
-.calle-con-mandos:not(.calle-aire,.calle-pintando):has(.calle-barra .calle-boton:not(.calle-sonido)) .calle-pista{bottom:calc(240px + env(safe-area-inset-bottom))}
+.calle-con-mandos:not(.calle-aire,.calle-pintando):has(.calle-barra .calle-boton:not(.calle-sonido)) .calle-pista:not(.calle-labor){bottom:calc(240px + env(safe-area-inset-bottom))}
 /* Al apuntar los botones llegan más arriba: el texto, junto al del sonido, para no tapar «Cancelar». */
 @media (orientation:portrait){.calle-con-mandos:not(.calle-aire,.calle-pintando):has(.calle-barra .calle-boton:not(.calle-sonido)) .calle-pista-apuntar{top:max(10px,env(safe-area-inset-top));bottom:auto;right:76px;margin:0}}
 .calle-con-mandos .calle-mandos{bottom:max(14px,env(safe-area-inset-bottom))}

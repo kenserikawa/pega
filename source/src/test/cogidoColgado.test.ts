@@ -8,9 +8,11 @@ import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { Patrulla } from '../calle/patrulla.ts';
+import { DE_PIE } from '../calle/sentarse.ts';
 import { Controles } from '../calle/controles.ts';
 import { guardarPartida, leerPartida } from '../calle/partida.ts';
 import type { Escena } from '../calle/escena.ts';
+import { Fijas } from '../calle/cosasCalle.ts';
 import { crearJugador } from '../calle/fisica.ts';
 import { cambiarGraffiti, conTrazo, leerGraffiti, SIN_PIEZAS } from '../calle/graffiti.ts';
 import { alturaPiso, alturaSuelo, crearMundo, libre } from '../calle/mundo.ts';
@@ -42,7 +44,7 @@ function montar(nivel: number) {
  assert.ok(typeof q !== 'string');
  const { sitio } = q, datos = new Map<string, string>(), almacen = { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => { datos.set(k, v); } } as unknown as Storage;
  const e = Object.assign(Object.create(Clase.prototype), {
-  zona: Z, mundoHecho: M, camara: { aspect: 1.6, position: { x: 0, y: 0, z: 0 } }, modoAhora: 'calle', abajo: false, bici: null, bicis: [], vigilantes: [], porteros: [], guardia: null, latas: 3, caida: 0, agachado: false,
+  zona: Z, mundoHecho: M, camara: { aspect: 1.6, position: { x: 0, y: 0, z: 0 } }, modoAhora: 'calle', abajo: false, bici: null, bicis: [], vigilantes: [], porteros: [], guardia: null, latas: 3, llevas: { valvulas: 0, botes: 0, aparato: null }, caida: 0, agachado: false,
   calleActual: { p: [...cuerpo.p], rumbo, cabeceo: 0 }, jugador: { ...crearJugador(M, cuerpo.p, rumbo), y: altoNivel(t, sitio.s, nivel) }, cuerda: { ...x, aparte: [0, 0, 0] },
   creacion: { sitio, entra: true, t: 1, puesto: puestoParaPintar(M, sitio, cuerpo.p, 4, cuerpo.y) }, brazo: { apuntar: NADA }, piezas: { enCurso: NADA }, estaban: new Map(), alPerder: NADA,
  });
@@ -175,11 +177,179 @@ test('Colgado, la vista baja con la altura y al soltarse o al cogerte vuelve a d
  assert.ok(Math.abs(e.calleActual.cabeceo - 0.1) < 1e-9, `${e.calleActual.cabeceo}`);
 });
 
+test('Cogido en lo alto con el extintor a cuestas: válvulas y botes se pierden, y el aparato queda en una acera donde se puede recoger', () => {
+ const { e } = montar(2), dichos: unknown[] = [];
+ Object.assign(e, { llevas: { valvulas: 1, botes: 1, aparato: { estado: 'cargado', montado: true, metros: 38, en: null } }, labor: { que: 'recargar', t: 1 }, lejosDelSuyo: true, alLlevas: (...x: unknown[]) => dichos.push(x) });
+ const desde = [...e.jugador.p] as Punto;
+ e.llevarASede(desde, desde, 'policia');
+ const { valvulas, botes, aparato } = e.llevas;
+ assert.deepEqual([valvulas, botes, aparato.estado, aparato.montado, aparato.metros, e.labor, e.lejosDelSuyo], [0, 0, 'suelto', true, 38, null, false]);
+ assert.ok(libre(M, aparato.en) && Math.hypot(aparato.en[0] - desde[0], aparato.en[1] - desde[1]) < 40, String(aparato.en));
+ assert.deepEqual(dichos, [[e.llevas, null]]);
+});
+
+/** De pie en una acera, con un extintor de la calle justo donde está. */
+function sobreUnExtintor(aparato: object) {
+ const { e } = montar(0), p: Punto = [66.1, 230.1], dibujo = { poner: NADA }, sitio = { p, rumbo: 0, y: 0, id: 0 }, extintores = new Fijas([sitio], 180);
+ assert.ok(libre(M, p));
+ Object.assign(e, {
+  modo: 'calle', animacion: null, bajada: null, extintorDicho: '', cuerda: null, creacion: null, jugador: crearJugador(M, p, 0), muneco: {}, visor: { ve: () => true }, lejosDelSuyo: false, noCabeBote: false, llevas: { valvulas: 0, botes: 0, aparato }, labor: null,
+  cosas: { valvulas: new Fijas([], 180), botes: { latas: [], avanzar: () => 0 }, extintores, dibujoValvulas: dibujo, dibujoBotes: dibujo, dibujoExtintores: dibujo },
+ });
+ return { e, p, extintores };
+}
+
+test('dejar el montado junto a uno de la calle, o pasar luego por otro, no lo cambia por el vacío', () => {
+ const { e, p, extintores } = sobreUnExtintor({ estado: 'cargado', montado: true, metros: 38, en: null });
+ e.dejarExtintor();
+ for (let k = 0; k < 3; k++) e.avanzarCosas(0.1, true, () => false);
+ const { estado, montado, metros } = e.llevas.aparato;
+ assert.deepEqual([estado, montado, metros], ['suelto', true, 38]);
+ assert.equal(extintores.visibles.length, 1, 'el de la calle sigue en su sitio');
+ // Lejos del suyo, sobre otro de la calle.
+ e.llevas = { ...e.llevas, aparato: { ...e.llevas.aparato, en: [p[0] + 30, p[1]] } };
+ e.avanzarCosas(0.1, true, () => false);
+ assert.deepEqual([e.llevas.aparato.metros, e.llevas.aparato.estado, extintores.visibles.length], [38, 'suelto', 1]);
+});
+
+test('con el tuyo suelto y sin montar sí se coge otro de la calle', () => {
+ const { e, p, extintores } = sobreUnExtintor({ estado: 'suelto', montado: false, metros: 0, en: [96, 230] });
+ assert.notDeepEqual(p, [96, 230]);
+ e.avanzarCosas(0.1, true, () => false);
+ assert.deepEqual([e.llevas.aparato.estado, extintores.visibles.length], ['cargado', 0]);
+});
+
+test('dejar el tuyo sin montar junto a uno de la calle: no se coge ese hasta alejarse 2 m y volver', () => {
+ const { e, p, extintores } = sobreUnExtintor({ estado: 'cargado', montado: false, metros: 0, en: null });
+ assert.equal(e.dejarExtintor(), true);
+ for (let k = 0; k < 3; k++) e.avanzarCosas(0.1, true, () => false);
+ assert.deepEqual([e.llevas.aparato.estado, extintores.visibles.length], ['suelto', 1]);
+ e.jugador = { ...e.jugador, p: [p[0] + 3, p[1]] }; e.avanzarCosas(0.1, true, () => false);
+ e.jugador = { ...e.jugador, p }; e.avanzarCosas(0.1, true, () => false);
+ assert.equal(e.llevas.aparato.estado, 'cargado');
+});
+
+test('R monta, otra vez R lo cancela, y ni agachado, ni en alto, ni perseguido se empieza; G solo donde se puede dejar', () => {
+ const { e, p } = sobreUnExtintor({ estado: 'cargado', montado: false, metros: 0, en: null }), dichos: unknown[] = [];
+ e.llevas = { ...e.llevas, valvulas: 1 };
+ e.alExtintor = (x: unknown) => dichos.push(x);
+ e.decirExtintor(); e.decirExtintor();
+ assert.deepEqual(dichos, [{ dejar: true, labora: 'empezar' }], 'solo al cambiar');
+ assert.equal(e.laborar(), null);
+ assert.deepEqual(e.labor, { que: 'montar', t: 0 });
+ e.decirExtintor();
+ assert.deepEqual(dichos.at(-1), { dejar: true, labora: 'cancelar' });
+ assert.equal(e.laborar(), null);
+ assert.equal(e.labor, null, 'cancelada');
+ e.agachado = true;
+ assert.equal(e.laborar(), 'sitio');
+ e.decirExtintor();
+ assert.deepEqual(dichos.at(-1), { dejar: true, labora: null });
+ e.agachado = false; e.vigilantes = [{ v: { teSigue: true } }];
+ assert.equal(e.laborar(), 'siguen');
+ e.vigilantes = []; e.jugador = { ...e.jugador, y: e.jugador.y + 12 };
+ assert.equal(e.enAlto, true);
+ assert.deepEqual([e.laborar(), e.dejarExtintor()], ['sitio', false]);
+ e.decirExtintor();
+ assert.deepEqual(dichos.at(-1), { dejar: false, labora: null });
+ assert.deepEqual([e.labor, e.llevas.aparato.estado], [null, 'cargado']);
+ e.jugador = crearJugador(M, p, 0); e.llevas = { valvulas: 0, botes: 0, aparato: null };
+ assert.deepEqual([e.laborar(), e.dejarExtintor()], [null, true], 'sin extintor, las teclas no dicen nada');
+});
+
+test('B con el extintor a cuestas: solo avisa si hay una bici a mano y se podría montar', () => {
+ const { e, p } = sobreUnExtintor({ estado: 'cargado', montado: true, metros: 38, en: null }), junto = { p: [p[0] + 0.8, p[1]], rumbo: 0, clase: 'bicimad' };
+ let avisos = 0;
+ Object.assign(e, { alNoRodar: () => avisos++, posteres: {} });
+ const veces = (x: object) => { avisos = 0; const antes = Object.fromEntries(Object.keys(x).map(k => [k, e[k]])); Object.assign(e, x); e.usarBici(); Object.assign(e, antes); return avisos; };
+ assert.equal(veces({}), 0, 'sin bici cerca');
+ assert.equal(veces({ bicis: [{ ...junto, p: [p[0] + 20, p[1]] }] }), 0, 'lejos');
+ e.bicis = [junto];
+ assert.equal(veces({}), 1);
+ assert.equal(e.bici, null, 'y no se sube');
+ for (const x of [{ abajo: true }, { reaparicion: {} }, { creacion: {} }, { modo: 'aire' }]) assert.equal(veces(x), 0, JSON.stringify(x));
+});
+
+/** De pie en la acera, con el extintor a cuestas y una pared delante, sin haber empezado a pintar. */
+function conElExtintor() {
+ const { e, sitio } = montar(0), dichos = { soltar: 0, llevas: 0 }, { rumbo } = e.calleActual, p = enTramo(sitio.tramo, sitio.s, 1.5), alta = { tramo: sitio.tramo, s: sitio.s, y: 3.5, ancho: 6, alto: 6 };
+ Object.assign(e, {
+  cuerda: null, creacion: null, jugador: crearJugador(M, p, rumbo), calleActual: { p, rumbo, cabeceo: 0 }, inclina: 0, lejosDelSuyo: true, labor: { que: 'recargar', t: 1 },
+  llevas: { valvulas: 0, botes: 1, aparato: { estado: 'cargado', montado: true, metros: 38, en: null } },
+  ponerMarco: NADA, prepararPatrulla: NADA, dejarDePegar: NADA, dejarBici: NADA, ponerAgachado: NADA, transicion: null, cuelga: 0,
+  alSoltarChorro: () => dichos.soltar++, alLlevas: () => dichos.llevas++,
+ });
+ return { e, alta, dichos, p, estado: () => e.llevas.aparato?.estado };
+}
+
+test('al ponerse a pintar con él pasa a las manos, y al salir vuelve a la cadera y se avisa una sola vez', () => {
+ const { e, alta, dichos, estado } = conElExtintor();
+ e.crear(alta, undefined, 3);
+ assert.deepEqual([estado(), e.labor, dichos.soltar, !!e.creacion.vista], ['equipado', null, 0, true]);
+ e.crear(null);
+ assert.deepEqual([estado(), dichos.soltar], ['cargado', 1]);
+ e.crear(null); e.dejarDeCrear();
+ assert.deepEqual([estado(), dichos.soltar, e.creacion], ['cargado', 1, null], 'ya se había dejado');
+});
+
+test('dejar de pintar de golpe (se sube al mapa, lo atropellan) también lo devuelve a la cadera y avisa una vez', () => {
+ const { e, alta, dichos, estado } = conElExtintor();
+ e.crear(alta, undefined, 3);
+ e.dejarDeCrear();
+ assert.deepEqual([estado(), dichos.soltar, e.creacion], ['cargado', 1, null]);
+ e.dejarDeCrear();
+ assert.equal(dichos.soltar, 1);
+});
+
+test('con la lata, el extintor ni se empuña ni avisa', () => {
+ const { e, alta, dichos, estado } = conElExtintor();
+ e.crear({ ...alta, y: 1.25, ancho: 2, alto: 1.5 });
+ assert.deepEqual([estado(), e.creacion.vista], ['cargado', undefined]);
+ e.crear(null);
+ assert.equal(dichos.soltar, 0);
+});
+
+test('detenido con él en las manos: queda suelto donde te cogen, y se avisa una sola vez', () => {
+ const { e, alta, dichos, p } = conElExtintor();
+ e.crear(alta, undefined, 3);
+ e.creacion.t = 1;
+ e.tumbar([], null);
+ assert.equal(dichos.soltar, 1);
+ e.llevarASede(p, p, 'policia');
+ const { valvulas, botes, aparato } = e.llevas;
+ assert.deepEqual([valvulas, botes, aparato.estado, aparato.metros, dichos.soltar], [0, 0, 'suelto', 38, 1]);
+ assert.ok(libre(M, aparato.en));
+});
+
+test('cogido con él donde no hay acera a 40 m: se pierde, y así se puede coger otro', () => {
+ const { e } = conElExtintor(), lejos: Punto = [5000, 5000];
+ e.llevarASede(lejos, [...e.jugador.p] as Punto, 'policia');
+ assert.equal(e.llevas.aparato, null);
+});
+
 test('La cámara se centra sola de pie en la calle; colgado, en una escalera, trepando, pintando o en un tejado, no', () => {
  const { arriba, yArriba, pie } = M.escaleras![4], calle = () => Object.assign(dePie(pie, alturaSuelo(M, pie)), { dibuja: { meta: 0, k: 0 } });
  assert.equal(calle().enReposo, true);
  for (const x of [{ cuerda: {} }, { subida: {} }, { escalada: {} }, { trepada: {} }, { creacion: {} }]) assert.equal(Object.assign(calle(), x).enReposo, false, Object.keys(x)[0]);
  assert.equal(Object.assign(calle(), { jugador: { ...crearJugador(M, arriba, 0), y: yArriba } }).enReposo, false, 'en el tejado');
+});
+test('Con el extintor a cuestas, también montándolo o cargándolo, la cámara no se centra sola: la altura de la pieza sale de adónde se mira; en el suelo, sí', () => {
+ const { pie } = M.escaleras![4], reposo = (estado: string, labor: object | null = null) => {
+  const e = Object.assign(dePie(pie, alturaSuelo(M, pie)), { dibuja: { meta: 0, k: 0 }, labor });
+  e.llevas = { valvulas: 0, botes: 1, aparato: { estado, montado: true, metros: 38, en: estado === 'suelto' ? [0, 0] : null } };
+  return e.enReposo;
+ };
+ assert.deepEqual([reposo('cargado'), reposo('cargado', { que: 'recargar', t: 1 }), reposo('equipado'), reposo('suelto')], [false, false, false, true]);
+});
+test('Con el cuaderno, el extintor a cuestas se va al sentarse, no estorba a la cámara en sus ojos y vuelve al levantarse', () => {
+ const { pie } = M.escaleras![4], e = Object.assign(dePie(pie, alturaSuelo(M, pie)), { dibuja: DE_PIE, ojos: 0, vuelta: null, aCuestas: new THREE.Object3D(), muneco: { hueso: () => new THREE.Bone() } });
+ e.llevas = { valvulas: 0, botes: 0, aparato: { estado: 'cargado', montado: true, metros: 38, en: null } };
+ const seg = (meta: 0 | 1) => { e.dibuja = { ...e.dibuja, meta }; for (let k = 0; k < 60; k++) { e.sentarle(poseReposo(0), 0.05); if (e.ojos > 0) assert.equal(e.aCuestas.visible, false, `ojos ${e.ojos}`); } };
+ seg(0); assert.deepEqual([e.aCuestas.visible, e.aCuestas.scale.x], [true, AJUSTES.extintor.tamanoExtintor]);
+ seg(1); assert.deepEqual([e.ojos, e.aCuestas.visible], [1, false]);
+ seg(0); assert.deepEqual([e.ojos, e.aCuestas.visible, e.aCuestas.scale.x], [0, true, AJUSTES.extintor.tamanoExtintor]);
+ e.llevas = { ...e.llevas, aparato: { ...e.llevas.aparato, estado: 'suelto', en: [0, 0] } };
+ seg(0); assert.equal(e.aCuestas.visible, false, 'dejado en el suelo');
 });
 test('Al calabozo desde la cuerda, una escalera o cayendo: se sale de la calle igual, sin helicóptero ni escalera cortada', () => {
  const esc = M.escaleras![4];

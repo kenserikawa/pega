@@ -33,6 +33,11 @@ test('una encima de otra: la misma pared y la mitad de la zona o más', () => {
  assert.ok(!coinciden(a, enPie('guns', { tramo: 1 }))); assert.ok(!coinciden(a, enPie('guns', { edificio: 'b' })));
 });
 
+test('una encima de otra: una alta y una de lata dentro de ella cuentan como encima, por la parte de la pequeña', () => {
+ const alta = enPie('zero', { ancho: 2, alto: 6, y: 3.5 }), lata = enPie('guns');
+ assert.ok(coinciden(alta, lata)); assert.ok(coinciden(lata, alta));
+});
+
 const G = idMarca('g'), H = idMarca('g'), donde = (p: { s: number; y: number }): [number, number] => [p.s, p.y];
 const trazo = (pieza: string, y: number, mas: Partial<MarcaTrazo> = {}): MarcaTrazo => ({ tipo: 'trazo', id: idMarca('t'), pieza, edificio: 'a', tramo: 0, s: 5, y: 1.45, ancho: 2, alto: 1.5, color: '#16151c', grosor: 110, puntos: [-900, y, 900, y], ...mas });
 /** Lo que mide la pieza `piezas` de «yo»; de quién es cada trazo va en `de`. */
@@ -54,7 +59,7 @@ test('lo que se ve de una pieza: suma sus capas, y sin nada suyo no hay qué med
 });
 
 test('las dueñas de las calles, cómo queda la de quien termina y el motivo de no tener crew', () => {
- assert.equal(VERSION, 7);
+ assert.equal(VERSION, 8);
  const lee = (x: unknown) => leerDelServidor(JSON.stringify(x));
  for (const x of [
   { t: 'calles', todas: true, duenas: { 'Calle del Pez': 'zero', 'Calle de la Luna': '' } }, { t: 'calles', todas: false, duenas: {} }, { t: 'calles', todas: true, duenas: {}, crew: 'zero' }, { t: 'fuera', motivo: 'crew' }, { t: 'fuera', motivo: 'calabozo' },

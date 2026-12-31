@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import type { Edificio } from '../../datos/lib/tipos.ts';
 import type { Pieza, Trazo } from '../calle/graffiti.ts';
 import { tramos, type Sitio } from '../calle/pared.ts';
-import { Piezas } from '../calle/piezas.ts';
+import { Piezas, pxDe } from '../calle/piezas.ts';
+import { centroDeCelda } from '../calle/boceto.ts';
 import { Proyecciones } from '../calle/proyeccion.ts';
 
 const E: Edificio = { id: 'e', planta: [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]], plantas: 3, altura: 9.6 };
@@ -64,4 +65,18 @@ test('proyección: lo que se sale se señala por encima de lo pintado, y se quit
  assert.ok(f.renderOrder > piezas.ordenDe('g1') && f.renderOrder < 0);
  x.fallos(null, []);
  assert.equal(guias.children.some(m => m.name === 'fallos'), false);
+});
+test('proyección: en una pieza alta, el boceto y los fallos van a la resolución de su lienzo', () => {
+ const alta: Sitio = { ...SITIO, y: 3.3, ancho: 6, alto: 6 }, lienzos: { width: number; height: number; arcos: number[][]; lineas: number[][] }[] = [];
+ const apuntado = () => {
+  const l = { width: 0, height: 0, arcos: [] as number[][], lineas: [] as number[][], getContext: () => new Proxy({} as Record<string, unknown>, { get: (o, k: string) => k in o ? o[k] : (...a: number[]) => { if (k === 'arc') l.arcos.push(a); if (k === 'lineTo') l.lineas.push(a); }, set: (o, k: string, v) => { o[k] = v; return true; } }) };
+  lienzos.push(l);
+  return l as unknown as HTMLCanvasElement;
+ };
+ const x = new Proyecciones(new THREE.Group(), () => -0.5, apuntado);
+ x.poner([{ id: 'g1', sitio: alta, boceto: [{ ...T, puntos: [0, 0, 3000, 3000] }] }]);
+ x.fallos('g1', [0]);
+ const [guia, fallos] = lienzos, k = pxDe({ ancho: 6, alto: 6 }), [px, py] = centroDeCelda(0);
+ assert.deepEqual(guia.lineas.at(-1), [guia.width / 2 + 3000 * k, guia.height / 2 - 3000 * k]);
+ assert.deepEqual(fallos.arcos[0].slice(0, 2), [fallos.width / 2 + px * k, fallos.height / 2 - py * k]);
 });

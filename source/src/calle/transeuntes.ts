@@ -19,8 +19,8 @@ export type Animo = 'pasea' | 'visto' | 'llama' | 'pasa' | 'va' | 'mira' | 'opin
 export type Transeunte = Jugador & { id: number; animo: Animo; nota: number; telefono: number; dicho: Dicho | null; aturdido?: number; empujon?: Punto; levanta?: number };
 /** visto: se ha dado cuenta. pasa, llama, secreta: lo que decide. avisa: ha terminado de llamar. opina: empieza a decirlo. escupe: hacia `blanco`. */
 export type SucesoGente = { tipo: 'visto' | 'pasa' | 'llama' | 'avisa' | 'secreta' | 'opina' | 'escupe'; quien: Transeunte; blanco?: Blanco };
-/** `y`: la altura de sus pies. `delinque`: está pintando, pegando o colándose. `agachado`: se le ve de menos lejos. `atento`: no hay ya una patrulla en marcha. `espera`: puede que venga un policía de otro jugador, y hasta saberlo ni se dan cuenta ni deciden. `obra`: la última que has pintado, y `pintando` si sigues con ella. `obras`: las de alrededor. */
-type Jugando = { p: Punto; y?: number; delinque: boolean; agachado?: boolean; atento: boolean; espera?: boolean; obra?: Obra | null; pintando?: boolean; obras?: readonly Obra[] };
+/** `alcance`: hasta cuántos metros te ven (sin decirlo, el de siempre). `y`: la altura de sus pies. `delinque`: está pintando, pegando o colándose. `agachado`: se le ve de menos lejos. `atento`: no hay ya una patrulla en marcha. `espera`: puede que venga un policía de otro jugador, y hasta saberlo ni se dan cuenta ni deciden. `obra`: la última que has pintado, y `pintando` si sigues con ella. `obras`: las de alrededor. */
+type Jugando = { p: Punto; y?: number; delinque: boolean; agachado?: boolean; atento: boolean; espera?: boolean; obra?: Obra | null; pintando?: boolean; obras?: readonly Obra[]; alcance?: number };
 
 const { gente: G, publico: P, topar: T, latas: L } = AJUSTES;
 const TURNOS = 3;                // de búsqueda del camino por fotograma y persona
@@ -119,8 +119,8 @@ export class Transeuntes {
  private ponerEn(a: Transeunte, p: Punto) { a.p = p; a.y = alturaSuelo(this.m, p); }
 
  /** El más cercano de los que pueden verte ahora mismo y aún no han decidido: conviene parar. */
- testigo(p: Punto, agachado = false, y?: number): Transeunte | null {
-  const r = this.todos.filter(x => x.a.animo === 'visto' || x.a.animo === 'llama' || (x.a.animo === 'pasea' && this.puedeVer(x.a, p, agachado, y)));
+ testigo(p: Punto, agachado = false, y?: number, alcance?: number): Transeunte | null {
+  const r = this.todos.filter(x => x.a.animo === 'visto' || x.a.animo === 'llama' || (x.a.animo === 'pasea' && this.puedeVer(x.a, p, agachado, y, alcance)));
   const grado = (x: Interno) => (x.a.animo === 'llama' ? 0 : x.a.animo === 'visto' ? 1 : 2);
   return r.sort((a, b) => grado(a) - grado(b) || b.a.nota - a.a.nota || lejos(a.a.p, p) - lejos(b.a.p, p))[0]?.a ?? null;
  }
@@ -144,7 +144,7 @@ export class Transeuntes {
   if (j.espera && (a.animo === 'visto' || a.animo === 'llama')) x.t -= dt;
   if (x.visita && !this.sigue(x.visita.obra, j)) this.dejar(x);
   if (a.animo === 'pasea') {
-   if ((x.mira -= dt) <= 0) { x.mira = 0.1; x.ve = this.puedeVer(a, j.p, j.agachado, j.y); this.curiosear(x, j); }
+   if ((x.mira -= dt) <= 0) { x.mira = 0.1; x.ve = this.puedeVer(a, j.p, j.agachado, j.y, j.alcance); this.curiosear(x, j); }
    a.nota = Math.max(0, Math.min(1, a.nota + (x.ve && j.delinque && j.atento && !j.espera ? dt / G.darseCuenta : -dt / 3)));
    if (a.animo === 'pasea' && a.nota >= 1) { a.animo = 'visto'; x.t = 0; di('visto'); }
   } else if (!j.atento && (a.animo !== 'pasa' || x.visita)) { this.dejar(x); a.animo = 'pasa'; } // ya hay policía: no se mete
@@ -271,9 +271,9 @@ export class Transeuntes {
  }
 
  /** Te ve si te tiene delante, cerca y sin un edificio en medio. */
- private puedeVer(a: Jugador, p: Punto, agachado = false, y?: number): boolean {
+ private puedeVer(a: Jugador, p: Punto, agachado = false, y?: number, alcance: number = G.ve): boolean {
   const d = lejos(a.p, p);
-  return d < G.ve * (agachado ? AJUSTES.sigilo.veAgachado : 1) && (d < 1.5 || Math.abs(corto(hacia(a.p, p) - a.rumbo)) < G.angulo * GRADO) && seVe(this.m, a.p, p, G.ve, a.y, y);
+  return d < alcance * (agachado ? AJUSTES.sigilo.veAgachado : 1) && (d < 1.5 || Math.abs(corto(hacia(a.p, p) - a.rumbo)) < G.angulo * GRADO) && seVe(this.m, a.p, p, alcance, a.y, y);
  }
 
  private acera(p: Punto): boolean { return libre(this.m, p) && (this.m.gente?.vale(p) ?? true) && !sobreCalzada(this.m, p) && !pegadoAPoste(this.m, p, 0.55) && !estorbo(this.m, p, 0.45); }

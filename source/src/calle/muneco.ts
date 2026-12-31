@@ -39,6 +39,12 @@ export function cambiarForma(m: THREE.Mesh, g: THREE.BufferGeometry): void {
  for (const x of m.children) if (x.name === 'reflejo') (x as THREE.Mesh).geometry = g;
 }
 
+/** Coloca algo que cuelga del puño izquierdo (va en el hueso manoI): de pie y agarrado a `alto` m de su base. Los brazos se modelan abiertos. */
+export function enLaManoI(m: THREE.Object3D, alto: number): void {
+ m.rotation.set(ABIERTOS, 0, 0);
+ m.position.set(0, -Math.cos(ABIERTOS) * (PUNO + alto), -Math.sin(ABIERTOS) * (PUNO + alto));
+}
+
 export class Muneco {
  readonly grupo = new THREE.Group();
  private malla: THREE.SkinnedMesh;
@@ -127,6 +133,11 @@ export class Muneco {
   const mano = this.hueso('manoD');
   mano.updateWorldMatrix(true, false);
   return v.set(...PUNTA).applyMatrix4(mano.matrixWorld);
+ }
+
+ /** El centro de un puño, respecto al grupo (los pies, mirando a +x). Con las matrices ya al día. */
+ puno(l: 'I' | 'D', v: THREE.Vector3): THREE.Vector3 {
+  return this.grupo.worldToLocal(v.set(0, -Math.cos(ABIERTOS) * PUNO, (l === 'I' ? -1 : 1) * Math.sin(ABIERTOS) * PUNO).applyMatrix4(this.hueso('mano' + l).matrixWorld));
  }
 
  /** Lleva la mano derecha a un punto del mundo; `peso`, de 0 (el brazo de la postura) a 1. Después de poner y colocar. */

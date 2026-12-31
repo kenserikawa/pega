@@ -7,3 +7,4 @@ source/herramientas/og/.salida/
 servidor/node_modules
 servidor/.wrangler
 servidor/.dev.vars
+source/herramientas/animaciones/.salida/

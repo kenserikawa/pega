@@ -7,7 +7,7 @@ import { centroDeCelda } from './boceto.ts';
 import { medidas, type Trazo } from './graffiti.ts';
 import { BLANCO, NEGRO, TINTA } from './paleta.ts';
 import { enMundo, SEPARACION, type Sitio } from './pared.ts';
-import { DETRAS, lienzoDe, PX } from './piezas.ts';
+import { DETRAS, lienzoDe, PX, pxDe } from './piezas.ts';
 import { esDelMetro } from './noviciado.ts';
 import { suavizar } from './spray.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
@@ -19,18 +19,18 @@ const PASO = 0.25;     // de lo que va de una pieza a la siguiente: el boceto, p
 export type Boceto = { id: string; sitio: Sitio; boceto: Trazo[] };
 type Malla = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 
-/** Los trazos, lisos: es una guía, y las motas y los chorretones estorbarían. Primero el contorno de todos y encima los colores. */
-export function pintarGuia(c: CanvasRenderingContext2D, trazos: Trazo[], lienzo: { width: number; height: number }): void {
+/** Los trazos, lisos: es una guía, y las motas y los chorretones estorbarían. Primero el contorno de todos y encima los colores. `px`: el pxDe de su zona. */
+export function pintarGuia(c: CanvasRenderingContext2D, trazos: Trazo[], lienzo: { width: number; height: number }, px = PX): void {
  c.lineCap = c.lineJoin = 'round';
  const k = lienzo.width / 2, h = lienzo.height / 2;
  for (const borde of [BORDE, 0]) for (const { color, grosor, puntos } of trazos) {
-  const l = suavizar(puntos), ancho = grosor * PX + 2 * borde;
+  const l = suavizar(puntos), ancho = grosor * px + 2 * borde;
   c.strokeStyle = c.fillStyle = borde ? TINTA : color;
   c.lineWidth = ancho;
   c.beginPath();
-  if (l.length === 2) { c.arc(k + l[0] * PX, h - l[1] * PX, ancho / 2, 0, 2 * Math.PI); c.fill(); continue; }
-  c.moveTo(k + l[0] * PX, h - l[1] * PX);
-  for (let i = 2; i + 1 < l.length; i += 2) c.lineTo(k + l[i] * PX, h - l[i + 1] * PX);
+  if (l.length === 2) { c.arc(k + l[0] * px, h - l[1] * px, ancho / 2, 0, 2 * Math.PI); c.fill(); continue; }
+  c.moveTo(k + l[0] * px, h - l[1] * px);
+  for (let i = 2; i + 1 < l.length; i += 2) c.lineTo(k + l[i] * px, h - l[i + 1] * px);
   c.stroke();
  }
 }
@@ -54,7 +54,7 @@ export class Proyecciones {
    this.puestos.delete(id);
    if (this.malos?.id === id) this.fallos(null, []);
   }
-  for (const x of l) if (!this.puestos.has(x.id)) this.puestos.set(x.id, { ...x, malla: this.hacer(x.sitio, 'boceto', FLOJO, (c, w) => pintarGuia(c, x.boceto, w)) });
+  for (const x of l) if (!this.puestos.has(x.id)) this.puestos.set(x.id, { ...x, malla: this.hacer(x.sitio, 'boceto', FLOJO, (c, w) => pintarGuia(c, x.boceto, w, pxDe(medidas(x.sitio)))) });
   this.ordenar();
  }
 
@@ -64,11 +64,12 @@ export class Proyecciones {
   this.malos = null;
   const x = id === null ? undefined : this.puestos.get(id);
   if (!x || !celdas.length) return;
+  const k = pxDe(medidas(x.sitio));
   const malla = this.hacer(x.sitio, 'fallos', 0.8, (c, w) => {
    for (const [r, color] of [[5, BLANCO], [3, NEGRO]] as const) {
     c.fillStyle = color; c.beginPath();
     // Uno sí y otro no, como un tablero: se ve la mancha sin taparla.
-    for (const i of celdas) { const [px, py] = centroDeCelda(i), { columnas } = AJUSTES.boceto; if (((i % columnas) + Math.floor(i / columnas)) % 2) continue; const X = w.width / 2 + px * PX, Y = w.height / 2 - py * PX; c.moveTo(X + r, Y); c.arc(X, Y, r, 0, 2 * Math.PI); }
+    for (const i of celdas) { const [mx, my] = centroDeCelda(i), { columnas } = AJUSTES.boceto; if (((i % columnas) + Math.floor(i / columnas)) % 2) continue; const X = w.width / 2 + mx * k, Y = w.height / 2 - my * k; c.moveTo(X + r, Y); c.arc(X, Y, r, 0, 2 * Math.PI); }
     c.fill();
    }
   });

@@ -6,10 +6,10 @@ import { esMedida, esSitioPieza, esTrazo, simplificarTrazo, type Trazo } from '.
 import type { Medidas } from '../calle/pared.ts';
 import type { ConTam } from '../calle/tamano.ts';
 
-/** Por hora: `pegar` y `trazos`, que es para parar abusos y no a quien pinta sin parar (25 por minuto). `trazoLargo`, en mm: rellenar de lado a lado la zona más grande con la boquilla ancha son unos 50 m. */
-export const LIMITES = { pegar: 10, trazos: 1500, firmas: 5, trazoBytes: 8192, trazoLargo: 60_000, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
+/** Por hora: `pegar` y `trazos`, que es para parar abusos y no a quien pinta sin parar (25 por minuto). `trazoLargo`, en mm: rellenar de lado a lado la zona más grande con la boquilla ancha son unos 50 m. `chorroLargo`, el del extintor, que salpica mucho más por metro: el juego lo corta cada `trozo` metros, y aquí se deja medio más de margen. */
+export const LIMITES = { pegar: 10, trazos: 1500, firmas: 5, trazoBytes: 8192, trazoLargo: 60_000, chorroLargo: 1500 * AJUSTES.extintor.trozo, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
 /** Lo más grande que hace el juego, para lo compartido. Si en AJUSTES bajase, dejaría de valer lo ya guardado en el servidor. */
-const { anchoMax, altoMax } = AJUSTES.zona, GROSOR_MAX = Math.max(...AJUSTES.boquillas.map(b => b.grosor));
+const GROSOR_MAX = Math.max(...AJUSTES.boquillas.map(b => b.grosor));
 const REDONDEO = 0.001; // m: las medidas se guardan al centímetro, pero la cuenta puede dejar un pico
 
 type Pared = { edificio: string; tramo: number; s: number; y: number };
@@ -35,14 +35,18 @@ const casa = (x: unknown, re: RegExp) => typeof x === 'string' && re.test(x);
 const MARGEN = 1;
 /** Lo que se calcula al dibujarlo crece con lo que mide, no con lo que ocupa: sin tope, 8 KB dan para kilómetros. */
 function cabeEnPieza({ ancho, alto, grosor, puntos }: Medidas & Trazo): boolean {
- if (grosor > GROSOR_MAX || ancho > anchoMax + REDONDEO || alto > altoMax + REDONDEO) return false;
+ // lo que pasa de la zona de la lata es del extintor: empieza en su alto mínimo (entre medias no hay pieza), admite además su chorro y llega a sus medidas
+ const alta = alto > AJUSTES.zona.altoMax + REDONDEO, tope = alta ? AJUSTES.extintor : AJUSTES.zona;
+ if (alta && alto < AJUSTES.extintor.altoMin - REDONDEO) return false;
+ if (grosor > GROSOR_MAX && !(alta && grosor === AJUSTES.extintor.grosor)) return false;
+ if (ancho > tope.anchoMax + REDONDEO || alto > tope.altoMax + REDONDEO) return false;
  const x = ancho * 500 + MARGEN, y = alto * 500 + MARGEN;
  let largo = 0;
  for (let i = 0; i < puntos.length; i += 2) {
   if (Math.abs(puntos[i]) > x || Math.abs(puntos[i + 1]) > y) return false;
   if (i) largo += tramo(puntos, i);
  }
- return largo <= LIMITES.trazoLargo;
+ return largo <= (grosor === AJUSTES.extintor.grosor ? LIMITES.chorroLargo : LIMITES.trazoLargo);
 }
 /** Lo que hay del punto anterior al que empieza en `i`. */
 const tramo = (p: number[], i: number) => Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
@@ -85,16 +89,25 @@ export function leerMarca(x: unknown): Marca | null {
 /** Puntos por marca: aunque todos sean de los más largos, con lo demás no llegan a `trazoBytes`. */
 const PUNTOS_MARCA = 600;
 
+/** El mismo recorrido, sin ningún tramo de más de `tope` mm. */
+const partido = (puntos: number[], tope: number): number[] => puntos.length < 4 ? puntos : puntos.slice(2).reduce((r, _, i) => {
+ if (i % 2) return r;
+ const [x, y, a, b] = puntos.slice(i, i + 4), n = Math.max(1, Math.ceil((Math.hypot(a - x, b - y) + 2 * MARGEN) / tope));
+ for (let k = 1; k <= n; k++) r.push(k === n ? a : Math.round(x + ((a - x) * k) / n), k === n ? b : Math.round(y + ((b - y) * k) / n));
+ return r;
+}, puntos.slice(0, 2));
+
 /** Lo pintado de una vez en `pieza`, en las marcas que hagan falta para que quepa: cada una sigue donde acaba la anterior. */
 export function marcasDeTrazo(pieza: string, sitio: Pared & Medidas, { color, grosor, puntos }: Trazo): MarcaTrazo[] {
- const { edificio, tramo: indice, s, y, ancho, alto } = sitio, marcas: MarcaTrazo[] = [];
+ const { edificio, tramo: indice, s, y, ancho, alto } = sitio, marcas: MarcaTrazo[] = [], chorro = grosor === AJUSTES.extintor.grosor, tope = chorro ? 1000 * AJUSTES.extintor.trozo : LIMITES.trazoLargo;
+ if (chorro) puntos = partido(puntos, tope);
  let desde = 0;
  do {
   let hasta = desde + 2, largo = 0;
   // siempre avanza: dentro de una pieza, ningún tramo llega al tope él solo
   while (hasta < puntos.length && hasta - desde < 2 * PUNTOS_MARCA) {
    largo += tramo(puntos, hasta);
-   if (largo > LIMITES.trazoLargo && hasta > desde + 2) break;
+   if (largo > tope && hasta > desde + 2) break;
    hasta += 2;
   }
   marcas.push({ tipo: 'trazo', id: idMarca('t'), pieza, edificio, tramo: indice, s, y, ancho, alto, color, grosor, puntos: puntos.slice(desde, hasta) });

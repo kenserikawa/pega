@@ -2,7 +2,7 @@
 import type { Medidas } from './pared.ts';
 
 export type Momento = 'aire' | 'calle' | 'apuntar' | 'crear';
-export type Accion = 'mapa' | 'pegar' | 'pintar' | 'quitar' | 'pegar-aqui' | 'firma' | 'tamano' | 'cancelar' | 'color-antes' | 'color-despues' | 'fino' | 'grueso' | 'agacharse' | 'lanzar' | 'bici' | 'plano' | 'hoja' | 'dejar' | 'cuaderno' | 'metro' | { color: number };
+export type Accion = 'mapa' | 'pegar' | 'pintar' | 'quitar' | 'pegar-aqui' | 'firma' | 'tamano' | 'cancelar' | 'color-antes' | 'color-despues' | 'fino' | 'grueso' | 'agacharse' | 'lanzar' | 'bici' | 'plano' | 'hoja' | 'dejar' | 'cuaderno' | 'metro' | 'extintor' | 'soltar-extintor' | { color: number };
 
 /**
  * Desde la calle, ¿se puede subir a la vista aérea (botón «Vista aérea» y tecla M)? Quitado por ahora mientras se
@@ -14,7 +14,7 @@ export const AEREA_DESDE_LA_CALLE = false;
 const COLORES = 8;
 const TECLAS: Record<Momento, Record<string, Accion>> = {
  aire: { m: 'mapa' },
- calle: { e: 'pegar', f: 'pintar', c: 'agacharse', q: 'lanzar', b: 'bici', x: 'dejar', l: 'cuaderno', t: 'metro', m: AEREA_DESDE_LA_CALLE ? 'mapa' : 'plano', Delete: 'quitar', Escape: 'cancelar' },
+ calle: { e: 'pegar', f: 'pintar', c: 'agacharse', q: 'lanzar', b: 'bici', x: 'dejar', l: 'cuaderno', t: 'metro', r: 'extintor', g: 'soltar-extintor', m: AEREA_DESDE_LA_CALLE ? 'mapa' : 'plano', Delete: 'quitar', Escape: 'cancelar' },
  apuntar: { e: 'pegar-aqui', Enter: 'pegar-aqui', r: 'firma', t: 'tamano', Escape: 'cancelar' },
  crear: { q: 'color-antes', e: 'color-despues', z: 'fino', x: 'grueso', h: 'hoja', f: 'cancelar', Escape: 'cancelar' },
 };
@@ -27,9 +27,10 @@ export function accionDe(tecla: string, momento: Momento): Accion | null {
  return TECLAS[momento][k] ?? null;
 }
 
-/** Las teclas que se dibujan encendidas: las pulsadas y las que hacen lo mismo que ellas. Andando, ← y → giran la cámara: no son A y D. */
-export function encendidas(pulsadas: Iterable<string>, momento: Momento): Set<string> {
+/** Las teclas que se dibujan encendidas: las pulsadas y las que hacen lo mismo que ellas. Andando, ← y → giran la cámara: no son A y D. Con el `chorro` del extintor las letras mueven la vista y las flechas, el pincel. */
+export function encendidas(pulsadas: Iterable<string>, momento: Momento, chorro = false): Set<string> {
  const r = new Set<string>();
+ if (chorro) return new Set(pulsadas);
  for (const k of pulsadas) {
   r.add(k);
   if (k === 'ArrowUp') r.add('w');

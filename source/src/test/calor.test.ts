@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { alCogerte, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, guardarCalor, leerCalor, pasoCalor, Perseguidas } from '../calle/calor.ts';
+import { alCogerte, alPintarPared, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, guardarCalor, leerCalor, pasoCalor, Perseguidas } from '../calle/calor.ts';
 
 const de = (nivel: number, frio = 0): Calor => ({ version: 1, nivel, frio });
 const almacen = (x: Record<string, string> = {}) => ({ x, getItem: (k: string) => x[k] ?? null, setItem: (k: string, v: string) => { x[k] = v; } });
@@ -129,4 +129,11 @@ test('se guarda y se lee igual; lo que no se entiende es como si no hubiera', ()
  assert.equal(leerCalor({ getItem: () => { throw new Error('sin permiso'); } }, 'k'), null);
  assert.equal(guardarCalor(null, 'k', c), false);
  assert.equal(guardarCalor({ setItem: () => { throw new Error('sin sitio'); } }, 'k', c), false);
+});
+
+test('una pared de extintor sube 1, no pasa de 4, y la calma vuelve a contar', () => {
+ assert.equal(alPintarPared(calorNuevo()).nivel, 1);
+ assert.equal(alPintarPared({ version: 1, nivel: 3, frio: 0 }).nivel, 4);
+ assert.equal(alPintarPared({ version: 1, nivel: 4, frio: 0 }).nivel, AJUSTES.calor.maximo);
+ assert.deepEqual(alPintarPared({ version: 1, nivel: 1, frio: 80, enfriado: true }), { version: 1, nivel: 2, frio: 0, enfriado: true });
 });

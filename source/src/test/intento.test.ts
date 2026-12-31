@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
 import type { Pieza, Trazo } from '../calle/graffiti.ts';
+import { medidas } from '../calle/graffiti.ts';
 import { quePintar, siguienteQue, trasTrazo } from '../calle/intento.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import { ZONA_PRUEBA } from './zonaPrueba.ts';
@@ -43,4 +44,14 @@ test('cambiar de hoja: se salta lo que aquí no vale y vuelve a empezar', () => 
  assert.deepEqual(siguienteQue(l, 1, vale), { cual: 2, q: 'hoja 2' });
  assert.deepEqual(siguienteQue(l, 3, vale), { cual: 1, q: 'hoja 1' }); // a mano alzada no se puede: la pieza está llena
  assert.equal(siguienteQue([1, null], 1, vale), null);
+});
+test('con el extintor a cuestas la zona es la alta, a la altura del chorro, sin boceto ni aunque haya hoja; sin él, la de la lata', () => {
+ const alta = quePintar(M, AQUI, [], new Set(), true, undefined, 0, 3), lata = quePintar(M, AQUI, [], new Set(), false);
+ assert.ok(typeof alta !== 'string' && typeof lata !== 'string');
+ assert.deepEqual([alta.que, alta.pieza], ['mano', null]);
+ assert.ok(medidas(alta.sitio).alto >= AJUSTES.extintor.altoMin && medidas(lata.sitio).alto <= AJUSTES.zona.altoMax);
+ assert.equal(quePintar(M, AQUI, [], new Set(), false, undefined, 0, 9), 'alto');
+ const suya: Pieza = { ...pieza('g9'), s: alta.sitio.s, y: alta.sitio.y, ...medidas(alta.sitio) };
+ const otra = quePintar(M, AQUI, [suya], new Set(), false, undefined, 0, 3);
+ assert.ok(typeof otra !== 'string' && otra.pieza === suya, 'la suya se retoma');
 });

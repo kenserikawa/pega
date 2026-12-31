@@ -5,7 +5,8 @@ import type { Edificio } from '../../datos/lib/tipos.ts';
 import type { Escena } from '../calle/escena.ts';
 import { medidas, type Trazo } from '../calle/graffiti.ts';
 import { marcasDeTrazo } from '../comun/marcas.ts';
-import { enMundo, type Sitio, tramos } from '../calle/pared.ts';
+import { enMundo, SEPARACION, type Sitio, tramos } from '../calle/pared.ts';
+import { largo } from '../calle/extintor.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { cabeCamara, crearMundo, libre } from '../calle/mundo.ts';
 import { camaraPintar, distanciaPintar, ocupaPintar, pasoLateral, puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
@@ -251,4 +252,115 @@ test('al pintar con boceto se ve cuánto se lleva, qué hoja es y, si ya está e
 });
 test('el porcentaje no dice 80 % antes de estar terminada', () => {
  assert.match(pintar('Crear', { ...PANEL, hoja: { nombre: 'Hoja 2', cambiar: null, valor: 0.799, dejar: null } }), /79 %/);
+});
+
+// ---------- con el extintor ----------
+const ALTA: Sitio = { tramo: tramos({ ...CASA, altura: 12 })[0], s: 5, y: 3.5, ancho: 6, alto: 6 };
+function conExtintor(mm: number, admite = () => true) {
+ const x = montar(), gasto = { queda: mm, agotado: 0 }, corridas: [number, number][] = [], centro = { x: 0, y: 0 };
+ x.escena.camara.position.set(55, 3.5, 45);
+ Object.assign(x.escena, { moverEncuadre: (dx: number, dy: number) => { corridas.push([dx, dy]); x.escena.camara.position.y += dy * 0.1; centro.x += dx * 100; centro.y += dy * 100; return !!(dx || dy); }, centroEncuadre: () => [centro.x, centro.y] });
+ x.c.modoCrear = { id: 'g1', sitio: ALTA, color: '#f96358', grosor: AJUSTES.extintor.grosor, chorro: { admite, queda: () => gasto.queda, gasta: n => { gasto.queda = Math.max(0, gasto.queda - n); }, agota: () => { gasto.agotado++; } } };
+ return { ...x, gasto, corridas, centro };
+}
+test('extintor: cada trozo se guarda al llegar a los 3 m, con el último punto repetido, y gasta lo que mide', () => {
+ const { trazos, enCurso, evento, gasto } = conExtintor(40_000);
+ evento('pointerdown', 60, 200);
+ for (let k = 0; k < 4; k++) { evento('pointermove', 340, 200); evento('pointermove', 60, 200); }
+ assert.ok(trazos.length >= 3 && enCurso.at(-1), 'se sigue pintando');
+ evento('pointerup', 60, 200);
+ const mide = trazos.map(t => largo(t.puntos));
+ assert.ok(mide.every(l => l <= 3000), String(mide));
+ trazos.slice(1).forEach((t, i) => assert.deepEqual(t.puntos.slice(0, 2), trazos[i].puntos.slice(-2)));
+ assert.ok(Math.abs(mide.reduce((a, b) => a + b) - (40_000 - gasto.queda)) < 20, `${mide} ${gasto.queda}`);
+ assert.ok(trazos.every(t => t.grosor === 240 && marcasDeTrazo('g', { edificio: 'e', tramo: 0, s: 5, y: 3.5, ancho: 6, alto: 6 }, t).length === 1));
+});
+test('extintor: al acabarse la pintura el trazo termina ahí y lo dice una vez; seguir arrastrando no pinta', () => {
+ const { trazos, enCurso, evento, gasto } = conExtintor(1000);
+ evento('pointerdown', 60, 200); evento('pointermove', 340, 200); evento('pointermove', 60, 200); evento('pointerup', 60, 200);
+ assert.equal(trazos.length, 1); assert.ok(Math.abs(largo(trazos[0].puntos) - 1000) < 2);
+ assert.deepEqual([gasto.queda, gasto.agotado, enCurso.at(-1)], [0, 1, null]);
+ evento('pointerdown', 60, 200); evento('pointerup', 60, 200);
+ assert.deepEqual([trazos.length, gasto.agotado], [1, 2], 'sin pintura no sale ni un punto');
+});
+test('extintor: si la pieza no admite más, ni se empieza ni se gasta', () => {
+ let caben = 2;
+ const { trazos, evento, gasto } = conExtintor(40_000, () => caben-- > 0);
+ evento('pointerdown', 60, 200); for (let k = 0; k < 4; k++) { evento('pointermove', 340, 200); evento('pointermove', 60, 200); } evento('pointerup', 60, 200);
+ assert.equal(trazos.length, 2);
+ assert.ok(Math.abs(largo([...trazos[0].puntos]) + largo(trazos[1].puntos) - (40_000 - gasto.queda)) < 10);
+});
+test('extintor: W y S corren el encuadre y no el pincel; las flechas, el pincel', () => {
+ const { c, escena, corridas, mano, trazos } = conExtintor(40_000);
+ const tecla = (tipo: string, key: string) => ventana.dispatchEvent(Object.assign(new Event(tipo, { cancelable: true }), { key }));
+ tecla('keydown', 'w'); escena.alPaso!(0.1); tecla('keyup', 'w');
+ assert.deepEqual([corridas.at(-1), mano.length], [[0, 1], 0]);
+ tecla('keydown', 's'); escena.alPaso!(0.1); tecla('keyup', 's');
+ assert.deepEqual(corridas.at(-1), [0, -1]);
+ tecla('keydown', 'ArrowRight'); escena.alPaso!(0.1); tecla('keyup', 'ArrowRight');
+ assert.ok(mano.length > 0); escena.alPaso!(0.1);
+ assert.deepEqual([corridas.at(-1), trazos.length], [[0, 0], 0]);
+ c.destruir();
+});
+test('extintor: con el dedo quieto cerca del borde de arriba, el encuadre sube y el trazo con él', () => {
+ const { c, escena, corridas, trazos, evento } = conExtintor(40_000);
+ evento('pointerdown', 200, 200); escena.alPaso!(0.1);
+ assert.deepEqual(corridas.at(-1), [0, 0]);
+ evento('pointermove', 200, 40);
+ for (let k = 0; k < 3; k++) escena.alPaso!(0.1);
+ assert.deepEqual(corridas.at(-1), [0, 1]);
+ evento('pointerup', 200, 40);
+ // Lo que marcaba el dedo al llegar al borde (la cámara a 5 m de la pared), y 10 cm más por cada uno de los tres pasos.
+ const alLlegar = (5 - SEPARACION) * (1 - 40 / 200) * Math.tan((32.5 * Math.PI) / 180) * 1000;
+ assert.ok(Math.abs(trazos[0].puntos.at(-1)! - (alLlegar + 300)) < 10, `${trazos[0].puntos} ${alLlegar}`);
+ c.destruir();
+});
+const teclear = (tipo: string, key: string) => ventana.dispatchEvent(Object.assign(new Event(tipo, { cancelable: true }), { key }));
+test('extintor: tras subir 2 m con W, Espacio pinta en el centro del encuadre, no donde estaba al entrar', () => {
+ const { c, escena, trazos } = conExtintor(40_000);
+ escena.alPaso!(0.1);
+ teclear('keydown', 'w'); for (let k = 0; k < 20; k++) escena.alPaso!(0.1); teclear('keyup', 'w');
+ teclear('keydown', ' '); escena.alPaso!(0.1); teclear('keyup', ' '); escena.alPaso!(0.1);
+ assert.deepEqual(trazos.map(t => t.puntos), [[0, 2000]]);
+ c.destruir();
+});
+test('extintor: con el ratón quieto el pincel también sube con el encuadre, y el joystick vale igual', () => {
+ const { c, escena, trazos, evento } = conExtintor(40_000);
+ evento('pointermove', 240, 200, 1, 'mouse');
+ c.joystick(0, 1); for (let k = 0; k < 10; k++) escena.alPaso!(0.1); c.joystick(0, 0);
+ teclear('keydown', ' '); escena.alPaso!(0.1); teclear('keyup', ' '); escena.alPaso!(0.1);
+ const [x, y] = trazos[0].puntos;
+ assert.ok(x > 500 && Math.abs(y - 1000) <= 1, String([x, y]));
+ c.destruir();
+});
+test('extintor: pintando con el teclado, W mueve la vista y no el trazo; el siguiente sale ya del centro', () => {
+ const { c, escena, trazos, centro } = conExtintor(40_000);
+ teclear('keydown', ' '); escena.alPaso!(0.1);
+ teclear('keydown', 'w'); for (let k = 0; k < 10; k++) escena.alPaso!(0.1); teclear('keyup', 'w');
+ teclear('keyup', ' '); escena.alPaso!(0.1);
+ assert.deepEqual(trazos[0].puntos, [0, 0]);
+ teclear('keydown', ' '); escena.alPaso!(0.1); teclear('keyup', ' '); escena.alPaso!(0.1);
+ assert.deepEqual(trazos[1].puntos, [Math.round(centro.x), Math.round(centro.y)]);
+ assert.ok(centro.y >= 1000 - 1e-6);
+ c.destruir();
+});
+test('extintor: un toque gasta 24 cm; un trazo más largo, lo que mide; y sin 24 cm no sale nada', () => {
+ const { trazos, evento, gasto } = conExtintor(1000);
+ evento('pointerdown', 200, 200); evento('pointerup', 200, 200);
+ assert.deepEqual([trazos.length, gasto.queda], [1, 760]);
+ evento('pointerdown', 200, 200); evento('pointermove', 230, 200); evento('pointerup', 230, 200);
+ const mide = largo(trazos[1].puntos);
+ assert.ok(mide > 240 && Math.abs(760 - gasto.queda - mide) < 2, `${mide} ${gasto.queda}`);
+ gasto.queda = 239;
+ evento('pointerdown', 200, 200); evento('pointerup', 200, 200);
+ assert.deepEqual([trazos.length, gasto.queda, gasto.agotado], [2, 239, 1]);
+});
+test('extintor: el borde de abajo cuenta desde donde empieza la paleta', () => {
+ const { c, escena, corridas, evento } = conExtintor(40_000);
+ c.libreHasta = () => 300;
+ evento('pointerdown', 200, 250); escena.alPaso!(0.1);
+ assert.deepEqual(corridas.at(-1), [0, 0]);
+ evento('pointermove', 200, 270); escena.alPaso!(0.1);
+ assert.deepEqual(corridas.at(-1), [0, -1]);
+ c.destruir();
 });

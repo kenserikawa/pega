@@ -11,7 +11,7 @@ export const PRIVADO = CANTO;
 export const AZUL_GRIS = '#7f8fb5';
 /** Lo que informa del juego (dónde se pinta, quién te ha visto), con su borde oscuro para que se lea sobre las paredes claras. */
 export const AMARILLO = '#ffd23f', NEGRO = '#16151c';
-/** La policía te ve. */
+/** La policía te ve; y el rojo del metro, del reparto y del extintor, en la calle y a cuestas. */
 export const ROJO = '#d3122c';
 /** El cristal de ventanas y escaparates: oscuro, con un poco de cielo reflejado. */
 export const CRISTAL = '#18234f', CIELO = '#5d74c4';

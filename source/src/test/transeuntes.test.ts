@@ -222,3 +222,10 @@ test('gente: mientras se espera a saber si viene un policía de otro, quien te h
  const z = uno(0.9);
  assert.deepEqual(correr(z, 5, espera), [], 'y nadie más se da cuenta');
 });
+test('gente: con más alcance te ven de más lejos; sin decirlo, el de siempre', () => {
+ const lejos = AJUSTES.gente.ve + 4, mas = AJUSTES.gente.ve * AJUSTES.extintor.ve;
+ assert.equal(uno(0.5, lejos).testigo(PARED), null);
+ assert.ok(uno(0.5, lejos).testigo(PARED, false, undefined, mas));
+ assert.deepEqual(correr(uno(0.5, lejos), 1.5, quien(true)), []);
+ assert.deepEqual(correr(uno(0.5, lejos), 1.5, { ...quien(true), alcance: mas }).map(k => k.s), ['visto']);
+});

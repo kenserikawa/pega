@@ -10,7 +10,7 @@ import { contornoMaqueta, Maqueta } from './maqueta.ts';
 import { rumboDeFrente, entreMedias, acercar, alcance, type Alcance, CABECEO, cabeceoColgado, camaraDetras, radioCamara, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, encuadreColgado, hombroAlero, hombroEscalera, hombroPared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
-import { alCogerte, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, pasoCalor } from './calor.ts';
+import { alCogerte, alPintarPared, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, pasoCalor } from './calor.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
 import { BANDAS } from './bandasMalasana.ts';
 import { PRIVADO, RECINTOS, VALLAS } from './recintosMalasana.ts';
@@ -37,23 +37,29 @@ import { aPieDeCalle, aZona, deZona, obraDe, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, rejaDelante, pasoLateral } from './zonas.ts';
-import { puntoDe, type SitioObjeto } from './superficies.ts';
+import { aLaPared, apuntando, huecoDetras, llevarVista, type Modo, modoPara, moverVista, type PuestoChorro, puestoDelChorro, type Vista } from './lejos.ts';
+import { Boquilla } from './boquilla.ts';
+import { puntoDe, type Rayo, type SitioObjeto } from './superficies.ts';
 import { corteDe, despejar, ponerCorte } from './despeje.ts';
-import { Contornos, type Materiales, crearMateriales, encenderLuces, SOL } from './estilo.ts';
-import { cojear, type Jugador, crearJugador, ESPRINTAR, GRAVEDAD, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
+import { Contornos, type Materiales, crearMateriales, encenderLuces, PIEL, SOL } from './estilo.ts';
+import { cojear, conPeso, type Jugador, crearJugador, ESPRINTAR, GRAVEDAD, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
 import { Stamina } from './stamina.ts';
 import { type Grafico, type TrozoObjetos, type TrozoTrazos, crearGrafico, distanciaACaja, masCercanoPendiente, montarObjetos, pasosCiudad, prepararTrazos } from './grafico.ts';
 import { estadoLuces, proximoCambio } from './luces.ts';
 import { BocasMetro, dibujarRotulosMetro, huecoDe } from './bocas.ts';
-import { aleroBajo, alrededor, enTejado, alturaPiso, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, libre, moverCuerpo, ponerObstaculos, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
+import { aleroBajo, alrededor, enTejado, alturaPiso, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, libre, moverCuerpo, ponerObstaculos, puntosDeAcera, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
-import { type Foto, Muneco } from './muneco.ts';
-import { Animador, mezclarPoses, poseBici, poseColgado, poseDibujo, posePintarColgado, poseEncogido, poseLata, poseLevantarse, posePatinete, poseSubida, poseSubir, type Pose as PoseMuneco, poseReposo, poseTrepar } from './poses.ts';
+import { enLaManoI, type Foto, Muneco } from './muneco.ts';
+import { Animador, mezclarPoses, poseBici, poseColgado, poseDibujo, posePintarColgado, poseEncogido, poseLabor, poseLata, poseLevantarse, posePatinete, poseSubida, poseSubir, type Pose as PoseMuneco, poseReposo, poseTrepar } from './poses.ts';
 import { Lata } from './lata.ts';
 import { enMochila, Mochila } from './mochila.ts';
 import { Puesto } from './atuendo.ts';
-import { alLlegar, DibujoLatas, LatasCalle } from './latasCalle.ts';
+import { alLlegar, DibujoLatas, LatasCalle, type LataSuelta } from './latasCalle.ts';
+import { Fijas, sitiosExtintor, sitiosValvula, type Puesto as SitioCosa } from './cosasCalle.ts';
+import { alDetenerte, avance as avanceLabor, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, gastar, hacer, huecoParaLatas, type Labor, labor, type Llevas, loLlevas, NADA, paso as pasoCargado, puedeCogerOtro, recoger } from './extintor.ts';
+import { formaBote, formaExtintor, formaValvula, MANETA } from './extintorForma.ts';
+import { avanceVisto, ManosExtintor, rumboLabor, SalidaLabor } from './manosExtintor.ts';
 import { DibujoPizza, Pizza } from './pizza.ts';
 import { kmh } from './velocimetro.ts';
 import { type Efectos, lejosRadio, lejosRotor, lejosSirena } from './efectos.ts';
@@ -129,6 +135,13 @@ const ARRIMARSE_S = 0.4;                   // s de donde se está a la escalera
 const INMUNE_S = 1.5;                       // recién levantado, otro golpe solo lo aparta
 /** `y`: la altura de los pies, si no es la calle. */
 export type Pose = { p: Punto; rumbo: number; y?: number };
+/** Lo del extintor que hay por la calle: `extintores`, null hasta que se sabe dónde van. */
+type Cosas = { valvulas: Fijas; botes: LatasCalle; extintores: Fijas | null; dibujoValvulas: DibujoLatas; dibujoBotes: DibujoLatas; dibujoExtintores: DibujoLatas };
+/** Lo que se puede hacer con el extintor, en una palabra: para avisar solo al cambiar. */
+const claveExtintor = (x: { dejar: boolean; labora: string | null }) => `${x.dejar}${x.labora}`, SIN_EXTINTOR = claveExtintor({ dejar: false, labora: null });
+const DE_VALVULA = -1e6, DE_BOTE = -2e6, DE_EXTINTOR = -3e6, EL_TUYO = -4e6; // sus números para el visor
+/** Una cosa de la calle, de pie en su sitio. */
+const dePie = (m: Mundo, { p, rumbo }: SitioCosa, id: number): LataSuelta => ({ id, p, y: alturaSuelo(m, p), rumbo, cae: false, tumbada: false, suelta: true, v: [0, 0], vy: 0, botes: 0, giro: 0 });
 /** Lo que se puede hacer con la tecla de trepar, además de con una reja. */
 export type QueTrepa = 'sube' | 'baja' | 'trepa' | 'cuelga' | 'suelta' | 'iza' | 'cuerda';
 export type Modo = 'aire' | 'calle';
@@ -136,7 +149,9 @@ export type Modo = 'aire' | 'calle';
 const FOV = 65;
 const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
 const POLICIA = -1, MOTO = -20, VIGILANTE = -50; // los números de quien no es de la gente, para chocar: POLICIA − k y VIGILANTE − k
+const LANZA_S = 0.33;         // s que tarda el brazo en bajar después
 const TOMA_IMPULSO = 0.12;   // s que el brazo va hacia atrás antes de soltar la lata que se tira
+const META = new THREE.Vector3(), PUNO = new THREE.Vector3(), SALE = new THREE.Vector3(); // del tubo del extintor, en cada fotograma
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
@@ -297,7 +312,8 @@ export class Escena {
  private mano: Vec3 | null = null;
  /** La línea del borde de un tejado; se hace la primera vez que hace falta. */
  private borde: LineaBorde | null = null;
- private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean } | null = null;
+ /** `vista`: con el extintor, adónde mira la cámara de su pieza, que a veces no cabe entera, y `meta`, adónde va; `base`, el puesto con el que se empezó; `modo`, si se ve de lejos o por sus ojos, y `mira`, hacia dónde miraba el muñeco. */
+ private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean; vista?: Vista; meta?: Vista; base?: PuestoChorro; modo?: Modo; mira?: number } | null = null;
  private marco: THREE.Mesh | null = null;
  private pincel: THREE.Mesh | null = null;
  /** La lata con la que pinta, que sale de la mochila, y el color y la boquilla elegidos. */
@@ -326,6 +342,29 @@ export class Escena {
  alCogerLata: ((latas: number, cae: boolean) => void) | null = null;
  /** Se le ha salido una por ir hasta arriba: cuántas le quedan. */
  alPerderLata: ((latas: number) => void) | null = null;
+ /** El extintor de pintura y lo suyo: lo que se lleva y lo que se le está haciendo. Es de la sesión: ni se guarda ni lo ven los demás. */
+ llevas: Llevas = NADA;
+ private labor: Labor | null = null;
+ alLlevas: ((l: Llevas, labor: Labor | null) => void) | null = null;
+ /** Ha pasado por encima de una de sus cosas; `cupo`: si se la ha llevado. */
+ alCogerCosa: ((que: 'valvula' | 'bote' | 'extintor', cupo: boolean) => void) | null = null;
+ /** Quiere montar en bici o en patinete con el extintor a cuestas. */
+ alNoRodar: (() => void) | null = null;
+ /** Lo que se puede hacer ahora mismo con el extintor: dejarlo, y empezar o cancelar lo que toque montarle o cargarle. */
+ alExtintor: ((x: { dejar: boolean; labora: 'empezar' | 'cancelar' | null }) => void) | null = null;
+ private extintorDicho = '';
+ private cosas: Cosas | null = null;
+ private aCuestas: THREE.Mesh | null = null;
+ /** Lo que tiene en las manos al montarlo o cargarlo, y cómo se ha puesto de perfil: lo hecho que se ve, el rumbo de la cámara al empezar y el lado. */
+ private manos: ManosExtintor | null = null;
+ /** El tubo con el que pinta; se hace la primera vez. */
+ private boquilla: Boquilla | null = null;
+ private perfil: { k: number; camara: number; lado: 1 | -1; pose?: PoseMuneco } = { k: 0, camara: 0, lado: 1 };
+ /** Volviendo de la postura en la que canceló. */
+ private salida: SalidaLabor | null = null;
+ /** Ya se ha alejado del que dejó en el suelo, y está sobre un bote que no le cabe. */
+ private lejosDelSuyo = false;
+ private noCabeBote = false;
  /** La lata tirada ha llegado: si le ha dado a un policía o no. */
  alLatazo: ((da: boolean) => void) | null = null;
  /** Le has dado a alguien (a un policía, solo con la bici; con la lata, alLatazo): cómo queda, con qué, y si se le olvida que iba a contar lo que vio. */
@@ -513,6 +552,8 @@ export class Escena {
  alEscalera: ((que: QueTrepa | null) => void) | null = null;
  /** Se va a dejar de pintar, se quiera o no: lo que se esté pintando hay que guardarlo ya. */
  alDejarDePintar: (() => void) | null = null;
+ /** Se ha dejado de pintar con el extintor, sea como sea, con lo pintado ya guardado. */
+ alSoltarChorro: (() => void) | null = null;
  alAgacharse: ((agachado: boolean) => void) | null = null;
  /** Al cambiar la stamina (de 0 a 1), o al echar a andar o pararse. */
  alStamina: ((valor: number, moviendose: boolean) => void) | null = null;
@@ -892,6 +933,10 @@ export class Escena {
   const { p: [delante, alto], cuesta } = HOJA_EN_MANO;
   this.libreta.malla.position.set(delante, alto - poseDibujo().cadera + 0.055, 0); this.libreta.malla.rotation.z = cuesta;
   this.muneco.llevar('pelvis', this.libreta.malla);
+  this.aCuestas = new THREE.Mesh(formaExtintor(false), Object.assign(f.cosas.clone(), { transparent: true }));
+  this.aCuestas.name = 'extintor'; this.aCuestas.castShadow = true;
+  this.muneco.llevar('pelvis', this.aCuestas);
+  this.ponerACuestas();
   this.puesto = new Puesto(this.muneco, f, Object.assign(f.cosas.clone(), { transparent: true }), true);
   this.puesto.poner(this.aspecto);
   this.dibujoLatas = new DibujoLatas(f.cosas);
@@ -1200,6 +1245,7 @@ export class Escena {
   this.dibuja = DE_PIE; this.vuelta = null; this.ojos = 0;
   if (this.libreta) this.libreta.malla.visible = false;
   this.muneco?.hueso('lumbar').scale.setScalar(1);
+  this.verACuestas();
   this.avisarHoja();
   this.ponerAgachado(false);
   this.dejarloLosVigilantes();
@@ -1210,6 +1256,9 @@ export class Escena {
   this.estaban.clear();
   this.trafico?.vaciar();
   this.latasCalle?.vaciar();
+  this.cosas?.botes.vaciar();
+  if (this.labor) this.cambiarLlevas(this.llevas, null);
+  this.salida = null;
   this.pizza?.vaciar();
   this.brazo = new Brazo();
   this.muneco?.poner(poseReposo(0));
@@ -1237,7 +1286,9 @@ export class Escena {
   const habia = this.stamina.valor, antes = this.moviendose;
   const motor = !!this.bici && esPatinete(this.bicis[this.bici.cual].clase); // ni gasta stamina ni enseña la barra
   this.moviendose = !motor && !!(o.dir[0] || o.dir[1]);
-  if (this.stamina.avanzar(o.corre && !motor, dt)) o = { ...o, velocidad: ESPRINTAR };
+  const peso = pasoCargado(this.llevas); // con el extintor a cuestas ni se esprinta ni se gasta stamina
+  if (this.stamina.avanzar(o.corre && !motor && peso.sprint, dt)) o = { ...o, velocidad: ESPRINTAR };
+  o = conPeso(o, peso.factor);
   if (this.stamina.valor !== habia || this.moviendose !== antes) this.alStamina?.(this.stamina.valor, this.moviendose);
   const m = this.aqui(), c = this.calleActual, antesDe = this.jugador;
   const venia = this.jugador.p;
@@ -1283,13 +1334,15 @@ export class Escena {
   }
   const cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0], tira = this.tiro;
   // Al tirar una lata el brazo va atrás por encima del hombro y sale hacia delante.
-  const lanza = tira && tira.t < 0.33 ? { peso: tira.t < 0.18 ? 1 : 1 - (tira.t - 0.18) / 0.15, saca: tira.t < 0 ? suave(1 + tira.t / TOMA_IMPULSO) : Math.max(0, 1 - tira.t / 0.14), agita: 0 } : null;
-  if (this.atropello) this.avanzarAtropello(this.atropello, dt);
+  const lanza = tira && tira.t < LANZA_S ? { peso: tira.t < 0.18 ? 1 : 1 - (tira.t - 0.18) / 0.15, saca: tira.t < 0 ? suave(1 + tira.t / TOMA_IMPULSO) : Math.max(0, 1 - tira.t / 0.14), agita: 0 } : null;
+  if (this.atropello) { this.salida = null; this.avanzarAtropello(this.atropello, dt); }
   else {
    if (this.cuerda) b.pose = posePintarColgado(poseColgado(b.pose, this.cuerda.r.y, suave(this.cuerda.borde)), b.pose, this.aLaPared(this.cuerda.r.tramo), this.pintaColgado);
    const subiendo = this.subida && posturaSubida(this.subida), trepa = this.trepada ?? this.escalada;
+   b.pose = this.salirDeLabor(this.poseDeLabor(b.pose), dt);
    this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : trepa ? poseTrepar(b.pose, avance(trepa)) : subiendo ? poseSubida(b.pose, subiendo) : lanza ? poseLata(b.pose, lanza) : gesto ? poseLata(b.pose, gesto) : b.pose);
    this.colocarMuneco();
+   this.ponerEnManos();
   }
   if (!this.caida && !this.atropello) {
    // Al cambiar de boquilla la mano trae la lata hacia la cara; al cambiar de color, la baja a por otra.
@@ -1320,9 +1373,10 @@ export class Escena {
   if (!hondo) this.ponerAjenos(dt);
   this.ponerBicis();
   this.mirarBocas();
-  const ruedan = !hondo && this.avanzarLatasCalle(dt), pizza = !hondo && this.avanzarPizza(dt);
+  const trabaja = this.avanzarLabor(dt), ruedan = !hondo && this.avanzarLatasCalle(dt), pizza = !hondo && this.avanzarPizza(dt);
+  this.decirExtintor();
   if (this.seguirBuscando()) this.alDesatascar?.();
-  return !!this.buscando || avisa || circulan || ronda || ruedan || pizza || vigila || this.trepa || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !this.dibujoQuieto || sigue;
+  return !!this.buscando || avisa || circulan || ronda || ruedan || trabaja || !!this.salida || pizza || vigila || this.trepa || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !this.dibujoQuieto || sigue;
  }
 
  /** En un tejado o cayendo de él: a esa altura no hay coches, gente, rejas, bicis ni latas. */
@@ -1390,6 +1444,7 @@ export class Escena {
  /** Se sienta en el suelo con el cuaderno, o se levanta. Se ve aunque el tiempo del juego esté parado: solo se mueven él y la cámara. */
  sentarse(si: boolean): void {
   if (this.modo !== 'calle' || !!this.dibuja.meta === si || (si && (this.bici || this.trepa || this.atropello || this.caida))) return;
+  if (this.labor) this.cambiarLlevas(this.llevas, null);
   this.dibuja = { ...this.dibuja, meta: si ? 1 : 0 };
   if (si) {
    const j = this.jugador, a = rumboSentado(this.aqui(), j.p, this.calleActual.rumbo);
@@ -1412,6 +1467,7 @@ export class Escena {
   if (this.libreta) { const e = Math.min(1, Math.max(0, (k - 0.45) / 0.35)); this.libreta.malla.visible = e > 0; this.libreta.malla.scale.setScalar(e || 1); this.libreta.avanzar(dt, AJUSTES.cuaderno.pasa); }
   // De cintura para arriba se quita cuando la cámara entra en él: taparía la hoja. Quedan las piernas, debajo.
   this.muneco?.hueso('lumbar').scale.setScalar(Math.max(0.001, 1 - suave(Math.max(0, Math.min(1, (this.ojos - 0.3) / 0.3)))));
+  this.verACuestas();
   return mezclarPoses(p, poseDibujo(), suave(k));
  }
 
@@ -1456,13 +1512,18 @@ export class Escena {
   this.despertar();
  }
 
- /** Un fotograma con el tiempo parado: solo sentarse o levantarse, y la cámara. Devuelve si hace falta otro. */
+ private avanzarParado(dt: number): void {
+  if (!this.dibuja.meta && !this.dibuja.k && !this.salida) return;
+  if (this.avanzarSentado(dt)) this.pedirDibujo(); else this.despierta = false;
+ }
+
+ /** Un fotograma con el tiempo parado: solo sentarse o levantarse (también de una labor que se deja), y la cámara. Devuelve si hace falta otro. */
  private avanzarSentado(dt: number): boolean {
   if (this.modo !== 'calle' || !this.muneco) return false;
   this.girarCamara(dt);
-  this.muneco.poner(this.sentarle(this.pose, dt));
+  this.muneco.poner(this.sentarle(this.salirDeLabor(this.pose, dt), dt));
   this.colocarMuneco();
-  return this.seguirConCamara(dt) || !this.dibujoQuieto || !!this.giro;
+  return this.seguirConCamara(dt) || !this.dibujoQuieto || !!this.giro || !!this.salida;
  }
 
 
@@ -1735,6 +1796,12 @@ export class Escena {
   const m = this.mundo(), sede = sortearSede(desde, Math.random, tipo, radio), puerta = puertaDe(m, sede), antes = this.latas;
   this.latas = AJUSTES.sedes.latas[sede.tipo];
   this.castigado = true;
+  // El aparato se queda donde te cogieron; si era en lo alto o dentro de algo, en la acera de al lado: si no, no se podría recoger. Sin acera cerca, se pierde.
+  if (this.llevas !== NADA) {
+   const cae: Punto | null = !loLlevas(this.llevas) || libre(m, desde) ? desde : puntosDeAcera(m, desde, 40).next().value ?? null;
+   this.lejosDelSuyo = this.lejosDelSuyo && !loLlevas(this.llevas);
+   this.cambiarLlevas(alDetenerte(this.llevas, cae && [cae[0], cae[1]]), null);
+  }
   this.alLatas?.(this.latas);
   // Sin puerta donde salir, cerca de donde te cogieron, como cuando te echa el vigilante.
   this.reaparicion = { g: pasosReaparicion(m, coche, desde), t: 0, p: puerta?.sale ?? null, puerta, sede: true };
@@ -1788,8 +1855,17 @@ export class Escena {
 
  // ---------- pintar y la patrulla ----------
 
- /** A pintar en esa pared: el muñeco va a su puesto y la cámara se planta delante. null: la cámara vuelve detrás de él. */
- crear(sitio: Sitio | null, ms = 500) {
+ /** Dónde se pone y desde dónde se ve al pintar ahí con la lata. */
+ private puestoPara(sitio: Sitio, de: Punto): Puesto {
+  return puestoParaPintar(this.paraPintar(), sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)), this.yPintando(sitio));
+ }
+ /** Lo mismo con el extintor: él no se mueve de donde está. `impacto`, a qué altura sobre la acera se empieza mirando. */
+ private puestoChorro(sitio: Sitio, de: Punto, modo: Modo, impacto: number): PuestoChorro {
+  return puestoDelChorro(this.paraPintar(), sitio, de, this.jugador.y, modo, { aspecto: this.camara.aspect, fov: FOV }, impacto);
+ }
+
+ /** A pintar en esa pared: el muñeco va a su puesto y la cámara se planta delante. null: la cámara vuelve detrás de él. `impacto`: con el extintor, a qué altura da el chorro. */
+ crear(sitio: Sitio | null, ms = 500, impacto: number | null = null) {
   const c = this.calleActual;
   if (!sitio) {
    if (!this.creacion?.entra) return;
@@ -1798,6 +1874,7 @@ export class Escena {
    this.quitarMarco();
    this.apuntarMano(null);
    this.lata?.guardar(sinMovimiento());
+   if (this.creacion.vista) this.soltarChorro();
    // Con la patrulla encima, mirando a la pared no se podría echar a correr.
    const x = this.patrulla?.alerta ? this.patrulla.estado : null, viene = this.abajo ? (this.guardia?.v.teSigue ? this.guardia.v.agente.p : null) : x && (x.agentes[0]?.p ?? x.coche?.p);
    c.rumbo = viene ? rumboDeHuida(this.aqui(), c.p, this.creacion.puesto.rumbo, viene) : this.creacion.puesto.rumbo;
@@ -1812,14 +1889,35 @@ export class Escena {
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
-  const de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(this.paraPintar(), sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)), this.yPintando(sitio));
+  const de: Punto = [c.p[0], c.p[1]], modo = impacto === null ? undefined : modoPara(...huecoDetras(this.paraPintar(), sitio, de, this.jugador.y)), base = modo && this.puestoChorro(sitio, de, modo, impacto!), vista = base?.vista, puesto = base ?? this.puestoPara(sitio, de);
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
-  this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
+  this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true, vista, meta: vista, base, modo, mira: this.jugador.rumbo };
   this.ponerMarco(sitio);
-  this.lata?.sacar(this.pinta.color, this.pinta.grosor, sinMovimiento());
+  if (vista) this.cambiarLlevas(equipar(this.llevas), null); else this.lata?.sacar(this.pinta.color, this.pinta.grosor, sinMovimiento());
   this.prepararPatrulla();
   this.despertar();
  }
+
+ /** Corre el encuadre del extintor: a la derecha y arriba, de −1 a 1. Con «reducir movimiento», sin suavizar. Devuelve si se ha movido. */
+ moverEncuadre(dx: number, dy: number, dt: number): boolean {
+  const c = this.creacion;
+  if (!c?.vista || !c.meta || !c.base || !c.entra || c.t < 1) return false;
+  const { sube, alcanza } = AJUSTES.extintor, paso = sube * dt, { u, v } = c.vista;
+  const m = c.meta = moverVista(c.meta, c.sitio, c.base.cabe, dx * paso, dy * paso);
+  const a = sinMovimiento() ? m : { u: hacia(u, m.u, alcanza, dt), v: hacia(v, m.v, alcanza, dt) };
+  if (a.u === u && a.v === v) return false;
+  const antes = c.puesto.mira;
+  c.puesto = llevarVista(c.sitio, c.base, c.base.vista, a);
+  // La mano va con la vista; si se está pintando, los controles la llevan después adonde cae el chorro.
+  if (this.mano) this.apuntarMano(this.mano.map((x, i) => x + c.puesto.mira[i] - antes[i]) as Vec3);
+  c.vista = a;
+  return true;
+ }
+ /** Los mm del centro de la pieza al del encuadre: donde empieza el pincel del teclado. */
+ centroEncuadre(): Punto { const c = this.creacion; return c?.vista ? [c.vista.u * 1000, (c.vista.v - c.sitio.y) * 1000] : [0, 0]; }
+
+ /** La mirada de la cámara: adónde apunta el chorro. */
+ get mirada(): Rayo { const { x, y, z } = this.camara.position, d = this.camara.getWorldDirection(new THREE.Vector3()); return { origen: [x, y, z], dir: [d.x, d.y, d.z] }; }
 
  /** Los bocetos que hay que enseñar en las paredes. `sitio`: solo hace falta si su pieza aún no tiene ningún trazo. `pintando`: el que se ve siempre. */
  proyectar(l: { id: string; boceto: Trazo[]; sitio?: Sitio }[], pintando: string | null) {
@@ -1891,6 +1989,8 @@ export class Escena {
  }
  /** Has terminado una pieza de `metros` pintados sin que te buscara la patrulla desde que la empezaste. */
  piezaLimpia(metros: number): void { this.ponerCalor(alTerminarLimpio(this.calor, metros)); }
+ /** Has terminado una pared entera a chorro: se nota en la siguiente persecución. */
+ paredPintada(): void { this.ponerCalor(alPintarPared(this.calor)); }
  private calentar(x: Patrulla) { x.calor = this.calor.nivel; x.conMotos = this.conMotos ?? efectos(this.calor.nivel).motos; }
 
  private prepararPatrulla(): Patrulla {
@@ -1921,7 +2021,9 @@ export class Escena {
   const e = this.patrulla?.estado, atento = abajo ? !this.guardia?.v.teSigue && !this.guardia?.v.avisado : !e || (this.patrulla!.libreDelTodo && !e.motos && !this.patrulla!.vetado(p));
   const pintando = !!this.creacion?.entra, obras = this.piezas.cerca(p, AJUSTES.gente.lejos).filter(o => esDelMetro(o.id) === abajo);
   if (this.obra && !pintando && !obras.some(o => o.id === this.obra!.id)) this.obra = null; // borrada
-  const sucesos = x.avanzar(dt, { p, y: this.altura, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, espera: !abajo && this.cebo.esperando, obra: this.obra, pintando, obras });
+  // Con el extintor en las manos el delito se ve desde más lejos.
+  const alcance = this.llevas.aparato?.estado === 'equipado' ? AJUSTES.gente.ve * AJUSTES.extintor.ve : undefined;
+  const sucesos = x.avanzar(dt, { p, y: this.altura, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, espera: !abajo && this.cebo.esperando, obra: this.obra, pintando, obras, alcance });
   for (const s of sucesos) {
    if (s.tipo === 'avisa' && abajo) this.guardia?.v.acudir(this.lugarDelito);
    else if (s.tipo === 'avisa') this.llamarA(this.lugarDelito, this.yDelito);
@@ -1951,7 +2053,7 @@ export class Escena {
   }
   this.escupitajos.avanzar(dt);
   this.frases.poner(gente.flatMap(a => (a.dicho && this.seOye(a) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : [])), AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
-  this.alTestigo?.(atento ? x.testigo(p, this.agachado, this.altura) : null, sucesos);
+  this.alTestigo?.(atento ? x.testigo(p, this.agachado, this.altura, alcance) : null, sucesos);
   return true;
  }
 
@@ -1971,7 +2073,7 @@ export class Escena {
   if (this.ayuda.avanzar(dt, this.jugador.p, vistos, p => this.veo(p, AJUSTES.ayuda.aviso), !!x?.alerta).avisa) this.alAyuda?.('persiguen');
   // Quien ayuda sin haber pintado aún no tiene patrulla que se las devuelva.
   if (esperaba && this.ayuda.rellena && !this.patrulla) {
-   const l = rellenarLatas(this.latas, this.castigado, 'calma', [], !!this.atropello?.muere);
+   const l = rellenarLatas(this.latas, this.castigado, 'calma', [], !!this.atropello?.muere, false, huecoParaLatas(this.llevas));
    this.castigado = l.castigado;
    if (l.latas !== this.latas) this.alLatas?.(this.latas = l.latas);
   }
@@ -2077,17 +2179,21 @@ export class Escena {
  /** Lo opaco que se ve alguien según lo cerca que esté de la cámara. */
  private opacidadEn(a: { p: Punto; y: number }): number {
   const { x, y, z } = this.camara.position;
-  // Al pintar, quien pasa por delante no tapa la pared.
+  let tapa = 1;
+  // Al pintar, quien pasa por delante no tapa la pared. De lejos cabe mucha gente en medio, y también la policía que viene: esa no desaparece del todo.
   const mira = this.creacion?.entra && this.creacion.sitio;
-  if (mira && entreMedias(this.camara.position, deZona(mira, 0, 0), a.p, 1.6)) return 0;
-  return opacidad(Math.hypot(x - a.p[0], z - a.p[1], Math.max(0, y - a.y - 1.6)));
+  if (mira && entreMedias(this.camara.position, deZona(mira, ...this.centroEncuadre()), a.p, 1.6)) tapa = this.creacion!.vista ? AJUSTES.extintor.camara.tapa : 0;
+  return Math.min(tapa, opacidad(Math.hypot(x - a.p[0], z - a.p[1], Math.max(0, y - a.y - 1.6))));
  }
+
+ private soltarChorro() { this.cambiarLlevas(colgar(this.llevas)); this.alSoltarChorro?.(); }
 
  private dejarDeCrear() {
   if (this.creacion) this.brazo.apuntar(null);
   // Si se iba ya de la pared, la lata acaba de guardarse sola; si no (se sube al mapa, lo atropellan), desaparece.
-  if (this.creacion?.entra) { this.alDejarDePintar?.(); this.lata?.quitar(); }
+  if (this.creacion?.entra) { this.alDejarDePintar?.(); this.lata?.quitar(); if (this.creacion.vista) this.soltarChorro(); }
   this.creacion = null;
+  this.boquilla?.quitar();
   this.quitarMarco();
  }
 
@@ -2128,11 +2234,14 @@ export class Escena {
   const antes = c.t;
   c.t = Math.max(0, Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1) * (c.entra ? 1 : -1)));
   if (!c.entra) { if (c.t <= 0) this.creacion = null; return 0; }
-  if (antes >= 1) return this.seguirTrazada(c.sitio, dt);
+  if (antes >= 1) return c.vista ? 0 : this.seguirTrazada(c.sitio, dt); // con el extintor no se anda
   const n = c.sitio.tramo.normal, velocidad = this.acercarse(c, c.puesto.pies, Math.atan2(-n[0], -n[1])), p = this.jugador.p;
+  if (c.vista) { const falta = c.puesto.rumbo - c.mira!; this.jugador = { ...this.jugador, rumbo: c.mira! + Math.atan2(Math.sin(falta), Math.cos(falta)) * suave(c.t) }; }
   // Ya en su sitio, el brazo se levanta hacia el borde de la zona que le queda a mano, listo para pintar.
   if (c.t >= 1) {
-   const { centro } = enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, SEPARACION), lado = Math.sign((p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0]);
+   const { x, y, z } = deZona(c.sitio, ...this.centroEncuadre()), centro: Vec3 = [x, y, z];
+   if (c.vista) { this.apuntarMano(centro); return velocidad; }
+   const lado = Math.sign((p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0]);
    this.apuntarMano([centro[0] + n[1] * lado * LISTO, centro[1], centro[2] - n[0] * lado * LISTO]);
   }
   return velocidad;
@@ -2236,6 +2345,7 @@ export class Escena {
   if (!this.enMetro && e?.fase === 'persecucion') e.agentes.forEach((a, i) => { const d = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]); if (!a.aturdido && d < cerca && this.veo(a.p, l.alcance, a.y)) { k = i; cerca = d; } });
   const ajeno = k < 0 && !this.enMetro ? this.deOtro() : null, quien = k < 0 && !ajeno ? this.aTiro(this.transeuntes?.gente ?? []) : null, a = ajeno ?? quien ?? e?.agentes[k];
   if (!a) return 'nadie';
+  if (this.labor) this.cambiarLlevas(this.llevas, null); // el brazo que la tira es el que lleva la válvula o el bote
   if (k < 0) cerca = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]);
   const s = Math.max(0.25, cerca / l.velocidad);
   this.tiro = { t: -TOMA_IMPULSO, s, poli: e?.agentes[k]?.poli ?? null, id: quien?.id ?? null, ajeno, de: null, a: new THREE.Vector3(a.p[0], a.y + 1.3, a.p[1]) };
@@ -2325,16 +2435,194 @@ export class Escena {
  private avanzarLatasCalle(dt: number): boolean {
   const m = this.mundo(), j = this.jugador, d = this.dibujoLatas;
   if (!d) return false;
-  const x = this.latasCalle ??= this.nuevasLatasCalle(), coge = j.estado === 'suelo' && !this.bici && !this.trepa && !this.paso && !this.creacion && !this.pegado && !this.pegada && !this.atropello && !this.caida && !this.reaparicion && !this.enAlto;
-  if (x.avanzar(dt, j.p, coge, p => Math.hypot(p[0] - j.p[0], p[1] - j.p[1]) < AJUSTES.latasCalle.lejos && this.veo(p, AJUSTES.latasCalle.lejos))) {
-   const r = alLlegar(this.latas);
+  const x = this.latasCalle ??= this.nuevasLatasCalle(), coge = j.estado === 'suelo' && this.manosLibres && !this.enAlto;
+  const seVeria = (p: Punto) => Math.hypot(p[0] - j.p[0], p[1] - j.p[1]) < AJUSTES.latasCalle.lejos && this.veo(p, AJUSTES.latasCalle.lejos);
+  if (x.avanzar(dt, j.p, coge, seVeria)) {
+   const r = alLlegar(this.latas, huecoParaLatas(this.llevas));
    this.latas = r.latas;
    if ((this.sobra = r.cae)) x.caer([j.p[0], j.p[1]], j.rumbo, sinMovimiento());
    this.alSonido?.('guardar', 0.6, 0);
    this.alLatas?.(r.latas); this.alCogerLata?.(r.latas, r.cae);
   }
   d.poner(x.latas.filter(l => this.visor.ve(m, -200 - l.id, l, dt)));
+  this.avanzarCosas(dt, coge && !this.abajo, seVeria);
   return this.sobra || x.latas.some(l => l.cae);
+ }
+
+ // ---------- el extintor de pintura ----------
+
+ /** Nada entre manos: ni montado, ni trepando, ni pintando o pegando, ni caído. */
+ private get manosLibres(): boolean { return !this.bici && !this.trepa && !this.paso && !this.creacion && !this.pegado && !this.pegada && !this.atropello && !this.caida && !this.reaparicion; }
+
+ /** El extintor: colgado a la izquierda de la cadera, por debajo de la mochila, o en la mano izquierda mientras se pinta (la derecha apunta). */
+ private ponerACuestas() {
+  const m = this.aCuestas, mano = this.llevas.aparato?.estado === 'equipado';
+  if (!m) return;
+  this.verACuestas();
+  if (this.labor) return; // lo lleva ponerEnManos, en cada fotograma
+  this.manos?.quitar();
+  this.muneco!.hueso(mano ? 'manoI' : 'pelvis').add(m);
+  if (mano) enLaManoI(m, MANETA * AJUSTES.extintor.tamanoExtintor); else { m.position.set(...AJUSTES.extintor.cadera); m.rotation.set(0, 0, 0); }
+ }
+
+ /** Con el cuaderno se encoge al sentarse y no se ve hasta levantarse: se hundiría en la acera y pasaría por delante de la cámara. */
+ private verACuestas() {
+  const m = this.aCuestas;
+  if (!m) return;
+  const e = 1 - this.dibuja.k / 0.3;
+  m.visible = loLlevas(this.llevas) && e > 0;
+  if (!this.labor) m.scale.setScalar(AJUSTES.extintor.tamanoExtintor * (e > 0 ? e : 1)); // montándolo o cargándolo, el tamaño lo lleva ManosExtintor
+ }
+
+ /** `p`, o montando o cargando el extintor. Al empezar elige de qué lado se pone: hacia la derecha, o en una pantalla de pie, donde están los botones, hacia la izquierda; y si ahí no hay sitio, al otro. */
+ private poseDeLabor(p: PoseMuneco): PoseMuneco {
+  const x = this.labor;
+  if (!x) return p;
+  if (!x.t) {
+   const m = this.aqui(), en = this.jugador.p, camara = this.calleActual.rumbo, PARED = AJUSTES.extintor.animacion.pared;
+   const cabe = (lado: 1 | -1) => { const a = rumboLabor(0.5, 0, camara, lado); return libre(m, [en[0] + PARED * Math.sin(a), en[1] + PARED * Math.cos(a)]); };
+   const mejor = this.camara.aspect < 1 ? -1 : 1, lado = cabe(mejor) || !cabe(-mejor as 1 | -1) ? mejor : (-mejor as 1 | -1);
+   this.perfil = { k: 0, camara, lado };
+  }
+  const quieto = sinMovimiento(), k = this.perfil.k = avanceVisto(avanceLabor(x).hecho, quieto);
+  return poseLabor(quieto && k > 0 ? poseReposo(9) : p, x.que, k, this.perfil.lado); // fija del todo: ni respira
+ }
+
+ /** `p`, o lo que le falte para llegar a ella tras cancelar. */
+ private salirDeLabor(p: PoseMuneco, dt: number): PoseMuneco {
+  if (this.salida) { if (this.salida.avanzar(dt)) p = this.salida.pose(p); else this.salida = null; }
+  if (this.labor) this.perfil.pose = p;
+  return p;
+ }
+
+ /** Con la labor en marcha, el extintor delante y la válvula o el bote en la mano que trabaja. */
+ private ponerEnManos(): void {
+  if (!this.labor || !this.muneco || !this.aCuestas) return;
+  (this.manos ??= new ManosExtintor(this.muneco, this.aCuestas)).poner(this.labor.que, this.perfil.k, this.perfil.lado, this.pinta?.color);
+ }
+
+ private cambiarLlevas(l: Llevas, x: Labor | null = this.labor): void {
+  const pose = this.labor && this.perfil?.pose;
+  // Cancelada a medias (también al moverse, que la pone a cero): se levanta desde donde estaba.
+  if (this.labor && this.perfil?.k > 0 && !(x && x.t >= this.labor.t)) {
+   if (pose && !sinMovimiento()) this.salida = new SalidaLabor(pose, this.muneco!.grupo.rotation.y + Math.PI / 2);
+   this.perfil.k = 0;
+  }
+  this.llevas = l; this.labor = x;
+  this.ponerACuestas();
+  this.alLlevas?.(l, x);
+ }
+
+ private nuevasCosas(cosas: THREE.Material): Cosas {
+  const m = this.mundo(), C = AJUSTES.latasCalle, E = AJUSTES.extintor, valvulas = sitiosValvula(m).map((x, i) => dePie(m, x, i));
+  const dibujo = (forma: THREE.BufferGeometry, name: string, c: typeof C) => { const d = new DibujoLatas(cosas, forma, c); d.malla.name = name; this.escena.add(d.malla); return d; };
+  const r: Cosas = {
+   valvulas: new Fijas(valvulas, E.vuelve), botes: new LatasCalle(m, Math.random, E.botesCalle), extintores: null,
+   dibujoValvulas: dibujo(formaValvula(), 'valvulasCalle', { ...C, maximo: Math.max(1, valvulas.length), tamano: E.tamanoValvula }), dibujoBotes: dibujo(formaBote(), 'botesCalle', E.botesCalle),
+   dibujoExtintores: dibujo(formaExtintor(true), 'extintoresCalle', { ...C, maximo: E.sitios + 1, tamano: E.tamanoExtintor }), // y el tuyo, si lo dejas
+  };
+  // Buscar dónde van cuesta décimas de segundo: una vez, con la calle ya en marcha y cuando el navegador esté libre.
+  const buscar = () => { if (this.destruida) return; r.extintores = new Fijas(medido('extintores', () => sitiosExtintor(m)).map((x, i) => dePie(m, x, i)), E.vuelve); if (this.modo === 'calle') this.despertar(); };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(buscar, { timeout: 4000 }); else setTimeout(buscar, 1000);
+  return r;
+ }
+
+ /** Las válvulas, los botes y los extintores de la calle, y el tuyo si lo has dejado: se cogen al pasar por encima si caben. */
+ private avanzarCosas(dt: number, coge: boolean, seVeria: (p: Punto) => boolean): void {
+  if (!this.muneco) return;
+  const m = this.mundo(), { p } = this.jugador, x = this.cosas ??= this.nuevasCosas(figurasDe(this.muneco).cosas), { alcance, seVa } = AJUSTES.latasCalle, lejos = (q: Punto) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const alCoger = (que: 'valvula' | 'bote' | 'extintor', l: Llevas) => { this.alSonido?.('guardar', 0.6, 0); this.cambiarLlevas(l); this.alCogerCosa?.(que, true); };
+  const v = x.valvulas.avanzar(dt, p, coge, seVeria);
+  if (v !== null) {
+   if (cabe(this.latas, this.llevas, 'valvula')) alCoger('valvula', coger(this.latas, this.llevas, 'valvula'));
+   else { x.valvulas.devolver(v); this.alCogerCosa?.('valvula', false); }
+  }
+  const cabeBote = cabe(this.latas, this.llevas, 'bote');
+  if (x.botes.avanzar(dt, p, coge && cabeBote, seVeria)) alCoger('bote', coger(this.latas, this.llevas, 'bote'));
+  const noCabe = coge && !cabeBote && x.botes.latas.some(l => lejos(l.p) <= alcance);
+  if (noCabe && !this.noCabeBote) this.alCogerCosa?.('bote', false);
+  this.noCabeBote = noCabe;
+  if (this.llevas.aparato) {
+   const r = recoger(this.llevas, p, this.lejosDelSuyo, coge);
+   this.lejosDelSuyo = r.lejos;
+   if (r.l !== this.llevas) alCoger('extintor', r.l);
+  }
+  const k = x.extintores?.avanzar(dt, p, coge && puedeCogerOtro(this.llevas, this.lejosDelSuyo), seVeria) ?? null;
+  if (k !== null) alCoger('extintor', cogerAparato(this.llevas, { estado: 'suelto', montado: false, metros: 0, en: null }));
+  // Los sitios que se le dieron a cada `Fijas` son ya cosas de pie (dePie).
+  const seVen = (l: readonly LataSuelta[], de: number) => (l.length ? l.filter(q => lejos(q.p) < seVa && this.visor.ve(m, de - q.id, q, dt)) : l), en = this.llevas.aparato?.en;
+  x.dibujoValvulas.poner(seVen(x.valvulas.cercanas(p, seVa) as readonly LataSuelta[], DE_VALVULA));
+  x.dibujoBotes.poner(seVen(x.botes.latas, DE_BOTE));
+  const sueltos = seVen((x.extintores?.cercanas(p, seVa) ?? []) as readonly LataSuelta[], DE_EXTINTOR);
+  x.dibujoExtintores.poner(en ? [...sueltos, ...seVen([dePie(m, { p: en, rumbo: 0 }, 0)], EL_TUYO)] : sueltos);
+ }
+
+ /** Dónde quedaría si se deja ahora: a su lado o, si no cabe, a sus pies. En un tejado o en el metro, en ninguna parte: ahí no se podría recoger. */
+ private get dondeDejarlo(): Punto | null {
+  if (!loLlevas(this.llevas)) return null;
+  const m = this.mundo(), j = this.jugador, yo: Punto = [j.p[0], j.p[1]];
+  if (this.modo !== 'calle' || this.volando || j.estado !== 'suelo' || !this.manosLibres || this.abajo || this.enAlto) return null;
+  return [alLado(m, yo, j.rumbo, 0.4), yo].find(q => libre(m, q) && !cruzaValla(m, yo, q)) ?? null;
+ }
+
+ /** Lo deja en el suelo. false si lo lleva y aquí no puede. */
+ dejarExtintor(): boolean {
+  if (!loLlevas(this.llevas)) return true;
+  const p = this.dondeDejarlo;
+  if (!p) return false;
+  this.lejosDelSuyo = false;
+  this.alSonido?.('asienta', 0.6, 0);
+  this.cambiarLlevas(dejar(this.llevas, [p[0], p[1]]), null);
+  this.despertar();
+  return true;
+ }
+
+ /** Por qué no puede ponerse a montarlo o a cargarlo: lo ve quien le persigue, o no está de pie en la calle o en el andén. null si puede. */
+ private get noLabora(): 'siguen' | 'sitio' | null {
+  if (this.perseguido || (this.patrulla?.tePersigue && !this.patrulla.estado.perdido)) return 'siguen';
+  return this.modo === 'calle' && !this.volando && this.manosLibres && !this.agachado && !this.enAlto && !this.dibuja?.k ? null : 'sitio';
+ }
+
+ /** Le pone la válvula o le carga un bote, lo que toque: hay que quedarse quieto hasta que acabe. Si ya estaba en ello, lo cancela. Dice por qué no puede. */
+ laborar(): 'siguen' | 'sitio' | null {
+  const que = labor(this.llevas), no = this.noLabora ?? (this.enSuelo ? null : 'sitio');
+  if (!this.labor && (!que || no)) return que && no;
+  this.cambiarLlevas(this.llevas, this.labor ? null : { que: que!, t: 0 });
+  this.despertar();
+  return null;
+ }
+
+ /** Deja la labor a medias, si la hay: al abrir el cuaderno por cualquier página. El tiempo puede pararse ya: lo que falte por levantarse lo hace `avanzarParado`. */
+ dejarLabor(): void {
+  if (!this.labor) return;
+  this.cambiarLlevas(this.llevas, null);
+  if (!this.salida) { this.muneco?.poner(this.pose); this.colocarMuneco(); } // de golpe, por si no hay más fotogramas
+  this.despertar();
+ }
+
+ /** Avisa al cambiar lo que se puede hacer con él. */
+ private decirExtintor(): void {
+  if (!this.labor && this.extintorDicho === SIN_EXTINTOR && !loLlevas(this.llevas)) return;
+  const x = { dejar: !!this.dondeDejarlo, labora: this.labor ? 'cancelar' as const : labor(this.llevas) && this.enSuelo && !this.noLabora ? 'empezar' as const : null }, clave = claveExtintor(x);
+  if (clave !== this.extintorDicho) { this.extintorDicho = clave; this.alExtintor?.(x); }
+ }
+
+ /** Un fotograma de la labor; al moverse vuelve a empezar. Devuelve si sigue. */
+ private avanzarLabor(dt: number): boolean {
+  const x = this.labor;
+  if (!x) return false;
+  if (this.noLabora || labor(this.llevas) !== x.que) { this.cambiarLlevas(this.llevas, null); return false; }
+  const r = avanzarLabor(x, dt, parado(this.jugador) && !this.moviendose && !(this.tiro && this.tiro.t < LANZA_S)); // con el brazo tirando una lata, espera
+  if (r === 'hecho') { this.perfil.k = 0; this.alSonido?.('asienta', 0.8, 0); this.cambiarLlevas(hacer(this.llevas, x.que), null); return false; }
+  if (r.t || x.t) this.cambiarLlevas(this.llevas, r);
+  return true;
+ }
+
+ /** Lo que se va gastando al pintar. Se avisa solo cuando cambian los metros que se enseñan: son muchos puntos por segundo. */
+ gastarChorro(mm: number): void {
+  const de = (l: Llevas) => Math.round(l.aparato?.metros ?? 0), antes = de(this.llevas);
+  this.llevas = gastar(this.llevas, mm);
+  if (de(this.llevas) !== antes) this.cambiarLlevas(this.llevas);
  }
 
  /** La caja de la mochila de reparto sale volando; `golpe`, la velocidad del coche. */
@@ -2404,7 +2692,7 @@ export class Escena {
   if (sucesos.includes('pillado')) this.ponerCalor(alCogerte(this.calor)); // cualquier detención lo deja en 0: también el secreta
   // Pasado el susto, vuelve a llevar las de siempre; las que haya cogido de más se quedan.
   // Si se las han quitado, no: hasta que junte otras tantas o escape. Ayudando a otro, tampoco, hasta que acabe lo suyo.
-  const l = rellenarLatas(this.latas, this.castigado, e.fase, sucesos, !!this.atropello?.muere, !this.ayuda.rellena);
+  const l = rellenarLatas(this.latas, this.castigado, e.fase, sucesos, !!this.atropello?.muere, !this.ayuda.rellena, huecoParaLatas(this.llevas));
   this.castigado = l.castigado;
   if (l.latas !== this.latas) this.alLatas?.(this.latas = l.latas);
   this.abrirsePaso(e.agentes);
@@ -2638,6 +2926,7 @@ export class Escena {
   if (this.bici) { this.bici.baja = true; this.despertar(); return; }
   const cual = biciCerca(this.bicis, j.p);
   if (cual === null || j.estado !== 'suelo' || this.enAlto || cruzaValla(m, j.p, this.bicis[cual].p)) return;
+  if (loLlevas(this.llevas)) { this.alNoRodar?.(); return; }
   const b = this.bicis[cual];
   this.ponerAgachado(false);
   // Se sube mirando hacia el lado de la calle al que mira la cámara.
@@ -2700,10 +2989,11 @@ export class Escena {
  }
 
  private colocarMuneco() {
-  this.muneco?.colocar(this.pies(), this.jugador.rumbo, this.caida);
+  const { rumbo } = this.jugador, x = this.labor && this.perfil, mira = x ? rumboLabor(x.k, rumbo, x.camara, x.lado) : rumbo;
+  this.muneco?.colocar(this.pies(), this.salida ? this.salida.rumbo(mira) : mira, this.caida);
   if (!this.muneco) return;
-  const r = this.muneco.grupo.rotation, x = this.montado;
-  if (this.montando && x) { const { delante, detras } = medidasDe(x.clase); r.z = this.montando.k * cuestaEn(x.centro, this.montando.bici.rumbo, this.alto, [delante, detras]); }
+  const r = this.muneco.grupo.rotation, y = this.montado;
+  if (this.montando && y) { const { delante, detras } = medidasDe(y.clase); r.z = this.montando.k * cuestaEn(y.centro, this.montando.bici.rumbo, this.alto, [delante, detras]); }
   else if (this.bici) { const { ladeo, cuesta } = this.bici.balanceo; r.x = ladeo; r.z = cuesta; }
  }
 
@@ -2827,7 +3117,8 @@ export class Escena {
   */
  apuntarMano(punto: Vec3 | null) {
   this.mano = punto;
-  this.brazo.apuntar(punto);
+  const c = this.creacion;
+  this.brazo.apuntar(punto && c?.vista ? apuntando(this.pies(), punto, aLaPared(c.sitio, this.jugador.p), c.sitio.tramo.normal) : punto);
   this.despertar();
  }
 
@@ -2850,10 +3141,10 @@ export class Escena {
  dejarDeMirar() { this.giro = null; }
 
  private centrando: Escena['giro'] = null;
- /** De pie o en la bici, parado y sin nada entre manos: la cámara no la lleva nadie más que quien mira. En lo alto, no: la cámara es de quien busca por dónde bajar. */
+ /** De pie o en la bici, parado y sin nada entre manos: la cámara no la lleva nadie más que quien mira. En lo alto, no: la cámara es de quien busca por dónde bajar. Con el extintor a cuestas tampoco, ni mientras se monta o se carga (que es a cuestas): la altura de la pieza sale de adónde se mira. */
  get enReposo(): boolean {
   return this.modo === 'calle' && parado(this.jugador) && !this.creacion && !this.pegado && !this.pegada && !this.trepa && !this.enAlto && !this.paso && !this.atropello && !this.reaparicion
-   && !this.cogido && !this.dibuja.meta && !this.dibuja.k && !this.transicion?.a && !this.tiro && (!this.giro || this.giro === this.centrando);
+   && !this.cogido && !this.dibuja.meta && !this.dibuja.k && !this.transicion?.a && !this.tiro && !loLlevas(this.llevas) && (!this.giro || this.giro === this.centrando);
  }
  /** Lleva la cámara detrás del muñeco, hacia donde mira él; con una pared a la espalda, en tres cuartos. */
  centrarCamara() {
@@ -3237,6 +3528,8 @@ export class Escena {
    this.sinLosDemas();
    if (this.flota) this.flota.grupo.visible = false;
    if (this.dibujoLatas) this.dibujoLatas.malla.visible = false;
+   if (this.cosas) for (const d of [this.cosas.dibujoValvulas, this.cosas.dibujoBotes, this.cosas.dibujoExtintores]) d.malla.visible = false;
+   if (this.labor) this.cambiarLlevas(this.llevas, null);
    if (this.dibujoPizza) this.dibujoPizza.grupo.visible = false;
    this.atropello = null;
    this.borde?.poner(null, 0, 0, true);
@@ -3284,8 +3577,13 @@ export class Escena {
    this.camara.position.lerp(new THREE.Vector3(...cr.puesto.camara), k);
    this.camara.quaternion.slerp(GIRO_PINTAR.setFromRotationMatrix(MATRIZ_PINTAR.lookAt(DESDE_PINTAR.set(...cr.puesto.camara), HACIA_PINTAR.set(...cr.puesto.mira), ARRIBA)), k);
    // Va por delante de lo que pinta: casi transparente, solo con su silueta.
-   this.muneco?.opacidad(1 - (1 - TRANSLUCIDO) * k, true);
+   if (!cr.vista) this.muneco?.opacidad(1 - (1 - TRANSLUCIDO) * k, true);
+   else { // de lejos se le ve entero; por sus ojos deja de verse por el camino, aunque la cámara se quede detrás de él
+    const { x, y, z } = this.camara.position;
+    this.muneco?.opacidad(Math.min(cr.modo === 'ojos' ? Math.max(0, 1 - k / 0.7) : 1, opacidad(Math.hypot(x - pies[0], z - pies[2], Math.max(0, y - pies[1] - 1.6)))));
+   }
   }
+  this.ponerBoquilla();
   if (this.ojos) this.mirarElCuaderno(suave(this.ojos));
   this.ajustarProfundidad();
   this.avisarHoja();
@@ -3293,6 +3591,20 @@ export class Escena {
   this.colocarSol(cx, cz);
   this.actualizarVisibles();
   this.pedirDibujo();
+ }
+
+ /** El tubo del extintor mientras se pinta: en la mano del muñeco o, por sus ojos, en la única que se ve. */
+ private ponerBoquilla() {
+  const c = this.creacion, m = this.muneco;
+  if (!c?.vista || !c.entra || !m || !this.aCuestas || this.atropello || this.caida || (c.modo === 'ojos' && c.t < 0.8)) { this.boquilla?.quitar(); return; }
+  if (!this.boquilla) { this.boquilla = new Boquilla(figurasDe(m).cosas.clone(), PIEL); this.escena.add(this.boquilla.grupo); }
+  const meta = META.set(...(this.mano ?? c.puesto.mira)), pared = (p: THREE.Vector3) => aLaPared(c.sitio, [p.x, p.z]);
+  if (c.modo === 'ojos') { this.boquilla.anteLosOjos(this.camara, meta, pared(this.camara.position), sinMovimiento() ? 0 : Math.sin(this.reloj / 620)); return; }
+  m.grupo.updateMatrixWorld(true);
+  const puno = m.grupo.localToWorld(m.puno('D', PUNO)), k = suave(Math.min(1, c.t));
+  // Mientras se gira, el tubo cae con el brazo; ya en su sitio, apunta.
+  if (c.t < 1) meta.lerpVectors(SALE.set(puno.x, puno.y - 1, puno.z), meta, k * k);
+  this.boquilla.enSuMano(puno, meta, SALE.set(-0.02, 0.455, 0).applyMatrix4(this.aCuestas.matrixWorld), pared(puno));
  }
 
  /** El sol, siempre con la misma inclinación, apuntando a (x, z). */
@@ -3348,7 +3660,11 @@ export class Escena {
   else if (this.modo === 'calle') {
    // Al girar el móvil mientras se pinta, la zona tiene que seguir cabiendo entera; el muñeco no se mueve.
    const c = this.creacion;
-   if (c) c.puesto = { ...puestoParaPintar(this.paraPintar(), c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV, medidas(c.sitio)), this.yPintando(c.sitio)), pies: c.puesto.pies };
+   if (c?.vista) { // se sigue viendo de lejos o por sus ojos, como se empezó
+    const b = c.base = this.puestoChorro(c.sitio, c.de, c.modo!, c.vista.v);
+    c.vista = c.meta = moverVista(c.vista, c.sitio, b.cabe, 0, 0);
+    c.puesto = llevarVista(c.sitio, b, b.vista, c.vista);
+   } else if (c) c.puesto = { ...this.puestoPara(c.sitio, c.de), pies: c.puesto.pies };
    this.colocarCamaraCalle();
    this.despertar();
   }
@@ -3390,13 +3706,12 @@ export class Escena {
 
  private fotograma = (ahora: number) => {
   this.raf = 0;
-  // Con el tiempo parado se vuelve a dibujar lo mismo (al cambiar de tamaño, por ejemplo), y lo único que se mueve es quien se sienta a dibujar.
+  // Con el tiempo parado se vuelve a dibujar lo mismo (al cambiar de tamaño, por ejemplo), y lo único que se mueve es quien se sienta a dibujar o deja una labor.
   if (this.congeladaEn !== null) {
    if (this.despierta) {
     const dt = Math.min(0.1, Math.max(0, (ahora - this.ultimoPaso) / 1000));
     this.ultimoPaso = ahora;
-    if ((this.dibuja.meta || this.dibuja.k) && this.avanzarSentado(dt)) this.pedirDibujo();
-    else if (this.dibuja.meta || this.dibuja.k) this.despierta = false;
+    this.avanzarParado(dt);
    }
   } else {
    if (this.animacion && this.animacion(ahora)) this.pedirDibujo();
@@ -3436,7 +3751,7 @@ export class Escena {
   if (this.modo !== 'calle' || !this.enLoHondo || aLaCalle(this.jugador.p) < CALLE_A_LA_VISTA) return [];
   const queda = new Set<THREE.Object3D | undefined>([this.estacion!.raiz, this.muneco?.grupo, this.lata?.grupo, this.libreta?.malla, this.ambiente, this.sol, this.sol.target,
    // Lo que se pinta y se pega abajo, la gente y los guardias.
-   this.loPintado, this.losPosteres, this.marco ?? undefined, this.pincel ?? undefined, this.proyectil?.grupo, this.escupitajos.raiz, ...[...this.peatones.values()].map(q => q.grupo), ...this.deMetro().map(q => q.grupo)]);
+   this.manos?.chorro, this.loPintado, this.losPosteres, this.marco ?? undefined, this.pincel ?? undefined, this.proyectil?.grupo, this.escupitajos.raiz, ...[...this.peatones.values()].map(q => q.grupo), ...this.deMetro().map(q => q.grupo)]);
   const fuera = this.escena.children.filter(o => o.visible && !queda.has(o));
   for (const o of fuera) o.visible = false;
   return fuera;
@@ -3512,6 +3827,11 @@ export class Escena {
   this.lata?.dispose();
   this.mochila?.dispose();
   this.dibujoLatas?.dispose();
+  if (this.cosas) for (const d of [this.cosas.dibujoValvulas, this.cosas.dibujoBotes, this.cosas.dibujoExtintores]) d.dispose();
+  this.manos?.dispose();
+  this.boquilla?.dispose();
+  this.aCuestas?.geometry.dispose();
+  (this.aCuestas?.material as THREE.Material | undefined)?.dispose();
   this.dibujoPizza?.dispose();
   this.borde?.dispose();
   this.escaleras?.dispose();
