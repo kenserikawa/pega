@@ -126,7 +126,7 @@ La misma imagen, sin nada que se mueva:
 | San Bernardo con Luna | 206 dibujos, 1.685.084 triángulos | 209, 1.690.898 | +3, +5.814 |
 | Alberto Aguilera | 150, 853.158 | 152, 858.364 | +2, +5.206 |
 
-El diseño pedía «los mismos» y no se cumple. Los 5.814 triángulos son justo los de las ocho escaleras: van juntas en tres mallas para todo el barrio, así que se dibujan aunque no se vea ninguna. Es un 0,3 % en San Bernardo y un 0,6 % en Alberto Aguilera.
+El diseño pedía «los mismos» y no se cumple. Son las ocho escaleras, que van juntas en tres mallas para todo el barrio: cada malla se dibuja entera en cuanto algo de ella cae en cuadro, aunque no se vea ninguna escalera. En San Bernardo entran las tres, y los 5.814 triángulos son justo los suyos. En Alberto Aguilera son 5.206 y dos dibujos: por las cuentas, dos de las tres mallas, más unas decenas de triángulos que varían de una pasada a otra (deducido, no mirado malla a malla). Es un 0,3 % y un 0,6 %.
 
 Con gente y tráfico (cada cifra, dos pasadas alternas; ordenador, 1920 × 1080):
 
@@ -198,7 +198,7 @@ A la azotea se subió por la escalera, pero al borde y al tejado de la 6 se lleg
 
 Lo que se ha visto en ellas, sin arreglar:
 
-- **A 390 de ancho no falta ningún botón.** Subir, Colgarse, Saltar y Graffiti salen donde tocan y con ellos, a base de toques, se ha subido, uno se ha colgado, ha bajado de nivel con el joystick y ha pintado.
+- **A 390 de ancho no falta ningún botón.** Subir, Colgarse, Saltar y Graffiti salen donde tocan. Probado con toques emulados: subir al tejado, colgarse, bajar de nivel con el joystick y pintar.
 - «COLGARSE» casi toca los bordes de su botón redondo.
 - Colgado, los botones y el joystick tapan el pie de la fachada, que es lo que se mira para saber cuánto falta.
 - Colgado entre el nivel más alto y el de la calle no hay botón redondo: solo el joystick, y lo dice un aviso que sale una vez.
@@ -215,7 +215,7 @@ Las pruebas están en `source/src/test/`, salvo que se diga otra cosa, y han pas
 | Andar por un tejado y no por el aire | Sí | `vertical.test.ts`: «alturaPiso: sobre un edificio, su tejado si los pies llegan a él», «Andar por el tejado y salir de él: con 12 m muere, con 3 cojea». Captura de la azotea, a la que se subió por la escalera |
 | La calle, bit a bit | Sí, la lógica. **El dibujo, no** | `vertical.test.ts`: «A pie de calle nada cambia» (dos, con 5.000 puntos del barrio), «A pie de calle se ve lo mismo con altura que sin ella», «Policía: en la calle, con las escaleras puestas y sabiendo las alturas, corre exactamente igual». Las dos simulaciones, con `cmp`. El dibujo suma 2 o 3 llamadas |
 | Caída de 9,7 m mata y de 3 m no | Sí. Ahora la de 3 deja cojo (decisión de Ken del 30-12) | `vertical.test.ts`: «mortal: desde 9,6 m», «alCaer: de menos de medio piso nada; desde ahí cojea, y desde tres pisos muere». No se prueba 9,7 justo, sino 9,59, 9,6 y 12 |
-| Pintar en el nivel 2, recargar y que siga | Sí | `vertical.test.ts`: «Pintar en el nivel 2: la pieza se guarda a 7,65 y se vuelve a leer igual». En el navegador, en los dos tamaños: guardada, recargada e idéntica. Ahí quedó a 7,85 y no a 7,65: es el centro de la zona grande, que en la calle está a 1,45 y no a 1,25 |
+| Pintar en el nivel 2, recargar y que siga | Sí | `vertical.test.ts`: «Pintar en el nivel 2: la pieza se guarda a 7,65 y se vuelve a leer igual». En el navegador, una vez en cada tamaño: guardada, recargada e idéntica. Que el jugador vuelve al tejado al recargar se vio en esa misma pasada a 390 × 844; a 1280 × 800, en otra, colgado en el nivel 4 y sin comparar la pieza. De las de 1280 × 800 no quedó la salida guardada con los guiones. La pieza quedó a 7,85 y no a 7,65: es el centro de la zona grande, que en la calle está a 1,45 y no a 1,25 |
 | Al recargar colgado, sigues arriba | Sí | `vertical.test.ts`: «Recargar: subiendo se sigue al pie…». En el navegador, pintando colgado: se vuelve al tejado, junto a la cuerda |
 | Una pieza vieja, al milímetro | Sí | `graffiti.test.ts`: «lo guardado antes de pintar en alto se lee idéntico» |
 | `y` = 12 pasa el validador en el navegador y en el servidor | Sí, **sin arrancar el worker** | `graffiti.test.ts`: «vale a cualquier altura hasta 150 m». Las dos funciones que usa el servidor (`leerMarca` y `posicionDe`), llamadas hoy con el barrio real: 12 entra en las fachadas de las escaleras 4 y 5, y 25 no. `servidor/test/calles.test.ts`: «una pieza en alto cuenta como cualquier otra», con 7,65 |
@@ -226,7 +226,7 @@ Las pruebas están en `source/src/test/`, salvo que se diga otra cosa, y han pas
 | …y siempre hay por dónde escapar | Sí, en pruebas | `helicoptero.test.ts`: «siempre con salida: en las ocho escaleras…» |
 | Suite entera en verde | Sí, salvo una de tiempo que ya fallaba a ratos y suelta pasa | «Pruebas y web» |
 | Worker y web con el mismo `comun/marcas.ts` | Sí | Hay un solo fichero: `servidor/` lo importa de `source/src/comun/`, y no difiere de `main` |
-| Los mismos dibujos y triángulos en la calle | **No: 2 o 3 dibujos y unos 5.800 triángulos más** | Tabla de «Después» |
+| Los mismos dibujos y triángulos en la calle | **No: 3 dibujos y 5.814 triángulos más en San Bernardo; 2 y 5.206 en Alberto Aguilera** | Tabla de «Después» |
 | Lo que sube en un tejado y con helicóptero; peso con gzip | Anotado | «Después» |
 | Capturas en los dos tamaños | Sí | «Capturas» |
 
@@ -245,7 +245,7 @@ Las pruebas están en `source/src/test/`, salvo que se diga otra cosa, y han pas
 
 ### Visto al comprobar
 
-- **Con pocos fotogramas, el helicóptero puede no salir y venir el coche.** La salida se busca a 8 trozos por fotograma durante 1 s, así que cuantos menos fotogramas, menos se busca. En 2.076 puntos de los tejados de los ocho edificios con escalera, a 30 por segundo se queda sin tiempo en 27; a 10, en 477. A 60, en 4. No se arregla aquí: quien juega recibe el coche, con su aviso entero.
+- **Pendiente, abierto: con pocos fotogramas, el helicóptero puede no salir y venir el coche.** La salida se busca a 8 trozos por fotograma durante 1 s, así que cuantos menos fotogramas, menos se busca. En 2.076 puntos de los tejados de los ocho edificios con escalera, a 30 por segundo se queda sin tiempo en 27; a 10, en 477. A 60, en 4. Está contado con un guion, no jugado. No se arregla aquí: quien juega recibe el coche, con su aviso entero. Está en `patrulla.ts` (`TURNOS`) y `AJUSTES.helicoptero.busca`.
 
 ## `comun/` y `servidor/` frente a `main`
 
@@ -266,16 +266,36 @@ Los otros seis (`comun/apodo.ts`, `servidor/src/barrio.ts`, `cuenta.ts`, `vecino
 
 ## Antes de publicar
 
-1. **Borrar los atajos `?pintar=1` y `?calor=N`, en un commit aparte y antes de unir a `main`.** Se quedan porque Ken tiene que jugar el calor y el helicóptero, y sin ellos no se llega a calor 4 en un rato razonable. Todo está en `source/src/calle/VistaCalle.tsx`: `PINTAR_YA`, `CALOR`, sus usos y `window.estrato`. `grep -rn "pintar=1\|calor=" source/src` no tiene que devolver nada; hoy devuelve:
+1. **Borrar los atajos `?pintar=1` y `?calor=N`, en un commit aparte y antes de unir a `main`.** Se quedan porque Ken tiene que jugar el calor y el helicóptero, y sin ellos no se llega a calor 4 en un rato razonable. Para jugarlo: con `?calor=4` se empieza en 4, pero a los 90 s sin persecución baja a 3 y ya no hay helicóptero; se recarga y vuelve a 4.
+
+   Todo está en `source/src/calle/VistaCalle.tsx` (líneas de hoy, antes de tocar nada):
+
+   | Línea | Qué se hace |
+   |---|---|
+   | 47 | Quitar `type Calor, ` de la importación: solo lo usa `CALOR` |
+   | 191-194 | Borrar enteras: los dos comentarios «TEMPORAL», `PINTAR_YA` y `CALOR` |
+   | 471 | Quitar solo ` \|\| PINTAR_YA`. **`window.estrato` se queda**: ya está en `main`, para `?medir=1` y `?atropello=` |
+   | 510 | Quitar `CALOR ?? ` |
+   | 515 | Quitar `!CALOR && ` |
+   | 516 | Quitar `CALOR ?? `: queda `e.calor = calor;` |
+   | 674-679 | Borrar enteras: `pintarYa` y su `useEffect` |
+
+   Después, desde la raíz, esto no tiene que devolver nada (hoy saca 11 líneas):
 
    ```
-   source/src/calle/VistaCalle.tsx:191:/** TEMPORAL, para las capturas y las pruebas de la rama vertical (borrar antes de unir): con ?pintar=1, la primera vez que se para colgado en un nivel se abre sola la zona de pintar. */
-   source/src/calle/VistaCalle.tsx:193:/** TEMPORAL, para probar el calor de la rama vertical (borrar antes de unir): con ?calor=N, de 0 a 4, se empieza siempre con ese. */
+   grep -rnE "PINTAR_YA|\bCALOR\b|pintarYa|[?]pintar=|[?]calor=" source/src
    ```
 
-   Ese `grep` solo encuentra los comentarios: buscar también `PINTAR_YA` y `CALOR`. Para jugarlo: con `?calor=4` se empieza en 4, pero a los 90 s sin persecución baja a 3 y ya no hay helicóptero; se recarga y vuelve a 4.
+   Y **hay que recompilar**: lo que se publica es `assets/`, que va en git, y sin esto los atajos siguen en la web. `npm run build` en `source/`, y `assets/` va en el mismo commit. Esto tampoco tiene que devolver nada (hoy, dos aciertos en `assets/estrato-VistaCalle.js`):
+
+   ```
+   grep -rnoE "get\(.(pintar|calor).\)" assets
+   ```
+
+   Ensayado en una copia: compila, los dos `grep` quedan vacíos y de `assets/` solo cambia `estrato-VistaCalle.js`. En la copia no se han pasado las pruebas ni se ha abierto el juego.
 2. **Unir antes el `main` de hoy.** Lleva 18 commits más. `git merge-tree` da conflictos en `VistaCalle.tsx`, `escena.ts`, `ajenos.ts`, `sonido.ts` y la web compilada. Publicar el servidor desde esta rama tal como está quitaría de producción los nombres y el calabozo. Y hay que probar juntas la cámara que se centra sola a los 2 s, de `main`, y la del que cuelga.
 3. **Web y servidor, a la vez.** Comparten `malasana.json` (cambia la altura de un edificio), hay dos gestos nuevos y la versión del protocolo pasa a 7. Si otra rama sube antes la suya, aquí toca el número siguiente.
 4. **Pestañas viejas.** Una abierta con la versión anterior descarta por rotas las piezas con `y` de más de 10 m (del cuarto nivel hacia arriba) y, si guarda, se pierden. No se puede arreglar desde el código nuevo: lo decide Ken.
 5. **Arrancar el worker en local y mandarle un trazo alto.** `servidor/src/index.ts` no tiene prueba. El primero calcula el relieve entero: de 60 a 437 ms, una vez por arranque.
 6. **El mapa de las escaleras no está en git.** `2026-12-30-vertical-escaleras.svg` se ha regenerado con `elegir-escaleras.ts --material` («Todas cumplen»; las tablas del documento salen iguales), pero un hook no deja confirmarlo por las coordenadas, así que el enlace del documento solo funciona en este equipo. Las fotos del documento son de antes del dibujo definitivo.
+7. **Pendiente, sin arreglar: el helicóptero con pocos fotogramas.** Si la búsqueda de salida no acaba en 1 s, viene el coche (4 de 2.076 puntos a 60 por segundo, 27 a 30, 477 a 10; ver «Visto al comprobar»). Decidir si se arregla antes o después de publicar.
