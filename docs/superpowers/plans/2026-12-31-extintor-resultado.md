@@ -1,0 +1,157 @@
+# Extintor de pintura: resultado
+
+Rama `extintor`, 31-12-2026, desde `vertical` en `84d8df0`. En local: sin push, sin desplegar y sin dependencias nuevas. El encargo y tus decisiones están en `docs/superpowers/specs/2026-12-31-extintor-design.md`; las reglas, en el README, y los valores, en `extintor` de `ajustes.ts`.
+
+## Qué se ha hecho
+
+- **Lo que hay por la calle.** Válvulas delante de los garajes con vado y en la entrada de los recintos (32), extintores vacíos en las calles más estrechas (12) y botes de pintura por la acera. Se cogen al pasar por encima si caben en los seis espacios de la mochila.
+- **Llevarlo.** El extintor va colgado y pesa: sin sprint, sin bici ni patinete y al 85 % del paso. R le pone la válvula (2,5 s) o le echa un bote (4 s), de pie y quieto; G lo deja en el suelo. Si te cogen, se queda allí y pierdes válvulas y botes.
+- **Pintar desde la acera.** Con F, piezas de hasta 6 × 6 m con el chorro a 8 m de alto como mucho. La cámara se queda al pie de la pared y la vista sube, baja y va a los lados. Gasta lo que mide el trazo: 40 m por bote, y caben dos.
+- **El chorro.** Una boquilla de 24 cm, con el doble de motas, borde salpicado y chorretones. Lo de la lata sale igual que antes: lo comprueba una prueba con los datos sacados antes de tocar nada (`spray-antes.json`).
+- **La pieza alta.** Sale a la altura a la que se apunta, cabe bajo el alero y busca el hueco libre entre lo pintado con la lata. La resolución de su dibujo tiene un tope de 1,6 millones de píxeles.
+- **Lo que cuenta.** Con 20 m de chorro, la pared está terminada al salir: una pieza para la racha, la obra y el marcador, y un nivel más de calor.
+- **El servidor** acepta las piezas altas, y el protocolo del online pasa de 7 a 8.
+
+## Tus ocho decisiones
+
+1. La rama sale de `vertical` en local, y se vuelve a unir cuando `vertical` cierre.
+2. El extintor no entra en la mochila: va colgado.
+3. La cámara, al pie de la pared: se pinta lo que entra en el encuadre, que sube y baja contigo.
+4. Alcance de 8 m y pieza de hasta 6 m de alto.
+5. Un bote son 40 m y caben dos.
+6. Llevarlo quita la bici, el patinete y el sprint, y se anda al 85 %.
+7. Válvulas en garajes y recintos y botes en la acera, sin inventar una gasolinera.
+8. Una pieza alta cuenta como una pieza para la racha y la obra.
+
+## Decidido sin preguntarte
+
+Para que lo juzgues. Casi todo se cambia tocando un valor o una condición.
+
+**Lo que llevas**
+
+- Lo del extintor no se guarda: al recargar la página se empieza sin él, sin válvulas y sin botes. Lo pintado sí se guarda.
+- Las válvulas y los botes ocupan espacio en la mochila, pero no se ven dentro: solo en los seis huecos de la pantalla. La física de las latas no se ha tocado.
+- Uno de la calle solo se coge si no tienes ninguno, o si el tuyo está en el suelo y sin válvula. Así no se pierde el montado; a cambio, tras una detención hay que volver a por él.
+- R y G solo se ofrecen cuando hacen algo. Agachado no se monta ni se carga.
+- La válvula se dibuja al doble de su tamaño: a 8 cm eran unos píxeles.
+- Los extintores salen todos en calles de 4 m de ancho: 3 junto a un portal y 9 en la acera.
+
+**Pintar**
+
+- Entre 1,9 y 2,4 m de alto no hay pieza válida: hasta 1,9 es de lata y desde 2,4, de extintor.
+- La zona alta nunca tapa una pieza de lata. Y con la lata no se sigue ni se pisa una pieza alta.
+- La vista también va a los lados: en un móvil en vertical los 6 m no caben de ancho.
+- Un trazo se parte cada 3 m. Las comprobaciones, también las del servidor, no aceptan uno de chorro de más de 4,5 m.
+- Todo trazo gasta como poco 24 cm, para que un toque no pinte gratis.
+- Al salir con Esc a medio trazo, el del extintor se guarda, porque la pintura ya se ha gastado. El de la lata se descarta, como siempre.
+
+**Lo que cuenta**
+
+- La pared se da por terminada a los 20 m de chorro. Entonces suma en la racha, en la obra y en el marcador del online.
+- Sube el calor un nivel y nunca lo enfría, al contrario que un boceto terminado.
+- Los testigos te ven desde 21 m mientras pintas con él, en vez de 14.
+
+## Medidas
+
+Ordenador con gráfica Intel, Chrome sin ventana, el 31-12 de 6:52 a 8:15. «Antes» es el commit `d3b9efc`, sin código del extintor, servido desde una copia aparte y medido en la misma sesión, alternando. Había otras sesiones trabajando en la misma máquina: los fps de una misma versión van de 14 a 60 según quién más usara la tarjeta. Todas las pasadas, con su carga, están en `capturas-extintor/despues-fps.json` y `despues-memoria.json`.
+
+**Fps del juego de siempre, antes y después** (1920 × 1080, 11 pasadas de cada):
+
+| | Antes: de menos a más (mediana) | Después: de menos a más (mediana) |
+|---|---|---|
+| Pintar con la lata | 14,1 a 60,0 (34,5) | 15,1 a 57,1 (25,1) |
+| Andar | 13,1 a 59,7 (33,1) | 9,1 a 58,4 (29,5) |
+
+Con ese ruido no se puede afirmar nada, ni que sea igual ni que sea peor. Por eso se midió además, en pasadas cortas y alternadas, lo que la tarjeta trabaja por fotograma, que baila menos:
+
+| | Antes | Después |
+|---|---|---|
+| Pintar con la lata, 1280 × 800, máquina libre (3 pasadas de cada) | 60,0 fps · 10,5 ms de tarjeta | 60,0 fps · 10,2 ms |
+| Andar, 1920 × 1080 (4 pasadas de cada, 3 con la máquina ocupada) | 22,7 ms de tarjeta | 23,0 ms |
+| Andar, la única pasada con la máquina libre | 60 fps · 11,7 ms | 60 fps · 11,8 ms |
+
+Aquí no se ve que el juego de siempre vaya peor.
+
+**Pintar con el extintor una zona de 6 × 6 m, frente a la lata en el mismo sitio** (San Bernardo):
+
+| | Lata | Extintor |
+|---|---|---|
+| Máquina libre, 1280 × 800 (6 pasadas de cada, alternadas) | 60,0 fps | 59,8 fps |
+| Tarjeta por fotograma (otras 3 pasadas) | 10,2 ms | 10,7 ms (+5 %) |
+| CPU del proceso de gráficos por fotograma (las mismas) | 5,0 ms | 5,6 ms (+13 %) |
+
+**Con la máquina ocupada, el extintor sale más lento**: menos fps en 15 de 16 parejas de pasadas a 1920 × 1080, las más de las veces entre un 6 y un 16 % menos. Cuesta algo más por fotograma, y se nota cuando la tarjeta ya no llega. En un móvil flojo podría pasar lo mismo. En el móvil emulado las tres parejas salieron contradictorias y no valen.
+
+Se probó a bajarlo de dos maneras, en copias aparte: la mitad de píxeles por pieza y la mitad de motas. Las dos ahorran alrededor de un 1 % de tarjeta, dentro del ruido, y estropean el dibujo, así que no se ha cambiado nada.
+
+Al programarlo hubo una pasada rara, 10 fps con el extintor frente a 35 con la lata. Ha vuelto a salir algo parecido dos veces (11 y 5 fps), las dos con la máquina de repente muy cargada. En la de 5, la tarjeta estaba a su frecuencia mínima y una cuenta fija de CPU, que no depende del juego, tardaba entre cuatro y seis veces más. Con la máquina libre no ha salido nunca. Todo apunta a los otros programas, no al extintor.
+
+**Memoria**, 300 s jugando sin el extintor, dos pasadas de cada:
+
+| Al acabar | Antes | Después |
+|---|---|---|
+| Montón | 121,3 y 121,8 MB | 120,9 y 122,5 MB |
+| Geometrías | 285 y 289 | 291 y 295 |
+| Texturas | 28 y 28 | 29 y 29 |
+
+El montón no crece. Hay seis geometrías y una textura más.
+
+**Peso** de `estrato-VistaCalle.js` con gzip: 312.705 → 322.689 bytes (+9.984, un 3,2 % más).
+
+## Pruebas
+
+Con el código final: web, 2.106 de 2.106; servidor, 150 de 150. Las dos pruebas de tiempos que fallan a ratos con la máquina cargada («la hoja más cargada se compara en menos de 50 ms» y «se monta en tareas cortas») esta vez pasaron a la primera.
+
+En Chrome sin ventana, durante el desarrollo, se jugó: coger las cosas andando, montar, cargar, cancelar y dejar el extintor, pintar en una calle de 4 m y en San Bernardo, que se acabe la pintura, recargar la página y seguir la misma pieza, y que la pared cuente una sola vez.
+
+## Capturas
+
+En `capturas-extintor/`, a 1280 × 800 y a 390 × 844 (el móvil, emulado en Chrome): la válvula en un garaje, el extintor en un portal, el bote en la acera, el montaje, el aviso con la bici al lado, el chorro a 6 m desde la acera, la pieza alta antes y después de recargar la página, y los fps con `?medir=1` (los 18 que salen en la de escritorio son con la máquina ocupada). Aparte, `union-entre-trozos-ampliada.png`, la unión entre dos trozos a dos aumentos y medio.
+
+El extintor, la carga y el sitio se pusieron desde un guion. Para las de la pieza alta se paró además a la patrulla, que llegaba antes de acabar de pintar. La pieza guardada antes y después de recargar es idéntica.
+
+## Lo que no ha salido del todo bien
+
+- **La unión cada 3 m se ve**, atenuada: un disco algo más denso donde acaba un trozo y empieza el siguiente. Quitarla del todo pide que el trazo guarde que sigue a otro, y eso cambia el protocolo. Los chorretones tampoco siguen de un trozo a otro. En el online, si otro pinta en medio, la unión se ve sin atenuar.
+- **El chorro se lee como un spray gordo**, más que como un extintor. Si le falta carácter lo tienes que decir tú.
+- **En un móvil en vertical**, el extintor a cuestas tapa parte del centro de abajo de la pantalla, y el cartel del montaje toca el botón «Dejar extintor».
+- El aviso de la bici dice «Déjalo en el suelo (G)» también en el móvil, donde no hay G sino el botón «Dejar extintor».
+- Al arrancar, buscar dónde van los extintores para el juego una vez. Al programarlo se midieron entre 84 y 229 ms en este ordenador; en un móvil será más.
+- Los chorretones no se mueven: salen ya puestos y crecen con el trazo, como los de la lata.
+
+## Sin probar
+
+- Un móvil de verdad, y pintar con el móvil apaisado.
+- «Reducir movimiento» mientras se pinta con el extintor (el montaje sí se vio).
+- El online con una cuenta: el marcador, las crews y que otro jugador vea la pieza.
+- Llevarlo al metro.
+- Con él y colgado de la fachada: está bloqueado, pero solo lo comprueban las pruebas automáticas.
+- Que la patrulla te detenga de verdad mientras pintas con él: se probó forzando la detención. Con él a cuestas sí se jugó una detención de verdad.
+- Que las cosas vuelvan a los 3 minutos: solo por las pruebas automáticas.
+
+## Conviene saber
+
+- Los demás jugadores no ven el extintor: ven la pieza y a ti, sin él.
+- Para las crews, una pieza de lata que quede dentro del alto y el ancho de una alta se da por coincidente con ella (`coinciden`).
+- En el online, la misma pared puede contar para dos jugadores.
+- Si se recarga la página pasados los 20 m y sin salir de pintar, esa pared se queda sin contar, y sin subir el calor.
+- Quien escriba a mano la altura de una pieza en su navegador no se persigue: se comprueba que quepa en los topes, no que llegaras hasta allí.
+
+## Para publicar
+
+1. Volver a unir `vertical` cuando cierre. Desde que salió esta rama ya lleva commits nuevos, entre ellos el helicóptero.
+2. Unir también `main`, que `vertical` no tiene al día: le faltan 18 commits (el calabozo, el cuaderno en 3D y la cámara que se centra sola, entre otros). Esa cámara se centra a los 2 s sin tocar nada, así que hay que mirar que no estorbe al apuntar alto con el extintor.
+3. Publicar **el worker y la web el mismo día**: el protocolo pasa a 8 (`vertical` va por el 7 y `main`, por el 6).
+
+`?extintor=1`, que daba el extintor montado y lleno para las pruebas, ya no está. Siguen `?pintar=1` y `?calor=N`, que son de `vertical` y hay que quitar al cerrarla.
+
+## Menores aparcados
+
+Vistos al revisar el código y sin tocar:
+
+- `zonas.ts`: `zonaParaPintar` y `zonaParaExtintor` repiten la preparación. Si una pieza alta pisa el hueco elegido, ese ancho se descarta sin probar otro hueco libre entre latas.
+- `piezas.ts` y `proyeccion.ts`: los píxeles por milímetro tienen un valor por defecto en `pintarTrazo`, `trozoDe` y `proyeccion`, que convendría hacer obligatorio si los usa alguien más. Los bordes y radios de los fallos de un boceto van en píxeles, así que en una pieza de 6 × 6 m saldrían 2,4 veces más grandes; no afecta, porque las altas no llevan boceto. El corte del reparto en piezas pequeñas no tiene prueba.
+- `spray.ts`: puede haber manchas en las esquinas cerradas; el rumbo de la vuelta inicial, si los dos primeros puntos son iguales, no está cuidado; `coste` infravalora las manchas grandes; los chorretones del final del trazo quedan cortos.
+- `cosasCalle.ts`: `Fijas.devolver` no mira si ese puesto se había cogido. `DibujoLatas` saca el radio de un solo lado de la forma, y solo vale para formas simétricas.
+- `extintor.ts`: `metrosDe` hace lo mismo que `metrosDePieza` de `obra.ts`.
+- Falta prueba automática de escena para coger, dejar, montar y no subirse a la bici, para entrar, mover la vista y salir de pintar, y para el aviso que da por terminada la pared (`alSoltarChorro`).

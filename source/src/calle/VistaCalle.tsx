@@ -195,8 +195,6 @@ const EN_MOTO = new URLSearchParams(location.search).get('patrulla') === 'motos'
 const PINTAR_YA = new URLSearchParams(location.search).get('pintar') === '1';
 /** TEMPORAL, para probar el calor de la rama vertical (borrar antes de unir): con ?calor=N, de 0 a 4, se empieza siempre con ese. */
 const CALOR = ((v: string | null): Calor | null => (v === null ? null : { ...calorNuevo(), nivel: Math.max(0, Math.min(AJUSTES.calor.maximo, Math.floor(Number(v)) || 0)) }))(new URLSearchParams(location.search).get('calor'));
-/** TEMPORAL, para probar el extintor de pintura (borrar antes de unir): con ?extintor=1 se empieza con él montado y lleno. */
-const EXTINTOR = new URLSearchParams(location.search).get('extintor') === '1';
 /** Con ?pegatinas=2000, esa cantidad repartida por los objetos a menos de 60 m de donde se baja, sin guardarlas (para medir lo que cuestan). */
 const PEGATINAS = Math.min(10_000, Math.floor(Number(new URLSearchParams(location.search).get('pegatinas'))) || 0);
 /** Con ?multitud=1, 200 pósters y 100 pintadas de otros tantos autores alrededor de donde se baja, sin guardarlos ni mandarlos (para medir lo que cuestan). */
@@ -481,7 +479,6 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     else if (!tiene.aparato?.montado) notaUnaVez('extintor', 'Un extintor vacío. Pesa: ni sprint ni bici. Le falta una válvula.');
    };
    e.alNoRodar = () => setNota('Con el extintor a cuestas no se monta. Déjalo en el suelo (G).');
-   if (EXTINTOR) e.darExtintor();
    e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
    e.fx = new Efectos(() => sonidos.current);
    e.alSpray = g => sonidos.current?.rociar(g);
@@ -502,7 +499,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alSigilo = (s, viene, quien) => manejadores.current.alSigilo(s, viene, quien);
    e.alGuardia = () => setNota('Han avisado al guardia: viene hacia aquí.');
    e.alVigilada = (p, cuenta) => castigo.current?.vigilar(p, cuenta);
-   if (ATROPELLO || MEDIR || PINTAR_YA || EXTINTOR) (window as unknown as { estrato: Escena }).estrato = e;
+   if (ATROPELLO || MEDIR || PINTAR_YA) (window as unknown as { estrato: Escena }).estrato = e;
    e.suerteTestigo = SUERTE_TESTIGO;
    e.opinionFija = OPINION;
    e.alCalor = c => { guardarCalor(almacenLocal(), claveCalor, c); };

@@ -2463,9 +2463,6 @@ export class Escena {
   if (de(this.llevas) !== antes) this.cambiarLlevas(this.llevas);
  }
 
- /** TEMPORAL, para probar (borrar antes de unir): montado y lleno, sin buscarlo. */
- darExtintor(): void { this.cambiarLlevas({ ...NADA, aparato: { estado: 'cargado', montado: true, metros: AJUSTES.extintor.bote * AJUSTES.extintor.botes, en: null } }); }
-
  /** La caja de la mochila de reparto sale volando; `golpe`, la velocidad del coche. */
  private soltarPizza(golpe: Punto): void {
   if (!this.pizza) { this.pizza = new Pizza(this.mundo(), Math.random); this.pizza.alSuelo = () => this.alSonido?.('suela', 0.7, 0); }
