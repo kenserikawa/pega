@@ -1,6 +1,6 @@
 # El calabozo y el expediente: resultado (31-12-2026)
 
-Rama `calabozo`, desde `main` (`84f5bc3`). Sin push, sin desplegar y con la migración sin aplicar.
+Rama `calabozo`, desde `main` (`84f5bc3`), unida después con la cámara (`b525b03`). Se publica el 31-12-2026, con el visto bueno de Ken. `privacy/` ya cuenta las detenciones entre los datos de la cuenta.
 
 ## Para publicarlo, en este orden
 

@@ -6,7 +6,7 @@ import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
 import { contornoMaqueta, Maqueta } from './maqueta.ts';
-import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
+import { rumboDeFrente, entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
@@ -2482,6 +2482,22 @@ export class Escena {
  }
 
  dejarDeMirar() { this.giro = null; }
+
+ private centrando: Escena['giro'] = null;
+ /** De pie o en la bici, parado y sin nada entre manos: la cámara no la lleva nadie más que quien mira. */
+ get enReposo(): boolean {
+  return this.modo === 'calle' && parado(this.jugador) && !this.creacion && !this.pegado && !this.pegada && !this.trepada && !this.paso && !this.atropello && !this.reaparicion
+   && !this.cogido && !this.dibuja.meta && !this.dibuja.k && !this.transicion?.a && !this.tiro && (!this.giro || this.giro === this.centrando);
+ }
+ /** Lleva la cámara detrás del muñeco, hacia donde mira él; con una pared a la espalda, en tres cuartos. */
+ centrarCamara() {
+  const c = this.calleActual, r = rumboDeFrente(this.aqui(), this.pies(), this.jugador.rumbo, c.rumbo, this.encuadre()), falta = Math.atan2(Math.sin(r - c.rumbo), Math.cos(r - c.rumbo));
+  if (Math.abs(falta) < 0.02 && Math.abs(c.cabeceo) < 0.02) return;
+  this.giro = this.centrando = { de: { rumbo: c.rumbo, cabeceo: c.cabeceo }, a: { rumbo: falta, cabeceo: -c.cabeceo }, t: 0, s: sinMovimiento() ? 0 : 0.6 + 0.2 * Math.abs(falta) };
+  this.despertar();
+ }
+ /** Si se estaba centrando sola, la deja donde va: quien juega ha vuelto. */
+ dejarDeCentrar() { if (this.giro === this.centrando) this.giro = null; }
 
  /** Hacia dónde mira la cámara o, si se está girando sola, hacia dónde acabará mirando. */
  get rumboFinal(): number { return this.giro ? this.giro.de.rumbo + this.giro.a.rumbo : this.calleActual.rumbo; }

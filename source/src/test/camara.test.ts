@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dentro } from '../../datos/lib/plano.ts';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { mirarDesdeDetras, acercar, alcance, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreObjeto, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, rumboDeHuida, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
+import { rumboDeFrente, mirarDesdeDetras, acercar, alcance, CABECEO, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, encuadrePara, ladoLibre, mezclarEncuadre, encuadreObjeto, encuadreSuelo, ojoDetras, opacidad, rumboDespejado, rumboDeHuida, SITIO_DETRAS, entreMedias } from '../calle/camara.ts';
 import { alturaSuelo, bajadaHacia, clave, crearMundo, libre, poseCruce, puntoDeAcera, sobreCalzada } from '../calle/mundo.ts';
 import { zonaReal } from './zonaReal.ts';
 import { crearJugador, pasoJugador } from '../calle/fisica.ts';
@@ -21,6 +21,16 @@ test('sin nada detrás, a 3 m, a la altura de la cabeza y a la derecha: el muñe
  // Mirando a +z, la derecha es −x.
  cerca(camaraDetras(m, [20, 0, 20], 0, 0, DETRAS).posicion, [19.5, 1.6, 17]);
  cerca(camaraDetras(m, [20, 0, 20], Math.PI / 2, 0, DETRAS).posicion, [17, 1.6, 20.5]);
+});
+test('centrarse sola: hacia el frente si detrás cabe y, con la espalda pegada a la pared, en tres cuartos y con sitio', () => {
+ const G = Math.PI / 180, de = (p: Punto, ahora: number, e = DETRAS) => rumboDeFrente(m, [p[0], alturaSuelo(m, p), p[1]], 0, ahora, e);
+ assert.equal(de([20, 20], 2), 0);
+ assert.equal(de([55, 62.5], 2), 0);
+ for (const e of [DETRAS, DETRAS_VERTICAL]) for (const ahora of [1, -1]) {
+  const r = de([55, 60.35], ahora, e), pies: [number, number, number] = [55, alturaSuelo(m, [55, 60.35]), 60.35];
+  assert.ok(r * ahora >= 45 * G - 1e-9 && r * ahora <= 90 * G + 1e-9, `${r / G}°`);
+  assert.ok(camaraDetras(m, pies, r, 0, { ...e, lado: ladoLibre(m, pies, r, 0, e) }).distancia >= SITIO_DETRAS);
+ }
 });
 test('al mirar hacia abajo, sube', () => {
  const { posicion } = camaraDetras(m, [20, 0, 20], 0, -Math.PI / 6, DETRAS);
