@@ -57,6 +57,31 @@ Las primeras órdenes no llevaban `--segundos 3000`. Sin él, la herramienta par
 
 Referencia rehecha con `main` `c2fa420` el 30-12 tras la fusión: sale igual, byte a byte (`cmp`), que la de `7cbc2f1`.
 
+## Etapa 4 · La patrulla con calor (tarea 14)
+
+Con `--calor 0`, `quieto` y `huir` salen iguales byte a byte (`cmp`) que las de `vertical-referencia/`. Desde `source/`, con N de 0 a 4:
+
+`node --experimental-strip-types herramientas/simular-patrulla.ts quieto --cada 40 --segundos 3000 --calor N`
+
+`node --experimental-strip-types herramientas/simular-patrulla.ts huir --cada 40 --reaccion 1 --segundos 3000 --calor N` (y lo mismo con `--motos`)
+
+| Calor | Quieto: te cogen | Huir, vienen a pie: te cogen | Huir, vienen en moto: te cogen | Vienen en moto | Mezcla de las dos |
+|---|---|---|---|---|---|
+| 0 | 338 de 338 | 98 de 1.013 (9,7 %) | 402 de 1.013 (39,7 %) | 33 % | 19,7 % |
+| 1 | 338 de 338 | 102 de 1.013 (10,1 %) | 442 de 1.013 (43,6 %) | 33 % | 21,3 % |
+| 2 | 338 de 338 | 104 de 1.013 (10,3 %) | 467 de 1.013 (46,1 %) | 37 % | 23,5 % |
+| 3 | 338 de 338 | 104 de 1.013 (10,3 %) | 476 de 1.013 (47,0 %) | 41 % | 25,3 % |
+| 4 | 338 de 338 | 104 de 1.013 (10,3 %) | 477 de 1.013 (47,1 %) | 45 % | 26,8 % |
+
+- En todas hay 319 paredes. A pie, de las 169 se sale siempre por algún lado, con cualquier calor; en moto, de 167, también con cualquiera.
+- La última columna es una cuenta (lo de a pie y lo de moto, según las veces que vienen en cada una), no una simulación.
+- **A pie el calor casi no cambia si te cogen**, y de 2 a 4 nada. Quien huye en la simulación corre sin parar por el camino más corto, así que los segundos de más sin verte pesan poco. Donde se nota es en moto.
+- Lo que la tabla no mide: vienen más seguidos (a 4, menos de la mitad de espera), hay que estar más rato escondido y la zona vigilada es mayor.
+- En la simulación el calor es fijo. En el juego sube al bajarse ellos, así que la primera persecución ya se juega con calor 1 (5 s sin verte, no 4).
+
+Sonido (`herramientas/mezcla.mjs`): la radio de la policía, sintetizada, −33,8 LUFS al lado (la sirena a 5 m, −33,5). La sirena a 60 m pasa de −43,7 a −37,6 con calor 4.
+
 ## Pendiente de borrar antes de unir
 
 - `?pintar=1` (`PINTAR_YA` y su `useEffect` en `source/src/calle/VistaCalle.tsx`): la primera vez que se para colgado en un nivel, abre sola la zona de pintar, y deja la escena en `window.estrato`. Es solo para las capturas y las pruebas de la tarea 12.
+- `?calor=N` (`CALOR` en `source/src/calle/VistaCalle.tsx`): se empieza siempre con ese calor, de 0 a 4, también al recargar. Es solo para que Ken lo juegue y para las pruebas de la tarea 14.

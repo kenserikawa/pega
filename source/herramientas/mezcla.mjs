@@ -33,10 +33,10 @@ const pasos = (en, v, cada) => { for (let k = 0; k * cada < 2.8; k++) en(k * cad
 const BOQUILLA = AJUSTES.boquillas[1].grosor;
 const LISTA = {
  'pasos andando': en => pasos(en, 1.8, 0.5), 'pasos corriendo': en => pasos(en, 7, 0.3), 'spray': en => en(0, x => x.rociar(BOQUILLA)),
- ...Object.fromEntries(['paso', 'lleno', 'sacar', 'bolita', 'clic', 'lanza', 'golpe', 'rueda', 'pitido'].map(s => ['(' + s + ')', en => en(0, x => x.sonar(s, 1, 0))])),
+ ...Object.fromEntries(['paso', 'lleno', 'sacar', 'bolita', 'clic', 'lanza', 'golpe', 'rueda', 'pitido', 'radio'].map(s => ['(' + s + ')', en => en(0, x => x.sonar(s, 1, 0))])),
  ...Object.fromEntries(MUESTRAS.filter(m => m !== 'sirena').map(m => [m, en => en(0, x => x.efecto(m, 1))])),
  'coche a 12 km/h': en => en(0, x => x.efecto('cuerpo-a', fuerzaDe(12))), 'coche te aparta': en => en(0, x => x.efecto('cuerpo-a', fuerzaDe(6))),
- 'sirena a 60 m': en => en(0, x => x.sirena(sirenaA(60))), 'sirena a 5 m': en => en(0, x => x.sirena(sirenaA(5))),
+ 'sirena a 60 m': en => en(0, x => x.sirena(sirenaA(60))), 'sirena a 60 m, calor 4': en => en(0, x => x.sirena(sirenaA(60, 4))), 'sirena a 5 m': en => en(0, x => x.sirena(sirenaA(5))),
  'JUNTO: huir de las motos': en => { pasos(en, 7, 0.3); en(0.01, x => x.sirena(1)); en(0.5, x => x.efecto('seco', 1)); },
  'JUNTO: te reducen': en => { en(0, x => x.efecto('porra-a', 1)); en(0.37, x => { x.efecto('porra-b', 1); x.voz('ohno'); }); en(0.75, x => x.efecto('porra-a', 1)); },
  'JUNTO: todo a la vez': en => { en(0, x => { x.rociar(BOQUILLA); x.sirena(1); }); en(0.5, x => { x.voz('privado'); x.efecto('cuerpo-a', 1); x.efecto('cuerpo-b', 1); x.efecto('porra-b', 1); x.sonar('golpe', 1, 0); }); },

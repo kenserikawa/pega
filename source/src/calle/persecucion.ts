@@ -58,6 +58,8 @@ export class Persecucion {
  private yPintaba: number | undefined;
  private t = 0;
  private oculto = 0;
+ /** Los segundos sin verte a los que se rinden. */
+ seRinden: number;
  /** Aún van de camino a donde pintabas, que no se veía desde el coche: hasta verlo no empiezan a rendirse. */
  private yendo = false;
  /** Lo que llevabas oculto cuando por fin miraron ahí: se cuenta desde entonces. */
@@ -75,7 +77,7 @@ export class Persecucion {
  private deAlto = false;
 
  /** `ritmo`: cómo corren y cuándo se rinden. `trepan`: si pasan al otro lado de las rejas. `y`: la altura de los pies de quien pintaba. */
- constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia, trepan = true, y?: number) { this.m = m; this.ritmo = ritmo; this.trepan = trepan; this.pintaba = [pintaba[0], pintaba[1]]; this.yPintaba = y; this.rastro = [this.pintaba]; this.alturas = [y]; }
+ constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia, trepan = true, y?: number) { this.m = m; this.ritmo = ritmo; this.seRinden = ritmo.sinVerte; this.trepan = trepan; this.pintaba = [pintaba[0], pintaba[1]]; this.yPintaba = y; this.rastro = [this.pintaba]; this.alturas = [y]; }
 
  get agentes(): Agente[] { return this.dos.map(x => x.a); }
  /** ¿Hay alguno en un tejado o en una escalera? */
@@ -174,7 +176,7 @@ export class Persecucion {
 
  /** `v`: la velocidad del jugador, para cortarle el paso. `y`: la altura de sus pies. `cuelga`: colgado de una cuerda, dónde se le ve; `p` es entonces el tejado al que está atada, que es a donde van. `ata`: colgado con los pies a mano desde la calle, ese tejado: desde él también lo cogen. */
  avanzar(dt: number, p: Punto, v: Punto, y?: number, cuelga?: { p: Punto; y: number } | null, ata?: { p: Punto; y: number } | null): 'atrapado' | 'perdido' | null {
-  const { velocidad, cansado, aguante, vista, alcance, sinVerte, maximo } = this.ritmo;
+  const { velocidad, cansado, aguante, vista, alcance, maximo } = this.ritmo;
   this.t += dt;
   this.jugador = p;
   for (const x of this.dos) if ((x.mira -= dt) <= 0) {
@@ -212,7 +214,7 @@ export class Persecucion {
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });
   for (const q of ata ? [{ p, y }, ata] : [{ p, y }]) if (this.dos.some(x => !x.a.aturdido && !x.trepada && !x.a.sube && lejos(x.a.p, q.p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && this.aSuAltura(x.a, q.p, q.y) && (x.por || !cruzaValla(this.m, x.a.p, q.p)))) { this.puestos = this.repartir(q.p, q.y); this.cogidoEn = q; return 'atrapado'; }
-  return this.sinVerte >= sinVerte || this.t >= maximo ? 'perdido' : null;
+  return this.sinVerte >= this.seRinden || this.t >= maximo ? 'perdido' : null;
  }
 
  /** Lo de siempre: a por ti o a por la moto que dejó. */

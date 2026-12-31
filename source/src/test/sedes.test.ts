@@ -49,6 +49,11 @@ test('el sorteo: entre los dos hospitales de la Palma, a ninguno de los dos', ()
  for (let i = 0; i < 200; i++) assert.ok(lejos(sortearSede(desde, f, 'hospital').p, desde) > AJUSTES.sedes.lejos);
 });
 
+test('el sorteo: con la zona vigilada más grande, tampoco se sale dentro, y siempre hay a dónde', () => {
+ const f = azar(), radio = Math.max(...AJUSTES.calor.niveles.map(n => n.vigilada));
+ for (const c of Z.cruces) for (const tipo of ['comisaria', 'hospital'] as const) for (let i = 0; i < 20; i++) assert.ok(lejos(sortearSede(c.p, f, tipo, radio).p, c.p) > radio);
+});
+
 test('repartidas: en cada cuarto del barrio hay una, y ninguna calle queda a más de 450 m', () => {
  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) assert.ok(SEDES.some(s => s.p[0] * x > 0 && (s.p[1] + 100) * z > 0), `sin sede en ${x}, ${z}`);
  let peor = 0;

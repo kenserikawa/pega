@@ -117,17 +117,18 @@ export const AJUSTES = {
   * El sonido: `volumen` general (de 0 a 1) y el `siseo` del spray, que va de `fina` Hz con la boquilla más fina a `ancha` con la más ancha,
   * con esa `fuerza`. El `paso`: el golpe seco de dos latas en la mochila, a `hz`, de `dura` segundos y con esa `fuerza`. Con una o ninguna suena solo la `suela`; con tres, el paso a
   * `lleno.paso` de su fuerza y, debajo, un golpe más grave que lo llena sin subirlo; y al asentarse, uno de `asienta` veces la del paso.
-  * `gestos`: lo que se suben los pasos y lo de la lata, para que se oigan junto al spray y los efectos (la mezcla se mide con herramientas/mezcla.mjs).
+  * `gestos`: lo que se suben los pasos y lo de la lata, para que se oigan junto al spray y los efectos (la mezcla se mide con herramientas/mezcla.mjs). `radio`: lo fuerte que habla la de la policía, por debajo de la sirena.
   */
- sonido: { volumen: 0.5, paso: { hz: 480, dura: 0.026, fuerza: 0.7 }, suela: { hz: 220, dura: 0.032, fuerza: 0.8 }, lleno: { paso: 0.88, hz: 300, dura: 0.045, fuerza: 0.45 }, asienta: 0.8, siseo: { fina: 6200, ancha: 2600, fuerza: 0.36 }, gestos: 3 },
+ sonido: { volumen: 0.5, paso: { hz: 480, dura: 0.026, fuerza: 0.7 }, suela: { hz: 220, dura: 0.032, fuerza: 0.8 }, lleno: { paso: 0.88, hz: 300, dura: 0.045, fuerza: 0.45 }, asienta: 0.8, siseo: { fina: 6200, ancha: 2600, fuerza: 0.36 }, gestos: 3, radio: 0.6 },
  /**
   * Los efectos grabados (assets/fx). `volumen`: el de cada uno, sobre el general; los ficheros vienen igualados, así que aquí se hace la mezcla. Un coche que te tira suena de `minimo` a 1 según lo fuerte
-  * que dé, y si solo te aparta, a `roce`. En bici o patinete suena contra una pared al perder `choca` m/s de golpe. La sirena se oye la mitad a `mitad` metros y nunca menos de `lejos`; da una `vuelta` cada tantos segundos.
+  * que dé, y si solo te aparta, a `roce`. En bici o patinete suena contra una pared al perder `choca` m/s de golpe. La sirena se oye la mitad a `mitad` metros y nunca menos de `lejos`; da una `vuelta` cada tantos segundos. `conCalor`: por cuánto se
+  * multiplican esos `mitad` metros en cada nivel de calor. La `radio` de la policía se oye `desde` ese nivel, `cada` tantos segundos, la mitad a `mitad` metros y nada por debajo de `minimo`.
   * Quien llama a la policía suena `aVeces` (tanto por uno) y no más de una vez cada `cadaLlamada` segundos; el que te echa de un sitio privado, cada `cadaPrivado`.
   */
  efectos: {
   volumen: { 'cuerpo-a': 1, 'cuerpo-b': 1, seco: 0.5, 'esquinazo-a': 0.6, 'esquinazo-b': 0.6, ohno: 0.65, llamada: 0.28, sirena: 0.4, 'porra-a': 0.6, 'porra-b': 0.6, secreta: 0.42, privado: 0.55 },
-  minimo: 0.5, roce: 0.3, choca: 2, mitad: 30, lejos: 0.3, vuelta: 4.001, aVeces: 0.5, cadaLlamada: 90, cadaPrivado: 20,
+  minimo: 0.5, roce: 0.3, choca: 2, mitad: 30, lejos: 0.3, vuelta: 4.001, conCalor: [1, 1, 1.6, 2, 2.5], radio: { desde: 2, cada: [5, 9] as [number, number], mitad: 18, minimo: 0.12 }, aVeces: 0.5, cadaLlamada: 90, cadaPrivado: 20,
  },
  /**
   * Las latas que se tiran a la gente y a los policías que te persiguen a pie: llevas `lleva` por persecución, más las que cojas por la calle, hasta las que `caben` en la mochila; llegan a `alcance` metros a `velocidad` m/s,

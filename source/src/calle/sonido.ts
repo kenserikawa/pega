@@ -5,7 +5,7 @@
 import { AJUSTES } from './ajustes.ts';
 import { type Altavoz, type Muestra, MUESTRAS } from './efectos.ts';
 
-export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda' | 'puertas' | 'pitido' | 'aire';
+export type Sonido = 'suela' | 'paso' | 'lleno' | 'asienta' | 'sacar' | 'guardar' | 'bolita' | 'clic' | 'lanza' | 'golpe' | 'rueda' | 'puertas' | 'pitido' | 'aire' | 'radio';
 /** Dónde se recuerda el silencio: aparte de lo pintado y lo pegado (estrato.v2:…), que no se toca. */
 export const CLAVE_SILENCIO = 'agua.silencio';
 const { sonido: S, efectos: E } = AJUSTES;
@@ -127,10 +127,33 @@ export class Sonidos implements Altavoz {
   o.start(t); o.stop(t + dura + 0.02);
  }
 
+ /** La radio de un policía: se abre con un chasquido, alguien dice algo que no se entiende (una voz grave pasada por un altavoz pequeño, sílaba a sílaba) y se cierra con un pitido y un soplido. `n`: cuál, para que no diga siempre lo mismo. */
+ private hablar(t: number, fuerza: number, n: number): void {
+  const c = this.ctx!, vario = (k: number) => { const x = Math.sin((n + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  this.soplo(t, 0.05, 2300, 0.8, 0.5 * fuerza);
+  const o = c.createOscillator(), boca = c.createBiquadFilter(), altavoz = c.createBiquadFilter(), g = c.createGain(), silabas = 5 + Math.floor(vario(0) * 4);
+  o.type = 'sawtooth'; boca.type = 'bandpass'; boca.Q.value = 3; altavoz.type = 'highpass'; altavoz.frequency.value = 450;
+  g.gain.setValueAtTime(0.0001, t);
+  let en = t + 0.08;
+  for (let k = 1; k <= silabas; k++) {
+   const dura = 0.08 + 0.09 * vario(k), hasta = en + dura;
+   o.frequency.setValueAtTime(105 + 45 * vario(k + 20) - 3 * k, en);
+   boca.frequency.setValueAtTime(700 + 1100 * vario(k + 40), en); boca.frequency.exponentialRampToValueAtTime(700 + 1100 * vario(k + 60), hasta);
+   g.gain.exponentialRampToValueAtTime(0.9 * fuerza, en + 0.02); g.gain.setValueAtTime(0.9 * fuerza, hasta - 0.03); g.gain.exponentialRampToValueAtTime(0.0001, hasta);
+   if (vario(k + 80) < 0.4) this.soplo(hasta - 0.02, 0.05, 2600, 1.2, 0.3 * fuerza); // una ese
+   en = hasta + (vario(k + 100) < 0.25 ? 0.12 : 0.015);
+  }
+  o.connect(boca).connect(altavoz).connect(g).connect(this.salida!);
+  o.start(t); o.stop(en + 0.02);
+  this.soplo(t + 0.05, en - t, 1500, 0.7, 0.07 * fuerza); // el fondo de la emisora
+  this.tin(en + 0.04, 1050, 0.11, 0.25 * fuerza);
+  this.soplo(en + 0.15, 0.14, 1900, 0.7, 0.45 * fuerza);
+ }
+
  /** Un sonido suelto. `fuerza`, de 0 a 1 (los pasos: golpeDe). `n`: cuál de la serie, para que no suenen todos iguales. */
  sonar(s: Sonido, fuerza = 1, n = 0): void {
   if (!this.suena || fuerza <= 0) return;
-  this.sube = s === 'puertas' || s === 'pitido' ? 1 : S.gestos; // los trenes ya se oyen
+  this.sube = s === 'puertas' || s === 'pitido' || s === 'radio' ? 1 : S.gestos; // los trenes ya se oyen
   const t = this.ctx!.currentTime + 0.005, vario = 1 + 0.07 * Math.sin(n * 2.4);
   if (s === 'suela') this.soplo(t, S.suela.dura, S.suela.hz * vario, 0.7, S.suela.fuerza * fuerza, 'lowpass');
   else if (s === 'paso' || s === 'lleno' || s === 'asienta') {
@@ -165,6 +188,8 @@ export class Sonidos implements Altavoz {
    // Van a cerrarse: tres avisos cortos.
    for (let k = 0; k < 3; k++) this.tin(t + k * 0.24, 1180, 0.15, 0.3 * fuerza);
    this.soplo(t + 0.75, 0.6, [180, 260], 1.2, 0.7 * fuerza);
+  } else if (s === 'radio') {
+   this.hablar(t, S.radio * fuerza, n);
   } else if (s === 'aire') {
    // El vacío al otro lado del borde: una racha que llega poco a poco y se va, con un silbido fino por encima.
    this.soplo(t, 1.1, [260, 620], 0.8, 0.45 * fuerza, 'bandpass', 0.35);

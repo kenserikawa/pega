@@ -12,9 +12,9 @@ import { zonaReal } from './zonaReal.ts';
 
 const E = AJUSTES.efectos;
 function escucha(azar = 0) {
- const oido: [Muestra | 'calla', number][] = [], reloj = { t: 100 };
- const a: Altavoz & { ulula: number } = { ulula: 0, efecto: (m, f) => void oido.push([m, f]), voz: m => void oido.push([m, 1]), callarVoz: () => void oido.push(['calla', 0]), sirena: f => { a.ulula = f; } };
- return { oido, reloj, a, fx: new Efectos(() => a, () => azar, () => reloj.t), que: () => oido.map(x => x[0]) };
+ const oido: [Muestra | 'calla', number][] = [], reloj = { t: 100 }, radios: [string, number][] = [];
+ const a: Altavoz & { ulula: number } = { ulula: 0, efecto: (m, f) => void oido.push([m, f]), voz: m => void oido.push([m, 1]), callarVoz: () => void oido.push(['calla', 0]), sirena: f => { a.ulula = f; }, sonar: (s, f) => void radios.push([s, f]) };
+ return { oido, radios, reloj, a, fx: new Efectos(() => a, () => azar, () => reloj.t), que: () => oido.map(x => x[0]) };
 }
 
 test('están todos los ficheros, y cada uno con su volumen, sin pasar de 1', () => {
@@ -82,6 +82,40 @@ test('la sirena va con quien viene sobre ruedas y se calla en cuanto se bajan', 
  const x = escucha();
  x.fx.sirena(10); assert.ok(x.a.ulula > 0);
  x.fx.sirena(null); assert.equal(x.a.ulula, 0);
+});
+
+test('con calor, la sirena se oye desde más lejos; con 0 y 1, como siempre', () => {
+ for (const d of [5, 30, 60, 120]) {
+  assert.equal(sirenaA(d, 0), sirenaA(d));
+  assert.equal(sirenaA(d, 1), sirenaA(d));
+  for (const n of [2, 3, 4]) assert.ok(sirenaA(d, n) >= sirenaA(d, n - 1) && sirenaA(d, n) <= 1);
+ }
+ assert.ok(sirenaA(60, 2) > sirenaA(60) && sirenaA(60, 4) > sirenaA(60, 2));
+});
+
+test('la radio de la policía: desde 2, con ellos cerca y de vez en cuando', () => {
+ const x = escucha();
+ const oye = (d: number | null, calor: number, s: number) => { x.radios.length = 0; for (let k = 0; k < s * 10; k++) { x.reloj.t += 0.1; x.fx.radio(d, calor); } return x.radios.length; };
+ assert.deepEqual([oye(10, 0, 60), oye(10, 1, 60), oye(null, 4, 60), oye(300, 4, 60)], [0, 0, 0, 0]);
+ const veces = oye(10, 2, 60);
+ assert.ok(veces >= 60 / E.radio.cada[1] && veces <= 60 / E.radio.cada[0] + 1, `${veces}`);
+ assert.ok(x.radios.every(([s, f]) => s === 'radio' && f > 0 && f <= 1));
+ const cerca = x.radios[0][1];
+ oye(30, 2, 20);
+ assert.ok(x.radios[0][1] < cerca);
+});
+
+test('con el silencio puesto o la pestaña oculta, la radio no suena; si no, sí', async () => {
+ let nodos = 0;
+ const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+ const nodo = () => ({ connect: (y: unknown) => y, gain: param(), frequency: param(), Q: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), start() { nodos++; }, stop() {} });
+ const ctx = { state: 'running', sampleRate: 100, currentTime: 0, destination: {}, createGain: nodo, createDynamicsCompressor: nodo, createBiquadFilter: nodo, createOscillator: nodo, createBufferSource: nodo, createBuffer: () => ({ getChannelData: () => new Float32Array(100) }), suspend: async () => {}, resume: async () => {} };
+ let oculta = false;
+ const s = new Sonidos({ crear: () => ctx as unknown as AudioContext, almacen: null, oculta: () => oculta, traer: async () => { throw new Error('404'); } });
+ s.despertar();
+ s.sonar('radio', 1); assert.ok(nodos > 0);
+ nodos = 0; oculta = true; s.sonar('radio', 1); assert.equal(nodos, 0);
+ oculta = false; s.silenciar(true); s.sonar('radio', 1); assert.equal(nodos, 0);
 });
 
 test('los ficheros se piden una vez al despertar; el que falla no suena y los demás sí; una voz calla a la otra', async () => {

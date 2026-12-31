@@ -9,6 +9,7 @@ import { contornoMaqueta, Maqueta } from './maqueta.ts';
 import { entreMedias, acercar, alcance, type Alcance, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, encuadreColgado, hombroAlero, hombroEscalera, hombroPared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
+import { alCogerte, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, pasoCalor } from './calor.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
 import { BANDAS } from './bandasMalasana.ts';
 import { PRIVADO, RECINTOS, VALLAS } from './recintosMalasana.ts';
@@ -26,7 +27,7 @@ import { avanzarMontar, bajada, type EnMontar, FUERA, type Montar, subida } from
 import { PATINETES_MALASANA } from './patinetesMalasana.ts';
 import { Moto } from './moto.ts';
 import { Balanceo, cuestaEn, ESTILO_BICI, pasoRodar, RODADAS } from './rodar.ts';
-import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso } from './patrulla.ts';
+import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso, type Vigilada } from './patrulla.ts';
 import { medidas, type Trazo } from './graffiti.ts';
 import { crearMarco } from './marco.ts';
 import { enMundo, SEPARACION, type Sitio, type Tramo, tramoDe, tramos } from './pared.ts';
@@ -53,7 +54,7 @@ import { Puesto } from './atuendo.ts';
 import { alLlegar, DibujoLatas, LatasCalle } from './latasCalle.ts';
 import { DibujoPizza, Pizza } from './pizza.ts';
 import { kmh } from './velocimetro.ts';
-import { type Efectos, lejosSirena } from './efectos.ts';
+import { type Efectos, lejosRadio, lejosSirena } from './efectos.ts';
 import { golpeDe, pasoDe, type Sonido } from './sonido.ts';
 import { type Agente, seVe } from './persecucion.ts';
 import { figurasDe } from './figuras.ts';
@@ -338,8 +339,14 @@ export class Escena {
  private coche: Coche | null = null;
  private policias: Policia[] = [];
  private motos: Moto[] = [];
- /** Cada cuánto viene la patrulla en moto (las pruebas lo cambian). */
- conMotos = AJUSTES.moto.sale;
+ /** Cada cuánto viene la patrulla en moto, en vez de lo que diga el calor (para las pruebas). */
+ conMotos: number | null = null;
+ /** Lo que se ha calentado contigo la patrulla: lo suben y lo bajan sus sucesos y el tiempo de juego. */
+ calor: Calor = calorNuevo();
+ /** Ha cambiado de nivel. */
+ alCalor: ((c: Calor) => void) | null = null;
+ /** Los metros de la zona vigilada con la que se cargó: si se vuelve por una comisaría, no dentro. */
+ radioAlCargar = 0;
  /** Las bicis y los patinetes del barrio, el que se lleva (`baja`: está frenando para bajarse), lo montado que se le ve (de 0 a 1) y el momento de subirse o bajarse. */
  private bicis: Bici[] = [];
  private dibujoBicis: Bicis | null = null;
@@ -1269,7 +1276,10 @@ export class Escena {
   // Abajo del todo la calle se para: ni se ve ni se oye, y a nadie de arriba le importa quien pasa por debajo. La gente es la de la estación.
   // Lo que le quede a la zona vigilada sí corre.
   const gente = this.avanzarGente(dt), ronda = ((!hondo || this.patrulla?.libreDelTodo) && this.avanzarPatrulla(dt)) || gente, vigila = [!hondo && this.avanzarVigilantes(dt), this.avanzarGuardias(dt)].some(x => x);
-  this.fx?.sirena(hondo ? null : lejosSirena(this.patrulla?.estado, this.jugador.p));
+  const e = hondo ? undefined : this.patrulla?.estado;
+  this.fx?.sirena(lejosSirena(e, this.jugador.p), this.calor.nivel);
+  this.fx?.radio(lejosRadio(e, this.jugador.p), this.calor.nivel);
+  this.ponerCalor(pasoCalor(this.calor, dt, !!this.patrulla?.tePersigue)); // también bajo tierra
   this.avanzarReaparicion(dt);
   if (!hondo) this.ponerAjenos(dt);
   this.ponerBicis();
@@ -1647,8 +1657,8 @@ export class Escena {
  }
 
  /** A la comisaría o al hospital: las latas se pierden ya, y al fundirse la pantalla se sale por la puerta. `tipo`: si no lo decide el azar. */
- private llevarASede(desde: Punto, coche: Punto, tipo = this.sedeDePrueba ?? undefined): void {
-  const m = this.mundo(), sede = sortearSede(desde, Math.random, tipo), puerta = puertaDe(m, sede), antes = this.latas;
+ private llevarASede(desde: Punto, coche: Punto, tipo = this.sedeDePrueba ?? undefined, radio = 0): void {
+  const m = this.mundo(), sede = sortearSede(desde, Math.random, tipo, radio), puerta = puertaDe(m, sede), antes = this.latas;
   this.latas = AJUSTES.sedes.latas[sede.tipo];
   this.castigado = true;
   this.alLatas?.(this.latas);
@@ -1748,7 +1758,7 @@ export class Escena {
  marcarFallos(id: string | null, celdas: number[]) { this.bocetos.fallos(id, celdas); this.pedirDibujo(); }
 
  /** Pone la zona vigilada de antes de recargar o de otra pestaña; null la quita. */
- vigilar(vigilada: { p: Punto; cuenta: number } | null) {
+ vigilar(vigilada: Vigilada | null) {
   if (!vigilada && !this.patrulla) return;
   this.prepararPatrulla().retomar({ vigilada, espera: null });
   this.despertar();
@@ -1799,10 +1809,19 @@ export class Escena {
   return true;
  }
 
+ private ponerCalor(c: Calor) {
+  const antes = this.calor;
+  this.calor = c;
+  if (c.nivel !== antes.nivel) this.alCalor?.(c);
+ }
+ /** Has terminado una pieza sin que te persiguieran desde que la empezaste. */
+ piezaLimpia(): void { this.ponerCalor(alTerminarLimpio(this.calor)); }
+ private calentar(x: Patrulla) { x.calor = this.calor.nivel; x.conMotos = this.conMotos ?? efectos(this.calor.nivel).motos; }
+
  private prepararPatrulla(): Patrulla {
   this.patrulla ??= new Patrulla(this.mundo(), p => rutaHasta(this.red ??= crearRed(this.zona, this.mundo()), this.mundo(), salidaDe(this.mundo(), p) ?? p), Math.random, this.primeraPatrulla);
   while (this.hacerAgentes());
-  this.patrulla.conMotos = this.conMotos;
+  this.calentar(this.patrulla);
   this.patrulla.esperandoPrestado = this.cebo.esperando;
   return this.patrulla;
  }
@@ -2303,7 +2322,10 @@ export class Escena {
   const p = this.calleActual.p;
   // Colgado, lo ven en la fachada y van a por él al tejado; con los pies a mano, desde la calle, aunque también lo cogen desde arriba.
   const lo = this.cuerda && !this.perdido ? dondeLoCogen(this.mundo(), this.cuerda) : null, cuelga = lo?.arriba ? { p: [this.jugador.p[0], this.jugador.p[1]] as Punto, y: this.jugador.y } : null;
+  this.calentar(x);
   const sucesos = x.avanzar(dt, { p: cuelga ? lo!.p : p, y: cuelga ? lo!.y : this.altura, cuelga, ata: lo && !lo.arriba ? lo.ata : null, v: this.jugador.v, creando: !!this.creacion?.entra && !this.abajo, caido: this.perdido, bici: !!this.bici }), e = x.estado, ahora = this.reloj;
+  if (sucesos.includes('bajan')) this.ponerCalor(alVerte(this.calor, sobreLaCalle(this.mundo(), this.jugador.p, this.altura)));
+  if (sucesos.includes('pillado') && !x.calor) this.ponerCalor(alCogerte(this.calor)); // el secreta no se lo quita
   // Pasado el susto, vuelve a llevar las de siempre; las que haya cogido de más se quedan.
   // Si se las han quitado, no: hasta que junte otras tantas o escape. Ayudando a otro, tampoco, hasta que acabe lo suyo.
   const l = rellenarLatas(this.latas, this.castigado, e.fase, sucesos, !!this.atropello?.muere, !this.ayuda.rellena);
@@ -2337,7 +2359,7 @@ export class Escena {
   if (secreto && e.agentes[0]) this.ponerPeaton(secreto, e.agentes[0], dt);
   if (sucesos.includes('atrapado')) { this.dejarloLosVigilantes(); this.tumbar(e.puestos, x.cogidoEn); }
   if (e.detenido !== null) this.encoger(e.detenido, e.agentes);
-  if (sucesos.includes('pillado')) this.llevarASede([p[0], p[1]], e.coche?.p ?? p);
+  if (sucesos.includes('pillado')) this.llevarASede([p[0], p[1]], e.coche?.p ?? p, undefined, e.vigilada?.radio);
   if (sucesos.includes('escapas') && !this.perseguido) this.fx?.esquinazo();
   this.alPatrulla?.(e, sucesos);
   return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.motos || !!e.vigilada || !!this.reaparicion;
@@ -2746,7 +2768,7 @@ export class Escena {
   const x = this.pendiente;
   if (x && x.estado !== 'libre') {
    // Recargar no libra: se baje donde se baje, se sale por la puerta de la comisaría o del hospital.
-   const sede = sortearSede(x.p, Math.random, x.estado === 'cogido' ? this.sedeDePrueba ?? undefined : x.estado);
+   const sede = sortearSede(x.p, Math.random, x.estado === 'cogido' ? this.sedeDePrueba ?? undefined : x.estado, this.radioAlCargar);
    x.estado = sede.tipo;
    this.suPuerta = puertaDe(this.mundo(), sede);
    pedida = this.suPuerta ? { p: this.suPuerta.sale, rumbo: this.suPuerta.rumbo } : { p: sitioConSalida(this.mundo(), x.p, this.cruceDeSiempre), rumbo: x.rumbo };

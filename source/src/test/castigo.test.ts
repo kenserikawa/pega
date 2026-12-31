@@ -92,3 +92,31 @@ test('castigo: dice si se cerró con la patrulla encima, y una sola vez', () => 
  abrir().vigilar([1, 2], 45);
  assert.equal(abrir().alCargar().cogido, false, 'solo hay zona vigilada');
 });
+
+test('castigo: el radio de la zona vigilada se guarda con ella; al recargar con la patrulla encima, el que se diga', () => {
+ const { reloj, abrir } = pestanas();
+ abrir().vigilar([1, 2], 40, 90);
+ assert.deepEqual(abrir().ahora().vigilada, { p: [1, 2], cuenta: 40, radio: 90 });
+ abrir().alerta([3, 4]);
+ reloj.t += 1000;
+ assert.equal(abrir().alCargar(80).cogido, true);
+ assert.deepEqual(abrir().ahora().vigilada, { p: [3, 4], cuenta: AJUSTES.vigilada, radio: 80 });
+});
+test('castigo: tras una pausa larga a media persecución se sabe que era la patrulla; si escapas o te cogen, no queda', () => {
+ const { reloj, abrir } = pestanas();
+ assert.equal(abrir().enAlerta, false);
+ abrir().alerta([1, 2]);
+ reloj.t += 300_000;
+ assert.deepEqual([abrir().enAlerta, abrir().alCargar().cogido], [true, false]);
+ abrir().alerta(null);
+ assert.equal(abrir().enAlerta, false);
+ abrir().alerta([1, 2]); abrir().vigilar([1, 2], 45);
+ assert.equal(abrir().enAlerta, false);
+});
+test('castigo: un radio que no lo es no vale', () => {
+ const { a, abrir } = pestanas();
+ for (const radio of ['90', -1, 0, 1e6]) {
+  a.setItem('k', JSON.stringify({ version: 1, vigilada: { p: [1, 2], hasta: T0 + 9000, radio } }));
+  assert.deepEqual(abrir().ahora().vigilada, { p: [1, 2], cuenta: 9 }, String(radio));
+ }
+});
