@@ -1,6 +1,7 @@
 // El extintor de pintura: lo que llevas de él (válvulas y botes en la mochila, el aparato colgado), montarlo, cargarlo y gastarlo. Nada cambia lo que recibe.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
+import type { Pieza } from './graffiti.ts';
 
 const { extintor: E, latas: { caben: CABEN }, latasCalle: { alcance: ALCANCE } } = AJUSTES;
 
@@ -74,6 +75,10 @@ export const largo = (puntos: number[]): number => {
  for (let i = 2; i + 1 < puntos.length; i += 2) mm += Math.hypot(puntos[i] - puntos[i - 2], puntos[i + 1] - puntos[i - 1]);
  return mm;
 };
+/** Los metros de chorro que hay en una pieza. */
+export const metrosDe = (p: Pick<Pieza, 'trazos'>): number => p.trazos.reduce((mm, t) => mm + largo(t.puntos), 0) / 1000;
+/** La pared pasa a terminada: con los metros de antes y de después de una vez pintando. Sale de lo guardado, así que solo ocurre una vez. */
+export const seTermina = (antes: number, despues: number): boolean => antes < E.terminada && despues >= E.terminada;
 /** Redondeado a la décima de milímetro: sumando trozos no queda un resto que impida cargar otro bote o que parezca pintura. */
 export const gastar = (l: Llevas, mm: number): Llevas =>
  l.aparato && l.aparato.metros > 0 && mm > 0 ? { ...l, aparato: { ...l.aparato, metros: Math.max(0, Math.round((l.aparato.metros - mm / 1000) * 1e4) / 1e4) } } : l;

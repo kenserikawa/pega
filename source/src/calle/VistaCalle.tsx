@@ -50,7 +50,7 @@ import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
 import { marcasDePrueba, pegatinasDePrueba } from './prueba.ts';
 import { Velocimetro } from './Velocimetro.tsx';
-import { avance, espacios, type Labor, labor as laborDe, type Llevas, loLlevas, NADA, type NoPinta, paraPintar as conChorro, queda } from './extintor.ts';
+import { avance, espacios, type Labor, labor as laborDe, type Llevas, loLlevas, metrosDe, NADA, type NoPinta, paraPintar as conChorro, queda, seTermina } from './extintor.ts';
 import { accionDe, AEREA_DESDE_LA_CALLE, type Momento } from './teclado.ts';
 import { type Mando, Teclas } from './Teclas.tsx';
 import { esFalloDeWebgl } from './webgl.ts';
@@ -151,7 +151,7 @@ const NO_PINTAR: Record<NoPintar | 'alto', string> = {
 };
 const SIN_CHORRO: Record<NoPinta, string> = { 'sin-valvula': 'Le falta la válvula.', vacio: 'El extintor está vacío. Cárgalo con un bote (R).' }, PARED_LLENA = 'Esta pared ya no admite más.', SIN_PINTURA = 'Se acabó la pintura.';
 /** Lo que se está pintando. `boceto`: el que se repasa, hasta terminarlo. `hoja`: la elegida (null, a mano alzada o una retomada). `empezada`: ya no se cambia de hoja. `desde`: dónde se estaba al empezar. `chorro`: con el extintor. */
-type Pintando = { sitio: Sitio; id: string; intento: string; boceto: Trazo[] | null; hoja: number | null; valor: number; empezada: boolean; terminada: boolean; desde: { p: [number, number]; rumbo: number }; chorro: boolean };
+type Pintando = { sitio: Sitio; id: string; intento: string; boceto: Trazo[] | null; hoja: number | null; valor: number; empezada: boolean; terminada: boolean; /** Con el extintor, los metros que ya tenía la pieza. */ metros: number; desde: { p: [number, number]; rumbo: number }; chorro: boolean };
 /** El sitio de una pieza, como se guarda y se comparte. */
 const sitioDePieza = (x: Sitio) => ({ edificio: x.tramo.edificio, tramo: x.tramo.indice, s: x.s, y: x.y, ...medidas(x) });
 const UN_PUNTO: Trazo = { color: COLORES[0], grosor: 1, puntos: [0, 0] };
@@ -498,6 +498,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alBici = (x, p) => { setBici(x); setPatinete(p); };
    e.alMetro = setMetro;
    e.alAgacharse = setAgachado;
+   e.alSoltarChorro = () => manejadores.current.alSoltarChorro();
    e.alSigilo = (s, viene, quien) => manejadores.current.alSigilo(s, viene, quien);
    e.alGuardia = () => setNota('Han avisado al guardia: viene hacia aquí.');
    e.alVigilada = (p, cuenta) => castigo.current?.vigilar(p, cuenta);
@@ -917,6 +918,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const lasPiezas = () => (red ? red.piezas() : graffitiActual.current.piezas);
  /** El id de una pieza nueva en ese sitio; null si ahí no se puede. */
  const idNuevo = (sitio: Sitio) => (red ? red.idDe(marcasDeTrazo(idMarca('g'), sitioDePieza(sitio), UN_PUNTO)[0]) : nuevoId('g'));
+ const metrosDeLaPieza = (id: string) => metrosDe(lasPiezas().find(p => p.id === id) ?? { trazos: [] });
  const dondePintar = (hoja = hojaDe(), desde: Pintando['desde'] = aqui()) => {
   const e = escena.current!, cuelga = e.colgado;
   if (queImpide(e, true) === 'niveles') return 'no-cabe';
@@ -959,7 +961,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!conAviso(empezarACrear)) return;
   controles.current?.soltarRaton();
   setElegido(null);
-  const x: Pintando = pintando.current = { sitio: q.sitio, id, intento: suya?.id ?? id, boceto: suya?.boceto ?? (q.que === 'boceto' ? cuadernoActual.current.hojas[hoja!].trazos : null), hoja: q.que === 'boceto' ? hoja : null, valor: suya?.valor ?? 0, empezada: !!suya, terminada: false, desde, chorro };
+  const x: Pintando = pintando.current = { sitio: q.sitio, id, intento: suya?.id ?? id, boceto: suya?.boceto ?? (q.que === 'boceto' ? cuadernoActual.current.hojas[hoja!].trazos : null), hoja: q.que === 'boceto' ? hoja : null, valor: suya?.valor ?? 0, empezada: !!suya, terminada: false, desde, chorro, metros: chorro ? metrosDeLaPieza(id) : 0 };
   if (suya) { const r = red ? trasTrazo(suya.boceto, visto!.visto, visto!.mio, false) : trasTrazo(suya.boceto, q.pieza!.trazos); x.valor = r.valor; fallos.current = r.fuera; }
   else if (q.que === 'mano' && !chorro) {
    if (pendientesActual.current.lista.length >= AJUSTES.pendientes.tope) setNota(MUCHAS);
@@ -1158,12 +1160,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const callesObra = useMemo(() => (plan ? callesDeObra(plan, obra.numero) : []), [plan, obra.numero]);
  const tocaCalle = callesObra[obra.hechas.length] ?? null;
  const [finObra, setFinObra] = useState(false);
- /** Una pieza que cuenta para la racha y la obra: al terminar su boceto. */
- const alDejarPieza = useRef<(x: Pintando, metros: number) => void>(() => {});
- alDejarPieza.current = (x, metros) => {
+ /** Cuenta una pieza para la racha y la obra: un boceto terminado, o una pared entera a chorro. */
+ const contarPieza = (x: Pintando) => {
   // La racha, en cualquier calle; la obra, solo en la que toca.
   cambiarRacha(r => sumarPieza(r, { id: x.intento, vale: true }));
-  if (perseguidas.current.limpia(x.intento)) escena.current?.piezaLimpia(metros);
   // La del marcador solo cuenta lo pintado online y con sesión, y la lleva la base. La que ya se cerró en otro aparato no cuenta otra vez.
   if (red && miCuenta.dentro) void (sincro.current?.cerrar(x.intento) ?? Promise.resolve(null)).then(si => { if (si !== false) miCuenta.pieza(); });
   if (!zona || !tocaCalle || esDelMetro(x.sitio.tramo.edificio)) return; // lo del metro no es de la calle de arriba
@@ -1173,6 +1173,21 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   ponerObra(r.obra);
   if (r.paso === 'terminada') setFinObra(true);
   else setNota(`Pieza terminada. ${tocaCalle}, hecha: ${r.obra.hechas.length} de ${callesObra.length}. Ahora, ${callesObra[r.obra.hechas.length]}.`);
+ };
+ /** Al terminar un boceto: cuenta, y si no te vieron, enfría. */
+ const alDejarPieza = useRef<(x: Pintando, metros: number) => void>(() => {});
+ alDejarPieza.current = (x, metros) => {
+  if (perseguidas.current.limpia(x.intento)) escena.current?.piezaLimpia(metros);
+  contarPieza(x);
+ };
+ /** Se sale de pintar con el extintor: la pared que en esta vez llega a terminada cuenta, y calienta en vez de enfriar. */
+ const alSoltarChorro = () => {
+  const x = pintando.current;
+  // Sin trazos tuyos no: online, la pared también crece con lo de otros.
+  if (!x?.chorro || !x.empezada || !seTermina(x.metros, metrosDeLaPieza(x.id))) return;
+  setNota('Pieza terminada.');
+  contarPieza(x);
+  escena.current?.paredPintada();
  };
  // El final: en cuanto se ha salido de pintar y no hay nadie detrás, el menú con la obra terminada.
  useEffect(() => { if (finObra && fase === 'nada' && !alerta) { setFinObra(false); mirabaConRaton.current = false; setMenu(true); } }, [finObra, fase, alerta]);
@@ -1261,8 +1276,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   return () => removeEventListener('keydown', f);
  }, []);
  // Los oyentes se ponen una vez: llaman a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear });
- manejadores.current = { alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear };
+ const manejadores = useRef({ alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear, alSoltarChorro });
+ manejadores.current = { alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear, alSoltarChorro };
 
  const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && !menu && !otra && !conDialogo(fase) && fase !== 'crear' && fase !== 'mapa';
  const sePuede = !alerta && !vigilada && (loLlevas(llevas) ? conChorro(llevas) === true : latas > 0) && (paraPintar === 'nueva' || paraPintar === 'seguir');

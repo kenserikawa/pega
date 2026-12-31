@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cobrar, cogerAparato, colgar, chorrear, daParaEmpezar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger } from '../calle/extintor.ts';
+import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cobrar, cogerAparato, colgar, chorrear, daParaEmpezar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, metrosDe, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger, seTermina } from '../calle/extintor.ts';
 
 const aparato: Aparato = { estado: 'suelto', montado: false, metros: 0, en: [1, 2] };
 const con = (a: Partial<Aparato> = {}, resto: Partial<Llevas> = {}): Llevas => ({ ...NADA, ...resto, aparato: { estado: 'cargado', montado: false, metros: 0, en: null, ...a } });
@@ -207,4 +207,17 @@ test('un trazo se cobra por adelantado a su grosor: gasta eso como poco, y si es
  assert.deepEqual(cobrar(100, 240), { gasta: 0, pagado: 140 });
  assert.deepEqual(cobrar(200, 140), { gasta: 60, pagado: 0 });
  assert.deepEqual(cobrar(50, 0), { gasta: 50, pagado: 0 });
+});
+
+test('los metros de una pieza son los de todos sus trazos', () => {
+ const t = (puntos: number[]) => ({ color: '#000000', grosor: 160, puntos });
+ assert.equal(metrosDe({ trazos: [t([0, 0, 3000, 0]), t([3000, 0, 3000, 4000]), t([0, 0, 0, 500])] }), 7.5);
+ assert.equal(metrosDe({ trazos: [] }), 0);
+});
+test('se termina la vez que cruza los 20 m, y solo esa', () => {
+ assert.equal(seTermina(19, 21), true);
+ assert.equal(seTermina(0, 20), true, 'con 20 justos ya está');
+ assert.equal(seTermina(21, 30), false);
+ assert.equal(seTermina(20, 30), false);
+ assert.equal(seTermina(0, 19), false);
 });

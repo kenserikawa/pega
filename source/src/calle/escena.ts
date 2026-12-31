@@ -9,7 +9,7 @@ import { contornoMaqueta, Maqueta } from './maqueta.ts';
 import { entreMedias, acercar, alcance, type Alcance, CABECEO, cabeceoColgado, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, encuadreColgado, hombroAlero, hombroEscalera, hombroPared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
-import { alCogerte, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, pasoCalor } from './calor.ts';
+import { alCogerte, alPintarPared, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, pasoCalor } from './calor.ts';
 import { abrirOjo, loQueSabe } from './ojo.ts';
 import { BANDAS } from './bandasMalasana.ts';
 import { PRIVADO, RECINTOS, VALLAS } from './recintosMalasana.ts';
@@ -519,6 +519,8 @@ export class Escena {
  alEscalera: ((que: QueTrepa | null) => void) | null = null;
  /** Se va a dejar de pintar, se quiera o no: lo que se esté pintando hay que guardarlo ya. */
  alDejarDePintar: (() => void) | null = null;
+ /** Se ha dejado de pintar con el extintor, sea como sea, con lo pintado ya guardado. */
+ alSoltarChorro: (() => void) | null = null;
  alAgacharse: ((agachado: boolean) => void) | null = null;
  /** Al cambiar la stamina (de 0 a 1), o al echar a andar o pararse. */
  alStamina: ((valor: number, moviendose: boolean) => void) | null = null;
@@ -1777,7 +1779,7 @@ export class Escena {
    this.quitarMarco();
    this.apuntarMano(null);
    this.lata?.guardar(sinMovimiento());
-   if (this.creacion.vista) this.cambiarLlevas(colgar(this.llevas));
+   if (this.creacion.vista) this.soltarChorro();
    // Con la patrulla encima, mirando a la pared no se podría echar a correr.
    const x = this.patrulla?.alerta ? this.patrulla.estado : null, viene = this.abajo ? (this.guardia?.v.teSigue ? this.guardia.v.agente.p : null) : x && (x.agentes[0]?.p ?? x.coche?.p);
    c.rumbo = viene ? rumboDeHuida(this.aqui(), c.p, this.creacion.puesto.rumbo, viene) : this.creacion.puesto.rumbo;
@@ -1888,6 +1890,8 @@ export class Escena {
  }
  /** Has terminado una pieza de `metros` pintados sin que te buscara la patrulla desde que la empezaste. */
  piezaLimpia(metros: number): void { this.ponerCalor(alTerminarLimpio(this.calor, metros)); }
+ /** Has terminado una pared entera a chorro: se nota en la siguiente persecución. */
+ paredPintada(): void { this.ponerCalor(alPintarPared(this.calor)); }
  private calentar(x: Patrulla) { x.calor = this.calor.nivel; x.conMotos = this.conMotos ?? efectos(this.calor.nivel).motos; }
 
  private prepararPatrulla(): Patrulla {
@@ -1918,7 +1922,9 @@ export class Escena {
   const e = this.patrulla?.estado, atento = abajo ? !this.guardia?.v.teSigue && !this.guardia?.v.avisado : !e || (this.patrulla!.libreDelTodo && !e.motos && !this.patrulla!.vetado(p));
   const pintando = !!this.creacion?.entra, obras = this.piezas.cerca(p, AJUSTES.gente.lejos).filter(o => esDelMetro(o.id) === abajo);
   if (this.obra && !pintando && !obras.some(o => o.id === this.obra!.id)) this.obra = null; // borrada
-  const sucesos = x.avanzar(dt, { p, y: this.altura, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, espera: !abajo && this.cebo.esperando, obra: this.obra, pintando, obras });
+  // Con el extintor en las manos el delito se ve desde más lejos.
+  const alcance = this.llevas.aparato?.estado === 'equipado' ? AJUSTES.gente.ve * AJUSTES.extintor.ve : undefined;
+  const sucesos = x.avanzar(dt, { p, y: this.altura, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, espera: !abajo && this.cebo.esperando, obra: this.obra, pintando, obras, alcance });
   for (const s of sucesos) {
    if (s.tipo === 'avisa' && abajo) this.guardia?.v.acudir(this.lugarDelito);
    else if (s.tipo === 'avisa') this.llamarA(this.lugarDelito, this.yDelito);
@@ -1948,7 +1954,7 @@ export class Escena {
   }
   this.escupitajos.avanzar(dt);
   this.frases.poner(gente.flatMap(a => (a.dicho && this.seOye(a) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : [])), AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
-  this.alTestigo?.(atento ? x.testigo(p, this.agachado, this.altura) : null, sucesos);
+  this.alTestigo?.(atento ? x.testigo(p, this.agachado, this.altura, alcance) : null, sucesos);
   return true;
  }
 
@@ -2080,10 +2086,12 @@ export class Escena {
   return opacidad(Math.hypot(x - a.p[0], z - a.p[1], Math.max(0, y - a.y - 1.6)));
  }
 
+ private soltarChorro() { this.cambiarLlevas(colgar(this.llevas)); this.alSoltarChorro?.(); }
+
  private dejarDeCrear() {
   if (this.creacion) this.brazo.apuntar(null);
   // Si se iba ya de la pared, la lata acaba de guardarse sola; si no (se sube al mapa, lo atropellan), desaparece.
-  if (this.creacion?.entra) { this.alDejarDePintar?.(); this.lata?.quitar(); if (this.creacion.vista) this.cambiarLlevas(colgar(this.llevas)); }
+  if (this.creacion?.entra) { this.alDejarDePintar?.(); this.lata?.quitar(); if (this.creacion.vista) this.soltarChorro(); }
   this.creacion = null;
   this.quitarMarco();
  }
