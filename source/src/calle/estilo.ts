@@ -39,6 +39,8 @@ export function dosTonos(): THREE.DataTexture {
  return gradiente;
 }
 
+/** El color del muñeco. */
+export const PIEL = '#e2e2e2';
 const toon = (color: string, desplazar = 0) => new THREE.MeshToonMaterial({
  color, gradientMap: dosTonos(),
  ...(desplazar ? { polygonOffset: true, polygonOffsetFactor: desplazar, polygonOffsetUnits: desplazar } : {}),
@@ -125,7 +127,7 @@ export function crearMateriales(atlas: Atlas): Materiales {
   // El desplazamiento solo se activa desde el aire (Escena.ponerModo), para que no tape media arista.
   edificio: Object.assign(toon(BLANCO), { polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
   blanco: despejable(toon(BLANCO)),
-  muneco: toon('#e2e2e2'), // un punto más oscuro que las fachadas, para que no se pierda delante de una
+  muneco: toon(PIEL), // un punto más oscuro que las fachadas, para que no se pierda delante de una
   calzada: toon(CALZADA), // sin adelantarla: de lejos se vería a través de la acera
   peatonal: toon(PEATONAL, -1),
   privado: toon(PRIVADO, -1.5), // entre la peatonal y las cebras

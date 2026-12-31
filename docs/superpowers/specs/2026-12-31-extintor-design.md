@@ -61,7 +61,7 @@ No entra: tienda; perseguir a quien escriba su `y` a mano (se dice en la nota).
 
 1. La rama sale ya, sobre `vertical` en local; se vuelve a unir cuando `vertical` cierre.
 2. El extintor no entra en la mochila; va colgado.
-3. Cámara al pie de la pared: se pinta lo que entra en el encuadre, que sube y baja contigo.
+3. Cámara al pie de la pared: se pinta lo que entra en el encuadre, que sube y baja contigo. **Cambiada por Ken el 31-12, tras jugarlo**: se pinta desde lejos (hasta 8 m), con la cámara abierta en tercera persona si hay sitio detrás y en primera persona, con una mano y el tubo, si no.
 4. Alcance de 8 m y pieza de hasta 6 m de alto.
 5. Un bote son 40 m y caben 2.
 6. Llevarlo quita bici, patinete y sprint, y se anda al 85 %.

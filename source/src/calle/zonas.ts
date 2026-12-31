@@ -15,6 +15,7 @@ import { nivelesDe } from './vertical.ts';
 const CADA = 0.25;          // cada cuánto se prueba a lo largo de una pared
 const ALTURA_POSTER = 1.5;  // sobre la acera: a la altura de los ojos, más o menos
 const ANDANDO_MAX = 40;
+const A_LA_VISTA = 20;      // con el extintor, hasta aquí se dice que el chorro no llega; más allá, que se acerque
 /** A qué distancia de la pared se está al pintar. */
 export const FRENTE = 1.2;
 const CELDA_MUNDO = 20;     // la rejilla de mundo.ts
@@ -23,14 +24,17 @@ const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 type Toque = { t: Tramo; s: number; p: Punto; metros: number };
 
+/** A más de ALCANCE solo cuenta lo que se tiene delante: a menos de 45° de la mirada. */
+const DELANTE = Math.cos(Math.PI / 4);
+
 /**
- * Los puntos de pared a 4 m o menos que se tienen delante, sin nada en medio, del más cercano al más lejano. Con `rumbo`,
+ * Los puntos de pared a 4 m o menos (o a `alcance`) que se tienen delante, sin nada en medio, del más cercano al más lejano. Con `rumbo`,
  * primero los de la pared a la que se mira, desde donde se mira.
  */
-function* aMano(m: Mundo, desde: Punto, rumbo?: number): Generator<Toque> {
+function* aMano(m: Mundo, desde: Punto, rumbo?: number, alcance = ALCANCE): Generator<Toque> {
  const edificios = new Set<Edificio>(), c = (v: number) => Math.floor(v / CELDA_MUNDO);
- for (let i = c(desde[0] - ALCANCE); i <= c(desde[0] + ALCANCE); i++)
-  for (let j = c(desde[1] - ALCANCE); j <= c(desde[1] + ALCANCE); j++)
+ for (let i = c(desde[0] - alcance); i <= c(desde[0] + alcance); i++)
+  for (let j = c(desde[1] - alcance); j <= c(desde[1] + alcance); j++)
    for (const e of m.celdas.get(clave(i, j))?.edificios ?? []) edificios.add(e);
  const toques: Toque[] = [];
  const ve: Punto | null = rumbo === undefined ? null : [Math.sin(rumbo), Math.cos(rumbo)];
@@ -38,15 +42,15 @@ function* aMano(m: Mundo, desde: Punto, rumbo?: number): Generator<Toque> {
  for (const e of edificios) for (const t of susTramos(e, m.terreno)) {
   const vx = desde[0] - t.a[0], vz = desde[1] - t.a[1];
   const fuera = vx * t.normal[0] + vz * t.normal[1];
-  if (fuera <= 0 || fuera > ALCANCE) continue;
+  if (fuera <= 0 || fuera > alcance) continue;
   const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo, s0 = vx * ux + vz * uz;
   const de = ve ? -(ve[0] * t.normal[0] + ve[1] * t.normal[1]) : 0;
   if (ve && de > 1e-6) {
    const d = fuera / de, s = s0 + (ve[0] * ux + ve[1] * uz) * d;
    if (s >= 0 && s <= t.largo && (!mirada || d < mirada.d)) mirada = { t, p: [t.a[0] + ux * s, t.a[1] + uz * s], d };
   }
-  const medio = Math.sqrt(ALCANCE * ALCANCE - fuera * fuera);
-  const probar = (s: number) => { const p: Punto = [t.a[0] + ux * s, t.a[1] + uz * s]; toques.push({ t, s, p, metros: lejos(desde, p) }); };
+  const medio = Math.sqrt(alcance * alcance - fuera * fuera);
+  const probar = (s: number) => { const p: Punto = [t.a[0] + ux * s, t.a[1] + uz * s]; const metros = lejos(desde, p); if (metros <= ALCANCE || !ve || (p[0] - desde[0]) * ve[0] + (p[1] - desde[1]) * ve[1] > metros * DELANTE) toques.push({ t, s, p, metros }); };
   if (s0 > 0 && s0 < t.largo) probar(s0);
   for (let k = Math.max(0, Math.ceil((s0 - medio) / CADA)); k * CADA <= Math.min(t.largo, s0 + medio); k++) probar(k * CADA);
  }
@@ -181,12 +185,13 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
 /**
  * La zona alta, la del extintor, con el chorro cayendo a `impacto` metros sobre la acera: de 2 a 6 m de ancho y de 2,4 a 6 de
  * alto, bajo el alero y el alcance, a la altura del chorro. No tapa ni una pieza de lata (va al hueco libre, debajo o encima, o se
- * estrecha) ni otra alta; si el chorro da en una alta, se retoma esa. No mira la cámara. `'alto'`: el chorro no llega.
+ * estrecha) ni otra alta; si el chorro da en una alta, se retoma esa. No mira la cámara. `'alto'`: el chorro no llega, por alta o por lejos.
  */
 export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impacto: number, rumbo?: number): { sitio: Sitio; pieza: Pieza | null } | NoPintar | 'alto' {
  const { abajo: ABAJO, ancho: ANCHO } = AJUSTES.zona, { alcance, altoMin, altoMax, anchoMax } = AJUSTES.extintor;
- let motivo: NoPintar = 'lejos';
- for (const x of aMano(m, desde, rumbo)) {
+ let motivo: NoPintar = 'lejos', hay = false;
+ for (const x of aMano(m, desde, rumbo, alcance)) {
+  hay = true;
   if (!alcanza(impacto)) return 'alto';
   if (motivo === 'lejos') motivo = 'no-cabe';
   const ancho = esMuro(x.t.edificio) ? Math.min(ANCHO, alCm(x.t.largo - 2 * MARGEN - 0.005)) : ANCHO, hueco = ancho / 2 + MARGEN;
@@ -224,6 +229,7 @@ export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impact
    return { sitio: { tramo: x.t, s: donde, y, ancho: suAncho, alto }, pieza: null };
   }
  }
+ if (!hay && rumbo !== undefined && !aMano(m, desde, rumbo, A_LA_VISTA).next().done) return 'alto';
  return motivo;
 }
 
@@ -232,7 +238,7 @@ export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impact
  * más abajo que la zona, o no la mira, al pie de ella.
  */
 export function impactoDe(m: Mundo, desde: Punto, { origen: o, dir: d }: Rayo, rumbo?: number): number {
- const { abajo } = AJUSTES.zona, x = aMano(m, desde, rumbo).next().value as Toque | undefined;
+ const { abajo } = AJUSTES.zona, x = aMano(m, desde, rumbo, AJUSTES.extintor.alcance).next().value as Toque | undefined;
  if (!x) return abajo;
  const { a, b, normal: n, largo } = x.t, va = -(d[0] * n[0] + d[2] * n[1]), k = ((o[0] - a[0]) * n[0] + (o[2] - a[1]) * n[1]) / va;
  if (va <= 1e-6 || k <= 0) return abajo;
@@ -318,31 +324,8 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia
  return { camara: [c[0], centro[1], c[1]], mira, rumbo, pies };
 }
 
-// ---------- el encuadre del extintor ----------
-// Su pieza no cabe en la pantalla: la cámara se queda al pie de la pared, a la altura de los ojos, y mira a un trozo que se mueve por ella.
+// ---------- el puntero del extintor (la cámara, en lejos.ts) ----------
 
-/** Adónde mira: `u`, metros a la derecha del centro de la pieza, y `v`, a qué altura sobre la acera. */
-export type Vista = { u: number; v: number };
-
-/** Lo que se encuadra de una zona. */
-export const encuadreDe = (zona: Medidas): Medidas => ({ ancho: Math.min(zona.ancho, AJUSTES.extintor.encuadre.ancho), alto: Math.min(zona.alto, AJUSTES.extintor.encuadre.alto) });
-/** La altura del encuadre tras subir `dy` metros, sin salirse de la pieza. */
-export function subirEncuadre(v: number, sitio: Sitio, dy: number): number {
- const mide = medidas(sitio), sobra = (mide.alto - encuadreDe(mide).alto) / 2;
- return Math.max(sitio.y - sobra, Math.min(sitio.y + sobra, v + dy));
-}
-/** Lo mismo a los lados: en vertical, en el móvil, una pieza ancha tampoco cabe. */
-export function correrEncuadre(u: number, sitio: Sitio, dx: number): number {
- const mide = medidas(sitio), sobra = (mide.ancho - encuadreDe(mide).ancho) / 2;
- return Math.max(-sobra, Math.min(sobra, u + dx));
-}
-/** Metros a la derecha del centro de la zona, mirando la pared de frente. */
-function aLaDerecha(sitio: Sitio, p: Punto): number {
- const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
- return (p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0];
-}
-/** Empieza donde da el chorro y delante de quien pinta. */
-export const vistaInicial = (sitio: Sitio, desde: Punto, impacto: number): Vista => ({ u: correrEncuadre(aLaDerecha(sitio, desde), sitio, 0), v: subirEncuadre(impacto, sitio, 0) });
 /** Hacia dónde se corre el encuadre con el puntero en (`x`, `y`) de la pantalla, de 0 a 1 desde arriba a la izquierda: [a la derecha, arriba]. */
 export function enElBorde(x: number, y: number): [number, number] {
  const { borde } = AJUSTES.extintor, lado = (v: number) => (v < borde ? -1 : v > 1 - borde ? 1 : 0);
@@ -351,34 +334,6 @@ export function enElBorde(x: number, y: number): [number, number] {
 
 /** Hasta qué altura de la pantalla (px desde arriba) se ve la pared en la columna `x`, con esos `paneles` por delante. */
 export const libreHasta = (x: number, alto: number, paneles: { left: number; right: number; top: number }[]): number => Math.min(alto, ...paneles.filter(p => x >= p.left && x <= p.right).map(p => p.top));
-
-const mirando = (sitio: Sitio, { u, v }: Vista): [number, number, number] => {
- const { centro: c, normal: n } = enMundo(sitio.tramo, sitio.s, v, 0);
- return [c[0] + n[1] * u, c[1], c[2] - n[0] * u];
-};
-/** Desde dónde se pinta con el extintor: como con la lata ante una zona del tamaño del encuadre y a la altura de los ojos, pero mirando a `vista`. */
-export function puestoConChorro(m: Mundo, sitio: Sitio, desde: Punto, distancia: number, vista: Vista): Puesto {
- const { a, b, largo } = sitio.tramo, p = mirando(sitio, vista), s = ((p[0] - a[0]) * (b[0] - a[0]) + (p[2] - a[1]) * (b[1] - a[1])) / largo;
- return { ...puestoParaPintar(m, { tramo: sitio.tramo, s, y: AJUSTES.extintor.ojos, ...encuadreDe(medidas(sitio)) }, desde, distancia), mira: p };
-}
-/**
- * El puesto para mirar a `a`, a partir de `base`, el que se calculó para `desde`: arriba y abajo solo se mira; a los lados la cámara va con
- * el encuadre hasta donde quepa. Siempre desde la base, para que al volver quede donde estaba aunque haya chocado.
- */
-export function llevarEncuadre(m: Mundo, sitio: Sitio, base: Puesto, desde: Vista, a: Vista): Puesto {
- const { anda } = AJUSTES.extintor, n = sitio.tramo.normal, du = a.u - desde.u, [x, y, z] = base.camara;
- const en = (d: number): [number, number, number] => [x + n[1] * d, y, z - n[0] * d], cabe = (d: number) => { const c = en(d); return cabeCamara(m, [c[0], c[2]], y, 0.2); };
- const veces = Math.ceil(Math.abs(du) / anda);
- let bien = 0;
- for (let k = 1; k <= veces; k++) {
-  let mal = k === veces ? du : Math.sign(du) * k * anda;
-  if (cabe(mal)) { bien = mal; continue; }
-  // Choca: justo hasta ahí, para que la cámara parada no dé saltos.
-  for (let i = 0; i < 8; i++) { const medio = (bien + mal) / 2; if (cabe(medio)) bien = medio; else mal = medio; }
-  break;
- }
- return { ...base, camara: bien ? en(bien) : base.camara, mira: mirando(sitio, a) };
-}
 
 const ROZA = 0.5; // m: con la cámara pegada a una reja, los barrotes también se le meten delante
 /** ¿Se ve alguna reja entre la cámara y lo que se mira, `medio` metros a cada lado de `centro`? */

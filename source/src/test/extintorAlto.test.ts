@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { medidas, type Pieza } from '../calle/graffiti.ts';
 import { crearMundo, type Mundo } from '../calle/mundo.ts';
-import { pieDe, type Sitio, tramos } from '../calle/pared.ts';
-import { correrEncuadre, encuadreDe, enElBorde, impactoDe, libreHasta, llevarEncuadre, puestoConChorro, subirEncuadre, vistaInicial, zonaParaBoceto, zonaParaExtintor, zonaParaPintar } from '../calle/zonas.ts';
+import { enElBorde, impactoDe, libreHasta, zonaParaBoceto, zonaParaExtintor, zonaParaPintar } from '../calle/zonas.ts';
 
 /** Una pared al sur de «e», en z = 50, de x = 50 en adelante: s = x − 50. */
 const mundo = (altura: number, largo = 12, otros: Zona['edificios'] = []): Mundo => {
@@ -126,24 +125,7 @@ test('se retoma la alta con el chorro justo en su borde', () => {
  assert.equal(zona(M, [alta], 5.4).pieza, alta);
 });
 
-// ---------- el encuadre ----------
-const ALTA: Sitio = { tramo: tramos({ id: 'e', planta: [[50, 50], [62, 50], [62, 60], [50, 60], [50, 50]], plantas: 3, altura: 12 })[0], s: 6, y: 3.5, ancho: 6, alto: 6 };
-test('el encuadre: 3 × 1,9 m, o la pieza entera si es menor', () => {
- assert.deepEqual(encuadreDe({ ancho: 6, alto: 6 }), { ancho: 3, alto: 1.9 });
- assert.deepEqual(encuadreDe({ ancho: 2, alto: 1.5 }), { ancho: 2, alto: 1.5 });
-});
-test('sube y baja sin salirse de la pieza', () => {
- casi(subirEncuadre(3, ALTA, 1), 4); casi(subirEncuadre(3, ALTA, 9), 5.55); casi(subirEncuadre(3, ALTA, -9), 1.45);
- casi(subirEncuadre(7, { ...ALTA, alto: 1.5, y: 1.25 }, 0), 1.25);
-});
-test('a los lados, igual', () => {
- casi(correrEncuadre(0, ALTA, 9), 1.5); casi(correrEncuadre(0, ALTA, -9), -1.5); casi(correrEncuadre(0, { ...ALTA, ancho: 2 }, 9), 0);
-});
-test('empieza a la altura del chorro y delante de quien pinta, dentro de la pieza', () => {
- casi(vistaInicial(ALTA, AQUI, 4).v, 4); casi(vistaInicial(ALTA, AQUI, 0.5).v, 1.45); casi(vistaInicial(ALTA, AQUI, 4).u, 0);
- // Mirando la pared desde z < 50, la derecha es hacia −x.
- casi(vistaInicial(ALTA, [57, 48], 4).u, -1);
-});
+// ---------- el puntero ---------- (la cámara, en lejos.test.ts)
 test('cerca del borde de la pantalla, hacia dónde se corre', () => {
  assert.deepEqual(enElBorde(0.5, 0.5), [0, 0]); assert.deepEqual(enElBorde(0.5, 0.16), [0, 0]);
  assert.deepEqual(enElBorde(0.5, 0.1), [0, 1]); assert.deepEqual(enElBorde(0.1, 0.9), [-1, -1]); assert.deepEqual(enElBorde(1.2, 0.5), [1, 0]);
@@ -152,25 +134,6 @@ test('el impacto: donde da la mirada en la pared, sobre su acera; si mira al sue
  const mira = (dy: number, rumbo = 0) => impactoDe(M, AQUI, { origen: [56, 1.6, 46], dir: [Math.sin(rumbo), dy, Math.cos(rumbo)] }, rumbo);
  casi(mira(0), 1.6); casi(mira(1), 5.6); casi(mira(-1), 0.5); assert.ok(mira(3) > 8);
  casi(mira(1, Math.PI), 0.5); // de espaldas
-});
-test('la cámara se queda a la altura de los ojos y solo mira arriba; a los lados va con el encuadre', () => {
- const v = vistaInicial(ALTA, AQUI, 3), p = puestoConChorro(M, ALTA, AQUI, 3, v), pie = pieDe(ALTA.tramo, 6);
- assert.ok(p.camara[1] - pie > 1.4 && p.camara[1] - pie < 2.2, String(p.camara[1]));
- casi(p.mira[1], pie + 3);
- const sube = llevarEncuadre(M, ALTA, p, v, { ...v, v: 5 });
- assert.deepEqual(sube.camara, p.camara); casi(sube.mira[1], pie + 5); assert.deepEqual(sube.pies, p.pies);
- const der = llevarEncuadre(M, ALTA, p, v, { ...v, u: v.u + 0.5 });
- casi(der.camara[0], p.camara[0] - 0.5); casi(der.mira[0], p.mira[0] - 0.5); casi(der.camara[2], p.camara[2]);
-});
-test('de lado, si la cámara choca se para, y al volver queda donde estaba', () => {
- const v = vistaInicial(ALTA, AQUI, 3), p = puestoConChorro(M, ALTA, AQUI, 3, v), [x, , z] = p.camara;
- // Una caseta a 1 m de la cámara, hacia la derecha (−x).
- const m = mundo(12, 12, [{ id: 'c', planta: [[x - 2, z - 1], [x - 1, z - 1], [x - 1, z + 1], [x - 2, z + 1], [x - 2, z - 1]], plantas: 1, altura: 3 }]);
- const fuera = { ...v, u: 1.5 }, a = llevarEncuadre(m, ALTA, p, v, fuera);
- assert.ok(x - a.camara[0] > 0.6 && x - a.camara[0] < 1, String(x - a.camara[0]));
- casi(a.mira[0], p.mira[0] - 1.5);
- assert.deepEqual(llevarEncuadre(m, ALTA, p, v, { ...v, u: 1.4 }).camara.map(k => k.toFixed(2)), a.camara.map(k => k.toFixed(2)), 'parada, no da saltos');
- assert.deepEqual(llevarEncuadre(m, ALTA, p, v, v).camara, p.camara);
 });
 test('lo libre de la pantalla llega hasta lo que tape esa columna', () => {
  const paneles = [{ left: 12, right: 378, top: 680 }, { left: 16, right: 136, top: 540 }];
