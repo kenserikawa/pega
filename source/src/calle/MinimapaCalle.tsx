@@ -4,11 +4,13 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { crewActiva } from '../comun/crews.ts';
 import { sinMovimiento } from './movimiento.ts';
 import type { Escena } from './escena.ts';
-import { calleEn, DIBUJO_AGUA, DIBUJO_BICI, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, DIBUJO_PATINETE, DIBUJO_PILON, DIBUJO_PINCEL, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
+import { calleEn, DIBUJO_AGUA, DIBUJO_BICI, DIBUJO_ESCALERA, DIBUJO_MOCHILA, DIBUJO_MONUMENTO, DIBUJO_PATINETE, DIBUJO_PILON, DIBUJO_PINCEL, MapaGrande, Minimapa, RADIO_BICI } from './minimapa.ts';
 import { BOCAS } from './metro.ts';
+import { AZUL_GRIS } from './paleta.ts';
 import { type Viaje, Rombo, ViajeMetro } from './ViajeMetro.tsx';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
+const escalerasDe = (e: Escena) => (e.mundo().escaleras ?? []).map(x => x.pie);
 const bocasDe = (e: Escena) => (e.zona.id === 'malasana' ? BOCAS.map(b => b.p) : []);
 
 /** `duenas`: de qué crew es cada calle, jugando online. */
@@ -16,7 +18,7 @@ export function MinimapaCalle({ escena, visible, duenas, alAbrir }: { duenas?: R
  const lienzo = useRef<HTMLCanvasElement>(null), rotulo = useRef<HTMLSpanElement>(null), rotular = useRef(() => {}), suyas = useRef(duenas ?? {}), mapa = useRef<Minimapa | null>(null);
  suyas.current = duenas ?? {};
  useEffect(() => {
-  const { edificios, limite, calles } = escena.zona, m = mapa.current = new Minimapa(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena) });
+  const { edificios, limite, calles } = escena.zona, m = mapa.current = new Minimapa(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena), escaleras: escalerasDe(escena) });
   let mirado: Punto | null = null, calle: string | null = null, abajo = false;
   m.tenir(suyas.current);
   rotular.current = () => { const crew = !abajo && calle && crewActiva(suyas.current[calle]); if (rotulo.current) rotulo.current.textContent = (abajo ? 'Metro Noviciado' : calle ?? '') + (crew ? ` · ${crew.siglas}` : ''); };
@@ -51,7 +53,7 @@ export function MapaAmpliado({ escena, enPausa, duenas, alCerrar, viaje }: { due
  const dibujar = () => { mapa.current?.dibujar(escena.enMapa, enPausa || sinMovimiento() ? null : performance.now() / 1000); colocar.current?.(); };
  useEffect(() => {
   const { edificios, limite, calles } = escena.zona;
-  mapa.current = new MapaGrande(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena) }, escena.enMapa.p);
+  mapa.current = new MapaGrande(lienzo.current!, { edificios, limite, calles, recintos: escena.mundo().recintos, monumentos: escena.sitiosMonumentos, metros: bocasDe(escena), escaleras: escalerasDe(escena) }, escena.enMapa.p);
   mapa.current.tenir(suyas.current);
   cerrar.current?.focus({ preventScroll: true });
   const o = new ResizeObserver(dibujar); // dibuja también al empezar
@@ -73,6 +75,6 @@ export function MapaAmpliado({ escena, enPausa, duenas, alCerrar, viaje }: { due
    {viaje ? <strong>¿A qué estación?</strong> : enPausa && <strong>En pausa</strong>}{escena.bajoTierra && <strong>Estás en el metro, Noviciado</strong>}
    <button ref={cerrar} className="calle-boton" type="button" onClick={alCerrar}>Cerrar</button>
   </div>
-  {!viaje && <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span>{escena.losDemas && <span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#16151c" /><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#fff" strokeWidth="2" strokeLinejoin="round" /></svg>Otros jugadores</span>}<span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_PINCEL} fill="#16151c" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>Pieza a medias</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><Bici patinete />Patinete</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_PILON} fill="#1f3fae" stroke="none" /><path d={DIBUJO_AGUA} fill="none" style={{ stroke: '#1f3fae' }} strokeWidth="2" strokeLinecap="round" /></svg>Fuentes</span><span><Sede tipo="comisaria" />Comisaría</span><span><Sede tipo="hospital" />Hospital</span><span><Rombo />Metro</span></p>}
+  {!viaje && <p className="calle-plano-leyenda"><span><svg viewBox="-11 -11 22 22" aria-hidden="true"><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#ffd23f" strokeWidth="2" strokeLinejoin="round" /></svg>Tú</span>{escena.losDemas && <span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#16151c" /><path d="M0,-9L6.5,7L0,3.5L-6.5,7Z" fill="#fff" strokeWidth="2" strokeLinejoin="round" /></svg>Otros jugadores</span>}<span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#ffd23f" /><path d={DIBUJO_PINCEL} fill="#16151c" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>Pieza a medias</span><span><Bici />BiciMAD</span><span><Bici mochila />Bici de reparto</span><span><Bici patinete />Patinete</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_MONUMENTO} fill="#1f3fae" stroke="none" /></svg>Monumentos</span><span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><circle r={RADIO_BICI} fill="#fff" /><path d={DIBUJO_PILON} fill="#1f3fae" stroke="none" /><path d={DIBUJO_AGUA} fill="none" style={{ stroke: '#1f3fae' }} strokeWidth="2" strokeLinecap="round" /></svg>Fuentes</span><span><Sede tipo="comisaria" />Comisaría</span><span><Sede tipo="hospital" />Hospital</span><span><Rombo />Metro</span>{escalerasDe(escena).length > 0 && <span><svg viewBox={`${-RADIO_BICI - 1} ${-RADIO_BICI - 1} ${2 * RADIO_BICI + 2} ${2 * RADIO_BICI + 2}`} aria-hidden="true"><path d={DIBUJO_ESCALERA} fill="none" style={{ stroke: AZUL_GRIS }} strokeWidth="1.9" strokeLinecap="round" /></svg>Escalera</span>}</p>}
  </div>;
 }

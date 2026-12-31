@@ -7,6 +7,8 @@ export const PINTURA_AIRE = '#dfe3ec';
 export const MESA = TINTA, CANTO = '#9fb2ee', SOMBRA_MESA = '#17308a';
 /** El suelo de los recintos vallados: el azul claro del canto, para que se vea que no es calle. */
 export const PRIVADO = CANTO;
+/** Las escaleras de incendios en los mapas: un azul grisáceo, que estén sin llamar la atención. */
+export const AZUL_GRIS = '#7f8fb5';
 /** Lo que informa del juego (dónde se pinta, quién te ha visto), con su borde oscuro para que se lea sobre las paredes claras. */
 export const AMARILLO = '#ffd23f', NEGRO = '#16151c';
 /** La policía te ve. */
