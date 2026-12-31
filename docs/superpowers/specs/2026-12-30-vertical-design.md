@@ -89,7 +89,7 @@ Guardado en su clave, como la racha. Propuesta de valores **(C)**, todos en `aju
 - Baja 1 por cada 90 s sin persecución, 2 al terminar una pieza sin que te vean, y a 0 si te cogen. Morir no lo cambia.
 - El aviso sigue siendo de 4 s en todos los niveles.
 - La zona vigilada solo existe después de cogerte: su radio es el del calor que tenías justo antes, y luego el calor pasa a 0 **(C)**.
-- Solo la patrulla sube el calor y solo ella se endurece. El vigilante de recinto, el secreta y los guardias de Noviciado, ni lo suben ni cambian **(C)**. Los 90 s corren con el tiempo de juego: no en pausa ni con el mapa ampliado en local; en el metro, sí **(C)**.
+- Solo la patrulla sube el calor y solo ella se endurece. El vigilante de recinto, el secreta y los guardias de Noviciado, ni lo suben ni cambian **(C)**. Pero si te coge cualquiera de ellos, el calor vuelve a 0, igual que con la patrulla (Ken, 31-12). Los 90 s corren con el tiempo de juego: no en pausa ni con el mapa ampliado en local; en el metro, sí **(C)**.
 - Pruebas: `simular-patrulla.ts` con calor de 0 a 4 (con 0, lo mismo que hoy); un `?calor=N` temporal para jugarlo, que se borra antes de cerrar.
 
 ### Etapa 5 · Helicóptero

@@ -188,7 +188,7 @@ export class Patrulla {
  private llamada: { p: Punto; y?: number } | null = null;
  private deCalle = false;
  private vigilada: Vigilada | null = null;
- /** El calor que tiene contigo, de 0 a 4 (calor.ts): lo pone quien lo lleva. Al cogerte ella, se queda en 0. */
+ /** El calor que tiene contigo, de 0 a 4 (calor.ts): lo pone quien lo lleva. Al cogerte, uniformada o secreta, se queda en 0. */
  calor = 0;
  /** El que había al salir los que vienen o te persiguen: lo que suba al verte es para la siguiente. El secreta va siempre con 0. */
  private corren = 0;
@@ -482,7 +482,7 @@ export class Patrulla {
    this.caza!.reducir(dt, this.suelo);
    if (this.cuenta <= 0) {
     this.vigilada = { p: this.suelo, cuenta: AJUSTES.vigilada, radio: this.conEl.vigilada };
-    if (!this.deCalle) this.calor = 0;
+    this.calor = 0; // te coja quien te coja, también el secreta
     this.calmar();
     sucesos.push('pillado');
    }

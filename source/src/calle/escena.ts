@@ -797,6 +797,7 @@ export class Escena {
   const { p } = this.jugador;
   this.prepararPatrulla().retomar({ vigilada: { p: [p[0], p[1]], cuenta: AJUSTES.vigilada }, espera: null });
   this.alVigilada?.([p[0], p[1]], AJUSTES.vigilada);
+  this.ponerCalor(alCogerte(this.calor));
   this.llevarASede([p[0], p[1]], p, 'policia');
  }
  /** Han avisado al guardia de dentro. */
@@ -2394,7 +2395,7 @@ export class Escena {
   this.calentar(x);
   const sucesos = x.avanzar(dt, { p: cuelga ? lo!.p : p, y: cuelga ? lo!.y : this.altura, cuelga, ata: lo && !lo.arriba ? lo.ata : null, v: this.jugador.v, creando: !!this.creacion?.entra && !this.abajo, caido: this.perdido, bici: !!this.bici, subio: this.subio }), e = x.estado, ahora = this.reloj;
   if (sucesos.includes('bajan')) this.ponerCalor(alVerte(this.calor, sobreLaCalle(this.mundo(), this.jugador.p, this.altura)));
-  if (sucesos.includes('pillado') && !x.calor) this.ponerCalor(alCogerte(this.calor)); // el secreta no se lo quita
+  if (sucesos.includes('pillado')) this.ponerCalor(alCogerte(this.calor)); // cualquier detención lo deja en 0: también el secreta
   // Pasado el susto, vuelve a llevar las de siempre; las que haya cogido de más se quedan.
   // Si se las han quitado, no: hasta que junte otras tantas o escape. Ayudando a otro, tampoco, hasta que acabe lo suyo.
   const l = rellenarLatas(this.latas, this.castigado, e.fase, sucesos, !!this.atropello?.muere, !this.ayuda.rellena);
@@ -2790,6 +2791,7 @@ export class Escena {
    if (v.detenido !== null) this.encoger(v.detenido, [v.agente]);
    if (s.includes('echado')) {
     this.reaparicion = { g: pasosReaparicion(m, j.p, j.p), t: 0, p: null };
+    this.ponerCalor(alCogerte(this.calor)); // el vigilante te echa: también cuenta
     this.prepararPatrulla().retomar({ vigilada: { p: [j.p[0], j.p[1]], cuenta: AJUSTES.vigilante.vigilado }, espera: null });
    }
    const viene = s.includes('escapa') && this.llamarA(j.p, this.altura);

@@ -120,14 +120,14 @@ test('morir no cambia el calor', () => {
  assert.equal(x.calor, 3);
 });
 
-test('el secreta ni cambia con el calor ni lo toca', () => {
+test('el secreta ni cambia con el calor ni lo sube; si te coge, lo deja en 0', () => {
  const z = nueva(0), x = nueva(3);
  enFase(z, 'persecucion');
  assert.equal(x.secreta(crearJugador(M, z.estado.coche!.p, 0), PARED), true);
  assert.equal(x.tePersigue, false);
  correr(x, 20, () => !!x.estado.vigilada);
  assert.equal(x.estado.vigilada!.radio, AJUSTES.radioVigilada);
- assert.equal(x.calor, 3);
+ assert.equal(x.calor, 0, 'el secreta también lo deja en 0');
 });
 
 // ---------- la escena, que es quien lleva la cuenta (sin dibujar: se le pone a mano lo que toca) ----------
@@ -169,6 +169,13 @@ test('escena: al cogerte se queda en 0 y la sede queda fuera de la zona que toca
  assert.deepEqual(b.niveles, [], 'corta');
  b.e.piezaLimpia(8); b.e.piezaLimpia(8);
  assert.deepEqual([b.e.calor.nivel, b.niveles], [1, [1]]);
+});
+
+test('escena: el guardia del metro y el portero también lo dejan en 0', () => {
+ const a = escena(4);
+ Object.assign(a.e, { prepararPatrulla: () => a.x });
+ a.e.cogidoPorGuardia();
+ assert.deepEqual([a.e.calor.nivel, a.niveles], [0, [0]]);
 });
 
 /** Con la patrulla de verdad: pinta quieto, y la escena sube el calor al bajarse ellos. */
