@@ -139,7 +139,7 @@ test('la zona no pasa detrás de una reja ni de una esquina: se estrecha, y si n
  const alta = { id: 'g', edificio: 'e', tramo: r.sitio.tramo.indice, s: 17.5, y: 3.5, ancho: 6, alto: 6, fecha: '2026-12-31T10:00:00.000Z', trazos: [] };
  const otra = zonaParaExtintor(m, p, [alta], 3, 0); assert.ok(typeof otra === 'string' || !otra.pieza);
 });
-test('una pieza alta ya pintada no se retoma si una esquina o un quiosco tapa parte de ella; sin nada en medio, sí', () => {
+test('una pieza alta ya pintada no se retoma si la esquina de un edificio, aunque sea pequeño, tapa parte de ella; sin nada en medio, sí', () => {
  const con = (quiosco?: Punto[]) => crearMundo({ version: 1, id: 'p', nombre: 'P', origen: [0, 0], limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]], edificios: [{ id: 'e', planta: [[50, 50], [80, 50], [80, 60], [50, 60], [50, 50]], plantas: 3, altura: 12 }, ...(quiosco ? [{ id: 'q', planta: quiosco, plantas: 1, altura: 3 }] : [])], calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [] });
  const p: Punto = [65, 46], libre = con(), nueva = zonaParaExtintor(libre, p, [], 3, 0); assert.ok(typeof nueva === 'object');
  const alta = { id: 'g', edificio: 'e', tramo: nueva.sitio.tramo.indice, s: 15, y: 3.5, ancho: 6, alto: 6, fecha: '2026-12-31T10:00:00.000Z', trazos: [] };
