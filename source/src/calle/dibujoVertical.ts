@@ -6,7 +6,7 @@ import { altoAlero, type Mundo } from './mundo.ts';
 import { AMARILLO, CANTO, NEGRO, SOMBRA_MESA, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 import type { Tramo } from './pared.ts';
-import { alturasRellano, type Borde, EN_ESCALERA, enTramo, type Escalera } from './vertical.ts';
+import { alturasRellano, type Borde, EN_ESCALERA, enTramo, type Escalera, type MarcaNivel } from './vertical.ts';
 
 const ANCHO = 0.07, BORDE = 0.03;  // m: lo amarillo, y lo oscuro que asoma a cada lado
 const SOBRE = 0.02, DELANTE = 0.004; // m sobre el tejado, y lo amarillo sobre lo oscuro
@@ -240,6 +240,53 @@ export class Cornisas {
   this.malla.renderOrder = ORDEN_DESPEJE;
   this.malla.name = 'cornisas';
   this.malla.layers.set(CAPA_TRAZOS);
+ }
+
+ dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); (this.malla.material as THREE.Material).dispose(); }
+}
+
+const SOBRE_PARED = 0.065; // m: por delante de los trazos de la fachada
+/** Las rayas de los niveles junto a la cuerda, como listones que salen un poco de la pared: así se ven también desde arriba. Azules, y la del nivel en que se está, más larga y en amarillo con borde oscuro. */
+export class MarcasNivel {
+ // El mismo programa que las cornisas.
+ readonly malla = new THREE.Mesh(new THREE.BufferGeometry(), despejable(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+ private puestas = '';
+
+ constructor() {
+  this.malla.renderOrder = ORDEN_DESPEJE;
+  this.malla.name = 'marcas de nivel';
+  this.malla.layers.set(CAPA_TRAZOS);
+  this.malla.visible = false;
+ }
+
+ /** `lado`: de qué `s` a qué `s` del tramo van, desde la cuerda (ladoMarcas). null, ninguna. */
+ poner(x: { tramo: Tramo; lado: readonly [number, number]; marcas: readonly MarcaNivel[] } | null): void {
+  this.malla.visible = !!x;
+  if (!x) return;
+  const { tramo: t, lado: [de, a], marcas } = x, cuales = JSON.stringify([t.edificio, t.indice, de, marcas]);
+  if (cuales === this.puestas) return;
+  this.puestas = cuales;
+  const { grueso, fondo, mas, borde } = AJUSTES.vertical.marcas, puntos: number[] = [], colores: number[] = [];
+  /** Un listón centrado en `y`: su frente, sus cantos de arriba y de abajo y sus dos cabezas. */
+  const liston = (color: string, s0: number, s1: number, y: number, alto: number, sale: number) => {
+   const c = new THREE.Color(color).toArray(), en = (s: number, h: number, f: number) => { const p = enTramo(t, s, SOBRE_PARED + f); return [p[0], y + (h * alto) / 2, p[1]]; };
+   const cara = (...q: number[][]) => { for (const k of [0, 1, 2, 0, 2, 3]) { puntos.push(...q[k]); colores.push(...c); } };
+   cara(en(s0, -1, sale), en(s1, -1, sale), en(s1, 1, sale), en(s0, 1, sale));
+   for (const h of [-1, 1]) cara(en(s0, h, 0), en(s1, h, 0), en(s1, h, sale), en(s0, h, sale));
+   for (const s of [s0, s1]) cara(en(s, -1, 0), en(s, 1, 0), en(s, 1, sale), en(s, -1, sale));
+  };
+  for (const { y, actual } of marcas) {
+   if (!actual) { liston(TINTA, de, a, y, grueso, fondo); continue; }
+   // En cruz: por cada cara asoma lo oscuro alrededor de lo amarillo.
+   const l = Math.sign(a - de), s0 = de + l * borde, s1 = a + l * (mas - borde), g = grueso * 1.5, f = fondo * 1.5;
+   liston(NEGRO, de, a + l * mas, y, g + 2 * borde, f - borde);
+   liston(AMARILLO, s0, s1, y, g, f);
+   liston(AMARILLO, s0, s1, y, g + 2 * borde + 0.01, f - 2 * borde);
+  }
+  this.malla.geometry.dispose();
+  this.malla.geometry = new THREE.BufferGeometry();
+  this.malla.geometry.setAttribute('position', new THREE.Float32BufferAttribute(puntos, 3));
+  this.malla.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
  }
 
  dispose(): void { this.malla.removeFromParent(); this.malla.geometry.dispose(); (this.malla.material as THREE.Material).dispose(); }

@@ -196,6 +196,13 @@ export const AJUSTES = {
   */
  vertical: {
   planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, repisa: 2, entreSoplos: 4, vistaAlta: 2.5, alcanceAlto: 1.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, hombro: 1.1, sobreAlero: 1.5, anchoEscalera: { zigzag: 3, vertical: 1.2 },
+  /**
+   * La cámara del que cuelga: se aleja `lejos` metros más que andando y `porMetro` más por cada uno de altura, hasta `tope`, y baja la vista lo justo (`cabeceo` grados como mucho)
+   * para que el suelo a `suelo` metros de la pared salga en la mitad de abajo de la pantalla (0, el centro; 1, el borde): a `bajo` desde la acera, y `sube` más arriba por metro de altura, hasta `alto`.
+   */
+  colgado: { lejos: 1.2, porMetro: 0.25, tope: 3, suelo: 1, bajo: 0.9, sube: 0.025, alto: 0.5, cabeceo: 62 },
+  /** Las rayas de los niveles, junto a la cuerda: a cuánto de ella empiezan, lo que miden, lo que sale la del nivel en que se está más que las otras y su borde oscuro. En metros. */
+  marcas: { aparte: 0.5, largo: 0.55, grueso: 0.09, fondo: 0.09, mas: 0.25, borde: 0.035 },
   rellano: { fondo: 1, ancho: 2.5, canto: 0.14, libre: 2.2, minimo: 2.6 },
   cojea: 1.6, cojera: 10, busca: 2,
   escaleras: [

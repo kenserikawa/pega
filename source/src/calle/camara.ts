@@ -185,7 +185,22 @@ export function hombroEscalera({ tipo, tramo: { a, normal } }: Escalera, p: Punt
  const metros = AJUSTES.vertical.rellano.fondo + MARGEN, falta = metros + HOLGURA - (p[0] - a[0]) * normal[0] - (p[1] - a[1]) * normal[1];
  return { fuera: [normal[0] * falta, normal[1] * falta], tras: { a, normal, metros } };
 }
-export const encuadreColgado = (aspecto: number): Encuadre => { const e = encuadrePara(aspecto); return { ...e, distancia: e.distancia + 1.2, lado: e.lado * 1.6 }; };
+/** `alto`: los metros de la acera a los pies. Cuanto más arriba, más se abre. */
+export const encuadreColgado = (aspecto: number, alto: number): Encuadre => {
+ const e = encuadrePara(aspecto), { lejos, porMetro, tope } = AJUSTES.vertical.colgado;
+ return { ...e, distancia: e.distancia + lejos + Math.min(tope, Math.max(0, alto) * porMetro), lado: e.lado * 1.6 };
+};
+/** Cuánto baja la vista el que cuelga a `alto` metros de la acera para que se vea el suelo de debajo: lo menos posible, y nada a pie de calle. `fov`, en grados. */
+export function cabeceoColgado(aspecto: number, fov: number, alto: number): number {
+ const { distancia, altura } = encuadreColgado(aspecto, alto), c = AJUSTES.vertical.colgado;
+ const bajo = Math.atan(Math.max(c.alto, c.bajo - c.sube * alto) * Math.tan((fov * GRADO) / 2));
+ // La cámara gira alrededor del que cuelga: al bajar la vista, sube y se arrima a la pared.
+ const seVe = (x: number) => Math.atan2(alto + altura + distancia * Math.sin(x), AJUSTES.vertical.hombro + distancia * Math.cos(x) - c.suelo) <= x + bajo;
+ let no = 0, si = c.cabeceo * GRADO;
+ if (seVe(no)) return 0;
+ for (let k = 0; k < 20; k++) { const medio = (no + si) / 2; if (seVe(medio)) si = medio; else no = medio; }
+ return -si;
+}
 
 /** Hacia dónde girar la cámara de detrás para que `meta` quede en el centro de la pantalla. */
 export function mirarDesdeDetras(m: Mundo, pies: Vec, meta: Vec, e: Encuadre): { rumbo: number; cabeceo: number } {

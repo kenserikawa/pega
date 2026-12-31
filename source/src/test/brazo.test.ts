@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Brazo, cuerpoPara, type Vec3 } from '../calle/brazo.ts';
 import { Muneco } from '../calle/muneco.ts';
-import { type Pose, poseReposo } from '../calle/poses.ts';
+import { type Pose, poseColgado, posePintarColgado, poseReposo } from '../calle/poses.ts';
 
 const g = Muneco.crear(new THREE.MeshToonMaterial());
 let r = g.next(); while (!r.done) r = g.next();
@@ -83,4 +83,34 @@ test('con el punto fijo acaba quieto; al moverlo, deja de estarlo', () => {
  const b = new Brazo(); assert.equal(b.quieto, true);
  b.apuntar(pared(0, 1)); assert.equal(b.quieto, false); correr(b, 3); assert.equal(b.quieto, true);
  b.apuntar(pared(0.1, 1)); assert.equal(b.quieto, false);
+});
+test('pintando colgado: la izquierda por encima del hombro, en la cuerda, la derecha donde se pinta y los pies en la pared', () => {
+ const A = 0.65; // de la pared, como en la calle
+ for (const p of [pared(-0.2, 1.3, A), pared(-0.4, 2.1, A), pared(-0.05, 0.6, A), pared(0.1, 1.6, A)]) {
+  const calle = new Brazo(); calle.apuntar(p); correr(calle, 2);
+  const enLaCalle = falta(p), b = new Brazo(); b.apuntar(p);
+  let rumbo = 0, puno: Vec3 = [0, 0, 0];
+  for (let k = 0; k < 120; k++) {
+   const c = b.avanzar(poseReposo(k * DT), { pies: [0, 0, 0], rumbo, libre: false }, DT);
+   rumbo = c.rumbo;
+   muneco.poner(posePintarColgado(poseColgado(c.pose, 3, 1), c.pose, A, 1)); muneco.colocar([0, 0, 0], rumbo); muneco.alcanzar(c.punto, c.peso, rumbo);
+   puno = muneco.agarrarCabo(1, rumbo);
+   muneco.grupo.updateMatrixWorld(true);
+  }
+  // El puño, entre la muñeca y la punta de los dedos.
+  const muneca = donde('manoI'), hombro = donde('brazoI'), quien = `${p}`;
+  assert.ok(muneca.distanceTo(new THREE.Vector3(...puno)) < 0.06, quien);
+  assert.ok(puno[1] > hombro.y + 0.4 && puno[1] > donde('cabeza').y + 0.15, `${quien}: ${puno[1]} con el hombro a ${hombro.y}`);
+  assert.ok(falta(p) < enLaCalle + 0.03, `${quien}: a la derecha le faltan ${falta(p).toFixed(3)} m; en la calle, ${enLaCalle.toFixed(3)}`);
+  for (const l of ['I', 'D']) {
+   const pie = donde('pie' + l), rodilla = donde('pierna' + l);
+   assert.ok(pie.z > A - 0.2 && pie.z < A - 0.04, `${quien}: el pie, a ${pie.z}`);
+   assert.ok(rodilla.z < A - 0.06, `${quien}: la rodilla, a ${rodilla.z}`);
+   assert.ok(pie.y < donde('pelvis').y - 0.2, quien);
+  }
+ }
+});
+test('sin peso, la pose de colgado no cambia, y la de pintar en la calle no se toca', () => {
+ const q = poseColgado(poseReposo(0), 3, 1);
+ assert.deepEqual(posePintarColgado(q, poseReposo(0), 0.65, 0), q);
 });

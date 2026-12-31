@@ -6,12 +6,12 @@ import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { alcance, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, encuadreColgado, hombroAlero, hombroPared, ladoLibre, opacidad } from '../calle/camara.ts';
+import { alcance, cabeceoColgado, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, encuadreColgado, hombroAlero, hombroPared, ladoLibre, opacidad } from '../calle/camara.ts';
 import { corteDe, despejable, despejeEn } from '../calle/despeje.ts';
 import { Entrada } from '../calle/entrada.ts';
 import { aPieDeCalle } from '../calle/piezas.ts';
-import { Cabo, Cornisas, LineaBorde } from '../calle/dibujoVertical.ts';
-import { AMARILLO } from '../calle/paleta.ts';
+import { Cabo, Cornisas, LineaBorde, MarcasNivel } from '../calle/dibujoVertical.ts';
+import { AMARILLO, NEGRO, TINTA } from '../calle/paleta.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
 import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, cabeCamara, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, puntoDeAcera, RADIO_POSTE, recintoEn, sobreCalzada, sobreLaCalle, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
@@ -23,7 +23,7 @@ import { crearNoviciado } from '../calle/noviciado.ts';
 import { Portero } from '../calle/portero.ts';
 import { terrenoDe } from '../calle/terreno.ts';
 import { Transeuntes } from '../calle/transeuntes.ts';
-import { queImpide, desatascar, pasosDesatascar, sitioConSalida, alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, altoNivel, type Colgado, colgar, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, ordenCuerda, paradoEnNivel, pasoColgado, teclaCuerda, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
+import { ladoMarcas, marcasNivel, queImpide, desatascar, pasosDesatascar, sitioConSalida, alCaer, porCaida, alturaBorde, bordeCerca, bordeDelante, type Escalada, pasoBorde, ponerAleros, conSalida, dondeCaerEnAlto, dondeLlamar, caidaMortalEnCurso, enLoAlto, enPlenaCaida, mortal, anclajeAMano, altoNivel, type Colgado, colgar, cuerpoColgado, dondeGuardar, dondeLoCogen, dondeSeguir, engancharse, ordenCuerda, paradoEnNivel, pasoColgado, teclaCuerda, pasoRapel, pieRapel, type Rapel, soltar, calentarSalidas, crearEscalera, enTramo, type Escalera, escaleraAMano, nivelesDe, pasoSubida, ponerEscaleras, type Subida } from '../calle/vertical.ts';
 import { crearCarriles, Trafico } from '../calle/trafico.ts';
 import { Vigilante } from '../calle/vigilante.ts';
 import { Visor } from '../calle/visible.ts';
@@ -1925,7 +1925,7 @@ test('Desatascar va a trozos cortos: ni en el peor tejado se hace mucho de una v
  let lee = 0;
  const cuenta = new Proxy(nuevo(), { get: (w, k) => { lee++; return w[k as keyof Mundo]; } }), entero = nuevo();
  for (const _ of calentarSalidas(cuenta)); for (const _ of calentarSalidas(entero));
- const muestra: [number, number, number][] = [[8.54, 316.18, 3.59], [3.2, 292.3, 2.61], [0.66, -3.31, -3.29], [401.36, 3.62, 23], [433.5, 26.5, 18.99], [373.34, 28.34, 20.19], [-35.67, 270.13, -8.22], [-311.76, -129.71, -5.42]];
+ const muestra: [number, number, number][] = [[8.54, 316.18, 3.59], [3.2, 292.3, 2.61], [0.66, -3.31, -0.09], [401.36, 3.62, 23], [433.5, 26.5, 18.99], [373.34, 28.34, 20.19], [-35.67, 270.13, -8.22], [-311.76, -129.71, -5.42]];
  let peor = 0, total = 0;
  const sale = muestra.map(([x, z, y]) => {
   const g = pasosDesatascar(cuenta, [x, z], alturaPiso(cuenta, [x, z], y + 0.1), CRUCE_REAL);
@@ -1933,7 +1933,16 @@ test('Desatascar va a trozos cortos: ni en el peor tejado se hace mucho de una v
  });
  assert.ok(total > 1e7 && peor < 25000, `el paso más largo, ${peor} lecturas de ${total}`);
  assert.deepEqual(sale, muestra.map(([x, z, y]) => desatascar(entero, [x, z], alturaPiso(entero, [x, z], y + 0.1), CRUCE_REAL)));
- assert.deepEqual(sale.map(q => !!q), [false, false, true, false, false, false, false, true]);
+ assert.deepEqual(sale.map(q => !!q), [false, false, false, false, false, false, false, true]);
+});
+test('El hueco de 0053308 está tapado: su tejado es el de al lado, y de él se sale', () => {
+ const de = (parte: string) => { const e = REAL.edificios.find(x => x.id === `catastro:0053308VK4705C_${parte}`)!; return BARRIO.terreno.base(e) + e.altura; };
+ assert.equal(de('part6'), de('part4'));
+ const p: Punto = [0.4, -3.45], y = alturaPiso(BARRIO, p, 1e3);
+ assert.equal(edificioBajo(BARRIO, p, y)?.id, 'catastro:0053308VK4705C_part6');
+ assert.ok(libre(BARRIO, p, true, y));
+ for (const q of [[0.1, -2.6], [0.4, -4.5]] as Punto[]) { const z = moverCuerpo(BARRIO, p, [q[0] - p[0], q[1] - p[1]], y); assert.ok(Math.hypot(z[0] - q[0], z[1] - q[1]) < 0.05, `${z}`); assert.equal(alturaPiso(BARRIO, z, y), y); }
+ assert.equal(desatascar(BARRIO, p, y, CRUCE_REAL), null);
 });
 test('Desatascar no saca de una rendija de la que se sale resbalando por la pared', () => {
  for (const p of [[-35.67, 270.13], [-35.77, 271.03]] as Punto[]) assert.equal(desatascar(BARRIO, p, alturaSuelo(BARRIO, p), CRUCE_REAL), null, `${p}`);
@@ -1962,7 +1971,7 @@ test('Desatascar no toca a nadie que ande por la calle, por un recinto o por los
 test('La cámara del que cuelga no se mete en la fachada, gire a donde gire', () => {
  const x = colgadoEn(3), { p, y } = cuerpoColgado(x), pies: [number, number, number] = [p[0], y, p[1]], t = x.r.tramo;
  for (const aspecto of [0.5, 1.8]) for (let g = 0; g < 360; g += 10) {
-  const e = { ...encuadreColgado(aspecto), fuera: hombroPared(t, p) }, rumbo = (g * Math.PI) / 180, lado = ladoLibre(W16, pies, rumbo, 0, e);
+  const e = { ...encuadreColgado(aspecto, y - BASE), fuera: hombroPared(t, p) }, rumbo = (g * Math.PI) / 180, lado = ladoLibre(W16, pies, rumbo, 0, e);
   const { posicion: [cx, cy, cz], distancia } = camaraDetras(W16, pies, rumbo, 0, { ...e, lado });
   assert.ok(cabeCamara(W16, [cx, cz], cy, 0.2), `${g}°`);
   if (Math.cos(rumbo) > 0.5) assert.ok(distancia > 3.5, `de cara a la pared, ${g}°: ${distancia}`);
@@ -1986,4 +1995,100 @@ test('El cabo: la argolla en el borde, y la cuerda de ella a la mano', () => {
  c.poner(null);
  assert.equal(c.grupo.visible, false);
  c.dispose();
+});
+
+// ---------- que se note la altura ----------
+
+test('Las marcas de una cuerda: una por nivel, a la altura de cada uno, y solo la del nivel en que se está resaltada', () => {
+ const x = colgadoEn(2), marcas = marcasNivel(x.r), t = x.r.tramo;
+ assert.deepEqual(marcas.map(q => q.nivel), [0, 1, 2, 3, 4]);
+ for (const q of marcas) cerca(q.y, altoNivel(t, x.r.s, q.nivel));
+ assert.deepEqual(marcas.filter(q => q.actual).map(q => q.nivel), [2]);
+ // De camino al siguiente sigue marcado el último en que se paró.
+ assert.deepEqual(marcasNivel(pasoColgado(x, -1, 0.3).x.r).filter(q => q.actual).map(q => q.nivel), [2]);
+});
+test('Las marcas van junto a la cuerda, sin salirse de la fachada ni meterse en la escalera', () => {
+ const t = alSur(W16, ALTO16), { aparte, mas } = AJUSTES.vertical.marcas, lados = new Set<boolean>();
+ for (const s of [0.5, 5, t.largo - 0.5]) {
+  const [a, b] = ladoMarcas(W16, { tramo: t, s }), fin = b + Math.sign(b - a) * mas;
+  cerca(Math.abs(a - s), aparte);
+  assert.ok(fin >= 0 && fin <= t.largo && Math.abs(b - s) > Math.abs(a - s), `${s}: ${a} ${b}`);
+  lados.add(b > a);
+ }
+ assert.equal(lados.size, 2);
+ assert.ok(COLGADOS.length > 30, `${COLGADOS.length}`);
+ for (const { r } of COLGADOS) {
+  const [a, b] = ladoMarcas(BARRIO, r), fin = b + Math.sign(b - a) * mas, quien = `${r.tramo.edificio} ${r.s}`;
+  assert.ok(fin >= 0 && fin <= r.tramo.largo, quien);
+  for (const e of BARRIO.escaleras!) if (e.tramo.edificio === r.tramo.edificio && e.tramo.indice === r.tramo.indice) { const medio = AJUSTES.vertical.anchoEscalera[e.tipo] / 2; assert.ok(Math.max(a, fin) <= e.s - medio + 1e-9 || Math.min(a, fin) >= e.s + medio - 1e-9, quien); }
+ }
+});
+test('El dibujo de las marcas: azul, y la de ahora en amarillo con borde oscuro, todas por fuera de la pared', () => {
+ const x = colgadoEn(1), t = x.r.tramo, d = new MarcasNivel();
+ d.poner(null);
+ assert.equal(d.malla.visible, false);
+ d.poner({ tramo: t, lado: ladoMarcas(W16, x.r), marcas: marcasNivel(x.r) });
+ assert.equal(d.malla.visible, true);
+ const p = d.malla.geometry.getAttribute('position'), c = d.malla.geometry.getAttribute('color'), de = new Map<string, number[]>();
+ for (let k = 0; k < p.count; k++) {
+  const q = '#' + new THREE.Color(c.getX(k), c.getY(k), c.getZ(k)).getHexString();
+  (de.get(q) ?? de.set(q, []).get(q)!).push(p.getY(k));
+  assert.ok((p.getX(k) - t.a[0]) * t.normal[0] + (p.getZ(k) - t.a[1]) * t.normal[1] > 0.05);
+ }
+ assert.deepEqual([...de.keys()].sort(), [AMARILLO, NEGRO, TINTA].sort());
+ const y = altoNivel(t, x.r.s, 1);
+ for (const q of [AMARILLO, NEGRO]) assert.ok(de.get(q)!.every(v => Math.abs(v - y) < 0.2), q);
+ for (const k of [0, 2, 3, 4]) assert.ok(de.get(TINTA)!.some(v => Math.abs(v - altoNivel(t, x.r.s, k)) < 0.1), `nivel ${k}`);
+ d.dispose();
+});
+
+const FOV_CALLE = 65; // el de escena.ts
+/** Colgado en cada fachada con escalera, cada dos metros, en el nivel más alto. */
+const COLGADOS = BARRIO.escaleras!.flatMap(e => {
+ const l: Colgado[] = [], t = e.tramo;
+ for (let s = 0.6; s < t.largo; s += 2) {
+  const p = enTramo(t, s, -0.6), a = anclajeAMano(BARRIO, p, e.yArriba, Math.atan2(t.normal[0], t.normal[1]));
+  if (!a) continue;
+  let x = engancharse(BARRIO, a, p);
+  while (!paradoEnNivel(x)) x = pasoColgado(x, 0, 0.1).x;
+  l.push(x);
+ }
+ return l;
+});
+/** La cámara de quien cuelga en `x`, de cara a la pared, y dónde sale en la pantalla (−1 abajo, 1 arriba) un punto del mundo. */
+function vistaColgado(w: Mundo, x: Colgado, aspecto: number) {
+ const { p, y } = cuerpoColgado(x), pies: [number, number, number] = [p[0], y, p[1]], t = x.r.tramo, alto = y - pieDe(t, x.r.s), n = t.normal;
+ const e = { ...encuadreColgado(aspecto, alto), fuera: hombroPared(t, p) }, rumbo = Math.atan2(-n[0], -n[1]), cabeceo = cabeceoColgado(aspecto, FOV_CALLE, alto);
+ const { posicion, distancia } = camaraDetras(w, pies, rumbo, cabeceo, { ...e, lado: ladoLibre(w, pies, rumbo, cabeceo, e) });
+ const c = new THREE.PerspectiveCamera(FOV_CALLE, aspecto, 0.1, 500);
+ c.position.set(...posicion); c.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ'); c.updateMatrixWorld();
+ return { posicion, distancia, cabeceo, e, pies, en: (q: [number, number, number]) => new THREE.Vector3(...q).project(c) };
+}
+test('Colgado en las ocho fachadas con escalera, la cámara no atraviesa nada y se ve el suelo de debajo y al que cuelga', () => {
+ let n = 0, justas = 0;
+ for (let x of COLGADOS) for (;;) {
+  for (const aspecto of [0.5, 1.6]) {
+   const v = vistaColgado(BARRIO, x, aspecto), [cx, cy, cz] = v.posicion, t = x.r.tramo, quien = `${t.edificio} s ${x.r.s.toFixed(1)} nivel ${x.r.nivel} ${aspecto}`;
+   n++;
+   assert.ok(cabeCamara(BARRIO, [cx, cz], cy, 0.2), `dentro de algo: ${quien}`);
+   assert.ok((cx - t.a[0]) * t.normal[0] + (cz - t.a[1]) * t.normal[1] > 0.5, `tras la fachada: ${quien}`);
+   if (v.distancia < v.e.distancia - 0.1) justas++;
+   const s = enTramo(t, x.r.s, 1), suelo = v.en([s[0], alturaSuelo(BARRIO, s), s[1]]), cuerpo = v.en([v.pies[0], v.pies[1] + 1, v.pies[2]]);
+   assert.ok(suelo.z < 1 && suelo.y > -0.97 && suelo.y < 0.2, `el suelo, en ${suelo.y}: ${quien}`);
+   assert.ok(cuerpo.z < 1 && Math.abs(cuerpo.y) < 0.6 && Math.abs(cuerpo.x) < 0.9, `el cuerpo, en ${cuerpo.x} ${cuerpo.y}: ${quien}`);
+  }
+  if (x.r.nivel === 0) break;
+  x = hasta(x, -1).x;
+ }
+ assert.ok(n > 200, `${n}`);
+ assert.ok(justas < n / 4, `sin sitio para abrirse, ${justas} de ${n}`);
+});
+test('La cámara se abre y baja más la vista cuanto más alto se cuelga; a pie de calle, como siempre', () => {
+ for (const aspecto of [0.5, 1.6]) {
+  const altos = [0, 3.2, 6.4, 9.6, 12.8, 16, 19.2], cab = altos.map(a => cabeceoColgado(aspecto, FOV_CALLE, a)), dis = altos.map(a => encuadreColgado(aspecto, a).distancia);
+  for (let k = 1; k < altos.length; k++) assert.ok(cab[k] <= cab[k - 1] + 1e-9 && dis[k] >= dis[k - 1], `${altos[k]}`);
+  assert.ok(Math.abs(cab[0]) < 0.05, `${cab[0]}`);
+  // Entre dos niveles y los dos de debajo, la vista cambia a ojo.
+  assert.ok(cab[2] - cab[4] > 0.2, `${cab[2]} ${cab[4]}`);
+ }
 });

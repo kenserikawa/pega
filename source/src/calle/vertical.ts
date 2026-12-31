@@ -291,6 +291,20 @@ export function pasoRapel(r: Rapel, orden: -1 | 0 | 1, dt: number): Rapel {
  return { ...r, y: r.y + Math.sign(meta - r.y) * anda, va };
 }
 
+/** Las rayas de los niveles de una cuerda, a la altura de los pies en cada uno. `actual`: la del último en que se ha parado. */
+export type MarcaNivel = { nivel: number; y: number; actual: boolean };
+export const marcasNivel = ({ tramo, s, nivel }: Rapel): MarcaNivel[] =>
+ Array.from({ length: nivelesDe(tramo, s) }, (_, k) => ({ nivel: k, y: altoNivel(tramo, s, k), actual: k === nivel }));
+/** De qué `s` a qué `s` van, desde la cuerda hacia fuera: a la derecha según se mira la pared o, si ahí se acaba la fachada o hay una escalera, a la izquierda. */
+export function ladoMarcas(m: Mundo, { tramo: t, s }: { tramo: Tramo; s: number }): [number, number] {
+ const { aparte, largo, mas } = V.marcas, derecha = Math.sign((t.b[0] - t.a[0]) * t.normal[1] - (t.b[1] - t.a[1]) * t.normal[0]) || 1, franjas = franjasDe(m, t);
+ // Con sitio para la más larga.
+ const fin = (l: number) => s + l * (aparte + largo + mas), cabe = (l: number) => fin(l) >= 0 && fin(l) <= t.largo;
+ const pisa = (l: number) => franjas.some(([a, b]) => Math.min(s, fin(l)) < b && Math.max(s, fin(l)) > a);
+ const libres = [derecha, -derecha].filter(cabe), l = libres.find(x => !pisa(x)) ?? libres[0] ?? derecha;
+ return [s + l * aparte, s + l * (aparte + largo)];
+}
+
 /** Arriba del todo y parado: ya en el tejado. */
 const enCima = (r: Rapel) => r.va === null && r.nivel >= nivelesDe(r.tramo, r.s);
 /** Dónde está el cuerpo. */
@@ -324,6 +338,8 @@ export function cuerpoColgado({ r, de, borde }: Colgado): { p: Punto; y: number 
  const a = bajo(r.tramo, r.s), k = suave(borde), q = enCima(r) ? r.arriba : de;
  return { p: k >= 1 ? a : [q[0] + (a[0] - q[0]) * k, q[1] + (a[1] - q[1]) * k], y: r.y };
 }
+/** Los metros de la acera a los pies; al pasar el borde, ya los del nivel más alto. */
+export const altoDeColgado = ({ r: { tramo: t, s, y } }: Colgado): number => Math.min(y, altoNivel(t, s, nivelesDe(t, s) - 1)) - pieDe(t, s);
 /** Quieto en un nivel, que es donde se pinta. */
 export const paradoEnNivel = ({ r, borde }: Colgado): boolean => borde >= 1 && r.va === null && !enCima(r);
 /** Lo que hace la tecla de trepar: en el nivel de la calle, soltarse; en el más alto, subir al tejado; en los demás, nada. */

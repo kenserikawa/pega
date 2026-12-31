@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { Controles } from '../calle/controles.ts';
@@ -11,7 +12,10 @@ import type { Escena } from '../calle/escena.ts';
 import { crearJugador } from '../calle/fisica.ts';
 import { cambiarGraffiti, conTrazo, leerGraffiti, SIN_PIEZAS } from '../calle/graffiti.ts';
 import { alturaPiso, alturaSuelo, crearMundo, libre } from '../calle/mundo.ts';
+import { Cabo, MarcasNivel } from '../calle/dibujoVertical.ts';
+import { Muneco } from '../calle/muneco.ts';
 import { tramos } from '../calle/pared.ts';
+import { poseColgado, poseReposo } from '../calle/poses.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { MUROS } from '../calle/soportes.ts';
 import { altoNivel, anclajeAMano, conSalida, cuerpoColgado, engancharse, enTramo, paradoEnNivel, pasoColgado, ponerEscaleras } from '../calle/vertical.ts';
@@ -132,4 +136,40 @@ test('Al cargar una partida guardada donde no se cabe se baja a una acera con sa
  const { arriba, yArriba } = M.escaleras![4];
  for (const y of [yArriba + 5, undefined]) { const q = baja(DENTRO, y); assert.equal(q.y, undefined); assert.ok(libre(M, q.p) && conSalida(M, q.p), `${q.p}`); }
  assert.deepEqual(baja(arriba, yArriba), { p: arriba, rumbo: 0, y: yArriba });
+});
+
+test('Al pintar colgado la cuerda llega a la mano izquierda, y las marcas de nivel solo se ven sin pintar', () => {
+ const { e, x } = montar(2), g = Muneco.crear(new THREE.MeshToonMaterial());
+ let r = g.next(); while (!r.done) r = g.next();
+ const muneco = r.value, cabo = new Cabo(), marcas = new MarcasNivel(), cola = cabo.grupo.children[2];
+ Object.assign(e, { muneco, cabo, rayas: marcas, escena: { add: NADA }, cuelga: 1, atropello: null, reaparicion: null });
+ const poner = () => {
+  muneco.poner(poseColgado(poseReposo(0), 0, 1)); muneco.colocar(e.pies(), e.jugador.rumbo);
+  e.ponerCabo(0.1);
+  muneco.grupo.updateMatrixWorld(true);
+  return muneco.hueso('manoI').getWorldPosition(new THREE.Vector3()).distanceTo(cola.position);
+ };
+ assert.ok(poner() < 0.05, 'pintando');
+ assert.equal(marcas.malla.visible, false);
+ e.creacion = null;
+ poner();
+ assert.equal(marcas.malla.visible, true);
+ e.cuerda = null;
+ poner();
+ assert.deepEqual([marcas.malla.visible, cabo.grupo.visible], [false, false]);
+ assert.ok(x);
+});
+test('Colgado, la vista baja con la altura y al soltarse o al cogerte vuelve a donde estaba', () => {
+ const { e } = montar(2);
+ Object.assign(e, { creacion: null, transicion: null, giro: null, inclina: 0, fx: null });
+ for (let k = 0; k < 40; k++) { e.avanzarCuerda(e.cuerda, { dir: [0, 0], corre: false, saltar: false }, 0.1); e.girarCamara(0.1); }
+ const abajo = e.calleActual.cabeceo;
+ assert.ok(abajo < -0.2, `${abajo}`);
+ // Lo que mire el jugador por su cuenta se respeta.
+ e.calleActual.cabeceo += 0.1;
+ e.avanzarCuerda(e.cuerda, { dir: [0, 0], corre: false, saltar: false }, 0.1);
+ assert.ok(Math.abs(e.calleActual.cabeceo - abajo - 0.1) < 1e-9);
+ e.soltarCuerda(null);
+ for (let k = 0; k < 20; k++) e.girarCamara(0.1);
+ assert.ok(Math.abs(e.calleActual.cabeceo - 0.1) < 1e-9, `${e.calleActual.cabeceo}`);
 });

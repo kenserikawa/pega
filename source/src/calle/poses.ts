@@ -295,6 +295,20 @@ export function poseColgado(p: Pose, alto: number, peso: number): Pose {
  return mezclar(p, o, peso);
 }
 
+/**
+ * `p` (colgado), pero pintando: los pies contra la pared, que queda a `pared` metros, y la izquierda arriba, que lleva a la cuerda Muneco.agarrarCabo.
+ * De `alcance` (la que da el brazo que pinta) salen la altura del cuerpo, que se desliza por la cuerda en vez de agacharse, y el giro del tronco.
+ */
+export function posePintarColgado(p: Pose, alcance: Pose, pared: number, peso: number): Pose {
+ const o: Pose = { ...alcance, tronco: alcance.tronco - 8 * G * (1 - entre(alcance.tronco / (15 * G))), nuca: 6 * G, brazoI: 165 * G, codoI: 20 * G, abreI: 6 * G };
+ for (const l of LADOS) {
+  const a = pierna(pared - PLANTA, o.cadera - (l === 'D' ? 0.34 : 0.5), o.cadera);
+  o[`muslo${l}`] = a.muslo; o[`rodilla${l}`] = a.rodilla; o[`pie${l}`] = 72 * G; o[`separa${l}`] = 11 * G;
+ }
+ return mezclar(p, o, peso);
+}
+const PLANTA = 0.1; // m del tobillo a la pared, con la suela en ella
+
 const CADERA_AGACHADO = 0.6;
 /** `p`, pero agachado: los pies hacen lo mismo con la cadera más baja, el tronco se echa adelante y la cabeza mira al frente. `k`, de 0 a 1. */
 export function poseSigilo(p: Pose, k: number): Pose {
