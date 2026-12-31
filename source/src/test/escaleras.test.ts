@@ -13,7 +13,7 @@ import { poseEscalera, poseEscalones, poseReposo, poseSubida } from '../calle/po
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { fotoPolicia } from '../calle/red/fotoPolicia.ts';
 import { MUROS } from '../calle/soportes.ts';
-import { alturasRellano, anclajeAMano, crearEscalera, darMediaVuelta, enEscalera, enTramo, type Escalera, nivelesDe, pasoSubida, ponerEscaleras, posturaSubida, type Subida } from '../calle/vertical.ts';
+import { alturasRellano, anclajeAMano, crearEscalera, darMediaVuelta, EN_ESCALERA, enEscalera, enTramo, type Escalera, nivelesDe, pasoSubida, ponerEscaleras, posturaSubida, type Subida } from '../calle/vertical.ts';
 import { puestoParaPintar, zonaParaPintar } from '../calle/zonas.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -190,6 +190,24 @@ test('El dibujo: el cuerpo no atraviesa el suelo de ningún rellano', () => {
   const suelos = puestos(e).filter(t => Math.max(...t.map(v => v.alto)) - Math.min(...t.map(v => v.alto)) < 1e-6 && Math.max(...t.map(v => v.x)) - Math.min(...t.map(v => v.x)) > 0.28);
   const dentro = (t: { x: number; fuera: number }[], x: number, f: number) => { const s = t.map((a, i) => { const b = t[(i + 1) % 3]; return (b.x - a.x) * (f - a.fuera) - (b.fuera - a.fuera) * (x - a.x); }); return s.every(v => v > 1e-9) || s.every(v => v < -1e-9); };
   for (const q of recorrer(e, true)) for (const t of suelos) { const d = t[0].alto - (q.y - e.yPie); if (d > 0.3 && d < 1.5) assert.ok(!dentro(t, q.x, q.fuera), `a ${q.x}, ${q.y - e.yPie}: suelo a ${d}`); }
+ }
+});
+test('El dibujo: por debajo de 2,2 m sobre la acera solo está el tramo que llega a ella', () => {
+ for (const e of OCHO) for (const v of puestos(e).flat()) {
+  if (e.tipo === 'vertical' || (Math.abs(v.x) < EN_ESCALERA.lado + 0.01 && v.fuera < fondo / 2 + 0.02)) continue; // los peldaños de abajo y su pasamanos
+  const libre = e.yPie + v.alto - alturaSuelo(BARRIO, enTramo(e.tramo, e.s + v.x, Math.max(0.05, v.fuera)));
+  assert.ok(libre >= LIBRE - 1e-3, `${e.tramo.edificio}: a ${libre} m de la acera, en ${v.x}, ${v.fuera}`);
+ }
+});
+test('El dibujo: en los rellanos los pies van siempre por el suelo, no por el hueco, también al pasar al tejado', () => {
+ for (const e of ZIGZAG) {
+  const l = puestos(e), altos = alturasRellano(e.yArriba - e.yPie);
+  const pisa = (t: { x: number; fuera: number }[], x: number, f: number) => { const s = t.map((a, i) => { const b = t[(i + 1) % 3], dx = b.x - a.x, df = b.fuera - a.fuera; return (dx * (f - a.fuera) - df * (x - a.x)) / Math.hypot(dx, df); }); return s.every(v => v > -5e-3) || s.every(v => v < 5e-3); };
+  for (const sube of [true, false]) for (const q of recorrer(e, sube)) {
+   const alto = altos.find(a => Math.abs(q.y - e.yPie - a) < 1e-6);
+   if (alto === undefined || q.fuera <= 0) continue;
+   assert.ok(l.some(t => t.every(v => Math.abs(v.alto - alto) < 1e-3) && Math.max(...t.map(v => v.fuera)) - Math.min(...t.map(v => v.fuera)) > 0.2 && pisa(t, q.x, q.fuera)), `${sube ? 'subiendo' : 'bajando'}, a ${alto}: sin suelo en ${q.x}, ${q.fuera}`);
+  }
  }
 });
 test('El dibujo: la vertical, pegada a la pared, de la acera al tejado', () => {

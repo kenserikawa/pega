@@ -81,7 +81,7 @@ const { planta: PLANTA, rellano: RELLANO } = AJUSTES.vertical;
 /** En zigzag, m: medio ancho de un tramo de peldaños, lo que baja y lo que abulta cada zanca, los peldaños por planta, su huella y su canto, y dónde empieza (desde el centro) el hueco del suelo por el que se sube. */
 const HIERRO = { medio: 0.22, zanca: 0.2, grueso: 0.05, peldanos: 10, huella: 0.24, tabica: 0.05, hueco: -0.35 };
 const PASAMANOS = { alto: 1, amarillo: 0.045, borde: 0.022, poste: 0.02, dentro: 0.02 };  // m; `amarillo` y `borde`, medio ancho y lo oscuro a cada lado; `dentro`, del canto del rellano a su barandilla
-const MENSULA = { x: 1.05, ancho: 0.045, baja: 0.42, sale: 0.85 };                         // m: las dos que sujetan cada rellano
+const MENSULA = { x: 1.05, ancho: 0.045, baja: 0.28, sale: 0.85 };                         // m: las dos que sujetan cada rellano; el de abajo también deja, con ellas, `rellano.libre` sobre la acera
 /** La vertical, m: del centro a cada larguero, lo que mide el larguero de frente y de fondo, a cuánto de la pared está, los peldaños por planta y su grueso. */
 const GATO = { medio: 0.24, frente: 0.1, fondo: 0.05, pared: 0.1, peldanos: 10, grueso: 0.035 };
 

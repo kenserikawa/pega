@@ -23,7 +23,7 @@ import { RECINTOS, VALLAS } from '../src/calle/recintosMalasana.ts';
 import { type Cartel, sitiosCarteles } from '../src/calle/rotulos.ts';
 import { puertaDe, SEDES } from '../src/calle/sedes.ts';
 import { MUROS } from '../src/calle/soportes.ts';
-import { alCaer, conSalida, enTramo as en, metrosCaidos, mortal, PIE_ESCALERA as PIE } from '../src/calle/vertical.ts';
+import { alCaer, conSalida, enTramo as en, metrosCaidos, mortal, PIE_ESCALERA as PIE, type TipoEscalera } from '../src/calle/vertical.ts';
 import { zonaReal } from '../src/test/zonaReal.ts';
 
 /** Las escaleras y las cornisas aprobadas están en ajustes.ts. Aquí, solo las de reserva y la cornisa de la primera. */
@@ -46,9 +46,9 @@ const EDIFICIO = new Map(Z.edificios.map(e => [e.id, e])), tejado = (e: Edificio
 // ---------- dónde cabe una escalera ----------
 
 const SITIO = 2, ACERA = 3;                // m: sin nada alrededor del pie, y de acera delante
-type Lugar = { t: Tramo; s: number; e: Edificio; pie: Punto };
-/** El tipo que le toca por defecto: vertical hasta tres plantas y en zigzag las más altas. */
-const tipoDe = (e: Edificio) => (e.plantas <= 3 ? 'vertical' : 'zigzag');
+type Lugar = { t: Tramo; s: number; e: Edificio; pie: Punto; tipo: TipoEscalera };
+/** El tipo que le toca a una que aún no está en los ajustes: vertical hasta tres plantas y en zigzag las más altas. */
+const tipoDe = (e: Edificio): TipoEscalera => (e.plantas <= 3 ? 'vertical' : 'zigzag');
 const cercaDe = (l: readonly Obstaculo[], p: Punto) => l.reduce((d, o) => Math.min(d, lejos(o.p, p) - o.r), Infinity);
 /** Los metros de acera seguida y libre que hay desde la pared, hasta 12. */
 function acera(t: Tramo, s: number): number {
@@ -57,8 +57,8 @@ function acera(t: Tramo, s: number): number {
  return d - 0.05;
 }
 /** Lo que cumple el sitio, una cosa por línea del informe. */
-function comprobar({ t, s, e, pie }: Lugar) {
- const y = tejado(e), arriba = en(t, s, -PIE), ancho = V.anchoEscalera[tipoDe(e)], vista = aLaVista(M, t, s, ancho);
+function comprobar({ t, s, e, pie, tipo }: Lugar) {
+ const y = tejado(e), arriba = en(t, s, -PIE), ancho = V.anchoEscalera[tipo], vista = aLaVista(M, t, s, ancho);
  return {
   altura: e.altura >= V.caidaMortal && e.altura <= 20, largo: t.largo >= 6, acera: acera(t, s) >= ACERA && anchoCalle(M, pie) >= ACERA,
   paredLibre: !!vista && vista[1] - vista[0] >= ancho + 0.1 && Math.min(s - vista[0], vista[1] - s) >= ancho / 2,
@@ -77,7 +77,7 @@ function lugares(): Lugar[] {
   if (t.largo < 6) continue;
   const sitios = Array.from({ length: Math.floor((t.largo - 2) / 0.5) + 1 }, (_, k) => 1 + k * 0.5).sort((a, b) => Math.abs(a - t.largo / 2) - Math.abs(b - t.largo / 2));
   for (const s of sitios) {
-   const pie = en(t, s, PIE), l = { t, s, e, pie };
+   const pie = en(t, s, PIE), l = { t, s, e, pie, tipo: tipoDe(e) };
    // Lo barato, antes: buscar la salida a la calle cuesta mucho más.
    if (!libre(M, pie) || sobreCalzada(M, pie) || acera(t, s) < ACERA || !vale(l)) continue;
    r.push(l);
@@ -226,7 +226,7 @@ const caidaACalle = ({ t, s, e }: Lugar) => metrosCaidos(tejado(e), alturaSuelo(
 // ---------- lo que se escribe ----------
 
 const n1 = (x: number) => x.toFixed(1).replace('.', ','), entero = (x: number) => Math.round(x).toLocaleString('es-ES', { useGrouping: 'always' } as Intl.NumberFormatOptions), corto = (id: string) => id.replace('catastro:', '');
-const lugarDe = ({ edificio, tramo, s }: { edificio: string; tramo: number; s: number }): Lugar => { const e = EDIFICIO.get(edificio)!, t = tramos(e, M.terreno).find(x => x.indice === tramo)!; return { t, s, e, pie: en(t, s, PIE) }; };
+const lugarDe = ({ edificio, tramo, s, tipo }: { edificio: string; tramo: number; s: number; tipo?: TipoEscalera }): Lugar => { const e = EDIFICIO.get(edificio)!, t = tramos(e, M.terreno).find(x => x.indice === tramo)!; return { t, s, e, pie: en(t, s, PIE), tipo: tipo ?? tipoDe(e) }; };
 const isla = (l: Lugar) => islaDe(en(l.t, l.s, -PIE), l.e);
 /** La calle y la bocacalle más cercana. */
 function donde(p: Punto): string {
@@ -292,7 +292,7 @@ function mapa(elegidas: Lugar[], reservas: Lugar[], cornisas: Alero[]): string {
   base.push(`<text transform="translate(${n0(p[0])} ${n0(p[1])}) rotate(${n0(g)})" y="1.6" font-size="4.6" fill="#4a4944" text-anchor="middle">${c.nombre.replace(/^Calle (de la |de las |de los |del |de )?/, '')}</text>`);
  }
  for (const c of cornisas) { const p = en(c.t, 0, 0.4), q = en(c.t, c.t.largo, 0.4); base.push(`<path d="M${n0(p[0])} ${n0(p[1])}L${n0(q[0])} ${n0(q[1])}" stroke="#1b1b19" stroke-width="3" /><path d="M${n0(p[0])} ${n0(p[1])}L${n0(q[0])} ${n0(q[1])}" stroke="#ffd400" stroke-width="1.6"/>`); }
- for (const l of todas) { const h = V.anchoEscalera[tipoDe(l.e)] / 2 + 0.6, a = en(l.t, l.s - h, 0), b = en(l.t, l.s + h, 0), c = en(l.t, l.s, 3); base.push(`<path d="${camino([a, b, c])}" fill="#ffd400" stroke="#1b1b19" stroke-width=".5"/>`); }
+ for (const l of todas) { const h = V.anchoEscalera[l.tipo] / 2 + 0.6, a = en(l.t, l.s - h, 0), b = en(l.t, l.s + h, 0), c = en(l.t, l.s, 3); base.push(`<path d="${camino([a, b, c])}" fill="#ffd400" stroke="#1b1b19" stroke-width=".5"/>`); }
  const chapa = (p: Punto, r: number, k: number) => `<circle cx="${n0(p[0])}" cy="${n0(p[1])}" r="${r}" fill="${color(k)}" stroke="#fff" stroke-width="${r / 7}"/><text x="${n0(p[0])}" y="${n0(p[1] + r * 0.38)}" font-size="${r * (nombre(k).length > 1 ? 0.95 : 1.15)}" font-weight="700" fill="#fff" text-anchor="middle">${nombre(k)}</text>`;
  const letra = (k: number, r: number) => { const p = en(cornisas[k].t, cornisas[k].t.largo / 2, r + 2); return `<circle cx="${n0(p[0])}" cy="${n0(p[1])}" r="${r}" fill="#ffd400" stroke="#1b1b19" stroke-width="${r / 7}"/><text x="${n0(p[0])}" y="${n0(p[1] + r * 0.38)}" font-size="${r * 1.15}" font-weight="700" fill="#1b1b19" text-anchor="middle">${'ABCD'[k]}</text>`; };
  const L = 170, COL = 4, lado = ancho / COL, y1 = z0 + alto + 40;

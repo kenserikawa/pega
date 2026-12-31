@@ -569,7 +569,7 @@ function recorridoDe(e: Escalera): Paso[] {
  const metros = e.yArriba - e.yPie, { recta, lado, carriles } = EN_ESCALERA, en = (x: number, fuera: number, alto: number): Paso => ({ x, fuera, alto, t: 0 });
  const rellanos = alturasRellano(metros);
  const peldanos = e.tipo === 'vertical' ? [en(0, recta, 0), en(0, recta, metros)]
-  : rellanos.flatMap((alto, k) => { const x = k % 2 ? -lado : lado, c = carriles[k % 2]; return [en(-x, c, k ? rellanos[k - 1] : 0), en(x, c, alto)]; });
+  : rellanos.flatMap((alto, k) => { const x = k % 2 ? -lado : lado, c = carriles[k % 2]; return [en(-x, c, k ? rellanos[k - 1] : 0), en(x, c, alto), ...(k === rellanos.length - 1 ? [en(x, 0, alto)] : [])]; }); // del último se sale de frente al tejado, sin cruzar el hueco
  const largos = peldanos.slice(1).map((q, k) => Math.hypot(q.x - peldanos[k].x, q.fuera - peldanos[k].fuera, q.alto - peldanos[k].alto)), total = largos.reduce((a, b) => a + b);
  const dura = metros / V.sube, r = [en(0, PIE_ESCALERA, 0), ...peldanos, { ...en(0, -PIE_ESCALERA, metros), t: dura }];
  let va = 0;

@@ -1900,7 +1900,7 @@ export class Escena {
  private hacerDeCebo(dt: number) {
   const x = this.patrulla, yo = this.jugador.p;
   const puedo = !!this.alPedirPoli && !this.abajo && !!this.creacion?.entra && !this.atropello && !this.reaparicion && (!x || x.libreDelTodo);
-  const pide = this.cebo.avanzar(dt, puedo, () => quienMeVe(yo, this.vistos, p => this.veo(p, AJUSTES.cebo.ve), q => this.retrasoDe?.(q) ?? Infinity, q => this.cebo.vetado(q)));
+  const pide = this.cebo.avanzar(dt, puedo, () => quienMeVe(yo, this.vistos, p => this.veo(p, AJUSTES.cebo.ve), this.alto, q => this.retrasoDe?.(q) ?? Infinity, q => this.cebo.vetado(q)));
   if (pide) this.alPedirPoli!(pide.quien, pide.poli);
   if (!x) return;
   x.casa = this.cocheDe(this.deQuien);
