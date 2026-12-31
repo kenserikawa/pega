@@ -640,7 +640,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const pausa = menu && modo === 'calle' && AJUSTES.menu.paraElTiempo && !red;
   const parado = (fase === 'mapa' && AJUSTES.mapa.paraElTiempo && !red) || (fase === 'cuaderno' && AJUSTES.cuaderno.paraElTiempo && !red) || pausa || otra;
   escena.current?.congelar(parado);
-  if (parado) { sonidos.current?.traqueteo(0); sonidos.current?.sirena(0); } // sin fotogramas, nadie más lo cortaría
+  if (parado) { sonidos.current?.traqueteo(0); sonidos.current?.sirena(0); sonidos.current?.rotor(0); } // sin fotogramas, nadie más lo cortaría
   escena.current?.sentarse(fase === 'cuaderno');
   callar.current = pausa || otra;
   sonidos.current?.alVer();
@@ -1047,6 +1047,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (s.includes('pillado')) setFase('nada');
   if (s.includes('atrapado')) setFase('nada');
   if (s.includes('aviso') && x.motos) notaUnaVez('motos', '¡Vienen en moto! No saltan las rejas con ella.');
+  const heli = x.helicoptero && x.helicoptero.fase !== 'se-va' ? x.helicoptero : null;
+  if (heli?.fase === 'viene') notaUnaVez('helicoptero', 'El helicóptero te va a cortar la escalera: baja colgándote de la fachada.');
   if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
   if (x.fase !== 'calma') perseguidas.current.paso(x, [...pendientesActual.current.lista.map(p => p.id), ...(pintando.current ? [pintando.current.intento] : [])]);
   const c = castigo.current!, peligro = x.fase !== 'calma';
@@ -1056,10 +1058,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (s.includes('pillado') && x.vigilada) c.vigilar(x.vigilada.p, x.vigilada.cuenta, x.vigilada.radio);
   if (!PATRULLA_YA && !peligro && (quedaban.current === null || Math.abs(quedaban.current - x.quedan) >= 1)) { quedaban.current = x.quedan; c.esperar(x.quedan); }
   const p = e.calleActual.p, lejos = (q: readonly [number, number]) => Math.hypot(q[0] - p[0], q[1] - p[1]);
-  const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? x.coche?.p ?? x.origen;
+  const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? heli?.p ?? x.coche?.p ?? x.origen;
   const nueva: Alerta | null = x.fase !== 'calma' && viene ? {
    segundos: x.fase === 'aviso' ? Math.max(1, Math.ceil(x.cuenta)) : null, cerca: Math.round(x.cerca ?? 0), perdido: Math.round(x.perdido * 20) / 20,
-   flecha: flechaA(viene), detenido: x.fase === 'detenido', secreta: x.secreta, uno: x.agentes.length === 1,
+   flecha: flechaA(viene), detenido: x.fase === 'detenido', secreta: x.secreta, uno: x.agentes.length === 1, helicoptero: !!heli,
   } : null;
   setAlerta(a => (JSON.stringify(a) === JSON.stringify(nueva) ? a : nueva));
   setVigilada(x.vigilada && lejos(x.vigilada.p) <= (x.vigilada.radio ?? AJUSTES.radioVigilada) ? Math.ceil(x.vigilada.cuenta) : 0);

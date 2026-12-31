@@ -54,9 +54,9 @@ export function Crear({ numeros, color, grosor, alColor, alBoquilla, alSalir, ho
 
 /**
  * `segundos`: lo que falta para que se bajen (null, ya corren). `cerca`: metros al policía más próximo. `perdido`: de 0 (te
- * ven) a 1 (se rinden). `flecha`: por dónde vienen, en pantalla. `detenido`: te han cogido. `secreta`: es uno solo, de paisano. `uno`: es uno solo.
+ * ven) a 1 (se rinden). `flecha`: por dónde vienen, en pantalla. `detenido`: te han cogido. `secreta`: es uno solo, de paisano. `uno`: es uno solo. `helicoptero`: vienen, o te siguen, en él.
  */
-export type Alerta = { segundos: number | null; cerca: number; perdido: number; flecha: number; detenido: boolean; secreta: boolean; uno: boolean };
+export type Alerta = { segundos: number | null; cerca: number; perdido: number; flecha: number; detenido: boolean; secreta: boolean; uno: boolean; helicoptero: boolean };
 
 export function AvisoPatrulla({ alerta: a }: { alerta: Alerta }) {
  if (a.detenido) return <div className="calle-alerta" role="status">Te han cogido</div>;
@@ -65,8 +65,8 @@ export function AvisoPatrulla({ alerta: a }: { alerta: Alerta }) {
   <div className={corren && !perdido ? 'calle-borde calle-borde-ven' : 'calle-borde'} aria-hidden="true" />
   <div className="calle-alerta">
    {/* Para el lector de pantalla, sin repetirlo cada segundo. */}
-   <span className="calle-oculto" role="status">{!corren ? 'Viene la patrulla.' : perdido ? 'Te han perdido de vista.' : a.secreta ? '¡Corre! Un policía secreta te persigue.' : a.uno ? '¡Corre! Un policía te persigue.' : '¡Corre! Dos policías te persiguen.'}</span>
-   <span aria-hidden="true"><span className="calle-flecha" style={{ transform: `rotate(${a.flecha}rad)` }}>↑</span> {!corren ? `Patrulla en ${a.segundos} s` : perdido ? 'Te buscan: que no te vean' : `¡Corre! A ${a.cerca} m`}</span>
+   <span className="calle-oculto" role="status">{!corren ? (a.helicoptero ? 'Viene un helicóptero.' : 'Viene la patrulla.') : perdido ? 'Te han perdido de vista.' : a.secreta ? '¡Corre! Un policía secreta te persigue.' : a.helicoptero ? (a.uno ? '¡Corre! Te persiguen un policía y un helicóptero.' : '¡Corre! Te sigue un helicóptero.') : a.uno ? '¡Corre! Un policía te persigue.' : '¡Corre! Dos policías te persiguen.'}</span>
+   <span aria-hidden="true"><span className="calle-flecha" style={{ transform: `rotate(${a.flecha}rad)` }}>↑</span> {!corren ? `${a.helicoptero ? 'Helicóptero' : 'Patrulla'} en ${a.segundos} s` : perdido ? 'Te buscan: que no te vean' : `¡Corre! A ${a.cerca} m`}</span>
    {corren && <span className="calle-viendo" aria-hidden="true"><span style={{ transform: `scaleX(${a.perdido})` }} /></span>}
   </div>
  </>;

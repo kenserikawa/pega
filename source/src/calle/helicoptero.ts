@@ -1,7 +1,7 @@
 // El helicóptero del calor 4: cuándo sale, por dónde viene, dónde baja su policía y qué escalera corta. Cuentas puras, sin escena.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import type { Mundo } from './mundo.ts';
+import { alturaPiso, edificioBajo, libre, type Mundo } from './mundo.ts';
 import { MARGEN, susTramos } from './pared.ts';
 import { anclajeAMano, enTramo, type Escalera, escalerasA, islaEn, PIE_ESCALERA } from './vertical.ts';
 
@@ -37,9 +37,29 @@ function hacia(a: Punto, b: Punto, metros: number): Punto {
  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 }
 
-/** Sale por el lado de la escalera por la que subiste; si no se sabe cuál fue, corta la más cercana de las que llegan hasta ti. */
+/** La escalera que toca cortar: la que subiste, si llega a donde estás; si no, la más cercana de las que llegan. null: ninguna. */
+export function cualCorta(m: Mundo, blanco: Punto, yBlanco: number, subio: Escalera | null): Escalera | null {
+ const l = escalerasA(m, blanco, yBlanco);
+ return subio && l.includes(subio) ? subio : l.sort((a, b) => lejosDe(a.arriba, blanco) - lejosDe(b.arriba, blanco))[0] ?? null;
+}
+
+/** El sitio libre del tejado más cercano a lo alto de la escalera `e` que quede apartado de quien está en `p`: no se le baja encima. null: no lo hay. */
+export function dondeBaja(m: Mundo, e: Escalera, p: Punto): Punto | null {
+ const vale = (q: Punto) => lejosDe(q, p) >= H.aparte && !!edificioBajo(m, q, e.yArriba) && libre(m, q, true, e.yArriba) && Math.abs(alturaPiso(m, q, e.yArriba) - e.yArriba) <= AJUSTES.vertical.apoyo;
+ if (vale(e.arriba)) return e.arriba;
+ for (let r = CADA; r <= H.cerca; r += CADA) for (let k = 0, n = Math.ceil((2 * Math.PI * r) / CADA); k < n; k++) {
+  const q: Punto = [e.arriba[0] + Math.sin((k / n) * 2 * Math.PI) * r, e.arriba[1] + Math.cos((k / n) * 2 * Math.PI) * r];
+  if (vale(q)) return q;
+ }
+ return null;
+}
+
+/** Quitado de golpe: suelta la escalera. Quien lo tenga, que lo deje en null. */
+export function retirar(h: Helicoptero | null): null { if (h?.corta) h.corta.cortada = false; return null; }
+
+/** Sale por el lado de la escalera que corta. */
 export function llamar(m: Mundo, blanco: Punto, yBlanco: number, subio: Escalera | null): Helicoptero {
- const corta = subio ?? escalerasA(m, blanco, yBlanco).sort((a, b) => lejosDe(a.arriba, blanco) - lejosDe(b.arriba, blanco))[0] ?? null;
+ const corta = cualCorta(m, blanco, yBlanco, subio);
  const de = corta?.pie ?? blanco, d = lejosDe(de, blanco), u: Punto = d > 0.01 ? [(de[0] - blanco[0]) / d, (de[1] - blanco[1]) / d] : [1, 0];
  return { fase: 'viene', p: [blanco[0] + u[0] * H.lejos, blanco[1] + u[1] * H.lejos], y: yBlanco + H.alto, cuenta: AJUSTES.aviso, corta };
 }
@@ -51,7 +71,7 @@ export function llamar(m: Mundo, blanco: Punto, yBlanco: number, subio: Escalera
 export function pasoHelicoptero(h: Helicoptero, blanco: Punto, yBlanco: number, dt: number, sigue: boolean): { h: Helicoptero | null; baja: Punto | null } {
  const y = Math.max(h.y, yBlanco + H.alto);
  if (!sigue || h.fase === 'se-va') {
-  if (h.corta) h.corta.cortada = false;
+  retirar(h);
   const cuenta = (h.fase === 'se-va' ? h.cuenta : AJUSTES.aviso) - dt;
   if (cuenta <= 1e-9) return { h: null, baja: null };
   // Recto, alejándose de donde estás.

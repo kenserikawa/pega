@@ -407,18 +407,30 @@ function vuelo(m: Mundo, p: Punto, y: number, u: Punto, salta: boolean): { p: Pu
   antes = h;
  }
 }
-/** ¿Se baja vivo del tejado o del alero en el que están esos pies? Por una escalera, por la cuerda o dejándose caer, ahí o en otro al que se llegue andando, trepando o cayendo. A trozos: la primera vez puede costar segundos. */
-function* pasosArriba(m: Mundo, p: Punto, y: number): Generator<void, boolean> {
- if (escalerasA(m, p, y).length) return true;
- let sabe = arribaSabidas.get(m);
+/**
+ * ¿Se baja vivo del tejado o del alero en el que están esos pies? Por una escalera, por la cuerda o dejándose caer, ahí o en otro al que se llegue andando, trepando o cayendo. A trozos: la primera vez puede costar segundos.
+ * `soloCuerda`: si se llega andando y trepando, sin caer, a un borde del que colgarse; las escaleras no cuentan.
+ */
+export function* pasosArriba(m: Mundo, p: Punto, y: number, soloCuerda = false): Generator<void, boolean> {
+ const porEscalera = (q: Punto, h: number) => !soloCuerda && escalerasA(m, q, h).length > 0;
+ if (porEscalera(p, y)) return true;
+ // Lo de la cuerda no se guarda: se mira una vez por persecución.
+ let sabe = soloCuerda ? new Map<string, boolean>() : arribaSabidas.get(m);
  if (!sabe) arribaSabidas.set(m, sabe = new Map());
  const llave = (q: Punto, h: number) => `${Math.round(q[0] / CUADRO)},${Math.round(q[1] / CUADRO)},${Math.round(h)}`;
  const ya = sabe.get(llave(p, y));
  if (ya !== undefined) return ya;
  const vistos = new Map([[llave(p, y), { p, y }]]), va = (q: Punto, h: number) => { const k = llave(q, h); if (!vistos.has(k)) vistos.set(k, { p: q, y: h }); };
+ // La cuerda se ata en un borde: lo primero, hasta donde se llega en línea recta. Casi siempre basta, y no hay que mirar el tejado entero.
+ if (soloCuerda) for (const u of VUELTA) {
+  let q = p;
+  for (let d = CUADRO; ; d += CUADRO) { const o: Punto = [p[0] + u[0] * d, p[1] + u[1] * d]; if (!libre(m, o, true, y) || Math.abs(alturaPiso(m, o, y) - y) > V.apoyo) break; q = o; }
+  va(q, y);
+  yield;
+ }
  let sale = false;
  for (const x of vistos.values()) {
-  if (sabe.get(llave(x.p, x.y)) || escalerasA(m, x.p, x.y).length) { sale = true; break; }
+  if (sabe.get(llave(x.p, x.y)) || porEscalera(x.p, x.y)) { sale = true; break; }
   // Por un alero, a lo largo: es más estrecho que un paso.
   const t = aleroBajo(m, x.p, x.y)?.alero.tramo, largo: Punto[] = t ? [1, -1].map(k => [((t.b[0] - t.a[0]) / t.largo) * k, ((t.b[1] - t.a[1]) / t.largo) * k]) : [];
   const hacia = (u: Punto): boolean => {
@@ -430,6 +442,7 @@ function* pasosArriba(m: Mundo, p: Punto, y: number): Generator<void, boolean> {
    const rumbo = Math.atan2(u[0], u[1]), b = bordeDelante(m, x.p, x.y, rumbo);
    if (b) va(b.a, alturaPiso(m, b.a, Infinity));
    if (anclajeAMano(m, x.p, x.y, rumbo)) return true;
+   if (soloCuerda) return false;
    // Cayendo, donde quepa el cuerpo al otro lado del borde.
    for (const d of [CUADRO, 2 * CUADRO, 3 * CUADRO]) {
     const o = en(d), alto = alturaPiso(m, o, x.y);

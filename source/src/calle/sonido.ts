@@ -36,6 +36,7 @@ export class Sonidos implements Altavoz {
  private ruido: AudioBuffer | null = null;
  private spray: { fuente: AudioBufferSourceNode; filtro: BiquadFilterNode; gana: GainNode } | null = null;
  private tren: Sonidos['spray'] = null;
+ private aspas: { fuente: AudioBufferSourceNode; pulso: OscillatorNode; gana: GainNode } | null = null;
  private rocia = 0;
  /** Por cuánto se multiplica lo que suena en `sonar`. */
  private sube = 1;
@@ -96,7 +97,7 @@ export class Sonidos implements Altavoz {
   const c = this.ctx;
   if (!c) return;
   if (this.enDiferido) return;
-  if (this.oculta() || this.callado) { this.cortar(); this.pararTren(); this.sirena(0); if (this.callado) this.callarVoz(); if (c.state === 'running') void c.suspend(); } else if (c.state === 'suspended') void c.resume();
+  if (this.oculta() || this.callado) { this.cortar(); this.pararTren(); this.pararRotor(); this.sirena(0); if (this.callado) this.callarVoz(); if (c.state === 'running') void c.suspend(); } else if (c.state === 'suspended') void c.resume();
  }
 
  /** Pone o quita el silencio, y lo recuerda. */
@@ -245,6 +246,33 @@ export class Sonidos implements Altavoz {
   s.fuente.stop(t + 0.4);
  }
 
+ /** El rotor del helicóptero, de 0 (nada) a 1: ruido grave que sube y baja con cada pala. Se puede llamar en cada fotograma. */
+ rotor(fuerza: number): void {
+  if (fuerza < 0.01 || !this.suena) { this.pararRotor(); return; }
+  const c = this.ctx!, t = c.currentTime, R = E.rotor;
+  if (!this.aspas) {
+   const fuente = c.createBufferSource(), filtro = c.createBiquadFilter(), corte = c.createGain(), pulso = c.createOscillator(), hondo = c.createGain(), gana = c.createGain();
+   fuente.buffer = this.ruido; fuente.loop = true;
+   filtro.type = 'lowpass'; filtro.frequency.value = R.hz; filtro.Q.value = 0.9;
+   pulso.type = 'sawtooth'; pulso.frequency.value = R.palas;
+   corte.gain.value = 0.5; hondo.gain.value = 0.45;
+   gana.gain.setValueAtTime(0.0001, t);
+   pulso.connect(hondo).connect(corte.gain);
+   fuente.connect(filtro).connect(corte).connect(gana).connect(this.salida!);
+   fuente.start(t); pulso.start(t);
+   this.aspas = { fuente, pulso, gana };
+  }
+  this.aspas.gana.gain.setTargetAtTime(R.volumen * fuerza, t, 0.12);
+ }
+ private pararRotor(): void {
+  const s = this.aspas;
+  this.aspas = null;
+  if (!s || !this.ctx) return;
+  const t = this.ctx.currentTime;
+  s.gana.gain.cancelScheduledValues(t); s.gana.gain.setTargetAtTime(0, t, 0.08);
+  s.fuente.stop(t + 0.5); s.pulso.stop(t + 0.5);
+ }
+
  /** Se suelta: el siseo se apaga en un momento, sin chasquido. */
  private cortar(): void {
   const s = this.spray;
@@ -300,5 +328,5 @@ export class Sonidos implements Altavoz {
   this.ulula.gana.gain.setTargetAtTime(E.volumen.sirena * fuerza, this.ctx!.currentTime, 0.15);
  }
 
- destruir(): void { this.cortar(); this.pararTren(); this.sirena(0); this.callarVoz(); void this.ctx?.close(); this.ctx = null; }
+ destruir(): void { this.cortar(); this.pararTren(); this.pararRotor(); this.sirena(0); this.callarVoz(); void this.ctx?.close(); this.ctx = null; }
 }

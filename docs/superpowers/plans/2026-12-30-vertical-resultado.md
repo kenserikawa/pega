@@ -86,6 +86,31 @@ Con `--calor 0`, `quieto` y `huir` salen iguales byte a byte (`cmp`) que las de 
 
 Sonido (`herramientas/mezcla.mjs`): la radio de la policía, sintetizada, −33,8 LUFS al lado (la sirena a 5 m, −33,5). La sirena a 60 m pasa de −43,7 a −37,6 con calor 4.
 
+## Etapa 4 · El helicóptero (tarea 16)
+
+Con calor 4 y tú en una azotea con salida en rapel, vienen en helicóptero en vez de en coche: aviso de 4 s, uno de los dos policías baja por una cuerda junto a la escalera y la corta, y el otro se queda alumbrando. Si el foco te da, te ven. Con calor 0, `quieto` y `huir` siguen iguales byte a byte (`cmp`) que las de `vertical-referencia/`.
+
+- Al empezar el aviso se confirma, a trozos y en 1 s como mucho, que desde donde estás se llega andando a un borde del que colgarse. Si no se confirma, viene el coche. Si al llegar ya no estás en alto, se va y viene el coche con otros 4 s de aviso.
+- **Para que se le pueda perder, solo se mueve mientras te ven, y a 4 m/s** (`helicoptero.sigue`; antes 10). Yendo siempre a lo último que sabía de ti, en cinco de las ocho escaleras no se le perdía en ningún sitio.
+- Los 30 s de tope (`policia.maximo`) valen también con él.
+
+Sitios de la calle donde se les pierde de vista, con la patrulla real: un jugador que reacciona en 1 s, baja en rapel por la cuerda más segura y corre a cada punto de una cuadrícula de 8 m, a 70 m andando como mucho. «Solo él»: sin contar al policía que baja. No usa latas ni soportales.
+
+| Escalera | Puntos | Se les pierde (los dos) | Solo él | Te coge el policía |
+|---|---|---|---|---|
+| 1 | 87 | 50 | 54 | 0 |
+| 2 | 38 | 32 | 35 | 0 |
+| 3 | 35 | 2 | 1 | 17 |
+| 4 | 79 | 31 | 79 | 0 |
+| 5 | 62 | 54 | 62 | 0 |
+| 6 | 79 | 40 | 79 | 0 |
+| 7 | 67 | 29 | 29 | 20 |
+| 8 | 115 | 35 | 30 | 64 |
+
+En el resto de puntos se llega a los 30 s. La 3 es la difícil: a 70 m hay un solo sitio. Hasta 130 m, con cuadrícula de 6 m, 45 de 163 (43 de 181 sin contar al policía).
+
+Sonido: el rotor, sintetizado, −34,8 LUFS con él encima (la sirena a 5 m, −33,5) y −53,0 a 100 m.
+
 ## Pendiente de borrar antes de unir
 
 - `?pintar=1` (`PINTAR_YA` y su `useEffect` en `source/src/calle/VistaCalle.tsx`): la primera vez que se para colgado en un nivel, abre sola la zona de pintar, y deja la escena en `window.estrato`. Es solo para las capturas y las pruebas de la tarea 12.

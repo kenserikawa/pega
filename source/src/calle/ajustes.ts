@@ -128,7 +128,7 @@ export const AJUSTES = {
   */
  efectos: {
   volumen: { 'cuerpo-a': 1, 'cuerpo-b': 1, seco: 0.5, 'esquinazo-a': 0.6, 'esquinazo-b': 0.6, ohno: 0.65, llamada: 0.28, sirena: 0.4, 'porra-a': 0.6, 'porra-b': 0.6, secreta: 0.42, privado: 0.55 },
-  minimo: 0.5, roce: 0.3, choca: 2, mitad: 30, lejos: 0.3, vuelta: 4.001, conCalor: [1, 1, 1.6, 2, 2.5], radio: { desde: 2, cada: [5, 9] as [number, number], mitad: 18, minimo: 0.12 }, aVeces: 0.5, cadaLlamada: 90, cadaPrivado: 20,
+  minimo: 0.5, roce: 0.3, choca: 2, mitad: 30, lejos: 0.3, vuelta: 4.001, conCalor: [1, 1, 1.6, 2, 2.5], radio: { desde: 2, cada: [5, 9] as [number, number], mitad: 18, minimo: 0.12 }, rotor: { mitad: 32, volumen: 0.9, hz: 420, palas: 13 }, aVeces: 0.5, cadaLlamada: 90, cadaPrivado: 20,
  },
  /**
   * Las latas que se tiran a la gente y a los policías que te persiguen a pie: llevas `lleva` por persecución, más las que cojas por la calle, hasta las que `caben` en la mochila; llegan a `alcance` metros a `velocidad` m/s,
@@ -237,8 +237,11 @@ export const AJUSTES = {
    { espera: 0.45, vista: 65, sinVerte: 8, motos: 0.45, vigilada: 100 },
   ],
  },
- /** El helicóptero del calor 4, en metros: sale a `lejos` y llega en `aviso` segundos, a `alto` sobre tus pies; encima, te sigue a `sigue` m/s. Al acabar la persecución se aleja igual que llegó. */
- helicoptero: { lejos: 150, alto: 18, sigue: 10 },
+ /**
+  * El helicóptero del calor 4, en metros: sale a `lejos` y llega en `aviso` segundos, a `alto` sobre tus pies; encima, va a `sigue` m/s hacia lo último que saben de ti y te alumbra hasta a `vista`. Al acabar la persecución se aleja igual que llegó.
+  * Su policía baja por la cuerda a `baja` m/s, a `aparte` de ti como poco y a `cerca` de la escalera como mucho. `busca`: los segundos del aviso en los que hay que confirmar que tienes salida; si no, vienen por la calle.
+  */
+ helicoptero: { lejos: 150, alto: 18, sigue: 4, vista: 60, baja: 3, aparte: 2, cerca: 8, busca: 1 },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
  radioVigilada: 60,

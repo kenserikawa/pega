@@ -9,6 +9,8 @@ export const MESA = TINTA, CANTO = '#9fb2ee', SOMBRA_MESA = '#17308a';
 export const PRIVADO = CANTO;
 /** Lo que informa del juego (dónde se pinta, quién te ha visto), con su borde oscuro para que se lea sobre las paredes claras. */
 export const AMARILLO = '#ffd23f', NEGRO = '#16151c';
+/** La policía te ve. */
+export const ROJO = '#d3122c';
 /** El cristal de ventanas y escaparates: oscuro, con un poco de cielo reflejado. */
 export const CRISTAL = '#18234f', CIELO = '#5d74c4';
 /** Los botes de spray, para «Pintar», el cuaderno y la firma. */

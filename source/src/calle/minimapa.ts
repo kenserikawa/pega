@@ -4,7 +4,7 @@ import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
 import { CREWS, type Crew, crewActiva, inicial } from '../comun/crews.ts';
 import { type Clase, esPatinete } from './vehiculos.ts';
-import { AMARILLO, BLANCO, CALZADA, CANTO, NEGRO, PRIVADO, SOMBRA, TINTA } from './paleta.ts';
+import { AMARILLO, BLANCO, CALZADA, CANTO, NEGRO, PRIVADO, ROJO, SOMBRA, TINTA } from './paleta.ts';
 import { apunto } from './pendientes.ts';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
@@ -13,7 +13,7 @@ export const ALCANCE = 75;
 const SOBRA = 45;       // m de plano ya pintado alrededor: hasta andarlos no se vuelve a pintar
 const LEJOS = 35;       // más lejos de cualquier eje que esto, no se dice ninguna calle
 const CAMBIO = 3;       // m que otra calle tiene que estar más cerca para cambiar el nombre: en los cruces no baila
-const ROJO = '#d3122c', AZUL = '#1a3fd6';
+const AZUL = '#1a3fd6';
 
 /** Una comisaría o un hospital. */
 export type EnSuSitio = { p: Punto; tipo: TipoSede };

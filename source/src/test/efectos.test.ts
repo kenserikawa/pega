@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { type Altavoz, Efectos, fuerzaDe, lejosSirena, type Muestra, MUESTRAS, sirenaA } from '../calle/efectos.ts';
+import { type Altavoz, Efectos, fuerzaDe, lejosRotor, lejosSirena, type Muestra, MUESTRAS, sirenaA } from '../calle/efectos.ts';
 import { crearJugador } from '../calle/fisica.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
@@ -13,7 +13,7 @@ import { zonaReal } from './zonaReal.ts';
 const E = AJUSTES.efectos;
 function escucha(azar = 0) {
  const oido: [Muestra | 'calla', number][] = [], reloj = { t: 100 }, radios: [string, number][] = [];
- const a: Altavoz & { ulula: number } = { ulula: 0, efecto: (m, f) => void oido.push([m, f]), voz: m => void oido.push([m, 1]), callarVoz: () => void oido.push(['calla', 0]), sirena: f => { a.ulula = f; }, sonar: (s, f) => void radios.push([s, f]) };
+ const a: Altavoz & { ulula: number; aspas: number } = { ulula: 0, aspas: 0, rotor: f => { a.aspas = f; }, efecto: (m, f) => void oido.push([m, f]), voz: m => void oido.push([m, 1]), callarVoz: () => void oido.push(['calla', 0]), sirena: f => { a.ulula = f; }, sonar: (s, f) => void radios.push([s, f]) };
  return { oido, radios, reloj, a, fx: new Efectos(() => a, () => azar, () => reloj.t), que: () => oido.map(x => x[0]) };
 }
 
@@ -82,6 +82,32 @@ test('la sirena va con quien viene sobre ruedas y se calla en cuanto se bajan', 
  const x = escucha();
  x.fx.sirena(10); assert.ok(x.a.ulula > 0);
  x.fx.sirena(null); assert.equal(x.a.ulula, 0);
+});
+
+test('el rotor: más fuerte cuanto más cerca, y nada si no hay helicóptero', () => {
+ const x = escucha(), h = (d: number) => ({ helicoptero: { p: [d, 0] as const, y: 30 } });
+ assert.equal(lejosRotor(undefined, [0, 0], 0), null);
+ assert.equal(lejosRotor({ helicoptero: null }, [0, 0], 0), null);
+ assert.equal(lejosRotor(h(40), [0, 0], 0), 50);
+ x.fx.rotor(20); const cerca = x.a.aspas;
+ x.fx.rotor(150); assert.ok(x.a.aspas > 0 && x.a.aspas < cerca && cerca <= 1);
+ x.fx.rotor(null); assert.equal(x.a.aspas, 0);
+});
+
+test('el rotor suena con un solo juego de nodos, y al irse, al silenciar, al ocultar o al destruir no queda ninguno', () => {
+ let oculta = false;
+ const vivos = new Set<object>();
+ const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+ const nodo = () => { const n = { connect: (y: unknown) => y, gain: param(), frequency: param(), Q: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), start() { vivos.add(n); }, stop() { vivos.delete(n); } }; return n; };
+ const ctx = { state: 'running', sampleRate: 100, currentTime: 0, destination: {}, createGain: nodo, createDynamicsCompressor: nodo, createBiquadFilter: nodo, createOscillator: nodo, createBufferSource: nodo, createBuffer: () => ({ getChannelData: () => new Float32Array(100) }), suspend: async () => {}, resume: async () => {}, close: async () => {} };
+ const s = new Sonidos({ crear: () => ctx as unknown as AudioContext, almacen: null, oculta: () => oculta, traer: async () => { throw new Error('404'); } });
+ s.rotor(1); assert.equal(vivos.size, 0, 'antes del primer toque, nada');
+ s.despertar();
+ const suena = () => { for (let k = 0; k < 5; k++) s.rotor(0.5); assert.equal(vivos.size, 2, 'el ruido y su pulso'); };
+ suena(); s.rotor(0); assert.equal(vivos.size, 0, 'al irse');
+ suena(); oculta = true; s.alVer(); assert.equal(vivos.size, 0, 'pestaña oculta'); s.rotor(1); assert.equal(vivos.size, 0); oculta = false; s.alVer();
+ suena(); s.silenciar(true); assert.equal(vivos.size, 0, 'en silencio'); s.rotor(1); assert.equal(vivos.size, 0); s.silenciar(false);
+ suena(); s.destruir(); assert.equal(vivos.size, 0, 'al destruir');
 });
 
 test('con calor, la sirena se oye desde más lejos; con 0 y 1, como siempre', () => {
