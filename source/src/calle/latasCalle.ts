@@ -9,8 +9,8 @@ import { AMARILLO, NEGRO } from './paleta.ts';
 
 const { latasCalle: C, latas: { caben: CABEN } } = AJUSTES;
 
-/** Lo que pasa al coger una lata llevando `latas`: una más o, si no cabe, se cae una. */
-export const alLlegar = (latas: number): { latas: number; cae: boolean } => (latas < CABEN ? { latas: latas + 1, cae: false } : { latas, cae: true });
+/** Lo que pasa al coger una lata llevando `latas` de las `caben`: una más o, si no cabe, se cae una. */
+export const alLlegar = (latas: number, caben: number = CABEN): { latas: number; cae: boolean } => (latas < caben ? { latas: latas + 1, cae: false } : { latas, cae: true });
 
 /** `cae`: aún por el aire o rodando. `tumbada`: las que se han caído; las otras están de pie. `suelta`: ya se puede coger. `giro`, lo que ha rodado (rad). */
 export type LataSuelta = { id: number; p: Punto; y: number; rumbo: number; cae: boolean; tumbada: boolean; suelta: boolean; v: Punto; vy: number; botes: number; giro: number };
@@ -26,31 +26,33 @@ export class LatasCalle {
  alSuelo: (() => void) | null = null;
  private m: Mundo;
  private azar: () => number;
+ private c: typeof C;
  private falta = 0;
  private serie = 0;
 
- constructor(m: Mundo, azar: () => number) { this.m = m; this.azar = azar; }
+ /** `c`: cuántas, dónde y cada cuánto; sin decirlo, las latas. */
+ constructor(m: Mundo, azar: () => number, c: typeof C = C) { this.m = m; this.azar = azar; this.c = c; }
 
  /** Un fotograma. `coge`: si puede cogerlas (de pie y con las manos libres). `seVe`: si se vería aparecer una en p. Devuelve cuántas ha cogido. */
  avanzar(dt: number, yo: Punto, coge: boolean, seVe: (p: Punto) => boolean): number {
   let cogidas = 0;
   this.latas = this.latas.filter(l => {
    const d = lejos(l.p, yo);
-   if (d > C.seVa) return false;
+   if (d > this.c.seVa) return false;
    if (l.cae) { this.caida(l, dt); return true; }
-   if (!l.suelta) { l.suelta = d > C.aparta; return true; }
-   if (!coge || cogidas || d > C.alcance || Math.abs(l.y - alturaSuelo(this.m, yo)) > 1) return true;
+   if (!l.suelta) { l.suelta = d > this.c.aparta; return true; }
+   if (!coge || cogidas || d > this.c.alcance || Math.abs(l.y - alturaSuelo(this.m, yo)) > 1) return true;
    cogidas++;
    return false;
   });
   this.falta -= dt;
-  if (this.falta <= 0) { this.falta = C.cada; if (this.latas.filter(l => !l.tumbada).length < C.aLaVez && this.latas.length < C.maximo) this.nacer(yo, seVe); }
+  if (this.falta <= 0) { this.falta = this.c.cada; if (this.latas.filter(l => !l.tumbada).length < this.c.aLaVez && this.latas.length < this.c.maximo) this.nacer(yo, seVe); }
   return cogidas;
  }
 
  /** Una que no cabe: sale por detrás del que está en `p` mirando a `rumbo`. Con `quieto` («reducir movimiento») está ya en el suelo. */
  caer(p: Punto, rumbo: number, quieto: boolean): void {
-  if (this.latas.length >= C.maximo) this.latas.splice(this.latas.findIndex(l => l.tumbada), 1); // la que lleva más tiempo caída
+  if (this.latas.length >= this.c.maximo) this.latas.splice(this.latas.findIndex(l => l.tumbada), 1); // la que lleva más tiempo caída
   // Hacia atrás y hacia un lado: la cámara va justo detrás.
   const x = this.azar() - 0.5, a = rumbo + Math.PI + (x < 0 ? -1 : 1) * (0.7 + Math.abs(x)), atras: Punto = [Math.sin(rumbo + Math.PI), Math.cos(rumbo + Math.PI)];
   const q = moverCuerpo(this.m, p, [atras[0] * (quieto ? 2 : 1) * ESPALDA, atras[1] * (quieto ? 2 : 1) * ESPALDA]), suelo = alturaSuelo(this.m, q);
@@ -61,7 +63,7 @@ export class LatasCalle {
   const antes = l.p;
   l.p = moverCuerpo(this.m, l.p, [l.v[0] * dt, l.v[1] * dt]);
   const suelo = alturaSuelo(this.m, l.p), v = Math.hypot(...l.v);
-  l.giro += lejos(antes, l.p) / (RADIO_LATA * C.tamano);
+  l.giro += lejos(antes, l.p) / (RADIO_LATA * this.c.tamano);
   if (l.botes < 3) {
    l.vy -= GRAVEDAD * dt; l.y += l.vy * dt;
    if (l.y > suelo) return;
@@ -78,9 +80,9 @@ export class LatasCalle {
 
  private nacer(yo: Punto, seVe: (p: Punto) => boolean): void {
   for (let k = 0; k < 4; k++) {
-   const a = this.azar() * 2 * Math.PI, d = C.cerca + 3 + this.azar() * (C.lejos - C.cerca - 6);
+   const a = this.azar() * 2 * Math.PI, d = this.c.cerca + 3 + this.azar() * (this.c.lejos - this.c.cerca - 6);
    const q: Punto | undefined = puntosDeAcera(this.m, [yo[0] + Math.sin(a) * d, yo[1] + Math.cos(a) * d], 3).next().value;
-   if (!q || !libre(this.m, q) || lejos(q, yo) < C.cerca || lejos(q, yo) > C.lejos || seVe(q) || this.latas.some(l => lejos(l.p, q) < C.entre)) continue;
+   if (!q || !libre(this.m, q) || lejos(q, yo) < this.c.cerca || lejos(q, yo) > this.c.lejos || seVe(q) || this.latas.some(l => lejos(l.p, q) < this.c.entre)) continue;
    this.poner(q);
    return;
   }
@@ -105,22 +107,32 @@ export class LatasCalle {
  vaciar(): void { this.latas = []; this.falta = 0; }
 }
 
-const q = new THREE.Quaternion(), giro = new THREE.Euler(), donde = new THREE.Vector3(), escala = new THREE.Vector3().setScalar(C.tamano), matriz = new THREE.Matrix4(), centro = new THREE.Matrix4().makeTranslation(0, -ALTO_LATA / 2, 0);
+const q = new THREE.Quaternion(), giro = new THREE.Euler(), donde = new THREE.Vector3(), escala = new THREE.Vector3(), matriz = new THREE.Matrix4(), centro = new THREE.Matrix4();
 
 /** Todas en una sola malla. En amarillo y negro, como todo lo que se puede coger o usar. */
 export class DibujoLatas {
  readonly malla: THREE.InstancedMesh;
- constructor(cosas: THREE.Material) {
-  this.malla = new THREE.InstancedMesh(formaLata(AMARILLO, NEGRO), cosas, C.maximo);
+ private c: typeof C;
+ private alto: number;
+ private radio: number;
+ /** `forma`: con el culo en el origen; sin ella, la lata. `c`: los ajustes de las que se dibujan. */
+ constructor(cosas: THREE.Material, forma?: THREE.BufferGeometry, c: typeof C = C) {
+  this.c = c;
+  forma?.computeBoundingBox();
+  this.alto = forma ? forma.boundingBox!.max.y : ALTO_LATA;
+  this.radio = forma ? forma.boundingBox!.max.x : RADIO_LATA;
+  this.malla = new THREE.InstancedMesh(forma ?? formaLata(AMARILLO, NEGRO), cosas, c.maximo);
   this.malla.name = 'latasCalle';
   this.malla.frustumCulled = false; // están repartidas: se dibujan solo las que se ven
   this.malla.count = 0; this.malla.visible = false;
  }
  poner(latas: LataSuelta[]): void {
+  const tamano = this.c.tamano;
+  escala.setScalar(tamano); centro.makeTranslation(0, -this.alto / 2, 0);
   latas.forEach((l, i) => {
    // De pie sobre el culo; caída, tumbada de través a hacia donde rueda.
    if (l.tumbada) q.setFromEuler(giro.set(l.giro, l.rumbo, Math.PI / 2, 'YXZ')); else q.setFromEuler(giro.set(0, l.rumbo, 0, 'YXZ'));
-   donde.set(l.p[0], l.y + (l.tumbada ? RADIO_LATA : ALTO_LATA / 2) * C.tamano, l.p[1]);
+   donde.set(l.p[0], l.y + (l.tumbada ? this.radio : this.alto / 2) * tamano, l.p[1]);
    this.malla.setMatrixAt(i, matriz.compose(donde, q, escala).multiply(centro));
   });
   this.malla.count = latas.length; this.malla.visible = latas.length > 0;
