@@ -57,7 +57,7 @@ import { alLlegar, DibujoLatas, LatasCalle, type LataSuelta } from './latasCalle
 import { Fijas, sitiosExtintor, sitiosValvula, type Puesto as SitioCosa } from './cosasCalle.ts';
 import { alDetenerte, avance as avanceLabor, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, gastar, hacer, huecoParaLatas, type Labor, labor, type Llevas, loLlevas, NADA, paso as pasoCargado, puedeCogerOtro, recoger } from './extintor.ts';
 import { formaBote, formaExtintor, formaValvula, MANETA } from './extintorForma.ts';
-import { avanceVisto, ManosExtintor, rumboLabor } from './manosExtintor.ts';
+import { avanceVisto, ManosExtintor, rumboLabor, SalidaLabor } from './manosExtintor.ts';
 import { DibujoPizza, Pizza } from './pizza.ts';
 import { kmh } from './velocimetro.ts';
 import { type Efectos, lejosRadio, lejosRotor, lejosSirena } from './efectos.ts';
@@ -351,7 +351,9 @@ export class Escena {
  private aCuestas: THREE.Mesh | null = null;
  /** Lo que tiene en las manos al montarlo o cargarlo, y cómo se ha puesto de perfil: lo hecho que se ve, el rumbo de la cámara al empezar y el lado. */
  private manos: ManosExtintor | null = null;
- private perfil: { k: number; camara: number; lado: 1 | -1 } = { k: 0, camara: 0, lado: 1 };
+ private perfil: { k: number; camara: number; lado: 1 | -1; pose?: PoseMuneco } = { k: 0, camara: 0, lado: 1 };
+ /** Volviendo de la postura en la que canceló. */
+ private salida: SalidaLabor | null = null;
  /** Ya se ha alejado del que dejó en el suelo, y está sobre un bote que no le cabe. */
  private lejosDelSuyo = false;
  private noCabeBote = false;
@@ -1243,6 +1245,7 @@ export class Escena {
   this.latasCalle?.vaciar();
   this.cosas?.botes.vaciar();
   if (this.labor) this.cambiarLlevas(this.llevas, null);
+  this.salida = null;
   this.pizza?.vaciar();
   this.brazo = new Brazo();
   this.muneco?.poner(poseReposo(0));
@@ -1319,11 +1322,11 @@ export class Escena {
   const cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0], tira = this.tiro;
   // Al tirar una lata el brazo va atrás por encima del hombro y sale hacia delante.
   const lanza = tira && tira.t < 0.33 ? { peso: tira.t < 0.18 ? 1 : 1 - (tira.t - 0.18) / 0.15, saca: tira.t < 0 ? suave(1 + tira.t / TOMA_IMPULSO) : Math.max(0, 1 - tira.t / 0.14), agita: 0 } : null;
-  if (this.atropello) this.avanzarAtropello(this.atropello, dt);
+  if (this.atropello) { this.salida = null; this.avanzarAtropello(this.atropello, dt); }
   else {
    if (this.cuerda) b.pose = posePintarColgado(poseColgado(b.pose, this.cuerda.r.y, suave(this.cuerda.borde)), b.pose, this.aLaPared(this.cuerda.r.tramo), this.pintaColgado);
    const subiendo = this.subida && posturaSubida(this.subida), trepa = this.trepada ?? this.escalada;
-   b.pose = this.poseDeLabor(b.pose);
+   b.pose = this.salirDeLabor(this.poseDeLabor(b.pose), dt);
    this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : trepa ? poseTrepar(b.pose, avance(trepa)) : subiendo ? poseSubida(b.pose, subiendo) : lanza ? poseLata(b.pose, lanza) : gesto ? poseLata(b.pose, gesto) : b.pose);
    this.colocarMuneco();
    this.ponerEnManos();
@@ -1360,7 +1363,7 @@ export class Escena {
   const trabaja = this.avanzarLabor(dt), ruedan = !hondo && this.avanzarLatasCalle(dt), pizza = !hondo && this.avanzarPizza(dt);
   this.decirExtintor();
   if (this.seguirBuscando()) this.alDesatascar?.();
-  return !!this.buscando || avisa || circulan || ronda || ruedan || trabaja || pizza || vigila || this.trepa || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !this.dibujoQuieto || sigue;
+  return !!this.buscando || avisa || circulan || ronda || ruedan || trabaja || !!this.salida || pizza || vigila || this.trepa || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !this.dibujoQuieto || sigue;
  }
 
  /** En un tejado o cayendo de él: a esa altura no hay coches, gente, rejas, bicis ni latas. */
@@ -1500,9 +1503,9 @@ export class Escena {
  private avanzarSentado(dt: number): boolean {
   if (this.modo !== 'calle' || !this.muneco) return false;
   this.girarCamara(dt);
-  this.muneco.poner(this.sentarle(this.pose, dt));
+  this.muneco.poner(this.sentarle(this.salirDeLabor(this.pose, dt), dt));
   this.colocarMuneco();
-  return this.seguirConCamara(dt) || !this.dibujoQuieto || !!this.giro;
+  return this.seguirConCamara(dt) || !this.dibujoQuieto || !!this.giro || !!this.salida;
  }
 
 
@@ -2455,13 +2458,23 @@ export class Escena {
   return poseLabor(quieto && k > 0 ? poseReposo(9) : p, x.que, k, this.perfil.lado); // fija del todo: ni respira
  }
 
+ /** `p`, o lo que le falte para llegar a ella tras cancelar. */
+ private salirDeLabor(p: PoseMuneco, dt: number): PoseMuneco {
+  if (this.salida) { if (this.salida.avanzar(dt)) p = this.salida.pose(p); else this.salida = null; }
+  if (this.labor) this.perfil.pose = p;
+  return p;
+ }
+
  /** Con la labor en marcha, el extintor delante y la válvula o el bote en la mano que trabaja. */
  private ponerEnManos(): void {
   if (!this.labor || !this.muneco || !this.aCuestas) return;
-  (this.manos ??= new ManosExtintor(this.muneco, this.aCuestas)).poner(this.labor.que, this.perfil.k, this.perfil.lado);
+  (this.manos ??= new ManosExtintor(this.muneco, this.aCuestas)).poner(this.labor.que, this.perfil.k, this.perfil.lado, this.pinta?.color);
  }
 
  private cambiarLlevas(l: Llevas, x: Labor | null = this.labor): void {
+  const pose = this.labor && this.perfil?.pose;
+  // Cancelada a medias (también al moverse, que la pone a cero): se levanta desde donde estaba.
+  if (pose && this.perfil.k > 0 && !(x && x.t >= this.labor!.t) && !sinMovimiento()) { this.salida = new SalidaLabor(pose, this.muneco!.grupo.rotation.y + Math.PI / 2); this.perfil.k = 0; }
   this.llevas = l; this.labor = x;
   this.ponerACuestas();
   this.alLlevas?.(l, x);
@@ -2559,7 +2572,7 @@ export class Escena {
   if (!x) return false;
   if (this.noLabora || labor(this.llevas) !== x.que) { this.cambiarLlevas(this.llevas, null); return false; }
   const r = avanzarLabor(x, dt, parado(this.jugador) && !this.moviendose);
-  if (r === 'hecho') { this.alSonido?.('asienta', 0.8, 0); this.cambiarLlevas(hacer(this.llevas, x.que), null); return false; }
+  if (r === 'hecho') { this.perfil.k = 0; this.alSonido?.('asienta', 0.8, 0); this.cambiarLlevas(hacer(this.llevas, x.que), null); return false; }
   if (r.t || x.t) this.cambiarLlevas(this.llevas, r);
   return true;
  }
@@ -2935,8 +2948,8 @@ export class Escena {
  }
 
  private colocarMuneco() {
-  const { rumbo } = this.jugador, x = this.labor && this.perfil;
-  this.muneco?.colocar(this.pies(), x ? rumboLabor(x.k, rumbo, x.camara, x.lado) : rumbo, this.caida);
+  const { rumbo } = this.jugador, x = this.labor && this.perfil, mira = x ? rumboLabor(x.k, rumbo, x.camara, x.lado) : rumbo;
+  this.muneco?.colocar(this.pies(), this.salida ? this.salida.rumbo(mira) : mira, this.caida);
   if (!this.muneco) return;
   const r = this.muneco.grupo.rotation, y = this.montado;
   if (this.montando && y) { const { delante, detras } = medidasDe(y.clase); r.z = this.montando.k * cuestaEn(y.centro, this.montando.bici.rumbo, this.alto, [delante, detras]); }

@@ -153,3 +153,52 @@ test('con una pared a su derecha se pone de perfil por la izquierda; con sitio, 
  for (const [p, lado] of [[P, 1], [junto, -1]] as const) { const { e, cuadro } = conExtintor('montar'); e.jugador.p = [...p]; e.laborar(); cuadro(); assert.equal(e.perfil.lado, lado); }
  const { e, cuadro } = conExtintor('montar'); e.camara.aspect = 0.46; e.laborar(); cuadro(); assert.equal(e.perfil.lado, -1);
 });
+
+// ---------- la pintura que cae y la salida al cancelar ----------
+
+test('cargar: el chorro solo se ve mientras vierte, crece de la boca del bote a la del extintor y se corta por arriba; al montar, nunca', () => {
+ const suelo = new THREE.Group(); suelo.add(muneco.grupo);
+ const mide = new ManosExtintor(muneco, extintor), c = mide.chorro, largos: [number, number][] = [];
+ for (let k = 0; k <= 1.0001; k += 0.005) {
+  muneco.poner(poseRecargar(poseReposo(9), k)); mide.poner('recargar', k);
+  if (c.visible) largos.push([k, c.scale.y]);
+  mide.poner('montar', k); assert.equal(c.visible, false);
+ }
+ assert.ok(largos[0][0] >= 0.4 && largos.at(-1)![0] <= 0.8 && largos.length > 70, `${largos[0]} ${largos.at(-1)} ${largos.length}`);
+ const lleno = Math.max(...largos.map(l => l[1])); assert.ok(lleno > 0.08 && largos[0][1] < lleno / 3 && largos.at(-1)![1] < lleno / 3);
+ for (const lado of [1, -1] as const) {
+  muneco.poner(poseLabor(poseReposo(9), 'recargar', 0.5, lado)); mide.poner('recargar', 0.5, lado); suelo.updateMatrixWorld(true);
+  const en = (m: THREE.Mesh, y: number) => new THREE.Vector3(0, y, 0).applyMatrix4(m.matrixWorld);
+  assert.ok(en(c, 1).distanceTo(en(mide.cosa, 0.24)) < 1e-6 && en(c, 0).distanceTo(en(extintor, A.montar.alto)) < 0.03, 'de boca a boca');
+ }
+ mide.quitar(); assert.equal(c.visible, false);
+ let sueltas = 0; c.geometry.addEventListener('dispose', () => sueltas++); (c.material as THREE.Material).addEventListener('dispose', () => sueltas++);
+ mide.dispose(); assert.deepEqual([sueltas, c.parent], [2, null]);
+});
+
+for (const [que, , dura] of LABORES) for (const como of ['R', 'moverse', 'cuaderno'] as const) test(`${que}, cancelar con ${como}: sale de la postura sin saltos y en ${A.suelta} s está en la de base`, () => {
+ const { e, muneco, cuadro, enSuSitio } = conExtintor(que), dt = 1 / 60, base = poseReposo(9), pies = () => { muneco.grupo.updateMatrixWorld(true); return Math.min(...['pieI', 'pieD'].map(n => muneco.hueso(n).getWorldPosition(new THREE.Vector3()).y)) - e.jugador.y; };
+ const paso = (): [Pose, number] => { const p = e.salirDeLabor(e.poseDeLabor(base), dt); muneco.poner(p); e.colocarMuneco(); e.ponerEnManos(); e.avanzarLabor(dt); return [p, muneco.grupo.rotation.y]; };
+ void cuadro; e.laborar();
+ let [antes, giro] = paso(); for (let i = 0; i < dura * 30; i++) [antes, giro] = paso();
+ assert.ok(distinta(antes, base) > 0.5);
+ if (como === 'R') e.laborar(); else if (como === 'moverse') { e.moviendose = true; e.avanzarLabor(dt); } else e.sentarse(true);
+ if (como !== 'moverse') enSuSitio(como);
+ const n = Math.ceil(A.suelta / dt) + 1, total = distinta(antes, base);
+ for (let i = 0; i < n; i++) {
+  const [p, g] = paso();
+  assert.ok(distinta(p, antes) < Math.max(0.35, total * 0.2), `salto de ${distinta(p, antes)} en ${i}`); assert.ok(Math.abs(Math.atan2(Math.sin(g - giro), Math.cos(g - giro))) < 0.4);
+  assert.ok(pies() > TOBILLO - 0.06, `pie a ${pies()}`); assert.ok(!e.manos.cosa.visible, 'nada en la mano');
+  antes = p; giro = g;
+ }
+ assert.equal(antes, base); assert.equal(e.salida, null); assert.ok(Math.abs(giro + Math.PI / 2 - e.jugador.rumbo) < 1e-9);
+});
+test('acabar la labor no abre otra salida, y con «reducir movimiento» se corta de golpe', () => {
+ const dt = 1 / 60, base = poseReposo(9), corre = (quieto: boolean, hasta: number) => {
+  ponerQuietoEscena(quieto);
+  try { const { e } = conExtintor('montar'); e.laborar(); for (let i = 0; e.labor && i < hasta; i++) { e.salirDeLabor(e.poseDeLabor(base), dt); e.avanzarLabor(dt); } if (e.labor) e.laborar(); return [e.salida ?? null, e.salirDeLabor(e.poseDeLabor(base), dt) === base]; } finally { ponerQuietoEscena(false); }
+ };
+ assert.deepEqual(corre(false, 999), [null, true]);
+ assert.deepEqual(corre(true, 60), [null, true]);
+ assert.notEqual(corre(false, 60)[0], null);
+});

@@ -6,7 +6,7 @@ Rama `extintor`, 31-12-2026, desde `vertical` en `84d8df0`, y ya con `vertical` 
 
 - **Lo que hay por la calle.** Válvulas delante de los garajes con vado y en la entrada de los recintos (32), extintores vacíos en las calles más estrechas (12) y botes de pintura por la acera. Se cogen al pasar por encima si caben en los seis espacios de la mochila.
 - **Llevarlo.** El extintor va colgado y pesa: sin sprint, sin bici ni patinete y al 85 % del paso. R le pone la válvula (2,5 s) o le echa un bote (4 s), de pie y quieto; G lo deja en el suelo. Si te cogen, se queda allí y pierdes válvulas y botes.
-- **Montarlo y cargarlo se ve.** El muñeco se pone de perfil a la cámara: con una rodilla en tierra enrosca la válvula y da un apretón, o de pie levanta el bote y lo vuelca en la boca. En el móvil de pie lo hace hacia la izquierda, lejos de los botones, y también si a la derecha hay una pared. Al cancelar, todo vuelve de golpe a su sitio. Abrir el cuaderno ahora cancela lo que se estuviera haciendo. La barra de progreso sube por encima de su cabeza. Con «reducir movimiento» es una postura fija. Los demás jugadores no lo ven.
+- **Montarlo y cargarlo se ve.** El muñeco se pone de perfil a la cámara: con una rodilla en tierra enrosca la válvula y da un apretón, o de pie levanta el bote y lo vuelca en la boca, y se ve caer la pintura, del color elegido. En el móvil de pie lo hace hacia la izquierda, lejos de los botones, y también si a la derecha hay una pared. Al cancelar, el extintor vuelve a la cadera en el acto y el muñeco se levanta en 0,2 s, aunque ya eche a andar. Abrir el cuaderno ahora cancela lo que se estuviera haciendo. La barra de progreso sube por encima de su cabeza y, en el móvil de pie, también el contador de la mochila. Con «reducir movimiento» es una postura fija, con el chorro quieto, y al cancelar se corta de golpe. Los demás jugadores no lo ven.
 - **Pintar desde la acera.** Con F, piezas de hasta 6 × 6 m con el chorro a 8 m de alto como mucho. La cámara se queda al pie de la pared y la vista sube, baja y va a los lados. Gasta lo que mide el trazo: 40 m por bote, y caben dos.
 - **El chorro.** Una boquilla de 24 cm, con el doble de motas, borde salpicado y chorretones. Lo de la lata sale igual que antes: lo comprueba una prueba con los datos sacados antes de tocar nada (`spray-antes.json`).
 - **La pieza alta.** Sale a la altura a la que se apunta, cabe bajo el alero y busca el hueco libre entre lo pintado con la lata. La resolución de su dibujo tiene un tope de 1,6 millones de píxeles.
@@ -111,11 +111,11 @@ Se ha intentado reproducir, cuatro veces cada caso, alternando y con la página 
 
 El montón no crece. Hay seis geometrías y una textura más.
 
-**Peso** de `estrato-VistaCalle.js` con gzip, ya unida: 329.062 (`vertical` sola) → 339.415 bytes (+10.353, un 3,1 % más). Con las animaciones de montar y cargar, 341.314 (unos 1.900 más). Antes de unir era 312.705 → 323.122.
+**Peso** de `estrato-VistaCalle.js` con gzip, ya unida: 329.062 (`vertical` sola) → 339.415 bytes (+10.353, un 3,1 % más). Con las animaciones de montar y cargar, el chorro y la salida al cancelar, 341.874 (unos 2.500 más). Antes de unir era 312.705 → 323.122.
 
 ## Pruebas
 
-Con las animaciones de montar y cargar: web, 2.240 de 2.240; servidor, 151 de 151. Al unir `vertical` eran 2.226 y 151. Las dos pruebas de tiempos que fallan a ratos con la máquina cargada («la hoja más cargada se compara en menos de 50 ms» y «se monta en tareas cortas») esta vez fallaron en la tanda entera, con otras sesiones cargando la máquina: la segunda pasó al repetirla sola, y la primera solo cuando bajó la carga.
+Con las animaciones de montar y cargar y sus remates: web, 2.247 de 2.248 en la tanda entera; servidor, 151 de 151. Al unir `vertical` eran 2.226 y 151. La que falló es una de las dos de tiempos que fallan a ratos con la máquina cargada, «la hoja más cargada se compara en menos de 50 ms»: repetida sola, con otras sesiones trabajando, pasó 4 veces de 5 (la otra, 62 ms). La otra de tiempos, «se monta en tareas cortas», pasó en la tanda.
 
 En Chrome sin ventana, durante el desarrollo, se jugó: coger las cosas andando, montar, cargar, cancelar y dejar el extintor, pintar en una calle de 4 m y en San Bernardo, que se acabe la pintura, recargar la página y seguir la misma pieza, y que la pared cuente una sola vez.
 

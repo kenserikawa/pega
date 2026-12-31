@@ -4,12 +4,15 @@ import * as THREE from 'three';
 import { AJUSTES } from './ajustes.ts';
 import type { Labor } from './extintor.ts';
 import { formaBote, formaValvula } from './extintorForma.ts';
+import { unirColor } from './figuras.ts';
 import type { Muneco } from './muneco.ts';
-import { faseMontar, faseRecargar, pesoLabor } from './poses.ts';
+import { BLANCO } from './paleta.ts';
+import { faseMontar, faseRecargar, mezclarDePie, pesoLabor, type Pose } from './poses.ts';
 
-const { cadera: CADERA, tamanoValvula, botesCalle: { tamano: tamanoBote }, animacion: { giro: GIRO, rodea: RODEA, montar: M, recargar: R } } = AJUSTES.extintor;
+const { cadera: CADERA, tamanoValvula, botesCalle: { tamano: tamanoBote }, animacion: { suelta: SUELTA, giro: GIRO, rodea: RODEA, montar: M, recargar: R } } = AJUSTES.extintor;
 const G = Math.PI / 180, Y = new THREE.Vector3(0, 1, 0), DERECHO = new THREE.Quaternion();
-const cadera = new THREE.Vector3(), sitio = new THREE.Vector3(), puno = new THREE.Vector3(), giro = new THREE.Quaternion(), euler = new THREE.Euler();
+const cadera = new THREE.Vector3(), sitio = new THREE.Vector3(), puno = new THREE.Vector3(), giro = new THREE.Quaternion(), euler = new THREE.Euler(), arriba = new THREE.Vector3(), abajo = new THREE.Vector3();
+const TAPA = 0.24; // la altura de la boca del bote, sin agrandar
 
 /** Hacia dónde mira el cuerpo, que iba a `rumbo`: se pone de perfil a la cámara, por su derecha (`lado` 1) o su izquierda, para que la espalda no tape las manos. */
 export function rumboLabor(k: number, rumbo: number, camara: number, lado: 1 | -1 = 1): number {
@@ -19,9 +22,24 @@ export function rumboLabor(k: number, rumbo: number, camara: number, lado: 1 | -
 /** Con «reducir movimiento», la postura del medio y nada más; sin haber empezado (se está moviendo), ninguna. */
 export const avanceVisto = (hecho: number, quieto: boolean): number => (quieto && hecho > 0 ? 0.5 : hecho);
 
+/** Al cancelar a medias: de la postura `de` y mirando a `rumbo` a lo que toque hacer, sin salto. Puede estar ya andando. */
+export class SalidaLabor {
+ private t = 0;
+ private de: Pose;
+ private miraba: number;
+ constructor(de: Pose, miraba: number) { this.de = de; this.miraba = miraba; }
+ private get k(): number { const t = Math.min(1, this.t / SUELTA); return t * t * (3 - 2 * t); }
+ /** Devuelve si sigue. */
+ avanzar(dt: number): boolean { this.t += dt; return this.t < SUELTA; }
+ pose(p: Pose): Pose { return mezclarDePie(this.de, p, this.k); }
+ rumbo(r: number): number { return r + Math.atan2(Math.sin(this.miraba - r), Math.cos(this.miraba - r)) * (1 - this.k); }
+}
+
 export class ManosExtintor {
  /** La válvula o el bote: una malla, que cambia de forma. Comparte el material del extintor, que ya se desvanece con el muñeco. */
  readonly cosa: THREE.Mesh;
+ /** La pintura que cae del bote: mide 1 m de alto y se estira entre las dos bocas. Va en la escena, no colgada de él. */
+ readonly chorro: THREE.Mesh;
  private muneco: Muneco;
  private extintor: THREE.Mesh;
  private formas = { montar: formaValvula(), recargar: formaBote() };
@@ -32,10 +50,17 @@ export class ManosExtintor {
   this.cosa.name = 'enMano'; this.cosa.castShadow = true; this.cosa.visible = false;
   muneco.llevar('manoD', this.cosa);
   muneco.grupo.add(this.cosa);
+  // Con los colores en los vértices, como lo demás: comparte programa y no hay que compilar otro al empezar a verter.
+  this.chorro = new THREE.Mesh(unirColor([[new THREE.CylinderGeometry(R.chorro, R.chorro, 1, 8).translate(0, 0.5, 0), BLANCO]]), (extintor.material as THREE.Material).clone());
+  this.chorro.name = 'chorro'; this.chorro.visible = false;
+  muneco.llevar('pelvis', this.chorro);
+  this.chorro.removeFromParent();
+  muneco.grupo.parent?.add(this.chorro);
  }
 
- /** Los coloca con `k` (de 0 a 1) de la labor hecho. `lado`, como en `poseLabor`. Después de `muneco.poner` y `colocar`. */
- poner(que: Labor['que'], k: number, lado: 1 | -1 = 1): void {
+ /** Los coloca con `k` (de 0 a 1) de la labor hecho. `lado`, como en `poseLabor`; `color`, el de la pintura. Después de `muneco.poner` y `colocar`. */
+ poner(que: Labor['que'], k: number, lado: 1 | -1 = 1, color?: string): void {
+  this.chorro.visible = false;
   const { extintor: x, cosa: c } = this, { grupo } = this.muneco, peso = pesoLabor(k), [sujeta, trabaja] = lado === 1 ? (['I', 'D'] as const) : (['D', 'I'] as const);
   const de = (v: THREE.Vector3, [a, b, c]: readonly number[]) => v.set(a, b, lado * c);
   grupo.add(x);
@@ -65,13 +90,29 @@ export class ManosExtintor {
    // Agarrado por el medio, y boca abajo hacia el extintor.
    c.quaternion.setFromEuler(euler.set(0, lado * R.haciaDentro * G * f.vuelca, -(R.vuelca * f.vuelca + R.vaivenBote * f.vaiven) * G, 'YXZ'));
    c.position.set(0, -R.asido * tamano, 0).applyQuaternion(c.quaternion).add(puno);
+   if (color) (this.chorro.material as THREE.MeshToonMaterial).color.set(color);
+   arriba.set(0, TAPA * tamano, 0).applyQuaternion(c.quaternion).add(c.position);
+   abajo.set(0, M.alto, 0).applyQuaternion(x.quaternion).add(x.position);
+   this.caer(f.chorro);
   }
   c.visible = tamano > 0;
   c.scale.setScalar(tamano || 1);
  }
 
- /** Fuera de las manos. El extintor lo recoge quien lo lleva. */
- quitar(): void { this.cosa.visible = false; }
+ /** El chorro, de `arriba` a `abajo` (respecto al grupo): baja la punta, y al cortarse baja la cola. */
+ private caer({ punta, cola }: { punta: number; cola: number }): void {
+  if (punta <= cola) return;
+  const s = this.chorro, m = this.muneco.grupo.matrixWorld;
+  puno.copy(arriba).lerp(abajo, cola).applyMatrix4(m);
+  s.position.copy(arriba).lerp(abajo, punta).applyMatrix4(m);
+  puno.sub(s.position);
+  s.scale.set(1, puno.length(), 1);
+  s.quaternion.setFromUnitVectors(Y, puno.normalize());
+  s.visible = true;
+ }
 
- dispose(): void { this.muneco.soltar(this.cosa); for (const g of Object.values(this.formas)) g.dispose(); }
+ /** Fuera de las manos. El extintor lo recoge quien lo lleva. */
+ quitar(): void { this.cosa.visible = this.chorro.visible = false; }
+
+ dispose(): void { this.muneco.soltar(this.cosa); this.muneco.soltar(this.chorro); this.chorro.geometry.dispose(); (this.chorro.material as THREE.Material).dispose(); for (const g of Object.values(this.formas)) g.dispose(); }
 }

@@ -463,10 +463,10 @@ export function faseMontar(k: number): { fuera: number; puesta: number; angulo: 
  const enroscada = entre((k - ROSCA[0]) / (ROSCA[1] - ROSCA[0]));
  return { fuera: tramo(k, 0.02, ENTRA) * (1 - tramo(k, 1 - SALE, 0.98)), puesta: tramo(k, 0.15, 0.24), angulo: VUELTA * MONTAR.vueltas * (enroscada - 0.5), enroscada, aprieta: tramo(k, 0.77, 0.82) * (1 - tramo(k, 0.84, 1 - SALE)) };
 }
-/** Por dónde va al cargar: el bote `fuera`, cuánto se `vuelca` y el `vaiven` mientras cae la pintura (de −1 a 1; 0 a mitad de camino). */
-export function faseRecargar(k: number): { fuera: number; vuelca: number; vaiven: number } {
+/** Por dónde va al cargar: el bote `fuera`, cuánto se `vuelca`, el `vaiven` mientras cae la pintura (de −1 a 1; 0 a mitad de camino) y, de 0 a 1 entre las dos bocas, por dónde van la punta y la cola del `chorro`. */
+export function faseRecargar(k: number): { fuera: number; vuelca: number; vaiven: number; chorro: { punta: number; cola: number } } {
  const u = entre((k - VIERTE[0]) / (VIERTE[1] - VIERTE[0]));
- return { fuera: tramo(k, 0.02, ENTRA) * (1 - tramo(k, 1 - SALE, 0.98)), vuelca: tramo(k, 0.24, VIERTE[0]) * (1 - tramo(k, VIERTE[1], 0.9)), vaiven: Math.sin(VUELTA * RECARGAR.veces * (u - 0.5)) * Math.sin(Math.PI * u) };
+ return { fuera: tramo(k, 0.02, ENTRA) * (1 - tramo(k, 1 - SALE, 0.98)), vuelca: tramo(k, 0.24, VIERTE[0]) * (1 - tramo(k, VIERTE[1], 0.9)), vaiven: Math.sin(VUELTA * RECARGAR.veces * (u - 0.5)) * Math.sin(Math.PI * u), chorro: { punta: tramo(k, VIERTE[0], VIERTE[0] + RECARGAR.cae), cola: tramo(k, VIERTE[1] - RECARGAR.cae, VIERTE[1]) } };
 }
 /** La misma postura con la izquierda y la derecha cambiadas. */
 function espejo(p: Pose): Pose {
@@ -480,6 +480,13 @@ export function poseLabor(p: Pose, que: 'montar' | 'recargar', k: number, lado: 
  const pose = que === 'montar' ? poseMontar : poseRecargar;
  return lado === 1 || pesoLabor(k) <= 0 ? pose(p, k) : espejo(pose(espejo(p), k));
 }
+/** Como `mezclarPoses`, sin que los pies bajen del suelo al agacharse y al levantarse: se sube la cadera lo que falte. */
+export function mezclarDePie(a: Pose, b: Pose, t: number): Pose {
+ if (t <= 0) return a;
+ if (t >= 1) return b;
+ const r = mezclar(a, b, t), pie = (x: Pose) => Math.min(alturaTobillo(x, 'I'), alturaTobillo(x, 'D'));
+ return { ...r, cadera: r.cadera + Math.max(0, mezcla(pie(a), pie(b), t) - pie(r)) };
+}
 /** Pone un brazo: [brazo, codo, abre], en grados. */
 function brazo(p: Pose, l: Lado, [b, c, a]: readonly number[]) { p[`brazo${l}`] = b * G; p[`codo${l}`] = c * G; p[`abre${l}`] = a * G; }
 /** Rodilla en tierra con el extintor de pie delante: la izquierda lo sujeta y la derecha lleva la válvula a la boca, la enrosca y da un apretón. `k`, de 0 a 1; empieza y acaba en `p`. */
@@ -492,9 +499,7 @@ export function poseMontar(p: Pose, k: number): Pose {
  // La mano da vueltas alrededor de la válvula, como a una manivela.
  brazo(o, 'D', MONTAR.boca.map((x, i) => mezcla(MONTAR.arriba[i], x, f.puesta) + c * MONTAR.radioX[i] + s * MONTAR.radioZ[i]));
  o.giraD = (MONTAR.muneca * s - 2 * MONTAR.muneca * a) * G;
- // Al agacharse y al levantarse, los pies no bajan del suelo: se sube la cadera lo que falte.
- const r = mezclar(p, o, peso), pie = (x: Pose) => Math.min(alturaTobillo(x, 'I'), alturaTobillo(x, 'D'));
- return { ...r, cadera: r.cadera + Math.max(0, mezcla(pie(p), pie(o), peso) - pie(r)) };
+ return mezclarDePie(p, o, peso);
 }
 /** De pie, con el extintor delante en la izquierda: la derecha levanta el bote, lo vuelca en la boca con un leve vaivén y lo baja. `k`, de 0 a 1; empieza y acaba en `p`. */
 export function poseRecargar(p: Pose, k: number): Pose {
