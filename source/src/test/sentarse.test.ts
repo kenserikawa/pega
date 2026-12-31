@@ -5,7 +5,7 @@ import { TOBILLO } from '../calle/cuerpo.ts';
 import { crearMundo } from '../calle/mundo.ts';
 import { Muneco } from '../calle/muneco.ts';
 import { poseDibujo } from '../calle/poses.ts';
-import { avanzarSentada, DE_PIE, HOJA_EN_MANO, quieta, rumboSentado, SENTARSE_S } from '../calle/sentarse.ts';
+import { avanzarOjos, avanzarSentada, DE_PIE, HOJA_EN_MANO, puedeLevantarse, quieta, rumboSentado, SENTARSE_S } from '../calle/sentarse.ts';
 import { ZONA_PRUEBA } from './zonaPrueba.ts';
 
 const g = Muneco.crear(new THREE.MeshToonMaterial());
@@ -38,9 +38,16 @@ test('sentarse y levantarse: poco a poco, sin pasarse, y sin movimiento de golpe
  assert.deepEqual(avanzarSentada({ k: 0, meta: 1 }, 0.001, true), { k: 1, meta: 1 });
 });
 
-test('se sienta de cara a la cámara; junto a una pared, sin meter los pies en ella', () => {
+test('la cámara entra a medio sentarse, y para levantarse espera a que salga', () => {
+ assert.equal(avanzarOjos(0, { k: 0.3, meta: 1 }, 0.1, false), 0);
+ const o = avanzarOjos(0, { k: 0.8, meta: 1 }, 0.1, false);
+ assert.ok(o > 0 && o < 1); assert.equal(avanzarOjos(o, { k: 1, meta: 1 }, 9, false), 1); assert.equal(avanzarOjos(1, { k: 1, meta: 0 }, 9, false), 0);
+ assert.equal(avanzarOjos(0, { k: 0, meta: 1 }, 0.001, true), 1);
+ assert.equal(puedeLevantarse(1), false); assert.equal(puedeLevantarse(0), true);
+});
+test('se sienta hacia donde mira la cámara; junto a una pared, sin meter los pies en ella', () => {
  const m = crearMundo(ZONA_PRUEBA), hacia = (rumbo: number, c: number) => Math.cos(rumbo - c);
- for (const c of [0, 1, 2.5, -2]) assert.ok(hacia(rumboSentado(m, [100, 100], c), c) < -0.5, `cámara ${c}`);
+ for (const c of [0, 1, 2.5, -2]) assert.ok(hacia(rumboSentado(m, [100, 100], c), c) > 0.5, `cámara ${c}`);
  // La manzana va de 50 a 60: pegado a cada pared, los pies quedan fuera de ella mire a donde mire la cámara.
  for (const [p, n] of [[[55, 49.5], [0, -1]], [[55, 60.5], [0, 1]], [[49.5, 55], [-1, 0]], [[60.5, 55], [1, 0]]] as const) for (let c = 0; c < 6.28; c += 0.4) {
   const a = rumboSentado(m, [p[0], p[1]], c);

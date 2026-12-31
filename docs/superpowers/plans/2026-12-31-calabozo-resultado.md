@@ -1,6 +1,6 @@
 # El calabozo y el expediente: resultado (31-12-2026)
 
-Rama `calabozo`, desde `main` (`84f5bc3`), unida después con la cámara (`b525b03`). Se publica el 31-12-2026, con el visto bueno de Ken. `privacy/` ya cuenta las detenciones entre los datos de la cuenta.
+Rama `calabozo`, desde `main` (`84f5bc3`), unida después con la cámara y con el cuaderno 3D (`9dfde99`). Se publica el 31-12-2026, con el visto bueno de Ken. `privacy/` ya cuenta las detenciones entre los datos de la cuenta.
 
 ## Para publicarlo, en este orden
 
@@ -18,6 +18,7 @@ El servidor y la web leen las columnas nuevas: sin la migración, Supabase conte
 - En el calabozo no se baja por ningún camino: el corte está en `Escena.bajarA`, por donde pasan el menú, la M, tocar una calle y los enlaces. `jugar()` no se ha tocado.
 - «Terminar la partida», en la pausa: el expediente y, al cerrarlo, el menú del principio. No sirve para escapar: con alguien detrás, en el suelo o con una llamada en marcha, dice por qué no.
 - A medianoche se abre solo, sin recargar.
+- El menú es ahora la tapa del cuaderno (`Libro.tsx`): ahí van la nota, los botones apagados y «Terminar la partida». El cuaderno ya no se abre desde el menú inicial (decisión posterior de Ken), así que en el calabozo se puede mirar el barrio, pero no dibujar.
 
 Se han seguido los seis votos: cierra local y online, siempre tres, «Terminar la partida», ficha del día con el récord en una línea, multa fija de 600 € y ficha solo al acabar.
 
@@ -41,7 +42,7 @@ Es el muñeco de verdad, con su gorro y su mochila, en una escena aparte, con el
 
 ## Comprobado
 
-- Las pruebas nuevas se escribieron antes que el código. Suite entera: servidor, 149 de 149; web, 1.766 de 1.768. Las dos que fallan miden tiempos (`boceto.test.ts`, menos de 50 ms, y `cuerpo.test.ts`, tareas cortas) y fallan también en `main` sin tocar, medidas a la vez con la máquina a carga 27–43 por otros trabajos. Esta rama no toca ese código. Hay que repetirlas con la máquina libre.
+- Las pruebas nuevas se escribieron antes que el código. Suite entera, ya con el cuaderno 3D: servidor, 149 de 149; web, 1.794 de 1.794 (`cuerpo.test.ts` y `boceto.test.ts` miden tiempos y con la máquina cargada pueden fallar; repetidas solas, pasan).
 - En Chrome, a 1280 × 800 y 390 × 844 y sin errores en la consola: tres detenciones seguidas con la patrulla de verdad, el guardia, el hospital, recargar en el calabozo y huyendo, bajar por otro camino, terminar la partida, la descarga, Escape, reducir movimiento y que se abra a la hora.
 - La migración, en un Postgres 17 local y desechable, con las cuatro seguidas: cuenta, reinicio del día, medianoche de Madrid, permisos y la llamada de la web de antes.
 - **Sin probar:** el caso online de verdad (lo cubren las pruebas del servidor y de la conexión; por eso no tiene captura), un móvil real y el menú de compartir de un móvil.

@@ -1,6 +1,7 @@
 // El expediente en pantalla: el lienzo de la ficha tal cual, y los botones de compartir y cerrar.
 import React, { useEffect, useRef, useState } from 'react';
 import { compartir, type Ficha, resumen } from './expediente.ts';
+import { sinMovimiento } from './movimiento.ts';
 import { siguienteFoco } from './red/foco.ts';
 
 /** `hacer`: se llama una vez. `fundido`: tapa la calle poco a poco, como el cartel de salida. */
@@ -28,7 +29,7 @@ export function Expediente({ hacer, fundido, alCerrar }: { hacer: () => Promise<
   try { if (await compartir(await ficha!.png) === 'descargada') setDicho('Descargada: expediente.png'); } catch { setDicho('No se ha podido hacer la imagen.'); }
  };
  return <div className="calle-expediente" role="dialog" aria-modal="true" aria-label="Expediente">
-  {fundido && <div className="calle-salida-fondo" aria-hidden="true" />}
+  {fundido && <div className="calle-salida-fondo" style={sinMovimiento() ? { animation: 'none' } : undefined} aria-hidden="true" />}
   <div className="calle-expediente-panel" ref={panel} tabIndex={-1}>
    <div className="calle-expediente-ficha" ref={hueco} role="img" aria-label={ficha ? resumen(ficha.datos) : 'Revelando la foto'}>{!ficha && <p>Revelando la foto…</p>}</div>
    <div className="calle-expediente-botones">

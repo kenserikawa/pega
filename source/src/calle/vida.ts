@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { type DatosVida, expandirVida } from '../../datos/lib/vida.ts';
+import { sinMovimiento } from './movimiento.ts';
 import { AJUSTES } from './ajustes.ts';
 import { Bandada } from './bandada.ts';
 import { despejable, ORDEN_DESPEJE } from './despeje.ts';
@@ -101,8 +102,7 @@ export class Vida {
   this.ahora = o.ahora ?? (() => performance.now() / 1000);
   this.avisar = o.avisar ?? (() => {});
   this.despues = o.despues ?? ((f, ms) => { setTimeout(f, ms); });
-  const pocoMovimiento = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-  this.quieto = o.quieto ?? (() => !!pocoMovimiento?.matches);
+  this.quieto = o.quieto ?? sinMovimiento;
   this.azar = o.azar ?? Math.random;
   // Los pictogramas de las banderolas y las rayas de los toldos, dibujados aquí mismo; casi todo lo demás apunta a su celda blanca.
   // Sin navegador (en las pruebas), un píxel blanco.

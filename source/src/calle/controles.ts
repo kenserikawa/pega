@@ -1,4 +1,5 @@
 // Ratón, dedo y teclado: mirar, andar y saltar a pie de calle (y pegar pósters); girar, acercar y bajar desde el aire.
+import { sinMovimiento } from './movimiento.ts';
 import { UMBRAL_PX } from './arrastre.ts';
 import * as THREE from 'three';
 import type { Punto } from '../../datos/lib/tipos.ts';
@@ -440,7 +441,7 @@ export class Controles {
   if (e.modo !== 'aire' || e.volando || this.pausado) return;
   this.dejarElNorte();
   const de = Math.atan2(Math.sin(e.aireActual.giro), Math.cos(e.aireActual.giro)), t0 = performance.now();
-  const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : NORTE_MS;
+  const ms = sinMovimiento() ? 0 : NORTE_MS;
   const paso = () => {
    if (e.modo !== 'aire' || e.volando) return;
    const t = ms ? Math.min(1, (performance.now() - t0) / ms) : 1;

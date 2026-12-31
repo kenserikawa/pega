@@ -30,16 +30,20 @@ export function ObraEnCalle({ escena, calles, calle, hechas, total, racha }: { e
  </p>;
 }
 
-/** En el menú: las calles de la obra, las hechas tachadas y la que toca señalada; terminada, el botón de empezar otra. */
-export function ObraEnMenu({ numero, calles, hechas, racha, record, alOtra }: { numero: number; calles: string[]; hechas: number; racha: number; record: number; alOtra: () => void }) {
- if (!calles.length) return null;
+export type DatosObra = { numero: number; calles: string[]; hechas: number; racha: number; record: number; alOtra: () => void };
+/** En el libro: la calle que toca y la cuenta, y al desplegarlo, la lista con las hechas tachadas. Terminada, el botón de empezar otra. */
+export function ObraEnLibro({ numero, calles, hechas, racha, record, alOtra }: DatosObra) {
+ if (!calles.length) return <p>Preparando la obra…</p>;
  const terminada = hechas >= calles.length;
- return <section className="calle-menu-obra" aria-label={`Obra ${numero + 1}`}>
-  <h2>Obra {numero + 1}<span>{terminada ? 'terminada' : `${hechas} de ${calles.length}`}</span></h2>
-  <p>{terminada ? 'Una pieza en cada calle. Hecho.' : 'Deja una pieza en cada calle, en este orden.'}</p>
-  <ol>{calles.map((c, i) => <li key={c} className={i < hechas ? 'calle-hecha' : i === hechas ? 'calle-toca' : undefined} aria-current={i === hechas ? 'step' : undefined}>{c}</li>)}</ol>
-  {record > 0 && <p className="calle-menu-racha">Racha {racha} · Récord {record}</p>}
-  {terminada && <button className="calle-boton calle-menu-jugar" type="button" onClick={alOtra}>Otra obra</button>}
+ return <section className="calle-libro-obra" aria-label={`Obra ${numero + 1}`}>
+  <h2>Obra {numero + 1}</h2>
+  <details>
+   <summary><b>{hechas}/{calles.length}</b><span>{terminada ? 'Terminada' : calles[hechas]}</span></summary>
+   <p>{terminada ? 'Una pieza en cada calle. Hecho.' : 'Deja una pieza en cada calle, en este orden.'}</p>
+   <ol>{calles.map((c, i) => <li key={c} className={i < hechas ? 'calle-hecha' : i === hechas ? 'calle-toca' : undefined} aria-current={i === hechas ? 'step' : undefined}>{c}</li>)}</ol>
+   {record > 0 && <p>Racha {racha} · Récord {record}</p>}
+  </details>
+  {terminada && <button className="calle-boton calle-libro-jugar" type="button" onClick={alOtra}>Otra obra</button>}
  </section>;
 }
 

@@ -104,24 +104,22 @@ test('recortar: las filas salen del revés, como las da la tarjeta', () => {
  assert.deepEqual([...recortar(color, mascara, 1, 2)], [9, 8, 7, 255, 1, 2, 3, 255]);
 });
 
-// ——— en el menú ———
+// ——— en la tapa ———
 
-const M = await componente('calle/Menu.tsx');
-const menu = (mas = {}) => M.pintar('Menu', { pausa: false, parado: false, cuenta: null, online: false, alJugar() {}, alCerrar() {}, porEnviar: 0, ...mas });
+const L = await componente('calle/Libro.tsx');
+const tapa = (mas = {}) => L.pintar('Tapa', { enCalle: false, parado: false, cuenta: null, online: false, alJugar() {}, porEnviar: 0, ...mas });
 const cuenta = { hay: true, lista: true, dentro: true, id: 'i', perfil: { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: 'zero' }, crews: async () => ({}), marcador: async () => [] };
-test('menú: en el calabozo «Jugar» sale apagado, con la nota, y se puede tocar', () => {
+test('tapa: en el calabozo «Jugar» sale apagado, con la nota, y se puede tocar', () => {
  for (const c of [null, cuenta]) {
-  const h = menu({ cuenta: c, calabozo: 'En el calabozo hasta las 00:00', alCuaderno() {} });
+  const h = tapa({ cuenta: c, calabozo: 'En el calabozo hasta las 00:00' });
   assert.match(h, /En el calabozo hasta las 00:00/);
   const jugar = [...h.matchAll(/<button[^>]*>Jugar[^<]*/g)].map(x => x[0]);
   assert.equal(jugar.length, c ? 2 : 1);
-  for (const b of jugar) { assert.match(b, /aria-disabled="true"/); assert.match(b, /aria-describedby="calle-menu-calabozo"/); assert.doesNotMatch(b, / disabled=/); }
-  assert.match(h, /<button class="calle-boton" type="button">Cuaderno/, 'el cuaderno sigue abierto');
+  for (const b of jugar) { assert.match(b, /aria-disabled="true"/); assert.match(b, /aria-describedby="calle-libro-calabozo"/); assert.doesNotMatch(b, / disabled=/); }
  }
- assert.doesNotMatch(menu({ cuenta }), /calabozo|aria-disabled/);
+ assert.doesNotMatch(tapa({ cuenta }), /calabozo|aria-disabled/);
 });
-test('menú: «Terminar la partida», solo en la pausa', () => {
- assert.match(menu({ pausa: true, alTerminar() {} }), /Terminar la partida/);
- assert.doesNotMatch(menu({ alTerminar() {} }), /Terminar la partida/);
- assert.doesNotMatch(menu({ pausa: true }), /Terminar la partida/);
+test('tapa: «Terminar la partida» sale solo si se puede', () => {
+ assert.match(tapa({ enCalle: true, alTerminar() {} }), /Terminar la partida/);
+ assert.doesNotMatch(tapa({ enCalle: true }), /Terminar la partida/);
 });
