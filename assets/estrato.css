@@ -403,7 +403,8 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-ropa-retrato:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 .calle-ropa-retrato canvas{display:block;width:100%;height:100%;pointer-events:none}
 .calle-ropa-lista{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;overflow:auto;padding-right:4px}
-@media (max-width:719px){.calle-ropa-panel{padding:8px}.calle-ropa-caja{height:100%;padding:10px}.calle-ropa-cuerpo{flex-direction:column;gap:8px}.calle-ropa-figura{width:auto;flex-direction:row;align-items:flex-end;gap:10px}.calle-ropa-retrato{width:auto;height:30vh}}
+/* En el móvil: el muñeco, grande y arriba, y debajo una tira por parte que se pasa con el dedo, para que quepan las siete sin bajar apenas. */
+@media (max-width:719px){.calle-ropa-panel{padding:6px}.calle-ropa-caja{height:100%;gap:6px;padding:10px 10px 8px}.calle-ropa-cuerpo{flex-direction:column;gap:6px}.calle-ropa-figura{position:relative;width:auto;overflow:visible}.calle-ropa-retrato{width:auto;height:34vh}.calle-ropa-figura p{position:absolute;right:0;bottom:2px;font-size:11px;color:#4a4a55}.calle-ropa-lista{gap:8px;padding-right:0}.calle-ropa-lista .calle-armario{gap:8px}.calle-ropa-lista .calle-armario-parte{gap:4px}.calle-ropa-lista .calle-armario-fila{flex-wrap:nowrap;overflow-x:auto;padding:0 4px 4px 0;scrollbar-width:none;overscroll-behavior-x:contain}.calle-ropa-lista .calle-armario-fila::-webkit-scrollbar{display:none}.calle-ropa-lista .calle-armario-cosa{flex:none;white-space:nowrap}}
 .calle-armario{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
 .calle-armario h2,.calle-armario h3,.calle-armario p{margin:0}
 .calle-armario h3{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}

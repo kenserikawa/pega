@@ -49,6 +49,14 @@ export function Retrato({ de, puesto }: { de: (giro: number) => HTMLCanvasElemen
   onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); girar(e.key === 'ArrowLeft' ? -GIRA.porTecla : GIRA.porTecla); }} />;
 }
 
+/** En el móvil cada parte es una tira que se pasa de lado: lo puesto, a la vista. Solo mueve la tira, no la lista. */
+const aLaVista = (b: HTMLButtonElement | null) => {
+ const f = b?.parentElement;
+ if (!b || !f || f.scrollWidth <= f.clientWidth) return;
+ const r = b.getBoundingClientRect(), c = f.getBoundingClientRect();
+ if (r.left < c.left) f.scrollLeft -= c.left - r.left; else if (r.right > c.right) f.scrollLeft += r.right - c.right + 6;
+};
+
 export function Armario({ puesto, logros, comprados = SIN_COMPRAR, ponerAspecto, fallo = false }: Omit<PropsArmario, 'retrato'>) {
  const lleva = leerAspecto(puesto) ?? SIN_ASPECTO;
  const poner = (parte: Parte, n: number) => { if (lleva[parte] !== n && tiene(parte, n, logros, comprados)) ponerAspecto(escribirAspecto({ ...lleva, [parte]: n })); };
@@ -60,7 +68,7 @@ export function Armario({ puesto, logros, comprados = SIN_COMPRAR, ponerAspecto,
     {SKINS[parte].map((s, i) => {
      const si = tiene(parte, i + 1, logros, comprados);
      // Lo bloqueado no se apaga del todo: se puede leer y enfocar, pero tocarlo no cambia nada.
-     return <button key={s.nombre} type="button" className={`calle-armario-cosa calle-armario-${s.rareza}`} aria-pressed={lleva[parte] === i + 1} aria-disabled={!si || undefined} onClick={() => poner(parte, i + 1)}>
+     return <button key={s.nombre} type="button" className={`calle-armario-cosa calle-armario-${s.rareza}`} ref={lleva[parte] === i + 1 ? aLaVista : undefined} aria-pressed={lleva[parte] === i + 1} aria-disabled={!si || undefined} onClick={() => poner(parte, i + 1)}>
       <b>{s.nombre}</b>
       <small><i>{s.rareza}</i>{!si && <><Candado /><span>{falta(s.rareza, logros)}</span></>}</small>
      </button>;
