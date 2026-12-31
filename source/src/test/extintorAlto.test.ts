@@ -102,3 +102,25 @@ test('sin altas, la lata como siempre', () => {
  assert.deepStrictEqual(caja([pieza(6)]), [6, 1.25, 2, 1.5, 'g1']);
  assert.deepStrictEqual(caja([pieza(2.8), pieza(8.5, 1.25, 2.6, 1.9, 'g2')]), [5.7, 1.45, 3, 1.9, null]);
 });
+
+// Lata pintada colgado: ocupa su hueco, no toda la pared de debajo.
+const nivel1 = pieza(6, 4.65, 2, 1.9), nivel2 = pieza(6, 7.85, 2, 1.9); // de 3,7 a 5,6 y de 6,9 a 8,8
+const va = (m: Mundo, piezas: Pieza[], impacto: number, de: number, a: number) => {
+ const r = zona(m, piezas, impacto);
+ casi(r.abajo, de); casi(r.y + r.alto / 2, a); assert.equal(r.pieza, null); assert.equal(r.ancho, 6);
+ assert.ok(piezas.every(p => !pisa(r, p)));
+};
+test('lata en el nivel 2: debajo se pinta', () => va(M, [nivel2], 3, 0.5, 6.5));
+test('lata en el nivel 1, pared de 7 m: la zona va al hueco de abajo, aunque se apunte encima', () => {
+ va(mundo(7), [nivel1], 2, 0.5, 3.7);
+ va(mundo(7), [nivel1], 6.5, 0.5, 3.7);
+});
+test('lata en el nivel 1, pared de 12 m: apuntando encima, el hueco de arriba', () => va(M, [nivel1], 7, 5.6, 8));
+test('impacto en el alcance justo y por debajo de la zona mínima', () => {
+ va(M, [], 8, 2, 8);
+ va(M, [], 0.2, 0.5, 6.5);
+});
+test('se retoma la alta con el chorro justo en su borde', () => {
+ const alta = pieza(6, 3.7, 6, 3.4); // hasta 5,4, que en coma flotante queda un pelo más allá de la mitad
+ assert.equal(zona(M, [alta], 5.4).pieza, alta);
+});

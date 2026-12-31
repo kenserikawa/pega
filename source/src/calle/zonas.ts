@@ -180,8 +180,8 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
 
 /**
  * La zona alta, la del extintor, con el chorro cayendo a `impacto` metros sobre la acera: de 2 a 6 m de ancho y de 2,4 a 6 de
- * alto, bajo el alero y el alcance, a la altura del chorro. No tapa ni una pieza de lata (empieza por encima o se estrecha) ni
- * otra alta; si el chorro da en una alta, se retoma esa. No mira la cámara. `'alto'`: el chorro no llega.
+ * alto, bajo el alero y el alcance, a la altura del chorro. No tapa ni una pieza de lata (va al hueco libre, debajo o encima, o se
+ * estrecha) ni otra alta; si el chorro da en una alta, se retoma esa. No mira la cámara. `'alto'`: el chorro no llega.
  */
 export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impacto: number, rumbo?: number): { sitio: Sitio; pieza: Pieza | null } | NoPintar | 'alto' {
  const { abajo: ABAJO, ancho: ANCHO } = AJUSTES.zona, { alcance, altoMin, altoMax, anchoMax } = AJUSTES.extintor;
@@ -199,7 +199,7 @@ export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impact
   const altas = deAqui.filter(esAlta), bajas = deAqui.filter(p => !esAlta(p));
   let pieza: Pieza | null = null;
   for (const p of altas) {
-   if (Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2 || Math.abs(p.y - impacto) > medidas(p).alto / 2) continue;
+   if (Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2 || Math.abs(p.y - impacto) > medidas(p).alto / 2 + 1e-6) continue;
    if (!pieza || Math.abs(p.s - s) <= Math.abs(pieza.s - s)) pieza = p;
   }
   if (pieza) return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
@@ -208,10 +208,18 @@ export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impact
   for (let k = 10; k >= 0; k--) {
    const suAncho = alCm(ancho + ((suyo - ancho) * k) / 10), medio = suAncho / 2 + MARGEN, donde = Math.min(vista[1] - medio, Math.max(vista[0] + medio, x.s));
    const pared = altoDePared(x.t, donde), techo = Math.min(pared, alcance);
-   const suelo = Math.max(ABAJO, ...bajas.filter(p => Math.abs(p.s - donde) < (suAncho + medidas(p).ancho) / 2 - 1e-6).map(p => p.y + medidas(p).alto / 2));
-   const alto = alCm(Math.min(altoMax, techo - suelo));
-   if (alto < altoMin) { if (techo - ABAJO < altoMin - 1e-6) continue; motivo = 'sin-hueco'; continue; }
-   const y = Math.min(techo - alto, Math.max(suelo, impacto - alto / 2)) + alto / 2;
+   // Cada pieza de lata de esta franja ocupa su trozo de altura: de los huecos que dejan y dan para la mínima, el del chorro o el más cercano.
+   const ocupado = bajas.filter(p => Math.abs(p.s - donde) < (suAncho + medidas(p).ancho) / 2 - 1e-6)
+    .map(p => [p.y - medidas(p).alto / 2, p.y + medidas(p).alto / 2]).sort((a, b) => a[0] - b[0]);
+   let libre: [number, number] | null = null, falta = Infinity, desdeAqui = ABAJO;
+   for (const [de, a] of [...ocupado, [techo, techo]]) {
+    const hasta = Math.min(de, techo), lejosDe = Math.max(0, desdeAqui - impacto, impacto - hasta);
+    if (alCm(hasta - desdeAqui) >= altoMin && lejosDe < falta - 1e-6) { libre = [desdeAqui, hasta]; falta = lejosDe; } // en empate, el de abajo
+    desdeAqui = Math.max(desdeAqui, a);
+   }
+   if (!libre) { if (techo - ABAJO >= altoMin - 1e-6) motivo = 'sin-hueco'; continue; }
+   const alto = alCm(Math.min(altoMax, libre[1] - libre[0]));
+   const y = Math.min(libre[1] - alto, Math.max(libre[0], impacto - alto / 2)) + alto / 2;
    if (altas.some(p => pisaPieza(p, donde, y, suAncho, alto))) { motivo = 'sin-hueco'; continue; }
    return { sitio: { tramo: x.t, s: donde, y, ancho: suAncho, alto }, pieza: null };
   }
