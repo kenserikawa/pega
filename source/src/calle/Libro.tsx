@@ -4,11 +4,13 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { crewActiva } from '../comun/crews.ts';
 import type { MiCuenta } from '../cuenta/useCuenta.ts';
 import { AJUSTES } from './ajustes.ts';
+import { Armario, type PropsArmario, Retrato } from './Armario.tsx';
 import { Cuaderno, type PropsCuaderno, rodear } from './Cuaderno.tsx';
 import { estaAbierto, type EstadoLibro, type Motivo, type Pagina, PAGINAS } from './libro.ts';
 import { Candado, Cuenta } from './Menu.tsx';
 import { sinMovimiento } from './movimiento.ts';
 import { type DatosObra, ObraEnLibro } from './Obra.tsx';
+import { logros } from './skins.ts';
 
 const NOMBRE: Record<Pagina, string> = { dibujar: 'Dibujar', obra: 'Obra', ajustes: 'Ajustes' };
 
@@ -17,14 +19,17 @@ export type PropsLibro = {
  tapa: boolean; estado: EstadoLibro; enCalle: boolean; /** Con el juego parado; en la calle compartida, no. */ parado: boolean;
  /** null si esta web no tiene cuentas: entonces hay un solo «Jugar». */ cuenta: MiCuenta | null; online: boolean; /** Lo pintado online que aún no ha salido. */ porEnviar: number;
  /** `online`: null, como se estaba. */ alJugar: (online: boolean | null) => void; /** Abrir el cuaderno; sin él (en el menú inicial), no se puede, y la cuenta va en la propia tapa. */ alAbrir?: (motivo: Motivo) => void; alPagina: (p: Pagina) => void;
+ /** Abrir o cerrar la ropa: un panel aparte, que no es el cuaderno (que solo se abre jugando). Sin él, no sale el botón. */ alRopa?: (si: boolean) => void;
+ /** La ropa está a la vista, en lugar de la tapa. */ ropa?: boolean;
  /** Con la hoja de dibujo que se estaba viendo, si se ha visto alguna. */ alCerrar: (hoja: number | null) => void; /** Volver al mapa; sin él, no sale el botón. */ alMapa?: () => void; /** Acabar la partida y ver el expediente; sin él, no sale. */ alTerminar?: () => void;
  /** La nota de que hoy no se puede jugar online: sus botones salen apagados, pero avisan igual a `alJugar`. En local se juega igual; sin cuentas, el único botón también se apaga. */ calabozo?: string | null;
  cuaderno: Omit<PropsCuaderno, 'alCerrar'>; obra: DatosObra;
+ /** Lo que lleva puesto el muñeco y cómo cambiarlo; lo hecho sale de `obra` y del récord de la cuenta. */ armario: Omit<PropsArmario, 'logros'>;
  sonido: { si: boolean; al: () => void }; /** `sistema`: lo pide el sistema, y desde aquí no se quita. `sinGuardar`: no se ha podido guardar. */ quieto: { si: boolean; sistema: boolean; sinGuardar?: boolean; al: (si: boolean) => void };
 };
 
 /** El frente. En la pausa, tocarlo fuera de un botón abre el cuaderno; en el menú inicial, no. */
-export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = false, alJugar, alAbrir, alMapa, alTerminar, calabozo = null }: Pick<PropsLibro, 'alTerminar' | 'calabozo' | 'enCalle' | 'parado' | 'cuenta' | 'online' | 'porEnviar' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
+export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = false, alJugar, alAbrir, alRopa, alMapa, alTerminar, calabozo = null }: Pick<PropsLibro, 'alRopa' | 'alTerminar' | 'calabozo' | 'enCalle' | 'parado' | 'cuenta' | 'online' | 'porEnviar' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
  const jugar = useRef<HTMLButtonElement>(null), [aviso, setAviso] = useState<string | null>(null);
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
  const perfil = cuenta?.dentro ? cuenta.perfil : null, conApodo = !!perfil?.apodo, crew = crewActiva(perfil?.crew), puede = conApodo && !!perfil!.crew;
@@ -43,6 +48,7 @@ export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = fals
   {calabozo && <p id="calle-libro-calabozo" className="calle-libro-calabozo">{calabozo}</p>}
   {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuaderno')}>Cuaderno</button>}
   {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('obra')}>Obra</button>}
+  {alRopa && <button className="calle-boton" type="button" onClick={() => alRopa(true)}>Ropa</button>}
   {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuenta')}>Ajustes</button>}
   {alMapa && <button className="calle-boton" type="button" onClick={alMapa}>Volver al mapa</button>}
   {alTerminar && <button className="calle-boton" type="button" onClick={alTerminar}>Terminar la partida</button>}
@@ -57,6 +63,9 @@ export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = fals
 const Interruptor = ({ nombre, si, fijo = false, nota, al }: { nombre: string; si: boolean; fijo?: boolean; nota?: string; al: (si: boolean) => void }) => <label className="calle-libro-interruptor">
  <input type="checkbox" role="switch" checked={si} disabled={fijo} onChange={e => al(e.target.checked)} /><span>{nombre}{nota && <small>{nota}</small>}</span>
 </label>;
+
+/** Las obras cerradas: las de antes y la de ahora, si ya tiene todas sus calles. */
+export const obrasCerradas = (o: Pick<DatosObra, 'numero' | 'calles' | 'hechas'>): number => o.numero + (o.calles.length > 0 && o.hechas >= o.calles.length ? 1 : 0);
 
 /** Abierto. Está entero desde el primer fotograma: la animación va por encima. */
 export function Abierto(x: PropsLibro) {
@@ -105,6 +114,8 @@ export function Abierto(x: PropsLibro) {
       <h2>Ajustes</h2>
       <Interruptor nombre="Sonido" si={x.sonido.si} al={x.sonido.al} />
       <Interruptor nombre="Reducir movimiento" si={x.quieto.si || x.quieto.sistema} fijo={x.quieto.sistema} nota={x.quieto.sistema ? 'Lo pide tu sistema.' : x.quieto.sinGuardar ? 'No se puede guardar en este navegador: vale hasta recargar.' : undefined} al={x.quieto.al} />
+      {/* La ropa no es del cuaderno: se cierra este y sale su panel, sobre la pausa. */}
+      {x.alRopa && x.tapa && <button className="calle-boton" type="button" onClick={() => x.alRopa!(true)}>Ropa</button>}
       {x.cuenta && <Cuenta cuenta={x.cuenta} porEnviar={x.porEnviar} alEntrar={() => x.alJugar(true)} />}
      </div>}
    </div>
@@ -114,19 +125,48 @@ export function Abierto(x: PropsLibro) {
  </div>;
 }
 
+/** La ropa: un panel propio, en lugar de la tapa del menú o de la pausa. No es el cuaderno ni se abre como él. */
+export function Ropa(x: Pick<PropsLibro, 'armario' | 'obra' | 'cuenta'> & { alCerrar: () => void }) {
+ const raiz = useRef<HTMLDivElement>(null), volver = useRef<HTMLButtonElement>(null), alCerrarse = useRef(x.alCerrar);
+ alCerrarse.current = x.alCerrar;
+ useEffect(() => {
+  volver.current?.focus({ preventScroll: true });
+  const tecla = (e: KeyboardEvent) => {
+   if (e.key !== 'Escape' && e.key !== 'Tab') return;
+   e.stopPropagation();
+   if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) alCerrarse.current(); } else rodear(e, raiz.current!);
+  };
+  document.addEventListener('keydown', tecla, true);
+  return () => document.removeEventListener('keydown', tecla, true);
+ }, []);
+ return <div ref={raiz} className="calle-ropa-panel" role="dialog" aria-modal="true" aria-label="Ropa">
+  <div className="calle-ropa-caja">
+   <div className="calle-ropa-cabeza"><h2>Ropa</h2><button ref={volver} type="button" className="calle-boton" onClick={x.alCerrar}>Volver</button></div>
+   <div className="calle-ropa-cuerpo">
+    {x.armario.retrato && <div className="calle-ropa-figura"><Retrato de={x.armario.retrato} puesto={x.armario.puesto} /><p className="calle-armario-nota">Arrastra para girar</p></div>}
+    <div className="calle-ropa-lista">
+     <p className="calle-armario-nota">Toca algo para ponértelo y otra vez para quitártelo. Las skins se ganan jugando y no cambian cómo se juega.</p>
+     <Armario {...x.armario} logros={logros({ piezas: x.obra.piezas, record: x.obra.record, cuenta: x.cuenta?.perfil?.record, obras: obrasCerradas(x.obra) })} />
+    </div>
+   </div>
+  </div>
+ </div>;
+}
+
 export function Libro(x: PropsLibro) {
- const { tapa, enCalle, estado } = x, cerrado = estado.paso === 'cerrado', marco = useRef<HTMLDivElement>(null), modal = tapa && enCalle;
+ const { tapa, enCalle, estado } = x, cerrado = estado.paso === 'cerrado', ropa = !!x.ropa && tapa && cerrado && !!x.alRopa, marco = useRef<HTMLDivElement>(null), modal = tapa && enCalle;
  // En la pausa el tabulador no sale de la tapa; sobre la maqueta, sí: se usa todo.
  useEffect(() => {
-  if (!modal || !cerrado) return;
+  if (!modal || !cerrado || ropa) return;
   const tecla = (e: KeyboardEvent) => { if (e.key === 'Tab') rodear(e, marco.current!); };
   document.addEventListener('keydown', tecla, true);
   return () => document.removeEventListener('keydown', tecla, true);
- }, [modal, cerrado]);
+ }, [modal, cerrado, ropa]);
  return <>
-  {tapa && <div ref={marco} className={`calle-libro-cerrado${enCalle ? ' calle-libro-en-calle' : ''}${cerrado ? '' : ' calle-libro-oculto'}`} role={enCalle ? 'dialog' : 'region'} aria-modal={enCalle || undefined} aria-label={x.parado ? 'Pausa' : 'Menú'}>
-   <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado)} alJugar={x.alJugar} alAbrir={x.alAbrir} alMapa={x.alMapa} alTerminar={x.alTerminar} calabozo={x.calabozo} />
+  {tapa && <div ref={marco} className={`calle-libro-cerrado${enCalle ? ' calle-libro-en-calle' : ''}${cerrado && !ropa ? '' : ' calle-libro-oculto'}`} role={enCalle ? 'dialog' : 'region'} aria-modal={enCalle || undefined} aria-label={x.parado ? 'Pausa' : 'Menú'}>
+   <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado) || ropa} alJugar={x.alJugar} alAbrir={x.alAbrir} alRopa={x.alRopa} alMapa={x.alMapa} alTerminar={x.alTerminar} calabozo={x.calabozo} />
   </div>}
+  {ropa && <Ropa armario={x.armario} obra={x.obra} cuenta={x.cuenta} alCerrar={() => x.alRopa!(false)} />}
   {!cerrado && (estado.pagina !== 'dibujar' ? <Abierto {...x} /> : estaAbierto(estado) && <Cuaderno {...x.cuaderno} alCerrar={x.alCerrar} />)}
  </>;
 }

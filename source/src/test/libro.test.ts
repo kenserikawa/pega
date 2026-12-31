@@ -118,7 +118,9 @@ test('dibujar es el cuaderno de la escena, sin panel; la obra y los ajustes, un 
 test('en el menú inicial no hay cuaderno: ni botón ni tapa que se abra, y la cuenta está en la propia tapa', () => {
  for (const c of [null, cuenta(null), cuenta({ apodo: null }), cuenta({}), cuenta({ crew: 'zero' })]) assert.doesNotMatch(inicio({ cuenta: c }), />Cuaderno<|calle-libro-abrible/);
  assert.match(inicio({ cuenta: cuenta({ apodo: null }) }), /id="calle-apodo"/);
- assert.match(inicio({ cuenta: cuenta({ crew: 'zero' }) }), /Tu crew[^]*Marcador[^]*Aspecto/);
+ assert.match(inicio({ cuenta: cuenta({ crew: 'zero' }) }), /Tu crew[^]*Marcador/);
+ // el armario solo está en los ajustes del cuaderno, que se abre jugando
+ assert.doesNotMatch(inicio({ cuenta: cuenta({ crew: 'zero' }) }), /Aspecto|calle-armario/);
  const pausa = libro({ enCalle: true, cuenta: cuenta({ crew: 'zero' }) });
  assert.match(pausa, />Cuaderno</); assert.match(pausa, /calle-libro-abrible/); assert.doesNotMatch(pausa, /Marcador/);
 });
