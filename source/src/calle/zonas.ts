@@ -218,9 +218,9 @@ export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impact
    if (!pieza || Math.abs(p.s - s) <= Math.abs(pieza.s - s)) pieza = p;
   }
   if (pieza) {
-   // La que sigue al otro lado de una reja no se retoma desde aquí.
-   const { a, b, largo } = x.t, { s: medio } = pieza, borde = medidas(pieza).ancho / 2;
-   if ([medio - borde, medio, medio + borde].some(q => cruzaValla(m, desde, [a[0] + ((b[0] - a[0]) * q) / largo + x.t.normal[0] * 0.05, a[1] + ((b[1] - a[1]) * q) / largo + x.t.normal[1] * 0.05]))) { motivo = 'sin-hueco'; continue; }
+   // Se retoma entera o nada: si una reja o una esquina deja fuera una parte, desde aquí no se sigue.
+   const borde = medidas(pieza).ancho / 2, suya = [pieza.s - borde, pieza.s + borde] as const, llega = aTiro(m, desde, x.t, pieza.s, suya);
+   if (llega[0] !== suya[0] || llega[1] !== suya[1]) { motivo = 'sin-hueco'; continue; }
    return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
   }
   // De la más ancha a la mínima, en diez pasos como la de la lata: la primera que cabe de alto sin pisar nada.

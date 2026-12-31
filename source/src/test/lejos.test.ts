@@ -139,6 +139,17 @@ test('la zona no pasa detrás de una reja ni de una esquina: se estrecha, y si n
  const alta = { id: 'g', edificio: 'e', tramo: r.sitio.tramo.indice, s: 17.5, y: 3.5, ancho: 6, alto: 6, fecha: '2026-12-31T10:00:00.000Z', trazos: [] };
  const otra = zonaParaExtintor(m, p, [alta], 3, 0); assert.ok(typeof otra === 'string' || !otra.pieza);
 });
+test('una pieza alta ya pintada no se retoma si una esquina o un quiosco tapa parte de ella; sin nada en medio, sí', () => {
+ const con = (quiosco?: Punto[]) => crearMundo({ version: 1, id: 'p', nombre: 'P', origen: [0, 0], limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]], edificios: [{ id: 'e', planta: [[50, 50], [80, 50], [80, 60], [50, 60], [50, 50]], plantas: 3, altura: 12 }, ...(quiosco ? [{ id: 'q', planta: quiosco, plantas: 1, altura: 3 }] : [])], calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [] });
+ const p: Punto = [65, 46], libre = con(), nueva = zonaParaExtintor(libre, p, [], 3, 0); assert.ok(typeof nueva === 'object');
+ const alta = { id: 'g', edificio: 'e', tramo: nueva.sitio.tramo.indice, s: 15, y: 3.5, ancho: 6, alto: 6, fecha: '2026-12-31T10:00:00.000Z', trazos: [] };
+ const retoma = (m: Mundo) => { const r = zonaParaExtintor(m, p, [alta], 3, 0); return typeof r === 'object' && r.pieza === alta; };
+ assert.ok(retoma(libre), 'a la vista, se retoma');
+ assert.ok(!retoma(con([[66, 47], [67, 47], [67, 48], [66, 48], [66, 47]])), 'tapado el borde');
+ // Uno estrecho que solo tapa un trozo entre el centro y el borde: los dos se ven.
+ const poste = con([[65.6, 47.6], [66, 47.6], [66, 48.4], [65.6, 48.4], [65.6, 47.6]]), ve = (x: number) => { const q: Punto = [x, 49.95], d = Math.hypot(x - p[0], q[1] - p[1]); return vistaLibre(poste, p, q, d) === d; };
+ assert.deepEqual([ve(65), ve(66.7), ve(68)], [true, false, true]); assert.ok(!retoma(poste), 'tapado un trozo de en medio');
+});
 test('en el barrio de verdad: la reja del recinto que se pintaba desde la calle, y ninguna zona pasa detrás de nada', () => {
  const m = crearMundo(zonaReal(), VALLAS, RECINTOS, MUROS), p: Punto = [-320.8, -172.7], r = zonaParaExtintor(m, p, [], 3, 0.52);
  assert.ok(typeof r === 'string' || aTiro(m, p, r.sitio), JSON.stringify(typeof r === 'object' && { s: r.sitio.s, ancho: r.sitio.ancho }));
