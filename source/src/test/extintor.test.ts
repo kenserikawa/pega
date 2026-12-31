@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, queda, recoger } from '../calle/extintor.ts';
+import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger } from '../calle/extintor.ts';
 
 const aparato: Aparato = { estado: 'suelto', montado: false, metros: 0, en: [1, 2] };
 const con = (a: Partial<Aparato> = {}, resto: Partial<Llevas> = {}): Llevas => ({ ...NADA, ...resto, aparato: { estado: 'cargado', montado: false, metros: 0, en: null, ...a } });
@@ -156,4 +156,11 @@ test('el que se deja no se recoge hasta alejarse, y luego al pasar por encima', 
 test('lo que lleva hecho la labor, de 0 a 1, y lo que le falta', () => {
  assert.deepEqual(avance({ que: 'montar', t: 0 }), { hecho: 0, falta: 2.5 });
  assert.deepEqual(avance({ que: 'recargar', t: 1 }), { hecho: 0.25, falta: 3 });
+});
+
+test('uno de la calle solo se coge si no se pierde nada: sin aparato, o con el tuyo suelto y sin montar', () => {
+ assert.equal(puedeCogerOtro(NADA), true);
+ assert.equal(puedeCogerOtro({ ...NADA, aparato }), true, 'los dos vacíos y sin montar: da igual cuál');
+ for (const metros of [0, 80]) assert.equal(puedeCogerOtro({ ...NADA, aparato: { ...aparato, montado: true, metros } }), false, `montado, ${metros} m`);
+ for (const estado of ['cargado', 'equipado'] as const) assert.equal(puedeCogerOtro(con({ estado })), false, estado);
 });

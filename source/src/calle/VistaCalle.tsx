@@ -211,6 +211,8 @@ const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
 
 const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
 const TACTIL = matchMedia('(pointer: coarse)').matches;
+/** Se pregunta en cada momento: puede cambiar jugando. */
+const MENOS_MOVIMIENTO = matchMedia('(prefers-reduced-motion: reduce)');
 const SIN_BOCETOS = `Dibuja un boceto en tu cuaderno${TACTIL ? '' : ' (L)'} para que la pieza cuente.`, SIN_SITIO_BOCETO = 'Aquí no cabe un boceto: a mano alzada.';
 const MUCHAS = `Tienes ${AJUSTES.pendientes.tope} piezas a medias: termina o deja alguna.`;
 const PISTA_MS = 5000;               // lo que dura la leyenda de la calle desde que se aterriza
@@ -376,6 +378,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Si hay a quién tirarle una lata sin que te persigan: la policía que persigue a otro, alguien que te ha visto, o cualquiera. */
  const [blanco, setBlanco] = useState<'testigo' | 'gente' | 'ajeno' | null>(null);
  const [pillado, setPillado] = useState(0), [latas, setLatas] = useState(AJUSTES.latas.lleva);
+ /** Lo que se puede hacer ahora mismo con él. */
+ const [conExtintor, setConExtintor] = useState<{ dejar: boolean; labora: 'empezar' | 'cancelar' | null }>({ dejar: false, labora: null });
  /** Lo que se lleva del extintor de pintura y lo que se le está haciendo; `falta`, los segundos enteros que quedan (null, aún sin empezar o parado de nuevo). */
  const [llevas, setLlevas] = useState<Llevas>(NADA), [labor, setLabor] = useState<{ que: Labor['que']; falta: number } | null>(null), barraLabor = useRef<HTMLDivElement>(null);
  const castigo = useRef<Castigo | null>(null), enAlerta = useRef(false), quedaban = useRef<number | null>(null);
@@ -467,6 +471,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     if (a.montado && !antes.montado) notaUnaVez('extintor-montado', 'Extintor de pintura montado. Cárgalo con un bote (R).');
     if (a.metros > antes.metros) notaUnaVez('extintor-cargado', `Cargado: ${Math.round(a.metros)} m de chorro.`);
    };
+   e.alExtintor = setConExtintor;
    e.alCogerCosa = (que, cupo) => {
     if (!cupo) notaUnaVez('no-cabe', 'No cabe en la mochila.');
     else if (que === 'valvula') notaUnaVez('valvula', 'Una válvula de aire. Con un extintor vacío, montas el de pintura.');
@@ -1115,8 +1120,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const quererPegar = () => { if (escena.current?.atropellado) setNota(EN_EL_SUELO); else if (alerta) setNota(EN_ALERTA); else if (!noSePuede()) empezarAPegar(); };
  const agacharse = () => escena.current?.agacharse();
  const usarBici = () => escena.current?.usarBici();
- const laborar = () => escena.current?.laborar();
- const dejarExtintor = () => escena.current?.dejarExtintor();
+ const laborar = () => { const no = escena.current?.laborar(); if (no) setNota(no === 'siguen' ? 'Ahora no: te están siguiendo.' : 'Aquí no.'); };
+ const dejarExtintor = () => { if (escena.current?.dejarExtintor() === false) setNota('Aquí no puedes dejarlo.'); };
  const pegarAqui = () => {
   if (!apuntado || apuntado.flecha !== null || noSePuede()) return;
   if (apuntado.blanco.tipo === 'pared') alPegar(apuntado.blanco.sitio); else alPegarPegatina(apuntado.blanco.sitio);
@@ -1294,8 +1299,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    ...((alerta && alerta.segundos === null && !alerta.detenido) || (blanco && !alerta?.detenido) ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: !!alerta || blanco === 'testigo' || blanco === 'ajeno', apagado: latas <= 0 }] : []),
    ...(metro ? [{ tecla: 't', rotulo: 'T', nombre: escena.current?.enLoHondo ? 'Subir al tren' : 'Metro', al: abrirMetro, principal: true, apagado: !!alerta }] : []),
    ...(bici ? [{ tecla: 'b', rotulo: 'B', nombre: `${bici === 'cerca' ? 'Coger' : 'Dejar'} ${patinete ? 'patinete' : 'bici'}`, al: usarBici, principal: bici === 'cerca' }] : []),
-   ...(laborDe(llevas) ? [{ tecla: 'r', rotulo: 'R', nombre: laborDe(llevas) === 'montar' ? 'Montar' : 'Recargar', al: laborar, principal: true }] : []),
-   ...(loLlevas(llevas) ? [{ tecla: 'g', rotulo: 'G', nombre: 'Dejar extintor', al: dejarExtintor }] : []),
+   ...(conExtintor.labora ? [{ tecla: 'r', rotulo: 'R', nombre: conExtintor.labora === 'cancelar' ? 'Cancelar' : laborDe(llevas) === 'montar' ? 'Montar' : 'Recargar', al: laborar, principal: conExtintor.labora === 'empezar' }] : []),
+   ...(conExtintor.dejar ? [{ tecla: 'g', rotulo: 'G', nombre: 'Dejar extintor', al: dejarExtintor }] : []),
    ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta || colgando }]),
    ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse, inactivo: bici === 'montado' || colgando }, ...(AEREA_DESDE_LA_CALLE ? aerea : [{ tecla: 'm', rotulo: 'M', nombre: 'Mapa', al: abrirMapa }])]),
    { tecla: 'l', rotulo: 'L', nombre: 'Cuaderno', al: abrirCuaderno, apagado: !!alerta || colgando },
@@ -1346,7 +1351,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {enCalle && fase === 'crear' && <Crear numeros={!TACTIL} color={color} grosor={grosor} alColor={setColor} alBoquilla={setGrosor} alSalir={TACTIL ? dejar : undefined} hoja={enPared} />}
   {enCalle && <div ref={barra} className="calle-stamina" style={{ visibility: fase === 'nada' ? undefined : 'hidden' }} aria-hidden="true"><span>Stamina</span><svg viewBox="0 0 24 24"><circle cx="15.5" cy="4" r="2.5" />{[5, 2.2].map(g => <path key={g} d="M13.5 8 9.5 13l4 3-1 5M9.5 13l-2 4H3M13.5 8 9 7.5 6.5 10.5M13.5 8l2.5 3.5h4" fill="none" stroke={g === 5 ? undefined : '#ffd23f'} strokeWidth={g} />)}</svg><i /></div>}
   {enCalle && (loLlevas(llevas) || llevas.valvulas + llevas.botes > 0) && <Llevado llevas={llevas} latas={latas} visible={fase === 'nada'} />}
-  {enCalle && labor && <div ref={barraLabor} className="calle-pista calle-labor" role="status">{labor.que === 'montar' ? 'Montando la válvula' : 'Cargando el bote'}{matchMedia('(prefers-reduced-motion: reduce)').matches ? `: ${labor.falta} s` : <i aria-hidden="true" />}</div>}
+  {enCalle && labor && <div ref={barraLabor} className="calle-pista calle-labor" role="status">{labor.que === 'montar' ? 'Montando la válvula' : 'Cargando el bote'}{MENOS_MOVIMIENTO.matches ? `: ${labor.falta} s` : <i aria-hidden="true" />}</div>}
   {enCalle && escena.current && <Velocimetro escena={escena.current} visible={fase === 'nada'} />}
   {enCalle && escena.current && <MinimapaCalle escena={escena.current} visible={fase === 'nada'} duenas={compartida?.vista.calles} alAbrir={abrirMapa} />}
   {enCalle && escena.current && fase === 'mapa' && <MapaAmpliado escena={escena.current} enPausa={AJUSTES.mapa.paraElTiempo && !red} duenas={compartida?.vista.calles} alCerrar={cerrarMapa} viaje={viaje ? { desde: viaje, alElegir: viajar } : undefined} />}

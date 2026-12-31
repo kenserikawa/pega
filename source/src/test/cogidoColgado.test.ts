@@ -9,6 +9,7 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { Controles } from '../calle/controles.ts';
 import type { Escena } from '../calle/escena.ts';
+import { Fijas } from '../calle/cosasCalle.ts';
 import { crearJugador } from '../calle/fisica.ts';
 import { cambiarGraffiti, conTrazo, leerGraffiti, SIN_PIEZAS } from '../calle/graffiti.ts';
 import { alturaPiso, alturaSuelo, crearMundo, libre } from '../calle/mundo.ts';
@@ -183,4 +184,63 @@ test('Cogido en lo alto con el extintor a cuestas: válvulas y botes se pierden,
  assert.deepEqual([valvulas, botes, aparato.estado, aparato.montado, aparato.metros, e.labor, e.lejosDelSuyo], [0, 0, 'suelto', true, 38, null, false]);
  assert.ok(libre(M, aparato.en) && Math.hypot(aparato.en[0] - desde[0], aparato.en[1] - desde[1]) < 40, String(aparato.en));
  assert.deepEqual(dichos, [[e.llevas, null]]);
+});
+
+/** De pie en una acera, con un extintor de la calle justo donde está. */
+function sobreUnExtintor(aparato: object) {
+ const { e } = montar(0), p: Punto = [66.1, 230.1], dibujo = { poner: NADA }, sitio = { p, rumbo: 0, y: 0, id: 0 }, extintores = new Fijas([sitio], 180);
+ assert.ok(libre(M, p));
+ Object.assign(e, {
+  modo: 'calle', animacion: null, bajada: null, extintorDicho: '', cuerda: null, creacion: null, jugador: crearJugador(M, p, 0), muneco: {}, visor: { ve: () => true }, lejosDelSuyo: false, noCabeBote: false, llevas: { valvulas: 0, botes: 0, aparato }, labor: null,
+  cosas: { valvulas: new Fijas([], 180), botes: { latas: [], avanzar: () => 0 }, extintores, dibujoValvulas: dibujo, dibujoBotes: dibujo, dibujoExtintores: dibujo },
+ });
+ return { e, p, extintores };
+}
+
+test('dejar el montado junto a uno de la calle, o pasar luego por otro, no lo cambia por el vacío', () => {
+ const { e, p, extintores } = sobreUnExtintor({ estado: 'cargado', montado: true, metros: 38, en: null });
+ e.dejarExtintor();
+ for (let k = 0; k < 3; k++) e.avanzarCosas(0.1, true, () => false);
+ const { estado, montado, metros } = e.llevas.aparato;
+ assert.deepEqual([estado, montado, metros], ['suelto', true, 38]);
+ assert.equal(extintores.visibles.length, 1, 'el de la calle sigue en su sitio');
+ // Lejos del suyo, sobre otro de la calle.
+ e.llevas = { ...e.llevas, aparato: { ...e.llevas.aparato, en: [p[0] + 30, p[1]] } };
+ e.avanzarCosas(0.1, true, () => false);
+ assert.deepEqual([e.llevas.aparato.metros, e.llevas.aparato.estado, extintores.visibles.length], [38, 'suelto', 1]);
+});
+
+test('con el tuyo suelto y sin montar sí se coge otro de la calle', () => {
+ const { e, p, extintores } = sobreUnExtintor({ estado: 'suelto', montado: false, metros: 0, en: [96, 230] });
+ assert.notDeepEqual(p, [96, 230]);
+ e.avanzarCosas(0.1, true, () => false);
+ assert.deepEqual([e.llevas.aparato.estado, extintores.visibles.length], ['cargado', 0]);
+});
+
+test('R monta, otra vez R lo cancela, y ni agachado, ni en alto, ni perseguido se empieza; G solo donde se puede dejar', () => {
+ const { e, p } = sobreUnExtintor({ estado: 'cargado', montado: false, metros: 0, en: null }), dichos: unknown[] = [];
+ e.llevas = { ...e.llevas, valvulas: 1 };
+ e.alExtintor = (x: unknown) => dichos.push(x);
+ e.decirExtintor(); e.decirExtintor();
+ assert.deepEqual(dichos, [{ dejar: true, labora: 'empezar' }], 'solo al cambiar');
+ assert.equal(e.laborar(), null);
+ assert.deepEqual(e.labor, { que: 'montar', t: 0 });
+ e.decirExtintor();
+ assert.deepEqual(dichos.at(-1), { dejar: true, labora: 'cancelar' });
+ assert.equal(e.laborar(), null);
+ assert.equal(e.labor, null, 'cancelada');
+ e.agachado = true;
+ assert.equal(e.laborar(), 'sitio');
+ e.decirExtintor();
+ assert.deepEqual(dichos.at(-1), { dejar: true, labora: null });
+ e.agachado = false; e.vigilantes = [{ v: { teSigue: true } }];
+ assert.equal(e.laborar(), 'siguen');
+ e.vigilantes = []; e.jugador = { ...e.jugador, y: e.jugador.y + 12 };
+ assert.equal(e.enAlto, true);
+ assert.deepEqual([e.laborar(), e.dejarExtintor()], ['sitio', false]);
+ e.decirExtintor();
+ assert.deepEqual(dichos.at(-1), { dejar: false, labora: null });
+ assert.deepEqual([e.labor, e.llevas.aparato.estado], [null, 'cargado']);
+ e.jugador = crearJugador(M, p, 0); e.llevas = { valvulas: 0, botes: 0, aparato: null };
+ assert.deepEqual([e.laborar(), e.dejarExtintor()], [null, true], 'sin extintor, las teclas no dicen nada');
 });

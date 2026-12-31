@@ -23,6 +23,8 @@ export const coger = (latas: number, l: Llevas, que: 'valvula' | 'bote'): Llevas
 const poner = (l: Llevas, a: Aparato, estado: Estado, en: Punto | null = null): Llevas => ({ ...l, aparato: { ...a, estado, en } });
 export const loLlevas = (l: Llevas): boolean => l.aparato !== null && l.aparato.estado !== 'suelto';
 export const cogerAparato = (l: Llevas, a: Aparato): Llevas => (loLlevas(l) ? l : poner(l, a, 'cargado'));
+/** Uno vacío de la calle solo se coge si no se pierde nada: sin aparato, o con el tuyo en el suelo y también sin montar. */
+export const puedeCogerOtro = ({ aparato: a }: Llevas): boolean => !a || (a.estado === 'suelto' && !a.montado);
 export const dejar = (l: Llevas, p: Punto): Llevas => (loLlevas(l) ? poner(l, l.aparato!, 'suelto', p) : l);
 /** Te cogen o te matan en `p`: válvulas y botes se pierden, como las latas, y el aparato se queda allí. */
 export const alDetenerte = (l: Llevas, p: Punto): Llevas => (l === NADA ? l : { ...dejar(l, p), valvulas: 0, botes: 0 });
