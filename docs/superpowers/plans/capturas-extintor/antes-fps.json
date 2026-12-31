@@ -1,0 +1,144 @@
+{
+ "raiz": "/home/ken/Desktop/html/urban-sticker-extintor",
+ "movil": false,
+ "escenas": {
+  "pintar": {
+   "cuadros": 191,
+   "fps": 39.94,
+   "intervalo": {
+    "p50": 16.8,
+    "p95": 33.4,
+    "p99": 33.4,
+    "max": 49.9
+   },
+   "js": {
+    "p50": 3.2,
+    "p95": 6.6,
+    "p99": 8.7,
+    "max": 9.8
+   },
+   "gpu": {
+    "p50": 17.5,
+    "p95": 20.65,
+    "p99": 22.69,
+    "max": 36.43
+   },
+   "sistemas": {
+    "avanzarTrafico": 0.16,
+    "actualizarVisibles": 0.06,
+    "avanzarGente": 0.19,
+    "avanzarPatrulla": 0.02,
+    "avanzarReaparicion": 0,
+    "avanzarCalle": 1.3,
+    "ponerReflejos": 0.02,
+    "dibujar": 2.16
+   },
+   "gpuPasadas": {
+    "color": 10.53,
+    "sombra": 1.62,
+    "normales": 3.03,
+    "composicion": 2.4
+   },
+   "dibujos": 250,
+   "triangulos": 1588560,
+   "dibujosPasadas": {
+    "sombra": 31.52,
+    "color": 138.58,
+    "normales": 81.87,
+    "composicion": 1
+   },
+   "triangulosPasadas": {
+    "sombra": 118039.8,
+    "color": 1205824.91,
+    "normales": 265854.72,
+    "composicion": 2
+   },
+   "tareas50": 0,
+   "tareaMax": 0,
+   "memoria": {
+    "monton": 149845676,
+    "geometrias": 308,
+    "texturas": 25,
+    "programas": 66
+   },
+   "compilados": [],
+   "patron": 26.2,
+   "mhz": 621,
+   "calor": false,
+   "gpuPlena": {
+    "p50": 5.57,
+    "p95": 6.58
+   }
+  },
+  "andando": {
+   "cuadros": 287,
+   "fps": 57.24,
+   "intervalo": {
+    "p50": 16.7,
+    "p95": 16.8,
+    "p99": 33.4,
+    "max": 33.4
+   },
+   "js": {
+    "p50": 2.9,
+    "p95": 5.6,
+    "p99": 6.6,
+    "max": 7.1
+   },
+   "gpu": {
+    "p50": 11.84,
+    "p95": 16.86,
+    "p99": 17.38,
+    "max": 17.61
+   },
+   "sistemas": {
+    "avanzarTrafico": 0.13,
+    "actualizarVisibles": 0.06,
+    "avanzarGente": 0.28,
+    "avanzarPatrulla": 0,
+    "avanzarReaparicion": 0,
+    "avanzarCalle": 1.09,
+    "ponerReflejos": 0.02,
+    "dibujar": 1.89
+   },
+   "gpuPasadas": {
+    "color": 7.3,
+    "sombra": 1.54,
+    "normales": 2.29,
+    "composicion": 1.51
+   },
+   "dibujos": 240,
+   "triangulos": 2000324,
+   "dibujosPasadas": {
+    "sombra": 35.17,
+    "color": 129.74,
+    "normales": 76.63,
+    "composicion": 1
+   },
+   "triangulosPasadas": {
+    "sombra": 191915.17,
+    "color": 1429112.14,
+    "normales": 371241.07,
+    "composicion": 2
+   },
+   "tareas50": 0,
+   "tareaMax": 0,
+   "memoria": {
+    "monton": 156588032,
+    "geometrias": 286,
+    "texturas": 24,
+    "programas": 64
+   },
+   "compilados": [],
+   "patron": 25.9,
+   "mhz": 1630,
+   "calor": false,
+   "gpuPlena": {
+    "p50": 9.9,
+    "p95": 14.09
+   }
+  }
+ },
+ "tarjeta": "ANGLE (Intel, Mesa Intel(R) Graphics (MTL), OpenGL ES 3.2)",
+ "errores": []
+}
