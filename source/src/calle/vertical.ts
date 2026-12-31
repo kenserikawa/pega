@@ -486,8 +486,8 @@ export function* pasosDesatascar(m: Mundo, p: Punto, y: number, cruce: Punto): G
 
 /** `zigzag`: de incendios, con un rellano por planta y tramos que van y vuelven. `vertical`: de gato, recta y pegada a la pared. */
 export type TipoEscalera = keyof typeof V.anchoEscalera;
-/** `s`: a cuántos metros del principio del tramo está su centro. `pie` y `arriba`: dónde se está antes de subir y de bajar. `rumbo`: de cara a la pared. */
-export type Escalera = { tipo: TipoEscalera; tramo: Tramo; s: number; pie: Punto; arriba: Punto; yPie: number; yArriba: number; rumbo: number };
+/** `s`: a cuántos metros del principio del tramo está su centro. `pie` y `arriba`: dónde se está antes de subir y de bajar. `rumbo`: de cara a la pared. `cortada`: la tiene la policía del helicóptero y al jugador no se le ofrece. */
+export type Escalera = { tipo: TipoEscalera; tramo: Tramo; s: number; pie: Punto; arriba: Punto; yPie: number; yArriba: number; rumbo: number; cortada?: boolean };
 /** Subiendo o bajando por ella; `t`: los segundos que lleva. */
 export type Subida = { e: Escalera; sube: boolean; t: number };
 
@@ -519,7 +519,7 @@ export function ponerEscaleras(m: Mundo, tramos: readonly Tramo[]): void {
 
 /** La escalera que se tiene de frente y a mano: desde el pie se sube, y desde arriba, mirando hacia fuera, se baja. */
 export function escaleraAMano(m: Mundo, p: Punto, y: number, rumbo: number): { e: Escalera; sube: boolean } | null {
- for (const e of m.escaleras ?? []) for (const sube of [true, false]) {
+ for (const e of m.escaleras ?? []) if (!e.cortada) for (const sube of [true, false]) {
   const q = sube ? e.pie : e.arriba, mira = Math.cos(rumbo - e.rumbo) * (sube ? 1 : -1);
   if (Math.hypot(q[0] - p[0], q[1] - p[1]) > AJUSTES.sigilo.alcance || Math.abs(y - (sube ? e.yPie : e.yArriba)) > V.apoyo || mira < DE_FRENTE) continue;
   if (!sube || !cruzaValla(m, p, q)) return { e, sube };
@@ -542,10 +542,17 @@ export function enEscalera(m: Mundo, p: Punto, y: number): Escalera | null {
 const islas = new WeakMap<Escalera, Set<Edificio>>();
 /** Los tejados a los que se va y de los que se vuelve a pie desde lo alto de una escalera, trepando bordes y sin contar los aleros: hasta donde llega la policía. */
 export function islaDe(m: Mundo, e: Escalera): Set<Edificio> {
- const ya = islas.get(e);
- if (ya) return ya;
- const isla = new Set<Edificio>(), suyo = edificioBajo(m, e.arriba, e.yArriba), alto = (x: Edificio) => m.terreno.base(x) + x.altura;
- if (suyo) isla.add(suyo);
+ let isla = islas.get(e);
+ if (!isla) islas.set(e, (isla = recorrerIsla(m, [edificioBajo(m, e.arriba, e.yArriba) ?? []].flat())));
+ return isla;
+}
+/** La de donde están esos pies, sea o no lo alto de una escalera; por un alero, las de los tejados a los que da. En la calle, vacía. */
+export function islaEn(m: Mundo, p: Punto, y: number): Set<Edificio> {
+ const x = aleroBajo(m, p, y), e = x ? null : edificioBajo(m, p, y);
+ return recorrerIsla(m, x ? enPuntas(m, x.alero) : e ? [e] : []);
+}
+function recorrerIsla(m: Mundo, desde: readonly Edificio[]): Set<Edificio> {
+ const isla = new Set(desde), alto = (x: Edificio) => m.terreno.base(x) + x.altura;
  for (const x of isla) for (let k = 0; k + 1 < x.planta.length; k++) {
   const { a, u, n, l } = ladoDe(x, k), de = alto(x);
   for (let s = Math.min(CUADRO, l) / 2; s < l; s += CUADRO) {
@@ -556,7 +563,6 @@ export function islaDe(m: Mundo, e: Escalera): Set<Edificio> {
    if (Math.abs(alto(otro) - de) <= V.apoyo ? libre(m, en(baja ? -PEGADO : PEGADO), true, Math.max(de, alto(otro))) : bordeDelante(m, abajo, piso, baja ? Math.atan2(-n[0], -n[1]) : Math.atan2(n[0], n[1]))) isla.add(otro);
   }
  }
- islas.set(e, isla);
  return isla;
 }
 

@@ -237,6 +237,8 @@ export const AJUSTES = {
    { espera: 0.45, vista: 65, sinVerte: 8, motos: 0.45, vigilada: 100 },
   ],
  },
+ /** El helicóptero del calor 4, en metros: sale a `lejos` y llega en `aviso` segundos, a `alto` sobre tus pies; encima, te sigue a `sigue` m/s. Al acabar la persecución se aleja igual que llegó. */
+ helicoptero: { lejos: 150, alto: 18, sigue: 10 },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
  radioVigilada: 60,
