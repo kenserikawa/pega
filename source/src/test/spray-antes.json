@@ -1,0 +1,8 @@
+[
+ {"nombre":"recto 20","t":{"color":"#f96358","grosor":20,"puntos":[-700,300,500,320]},"spray":{"linea":4,"pasadas":4,"motas":91,"chorretones":0,"suma":"YXEwRChzVcF2XgfHmS9G0/fT8J26lM3TqNBYMG+0H2g="}},
+ {"nombre":"esquinas 20","t":{"color":"#f96358","grosor":20,"puntos":[-400,-200,100,-200,100,400,600,400]},"spray":{"linea":8,"pasadas":4,"motas":123,"chorretones":0,"suma":"f5BYGyFB5+8CYin4GhEmRRb67zU/59wqf5JP3bG1h8c="}},
+ {"nombre":"recto 50","t":{"color":"#f96358","grosor":50,"puntos":[-700,300,500,320]},"spray":{"linea":4,"pasadas":6,"motas":363,"chorretones":0,"suma":"eMXr5ZuqHMjLyT37jKAB+qF/mTZiXdqZI24edUupRiM="}},
+ {"nombre":"esquinas 50","t":{"color":"#f96358","grosor":50,"puntos":[-400,-200,100,-200,100,400,600,400]},"spray":{"linea":8,"pasadas":6,"motas":483,"chorretones":1,"suma":"HuMxqVHyP3V2Os1NHfjKmrxHO16ugvIE+R1D5Pkbrxk="}},
+ {"nombre":"recto 110","t":{"color":"#f96358","grosor":110,"puntos":[-700,300,500,320]},"spray":{"linea":4,"pasadas":9,"motas":1089,"chorretones":1,"suma":"oalf+zH8ugzfxSlF6lePiT5EhZZ6wRTSyp4gcHmMjcg="}},
+ {"nombre":"esquinas 110","t":{"color":"#f96358","grosor":110,"puntos":[-400,-200,100,-200,100,400,600,400]},"spray":{"linea":8,"pasadas":9,"motas":1449,"chorretones":2,"suma":"LgDDg7OelQId9ysP0GXJuA/h4JAT62PT0zHV0uPPrXA="}}
+]

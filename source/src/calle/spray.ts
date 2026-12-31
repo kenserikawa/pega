@@ -1,4 +1,5 @@
-// Un trazo de spray: el chorro que se difumina, las motas que salpican y los chorretones, según la boquilla. Cuentas
+// Un trazo de spray: el chorro que se difumina, las motas que salpican y los chorretones, según la boquilla (y el del
+// extintor, que no es un spray grande: salpica en un cono mucho más ancho, chorrea más y deja el borde sucio). Cuentas
 // puras, en mm de la zona, y siempre iguales para el mismo trazo: se ve lo mismo al pintarlo que al recargar.
 import { AJUSTES } from './ajustes.ts';
 import type { Trazo } from './graffiti.ts';
@@ -23,6 +24,20 @@ const BAJA = 0.3;                 // lo que baja un chorretón por cada mm que s
 
 /** La boquilla de un trazo: la de grosor más parecido (los guardados con otros grosores también valen). */
 export const boquillaDe = (grosor: number): Boquilla => AJUSTES.boquillas.reduce((a, b) => (Math.abs(b.grosor - grosor) < Math.abs(a.grosor - grosor) ? b : a));
+
+/**
+ * Lo que distingue un chorro de otro, según su grosor: `motas` por cada 100 mm y hasta dónde salpican (`salpica`, en radios, desde
+ * 0,9); `chorreo`, chorretones por metro, con su `largo` al terminar (sin el medio radio que se suma) y su `ancho`, en mm, sacados
+ * de un número de 0 a 1; y `sucio`, cuánto se desvían del borde, en radios, las manchas que lo ensucian (0, borde limpio).
+ */
+function perfil(grosor: number) {
+ const b = boquillaDe(grosor);
+ if (grosor < AJUSTES.extintor.grosor) return { ...b, largo: (u: number) => 60 + 190 * u ** 1.5, ancho: (u: number) => 10 + 6 * u, sucio: 0 };
+ return {
+  ...b, motas: b.motas * 2, salpica: 2.5 * (0.9 + b.salpica) - 0.9, chorreo: 1000 / 350, sucio: 0.15,
+  largo: (u: number) => 150 + 450 * u - grosor / 4, ancho: (u: number) => 12 + 18 * u,
+ };
+}
 
 /** Curva que pasa por todos los puntos; en las esquinas de verdad no redondea. */
 export function suavizar(p: number[]): number[] {
@@ -60,26 +75,50 @@ function tirada(semilla: number, k: number) {
 }
 
 export function rociar(t: Trazo): Spray {
- const b = boquillaDe(t.grosor), linea = suavizar(t.puntos), radio = t.grosor / 2;
+ const b = perfil(t.grosor), linea = suavizar(t.puntos), radio = t.grosor / 2;
  const alfa = 1 - (1 - CUBRE) ** (1 / b.pasadas);
  const pasadas = Array.from({ length: b.pasadas }, (_, i) => ({ ancho: t.grosor * (1 + b.difuso * (0.5 - i / (b.pasadas - 1))), alfa }));
  const semilla = Math.imul(Math.round(t.puntos[0]) + 7919, 73856093) ^ Math.imul(Math.round(t.puntos[1]) + 104729, 19349663);
  const motas: Spray['motas'] = [], brotes: { x: number; y: number; d: number; largo: number; ancho: number }[] = [];
- const paso = (k: number, x: number, y: number) => {
+ // El borde sucio son manchas montadas sobre el de la pasada más ancha, unas dentro y otras fuera: nunca queda una línea.
+ const borde = Math.max(...pasadas.map(p => p.ancho)) / 2;
+ const mancha = (az: () => number, x: number, y: number, ux: number, uy: number) => {
+  const d = borde + radio * b.sucio * (2 * az() - 1);
+  motas.push([x + ux * d, y + uy * d, 10 + 8 * az()]);
+ };
+ /** La vuelta del borde en un extremo del trazo, que mira hacia (ux, uy). */
+ const punta = (k: number, x: number, y: number, ux: number, uy: number) => {
+  const az = tirada(semilla, k), n = Math.ceil((Math.PI * borde) / PASO);
+  for (let i = 0; i <= n; i++) { const g = Math.PI * (i / n - 0.5), c = Math.cos(g), s = Math.sin(g); mancha(az, x, y, ux * c - uy * s, ux * s + uy * c); }
+ };
+ /** Hacia dónde va el trazo en el tramo que empieza en el punto i; si es uno solo, a la derecha. */
+ const rumbo = (i: number): [number, number] => {
+  const x = (linea[i + 2] ?? linea[i] + 1) - linea[i], y = (linea[i + 3] ?? linea[i + 1]) - linea[i + 1], l = Math.hypot(x, y);
+  return l ? [x / l, y / l] : [1, 0];
+ };
+ const paso = (k: number, x: number, y: number, [ux, uy]: [number, number]) => {
   const az = tirada(semilla, k), cuantas = b.motas * (PASO / 100);
   for (let i = Math.floor(cuantas + az()); i > 0; i--) {
    // Muchas pegadas al borde y pocas lejos; las de lejos, más pequeñas.
    const g = az() * 2 * Math.PI, lejos = az() ** 1.6, d = radio * (0.9 + b.salpica * lejos);
    motas.push([x + Math.cos(g) * d, y + Math.sin(g) * d, (1.5 + 3.6 * az() ** 4) * (1 - 0.35 * lejos)]);
   }
-  if (az() < b.chorreo * (PASO / 1000)) brotes.push({ x: x + (az() - 0.5) * radio, y: y - radio * 0.5, d: k * PASO, largo: 60 + 190 * az() ** 1.5, ancho: 10 + 6 * az() });
+  if (az() < b.chorreo * (PASO / 1000)) brotes.push({ x: x + (az() - 0.5) * radio, y: y - radio * 0.5, d: k * PASO, largo: b.largo(az()), ancho: b.ancho(az()) });
+  if (b.sucio) { mancha(az, x, y, -uy, ux); mancha(az, x, y, uy, -ux); }
  };
- paso(0, linea[0], linea[1]);
+ const [ix, iy] = rumbo(0);
+ if (b.sucio) punta(-2, linea[0], linea[1], -ix, -iy);
+ paso(0, linea[0], linea[1], [ix, iy]);
  let hecho = 0, k = 1;
  for (let i = 0; i + 3 < linea.length; i += 2) {
   const [x, y, x2, y2] = linea.slice(i, i + 4), l = Math.hypot(x2 - x, y2 - y);
-  for (; l && k * PASO <= hecho + l; k++) { const u = (k * PASO - hecho) / l; paso(k, x + (x2 - x) * u, y + (y2 - y) * u); }
+  for (; l && k * PASO <= hecho + l; k++) { const u = (k * PASO - hecho) / l; paso(k, x + (x2 - x) * u, y + (y2 - y) * u, rumbo(i)); }
   hecho += l;
+ }
+ // La punta del final va con el trazo: se recalcula al alargarlo, y por eso es lo último.
+ if (b.sucio) {
+  const n = linea.length;
+  punta(-3, linea[n - 2], linea[n - 1], ...(n > 2 ? rumbo(n - 4) : [ix, iy] as [number, number]));
  }
  // Los chorretones van bajando mientras se sigue pintando.
  const chorretones = brotes.map(c => [c.x, c.y, Math.min(c.largo, (hecho - c.d) * BAJA) + radio * 0.5, c.ancho] as Spray['chorretones'][number]);
