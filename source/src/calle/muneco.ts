@@ -135,6 +135,11 @@ export class Muneco {
   return v.set(...PUNTA).applyMatrix4(mano.matrixWorld);
  }
 
+ /** El centro de un puño, respecto al grupo (los pies, mirando a +x). Con las matrices ya al día. */
+ puno(l: 'I' | 'D', v: THREE.Vector3): THREE.Vector3 {
+  return this.grupo.worldToLocal(v.set(0, -Math.cos(ABIERTOS) * PUNO, (l === 'I' ? -1 : 1) * Math.sin(ABIERTOS) * PUNO).applyMatrix4(this.hueso('mano' + l).matrixWorld));
+ }
+
  /** Lleva la mano derecha a un punto del mundo; `peso`, de 0 (el brazo de la postura) a 1. Después de poner y colocar. */
  alcanzar(punto: Vec3, peso: number, rumbo: number): void {
   const s = Math.sin(rumbo), c = Math.cos(rumbo);

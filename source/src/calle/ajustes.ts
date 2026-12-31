@@ -251,6 +251,9 @@ export const AJUSTES = {
   * `ojos`, a qué altura sobre la acera se queda la cámara; `alcanza`, los segundos que tarda la vista en llegar adonde se la manda, y `anda`, cada cuántos metros se mira si la cámara cabe al ir de lado. `cadera`: dónde cuelga del muñeco, desde la pelvis.
   * `chorro`, lo que lo distingue de la boquilla ancha del spray: tantas veces sus `motas` y en un cono `salpica` veces mayor, `chorreo` chorretones por metro, con su `largo` y su `ancho` en mm (lo mínimo y lo que se le suma), y el borde `sucio` (lo que se desvían de él las manchas, en radios): en cada tirada y a cada lado cae una mancha `borde` de cada vez, que tapa `alfa`. El que sigue a otro empieza a `salto` radios de donde acabó: con menos se nota el disco, con más se estrecha.
   * `botesCalle`, los botes por la calle (como `latasCalle`). La válvula se dibuja a `tamanoValvula` veces el suyo: con sus 8 cm no se vería al pasar. Lo que no se mueve (válvulas y extintores) vuelve a los `vuelve` segundos; hay `sitios` extintores en el mapa, a `separados` metros o más uno de otro.
+  * `animacion`: el muñeco al montar y al cargar (poses.ts y manosExtintor.ts). `entra` y `sale`: la parte de la labor en que deja su postura y vuelve a ella; `giro`: los grados que se vuelve respecto a la cámara, para que no lo tape la espalda; `rodea`, lo que se aparta del cuerpo el extintor de camino.
+  *  Los brazos van en grados, [brazo, codo, abre]. Al montar, la izquierda sujeta y la derecha va de `arriba` a la `boca`, donde da `vueltas`: `radioX` y `radioZ` son lo que cambia el brazo a un radio por delante y por la derecha, y `muneca`, lo que se tuerce.
+  *  Al cargar, de `alto` a `vierte`, con un `vaiven` del brazo `veces` veces. En metros, desde los pies o desde el puño: `suelo`, dónde se apoya el extintor; `alto`, el de su boca; `rosca`, lo que baja la válvula; `agarre`, el extintor desde la izquierda; `asido`, por dónde se coge el bote. `vuelca` y `haciaDentro`, los grados que se inclina.
   * `sale`, en metros: lo que separa de la fachada a lo de un `porton` y a lo de un `portal`; hasta cuántos del medio de la calle se busca portal o acera (`cerca`), y hasta cuántos más allá de su borde un sitio es de esa calle (`margen`).
   */
  extintor: {
@@ -264,6 +267,14 @@ export const AJUSTES = {
   pixeles: 1_600_000,
   terminada: 20, ve: 1.5,
   botesCalle: { aLaVez: 2, cerca: 15, lejos: 60, entre: 14, cada: 8, seVa: 80, alcance: 0.7, aparta: 2, maximo: 6, tamano: 1.3 },
+  animacion: {
+   entra: 0.12, sale: 0.12, giro: 100, rodea: [0.1, 0, -0.12],
+   montar: {
+    tronco: 34, nuca: -14, sujeta: [23.5, 0, -21], arriba: [21, 142, 53], boca: [-16, 105.5, -9.5], radioX: [16, -11.5, 3.5], radioZ: [0.5, 4, 18.5], vueltas: 3, muneca: 35, aprieta: 9,
+    suelo: [0.4, 0, 0.1], alto: 0.5, rosca: 0.03, valvula: [0, -0.13, 0],
+   },
+   recargar: { tronco: -2, nuca: 4, sujeta: [16, 50.5, -5], alto: [108.5, 89, 38], vierte: [65, 105, 20], vaiven: [8, -3, 2], veces: 3, agarre: [0.04, -0.2, 0.095], asido: 0.11, vuelca: 150, haciaDentro: 35, vaivenBote: 10 },
+  },
   tamanoValvula: 2, vuelve: 180, sitios: 12, separados: 60, sale: { porton: 0.8, portal: 0.6, cerca: 30, margen: 1.5 },
  },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
