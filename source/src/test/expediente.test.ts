@@ -43,6 +43,10 @@ test('lo que lleva escrito: quién, la comisaría con la fecha y, en el calabozo
  assert.ok(q.textos.includes('Sin identificar'));
  assert.ok(!q.textos.some(t => t.startsWith('Hasta')));
  assert.equal(q.imagenes.length, 0);
+ assert.ok(q.textos.includes('En libertad'));
+ const r = papel();
+ dibujar(r.g, { ...DATOS, hasta: null, sueltan: true }, null);
+ assert.ok(r.textos.includes('En libertad con cargos'), 'fichado en local: te sueltan');
 });
 test('quien no ve la imagen se entera de lo mismo', () => {
  const t = resumen(DATOS);
@@ -109,13 +113,16 @@ test('recortar: las filas salen del revés, como las da la tarjeta', () => {
 const L = await componente('calle/Libro.tsx');
 const tapa = (mas = {}) => L.pintar('Tapa', { enCalle: false, parado: false, cuenta: null, online: false, alJugar() {}, porEnviar: 0, ...mas });
 const cuenta = { hay: true, lista: true, dentro: true, id: 'i', perfil: { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: 'zero' }, crews: async () => ({}), marcador: async () => [] };
-test('tapa: en el calabozo «Jugar» sale apagado, con la nota, y se puede tocar', () => {
+test('tapa: en el calabozo «Jugar online» sale apagado, con la nota, y se puede tocar; en local se juega igual', () => {
  for (const c of [null, cuenta]) {
   const h = tapa({ cuenta: c, calabozo: 'En el calabozo hasta las 00:00' });
   assert.match(h, /En el calabozo hasta las 00:00/);
   const jugar = [...h.matchAll(/<button[^>]*>Jugar[^<]*/g)].map(x => x[0]);
   assert.equal(jugar.length, c ? 2 : 1);
-  for (const b of jugar) { assert.match(b, /aria-disabled="true"/); assert.match(b, /aria-describedby="calle-libro-calabozo"/); assert.doesNotMatch(b, / disabled=/); }
+  const local = jugar.filter(b => b.endsWith('Jugar en local'));
+  assert.equal(local.length, c ? 1 : 0);
+  for (const b of local) assert.doesNotMatch(b, /aria-disabled|aria-describedby/);
+  for (const b of jugar.filter(b => !local.includes(b))) { assert.match(b, /aria-disabled="true"/); assert.match(b, /aria-describedby="calle-libro-calabozo"/); assert.doesNotMatch(b, / disabled=/); }
  }
  assert.doesNotMatch(tapa({ cuenta }), /calabozo|aria-disabled/);
 });

@@ -1,5 +1,7 @@
-// El calabozo: a la tercera detención del día no se vuelve a la calle hasta el día siguiente. El día es el de Madrid para todos, también
-// para quien juega desde fuera: a medianoche se abre a la vez. Va en su propia clave (estrato.v2:<ruta>:calabozo). Cuentas puras.
+// El calabozo: online, a la tercera detención del día no se vuelve a la calle hasta el día siguiente. El día es el de Madrid para todos,
+// también para quien juega desde fuera: a medianoche se abre a la vez. Va en su propia clave (estrato.v2:<ruta>:calabozo). Cuentas puras.
+// En local se ficha igual a la tercera, con su expediente, pero te sueltan: se sigue jugando. Esa cuenta va aparte (…:calabozo-local),
+// y ni lo de local cuenta online ni el calabozo de online cierra el local.
 // No tiene que ver con `castigado` (sedes.ts), que es quedarse sin latas.
 import { AJUSTES } from './ajustes.ts';
 
@@ -34,6 +36,14 @@ export function detener(c: Calabozo, ahora: number, tope = AJUSTES.calabozo.dete
  const hoy = deHoy(c, ahora), detenciones = hoy.detenciones + 1;
  return { ...hoy, detenciones, hasta: detenciones >= tope ? medianocheDeMadrid(ahora) : hoy.hasta };
 }
+
+/** En local: una detención más, sin calabozo. Tras la que ficha (la del `tope`), la cuenta vuelve a empezar. */
+export function detenerEnLocal(c: Calabozo, ahora: number, tope = AJUSTES.calabozo.detenciones): Calabozo {
+ const hoy = deHoy(c, ahora);
+ return { ...hoy, detenciones: (hoy.detenciones >= tope ? 0 : hoy.detenciones) + 1, hasta: null };
+}
+/** En local: si con esta detención se ficha. */
+export const fichado = (c: Calabozo, tope = AJUSTES.calabozo.detenciones): boolean => c.detenciones >= tope;
 
 /** Lo de aquí con lo de la cuenta: el calabozo es uno, y vale el que acabe más tarde. */
 export function juntar(c: Calabozo, cuenta: CalabozoDeCuenta, ahora: number): Calabozo {

@@ -6,8 +6,8 @@ import { diaDeMadrid, horaDeSalida } from './calabozo.ts';
 import type { Pieza } from './graffiti.ts';
 import { AMARILLO, BLANCO, CANTO, NEGRO, PAPEL, SOMBRA, TINTA } from './paleta.ts';
 
-/** `crew`: su id. `ahora`: cuándo se hace. `hasta`: cuándo se sale del calabozo; null si no se está dentro. */
-export type Datos = { apodo: string | null; crew: string | null; piezas: number; detenciones: number; racha: number; record: number; ahora: number; hasta: number | null };
+/** `crew`: su id. `ahora`: cuándo se hace. `hasta`: cuándo se sale del calabozo; null si no se está dentro. `sueltan`: en local, te acaban de fichar y sales. */
+export type Datos = { apodo: string | null; crew: string | null; piezas: number; detenciones: number; racha: number; record: number; ahora: number; hasta: number | null; sueltan?: boolean };
 
 export const FICHA = { ancho: 1080, alto: 1350 };
 /** La foto dentro de la ficha, en píxeles, y lo que se ve de alto, en metros desde el suelo. */
@@ -26,7 +26,7 @@ export const renglones = (d: Datos): [string, string][] => [
 ];
 const quien = (d: Datos) => d.apodo ?? 'Sin identificar';
 const pie = (d: Datos) => `COMISARÍA DE MALASAÑA · ${diaDeMadrid(d.ahora).split('-').reverse().join('-')}`;
-const salida = (d: Datos) => (d.hasta === null ? 'En libertad' : `Hasta mañana, ${horaDeSalida(d.hasta)}`);
+const salida = (d: Datos) => (d.hasta !== null ? `Hasta mañana, ${horaDeSalida(d.hasta)}` : d.sueltan ? 'En libertad con cargos' : 'En libertad');
 
 /** Lo mismo que se lee en la imagen, para quien no la ve. */
 export const resumen = (d: Datos): string => [`Expediente. ${quien(d)}`, ...(crewActiva(d.crew) ? [crewActiva(d.crew)!.siglas] : []), ...renglones(d).map(([a, b]) => `${a}: ${b}`), salida(d), pie(d)].join('. ') + '.';
@@ -75,7 +75,7 @@ export function dibujar(g: CanvasRenderingContext2D, d: Datos, foto: CanvasImage
   texto(que, x + (multa ? 18 : 0), y + 38, 26, NEGRO, { peso: 500 });
   texto(cuanto, x + (multa ? 18 : 0), y + 102, 62, NEGRO, { cabe: ancho - 36 });
  }
- const dentro = d.hasta !== null;
+ const dentro = d.hasta !== null || !!d.sueltan; // lo que se destaca
  caja(F.x, 1064, x + ancho - F.x, 118, dentro ? AMARILLO : PAPEL, dentro ? NEGRO : TINTA, 6);
  texto(salida(d), W / 2, 1142, 56, dentro ? NEGRO : TINTA, { al: 'center', cabe: x + ancho - F.x - 48 });
  texto(pie(d), W / 2, 1254, 34, TINTA, { peso: 700, al: 'center', cabe: x + ancho - F.x });

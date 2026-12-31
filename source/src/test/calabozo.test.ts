@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { type Calabozo, detener, diaDeMadrid, enCalabozo, guardarCalabozo, horaDeSalida, juntar, leerCalabozo, medianocheDeMadrid } from '../calle/calabozo.ts';
+import { type Calabozo, detener, detenerEnLocal, diaDeMadrid, enCalabozo, fichado, guardarCalabozo, horaDeSalida, juntar, leerCalabozo, medianocheDeMadrid } from '../calle/calabozo.ts';
 
 const en = (iso: string) => Date.parse(iso);
 const TARDE = en('2026-12-31T18:00:00+01:00');
@@ -38,6 +38,13 @@ test('a la tercera del día, al calabozo hasta la medianoche', () => {
  assert.deepEqual([una.detenciones, una.hasta, dos.detenciones, dos.hasta], [1, null, 2, null]);
  assert.deepEqual(tres, { version: 1, dia: '2026-12-31', detenciones: 3, hasta: en('2027-01-01T00:00:00+01:00') });
  assert.deepEqual([una, dos, tres].map(c => enCalabozo(c, TARDE)), [false, false, true]);
+});
+test('en local se ficha a la tercera, pero no hay calabozo: la cuenta vuelve a empezar', () => {
+ const l = [1, 2, 3, 4, 5, 6].reduce<Calabozo[]>(a => [...a, detenerEnLocal(a.at(-1) ?? libre(), TARDE)], []);
+ assert.deepEqual(l.map(c => c.detenciones), [1, 2, 3, 1, 2, 3]);
+ assert.deepEqual(l.map(c => fichado(c)), [false, false, true, false, false, true]);
+ assert.ok(l.every(c => c.hasta === null && !enCalabozo(c, TARDE)));
+ assert.deepEqual(detenerEnLocal(l[1], Date.parse('2027-01-01T10:00:00+01:00')), { version: 1, dia: '2027-01-01', detenciones: 1, hasta: null }, 'otro día, de cero');
 });
 test('el tope se puede bajar sin tocar el resto', () => {
  assert.equal(enCalabozo(detener(libre(), TARDE, 1), TARDE), true);

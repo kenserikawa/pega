@@ -18,7 +18,7 @@ export type PropsLibro = {
  /** null si esta web no tiene cuentas: entonces hay un solo «Jugar». */ cuenta: MiCuenta | null; online: boolean; /** Lo pintado online que aún no ha salido. */ porEnviar: number;
  /** `online`: null, como se estaba. */ alJugar: (online: boolean | null) => void; /** Abrir el cuaderno; sin él (en el menú inicial), no se puede, y la cuenta va en la propia tapa. */ alAbrir?: (motivo: Motivo) => void; alPagina: (p: Pagina) => void;
  /** Con la hoja de dibujo que se estaba viendo, si se ha visto alguna. */ alCerrar: (hoja: number | null) => void; /** Volver al mapa; sin él, no sale el botón. */ alMapa?: () => void; /** Acabar la partida y ver el expediente; sin él, no sale. */ alTerminar?: () => void;
- /** La nota de que hoy no se puede jugar: los botones salen apagados, pero avisan igual a `alJugar`. */ calabozo?: string | null;
+ /** La nota de que hoy no se puede jugar online: sus botones salen apagados, pero avisan igual a `alJugar`. En local se juega igual; sin cuentas, el único botón también se apaga. */ calabozo?: string | null;
  cuaderno: Omit<PropsCuaderno, 'alCerrar'>; obra: DatosObra;
  sonido: { si: boolean; al: () => void }; /** `sistema`: lo pide el sistema, y desde aquí no se quita. `sinGuardar`: no se ha podido guardar. */ quieto: { si: boolean; sistema: boolean; sinGuardar?: boolean; al: (si: boolean) => void };
 };
@@ -29,12 +29,12 @@ export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = fals
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
  const perfil = cuenta?.dentro ? cuenta.perfil : null, conApodo = !!perfil?.apodo, crew = crewActiva(perfil?.crew), puede = conApodo && !!perfil!.crew;
  const apagado = calabozo ? { 'aria-disabled': true, 'aria-describedby': 'calle-libro-calabozo' } : {};
- const quiereOnline = () => (calabozo ? alJugar(null) : puede ? alJugar(true) : !cuenta?.dentro ? cuenta?.entrar() : alAbrir ? alAbrir('cuenta') : setAviso(conApodo ? 'Elige tu crew para entrar.' : 'Elige un apodo para entrar.'));
+ const quiereOnline = () => (calabozo ? alJugar(true) : puede ? alJugar(true) : !cuenta?.dentro ? cuenta?.entrar() : alAbrir ? alAbrir('cuenta') : setAviso(conApodo ? 'Elige tu crew para entrar.' : 'Elige un apodo para entrar.'));
  return <div className={`calle-libro-tapa${alAbrir ? ' calle-libro-abrible' : ''}`} inert={oculta} onClick={e => { if (alAbrir && !(e.target as Element).closest('button,a')) alAbrir('cuaderno'); }}>
   <h1>Paint <i>&amp;</i> Run</h1>
   {parado && <p className="calle-libro-pausa">En pausa</p>}
   {!cuenta ? <button ref={jugar} className="calle-boton calle-libro-jugar" type="button" onClick={() => alJugar(null)} {...apagado}>{enCalle ? 'Seguir' : 'Jugar'}</button> : <>
-   <button ref={online ? undefined : jugar} className={`calle-boton${online ? '' : ' calle-libro-jugar'}`} type="button" onClick={() => alJugar(calabozo ? null : false)} {...apagado}>{enCalle ? (online ? 'Pasar a local' : 'Seguir en local') : 'Jugar en local'}</button>
+   <button ref={online ? undefined : jugar} className={`calle-boton${online ? '' : ' calle-libro-jugar'}`} type="button" onClick={() => alJugar(false)}>{enCalle ? (online ? 'Pasar a local' : 'Seguir en local') : 'Jugar en local'}</button>
    <button ref={online ? jugar : undefined} className={`calle-boton${online ? ' calle-libro-jugar' : ''}`} type="button" onClick={quiereOnline} aria-describedby={puede ? undefined : 'calle-menu-candado'} {...apagado}>
     {enCalle ? (online ? 'Seguir online' : 'Pasar a online') : 'Jugar online'}{!puede && <Candado />}
    </button>

@@ -20,6 +20,7 @@ test('el contador del día se ve siempre, y a la segunda avisa de lo que viene',
  const con = (detenciones: number, causa: 'policia' | 'coche' = 'policia') => lineasSalida({ tipo: 'comisaria', latas: 0, racha: 0, record: 0, causa, detenciones });
  assert.deepEqual(con(1), { titulo: 'COMISARÍA', lineas: ['Detenciones: 1 de 3 hoy', 'Lo pintado sigue ahí.'] });
  assert.deepEqual(con(2), { titulo: 'COMISARÍA', aviso: 'Te queda 1: otra y hasta mañana', lineas: ['Detenciones: 2 de 3 hoy', 'Lo pintado sigue ahí.'] });
+ assert.equal(lineasSalida({ tipo: 'comisaria', latas: 0, racha: 0, record: 0, causa: 'policia', detenciones: 2, local: true }).aviso, 'Te queda 1: otra y te fichan', 'en local no hay calabozo');
 });
 test('por un atropello se ve el contador, pero no el aviso: el coche no cuenta', () => {
  const x = lineasSalida({ tipo: 'hospital', latas: 0, racha: 0, record: 0, causa: 'coche', detenciones: 2 });
