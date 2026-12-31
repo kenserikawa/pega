@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { alcanza, type Aparato, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, queda } from '../calle/extintor.ts';
+
+const aparato: Aparato = { estado: 'suelto', montado: false, metros: 0, en: [1, 2] };
+const con = (a: Partial<Aparato> = {}, resto: Partial<Llevas> = {}): Llevas => ({ ...NADA, ...resto, aparato: { estado: 'cargado', montado: false, metros: 0, en: null, ...a } });
+
+test('espacios: válvula 1, bote 2, lata 1', () => {
+ assert.equal(espacios(1, { valvulas: 1, botes: 1, aparato: null }), 4);
+});
+
+test('con 6 no cabe uno más', () => {
+ assert.equal(cabe(4, { ...NADA, botes: 1 }, 'lata'), false);
+ assert.equal(cabe(4, NADA, 'bote'), true);
+ assert.equal(cabe(5, NADA, 'bote'), false);
+ assert.equal(huecoParaLatas({ ...NADA, valvulas: 1, botes: 2 }), 1);
+ assert.deepEqual(coger(4, NADA, 'bote'), { valvulas: 0, botes: 1, aparato: null });
+ assert.deepEqual(coger(0, NADA, 'valvula'), { valvulas: 1, botes: 0, aparato: null });
+ assert.equal(coger(5, NADA, 'bote'), NADA, 'si no cabe, el mismo');
+ assert.deepEqual(NADA, { valvulas: 0, botes: 0, aparato: null }, 'no se toca');
+});
+
+test('el aparato no ocupa', () => {
+ assert.equal(espacios(6, { ...NADA, aparato }), 6);
+});
+
+test('tres estados', () => {
+ const l = cogerAparato(NADA, aparato);
+ assert.deepEqual(l.aparato, { estado: 'cargado', montado: false, metros: 0, en: null });
+ assert.equal(cogerAparato(l, aparato), l, 'ya llevas uno');
+ assert.equal(aparato.estado, 'suelto', 'no se toca');
+ const e = equipar(l);
+ assert.equal(e.aparato?.estado, 'equipado');
+ assert.equal(colgar(e).aparato?.estado, 'cargado');
+ assert.equal(l.aparato?.estado, 'cargado', 'no se toca');
+ for (const x of [l, e]) {
+  const s = dejar(x, [3, 4]);
+  assert.equal(s.aparato?.estado, 'suelto');
+  assert.deepEqual(s.aparato?.en, [3, 4]);
+  assert.equal(loLlevas(x), true);
+  assert.equal(loLlevas(s), false);
+  assert.equal(dejar(s, [5, 6]), s);
+  assert.equal(equipar(s), s);
+  assert.equal(colgar(s), s);
+ }
+ assert.equal(loLlevas(NADA), false);
+ assert.equal(dejar(NADA, [3, 4]), NADA);
+});
+
+test('llevarlo quita el sprint y anda al 85 %', () => {
+ for (const l of [con(), equipar(con())]) assert.deepEqual(paso(l), { sprint: false, factor: 0.85 });
+ for (const l of [dejar(con(), [0, 0]), NADA]) assert.deepEqual(paso(l), { sprint: true, factor: 1 });
+});
+
+test('el montaje consume la válvula', () => {
+ const l = con({}, { valvulas: 1 });
+ assert.equal(labor(l), 'montar');
+ const m = hacer(l, 'montar');
+ assert.equal(m.valvulas, 0);
+ assert.equal(m.aparato?.montado, true);
+ assert.equal(m.aparato?.metros, 0);
+ assert.equal(l.valvulas, 1, 'no se toca');
+ assert.equal(labor(con()), null);
+ assert.equal(labor(NADA), null);
+ assert.equal(labor(dejar(l, [0, 0])), null, 'en el suelo no se monta');
+ assert.equal(hacer(l, 'recargar'), l);
+});
+
+test('montar tarda 2,5 s quieto', () => {
+ assert.equal(avanzarLabor({ que: 'montar', t: 2.4 }, 0.2, true), 'hecho');
+ assert.deepEqual(avanzarLabor({ que: 'montar', t: 2.4 }, 0.2, false), { que: 'montar', t: 0 });
+ assert.deepEqual(avanzarLabor({ que: 'montar', t: 1 }, 0.5, true), { que: 'montar', t: 1.5 });
+ assert.deepEqual(avanzarLabor({ que: 'recargar', t: 3 }, 0.5, true), { que: 'recargar', t: 3.5 });
+ assert.equal(avanzarLabor({ que: 'recargar', t: 3.9 }, 0.2, true), 'hecho');
+});
+
+test('un bote da 40 m y el tercero se niega', () => {
+ const l = con({ montado: true }, { botes: 1 });
+ assert.equal(labor(l), 'recargar');
+ const uno = hacer(l, 'recargar');
+ assert.equal(uno.aparato?.metros, 40);
+ assert.equal(uno.botes, 0);
+ assert.equal(labor(uno), null, 'sin bote');
+ assert.equal(hacer({ ...uno, botes: 1 }, 'recargar').aparato?.metros, 80);
+ for (const metros of [80, 41]) {
+  const lleno = con({ montado: true, metros }, { botes: 1 });
+  assert.equal(labor(lleno), null);
+  assert.equal(hacer(lleno, 'recargar'), lleno);
+ }
+});
+
+test('gastar', () => {
+ assert.equal(largo([0, 0, 3000, 4000]), 5000);
+ assert.equal(largo([0, 0, 3000, 4000, 3000, 5000]), 6000);
+ assert.equal(largo([7, 7]), 0);
+ const l = con({ montado: true, metros: 40 });
+ assert.equal(queda(l), 40_000);
+ assert.equal(gastar(l, 5000).aparato?.metros, 35);
+ assert.equal(gastar(l, 50_000).aparato?.metros, 0);
+ assert.equal(l.aparato?.metros, 40, 'no se toca');
+ assert.equal(gastar(l, 0), l);
+ assert.equal(gastar(NADA, 5000), NADA);
+ assert.equal(queda(NADA), 0);
+});
+
+test('paraPintar', () => {
+ assert.equal(paraPintar(con()), 'sin-valvula');
+ assert.equal(paraPintar(con({ montado: true })), 'vacio');
+ assert.equal(paraPintar(con({ montado: true, metros: 1 })), true);
+});
+
+test('alcance a 8 m y no a 9', () => {
+ assert.equal(alcanza(8), true);
+ assert.equal(alcanza(9), false);
+});
