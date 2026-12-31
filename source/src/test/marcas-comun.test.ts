@@ -131,6 +131,19 @@ test('el peor trazo que se acepta es barato de rociar con cualquier boquilla', (
   const { linea, motas } = rociar(m!);
   assert.ok(motas.length < 75_000 && linea.length / 2 < 10_000, `${nombre}, ${grosor}: ${motas.length} motas y ${linea.length / 2} puntos`);
  }
+ // El chorro del extintor, que solo vale en piezas altas. 'corto' llega justo a sus 4,5 m.
+ const chorro = { ...PEORES, corto: (i: number): [number, number] => [i % 2 ? 450 : -450, 0] };
+ for (const [nombre, f] of Object.entries(chorro)) {
+  let m: MarcaTrazo | null = null;
+  for (let i = 0, puntos: number[] = []; ; i++) {
+   puntos = [...puntos, ...f(i)];
+   const cabe = leerMarca({ ...alta, puntos }) as MarcaTrazo | null;
+   if (!cabe) break;
+   m = cabe;
+  }
+  const { linea, motas, salpicado } = rociar(m!), cuantas = motas.length + salpicado!.motas.length;
+  assert.ok(cuantas < 75_000 && linea.length / 2 < 10_000, `${nombre}, chorro: ${cuantas} motas y ${linea.length / 2} puntos`);
+ }
 });
 
 test('los ids no se repiten y pasan la validación', () => {
@@ -216,4 +229,12 @@ test('la de siempre sigue igual', () => {
 test('entre la zona de la lata y la pieza del extintor no hay pieza que valga', () => {
  for (const alto of [2, 2.39]) assert.equal(leerMarca({ ...trazo, alto, grosor: 110 }), null, `${alto}`);
  assert.notEqual(leerMarca({ ...trazo, alto: 2.4, grosor: 110 }), null);
+});
+
+test('un trazo de chorro no pasa de 4,5 m; los de lata siguen con sus 60', () => {
+ const de = (largo: number, grosor: number) => leerMarca({ ...alta, grosor, puntos: [-2500, 0, -2500 + largo, 0] });
+ assert.notEqual(de(4400, 240), null);
+ assert.notEqual(de(4500, 240), null);
+ assert.equal(de(4600, 240), null);
+ assert.notEqual(de(4600, 110), null);
 });

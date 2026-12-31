@@ -28,7 +28,7 @@ const MISMA_PARED = 0.001;  // m: dos piezas a la misma distancia, una encima de
 const MOTA = 0.8;           // lo opaco de las salpicaduras
 
 /** Lo que le cuesta un trazo a la tarjeta, en puntos de línea repasados (unos 3 µs cada uno en una Intel); una mota es como un cuarto. */
-const coste = (s: Spray) => (s.linea.length / 2) * s.pasadas.length + s.motas.length / 4;
+const coste = (s: Spray) => (s.linea.length / 2) * s.pasadas.length + (s.motas.length + (s.salpicado?.motas.length ?? 0)) / 4;
 
 /** Los píxeles por milímetro de una zona: PX, salvo que así pasara del tope de píxeles de una hoja. Se comparan áreas: las que caben dan PX exacto. */
 export const pxDe = ({ ancho, alto }: Medidas): number => {
@@ -73,18 +73,21 @@ const juntar = (a: Trozo, b: Trozo): Trozo => [Math.min(a[0], b[0]), Math.min(a[
 export function trozoDe(spray: Spray, lienzo: { width: number; height: number }, antes?: Spray, escala = 1, px = PX): Trozo | null {
  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; // mm, con y hacia arriba
  const punto = (x: number, y: number, r: number) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
- let l = 0, m = 0; // desde dónde difieren el recorrido y las motas
+ let l = 0, m = 0, n = 0; // desde dónde difieren el recorrido, las motas y las manchas del borde
+ const iguales = (a: Spray['motas'], b: Spray['motas']) => { let i = 0; while (i < a.length && i < b.length && a[i].every((v, k) => v === b[i][k])) i++; return i; };
  if (antes) {
   const a = antes.linea, b = spray.linea;
   while (l < a.length && l < b.length && a[l] === b[l]) l++;
   l = a.length === b.length && l === a.length ? l : Math.max(0, l - (l % 2) - 2); // el tramo que llega al primer punto distinto
-  while (m < antes.motas.length && m < spray.motas.length && antes.motas[m].every((v, k) => v === spray.motas[m][k])) m++;
+  m = iguales(antes.motas, spray.motas);
+  n = iguales(antes.salpicado?.motas ?? [], spray.salpicado?.motas ?? []);
  }
  for (const [q, otro] of [[spray, antes], [antes, spray]] as const) {
   if (!q) continue;
   const radio = Math.max(...q.pasadas.map(p => p.ancho)) / 2;
   for (let i = l; i < q.linea.length; i += 2) punto(q.linea[i], q.linea[i + 1], radio);
   for (let i = m; i < q.motas.length; i++) punto(...q.motas[i]);
+  for (let i = n; i < (q.salpicado?.motas.length ?? 0); i++) punto(...q.salpicado!.motas[i]);
   q.chorretones.forEach((c, i) => {
    if (otro?.chorretones[i]?.every((v, k) => v === c[k])) return;
    const [x, y, largo, ancho] = c;
@@ -99,7 +102,7 @@ export function trozoDe(spray: Spray, lienzo: { width: number; height: number },
 /** Pinta en `lienzo` un trazo de spray entero de una vez: así el borde flojo no se acumula y se ve igual al pintarlo que al recargar. `escala`: la del lienzo; `porMm`: el pxDe de su zona. */
 export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { width: number; height: number }, spray = rociar(t), escala = 1, porMm = PX): void {
  const k = porMm * escala, px = (x: number) => lienzo.width / 2 + x * k, py = (y: number) => lienzo.height / 2 - y * k;
- const { linea, pasadas, motas, chorretones } = spray, punto = linea.length === 2;
+ const { linea, pasadas, motas, chorretones, salpicado } = spray, punto = linea.length === 2;
  c.fillStyle = c.strokeStyle = t.color;
  c.lineCap = c.lineJoin = 'round';
  c.beginPath();
@@ -111,14 +114,18 @@ export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { wid
   c.lineWidth = ancho * k;
   c.stroke();
  }
- c.globalAlpha = MOTA;
- c.beginPath();
- for (const [x, y, r] of motas) {
-  const X = px(x), Y = py(y), R = r * k;
-  if (R < 1.4) { c.rect(X - R * 0.9, Y - R * 0.9, R * 1.8, R * 1.8); continue; } // tan pequeñas no se distinguen y cuestan mucho menos
-  c.moveTo(X + R, Y); c.arc(X, Y, R, 0, Math.PI * 2);
- }
- c.fill();
+ const salpicar = (manchas: Spray['motas'], alfa: number) => {
+  c.globalAlpha = alfa;
+  c.beginPath();
+  for (const [x, y, r] of manchas) {
+   const X = px(x), Y = py(y), R = r * k;
+   if (R < 1.4) { c.rect(X - R * 0.9, Y - R * 0.9, R * 1.8, R * 1.8); continue; } // tan pequeñas no se distinguen y cuestan mucho menos
+   c.moveTo(X + R, Y); c.arc(X, Y, R, 0, Math.PI * 2);
+  }
+  c.fill();
+ };
+ salpicar(motas, MOTA);
+ if (salpicado) salpicar(salpicado.motas, salpicado.alfa);
  c.globalAlpha = 1;
  for (const [x, y, largo, ancho] of chorretones) {
   const r = (ancho * k) / 2, X = px(x), Y = py(y), fin = py(y - largo);

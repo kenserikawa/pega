@@ -46,7 +46,8 @@ function cabeEnPieza({ ancho, alto, grosor, puntos }: Medidas & Trazo): boolean 
   if (Math.abs(puntos[i]) > x || Math.abs(puntos[i + 1]) > y) return false;
   if (i) largo += tramo(puntos, i);
  }
- return largo <= LIMITES.trazoLargo;
+ // El chorro salpica mucho más por metro y el juego lo corta cada `trozo` metros: con medio trozo de margen.
+ return largo <= (grosor === AJUSTES.extintor.grosor ? 1500 * AJUSTES.extintor.trozo : LIMITES.trazoLargo);
 }
 /** Lo que hay del punto anterior al que empieza en `i`. */
 const tramo = (p: number[], i: number) => Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);

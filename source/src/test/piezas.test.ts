@@ -610,3 +610,14 @@ test('una alta recién empezada, que aún no está en la lista, descuenta dos', 
  p.ver([55, 54]); while (p.preparar());
  assert.equal(cuantas(anchos(), 1024), 10);
 });
+
+test('el borde salpicado del chorro se pinta a su alfa y cabe en el trozo que se repinta', () => {
+ const t = { color: '#e0245e', grosor: 240, puntos: [-500, 0, 500, 0] }, s = rociar(t), lienzo = { width: 1024, height: 768 };
+ const l = lienzoFalso(); pintarTrazo(l.getContext() as unknown as CanvasRenderingContext2D, t, lienzo, s);
+ const sin = lienzoFalso(); pintarTrazo(sin.getContext() as unknown as CanvasRenderingContext2D, t, lienzo, { ...s, salpicado: undefined });
+ assert.notDeepEqual(l.hecho, sin.hecho);
+ const solo = { linea: [0, 0], pasadas: [{ ancho: 1, alfa: 1 }], motas: [], chorretones: [], salpicado: { alfa: 0.5, motas: [[600, 300, 10] as [number, number, number]] } };
+ const z = trozoDe(solo, lienzo)!;
+ assert.ok(z[2] >= 512 + 610 * PX && z[1] <= 384 - 310 * PX, z.join());
+ assert.ok(trozoDe(solo, lienzo, { ...solo, salpicado: { alfa: 0.5, motas: [] } })![2] >= 512 + 610 * PX);
+});

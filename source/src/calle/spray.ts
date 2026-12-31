@@ -14,6 +14,8 @@ export type Spray = {
  motas: [number, number, number][];
  /** x, y de donde sale, cuánto baja y su ancho. */
  chorretones: [number, number, number, number][];
+ /** Solo el chorro del extintor: las manchas sueltas del borde (x, y, radio), más flojas que las motas. */
+ salpicado?: { alfa: number; motas: [number, number, number][] };
 };
 
 const CUBRE = 0.985; // lo que tapa el centro con todas las pasadas
@@ -21,6 +23,8 @@ const TROZO = 12;                 // mm entre dos puntos del recorrido redondead
 const PASO = 10;                  // mm de recorrido por cada tirada de motas
 const ESQUINA = Math.cos((55 * Math.PI) / 180); // giros más cerrados se quedan en pico
 const BAJA = 0.3;                 // lo que baja un chorretón por cada mm que se sigue pintando
+const SALPICA_BORDE = 1 / 3;      // de cada tirada y cada lado, cuántas veces cae una mancha en el borde del chorro
+const ALFA_BORDE = 0.45;          // lo que tapan esas manchas
 
 /** La boquilla de un trazo: la de grosor más parecido (los guardados con otros grosores también valen). */
 export const boquillaDe = (grosor: number): Boquilla => AJUSTES.boquillas.reduce((a, b) => (Math.abs(b.grosor - grosor) < Math.abs(a.grosor - grosor) ? b : a));
@@ -28,13 +32,13 @@ export const boquillaDe = (grosor: number): Boquilla => AJUSTES.boquillas.reduce
 /**
  * Lo que distingue un chorro de otro, según su grosor: `motas` por cada 100 mm y hasta dónde salpican (`salpica`, en radios, desde
  * 0,9); `chorreo`, chorretones por metro, con su `largo` al terminar (sin el medio radio que se suma) y su `ancho`, en mm, sacados
- * de un número de 0 a 1; y `sucio`, cuánto se desvían del borde, en radios, las manchas que lo ensucian (0, borde limpio).
+ * de un número de 0 a 1; y `sucio`, cuánto se desvían del borde, en radios, las manchas que lo salpican (0, borde limpio).
  */
 function perfil(grosor: number) {
  const b = boquillaDe(grosor);
  if (grosor < AJUSTES.extintor.grosor) return { ...b, largo: (u: number) => 60 + 190 * u ** 1.5, ancho: (u: number) => 10 + 6 * u, sucio: 0 };
  return {
-  ...b, motas: b.motas * 2, salpica: 2.5 * (0.9 + b.salpica) - 0.9, chorreo: 1000 / 350, sucio: 0.15,
+  ...b, motas: b.motas * 2, salpica: 2.5 * (0.9 + b.salpica) - 0.9, chorreo: 1000 / 350, sucio: 0.4,
   largo: (u: number) => 150 + 450 * u - grosor / 4, ancho: (u: number) => 12 + 18 * u,
  };
 }
@@ -80,11 +84,15 @@ export function rociar(t: Trazo): Spray {
  const pasadas = Array.from({ length: b.pasadas }, (_, i) => ({ ancho: t.grosor * (1 + b.difuso * (0.5 - i / (b.pasadas - 1))), alfa }));
  const semilla = Math.imul(Math.round(t.puntos[0]) + 7919, 73856093) ^ Math.imul(Math.round(t.puntos[1]) + 104729, 19349663);
  const motas: Spray['motas'] = [], brotes: { x: number; y: number; d: number; largo: number; ancho: number }[] = [];
- // El borde sucio son manchas montadas sobre el de la pasada más ancha, unas dentro y otras fuera: nunca queda una línea.
+ // El borde sucio es salpicadura suelta alrededor del de la pasada más ancha, a distancias muy distintas y saltándose tiradas:
+ // unas manchas seguidas harían un contorno más oscuro que lo de dentro.
+ const sucias: Spray['motas'] = [];
  const borde = Math.max(...pasadas.map(p => p.ancho)) / 2;
  const mancha = (az: () => number, x: number, y: number, ux: number, uy: number) => {
-  const d = borde + radio * b.sucio * (2 * az() - 1);
-  motas.push([x + ux * d, y + uy * d, 10 + 8 * az()]);
+  if (az() >= SALPICA_BORDE) return;
+  // Corrida también a lo largo, para que no se note cada cuánto caen.
+  const d = borde + radio * b.sucio * (2 * az() - 1), a = PASO * (2 * az() - 1);
+  sucias.push([x + ux * d - uy * a, y + uy * d + ux * a, 3 + 7 * az() ** 2]);
  };
  /** La vuelta del borde en un extremo del trazo, que mira hacia (ux, uy). */
  const punta = (k: number, x: number, y: number, ux: number, uy: number) => {
@@ -122,5 +130,5 @@ export function rociar(t: Trazo): Spray {
  }
  // Los chorretones van bajando mientras se sigue pintando.
  const chorretones = brotes.map(c => [c.x, c.y, Math.min(c.largo, (hecho - c.d) * BAJA) + radio * 0.5, c.ancho] as Spray['chorretones'][number]);
- return { linea, pasadas, motas, chorretones };
+ return { linea, pasadas, motas, chorretones, ...(b.sucio && { salpicado: { alfa: ALFA_BORDE, motas: sucias } }) };
 }

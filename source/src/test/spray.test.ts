@@ -64,31 +64,57 @@ test('las boquillas de siempre no cambian', () => {
  for (const c of antes) assert.deepStrictEqual(resumen(rociar(c.t)), c.spray, c.nombre);
 });
 test('el chorro lleva el doble de motas', () => {
+ // Solo las finas: las manchas del borde y las de las puntas van aparte, en `salpicado`.
  const a = rociar(con(ANCHA.grosor)).motas.length, b = rociar(con(EXTINTOR)).motas.length;
- assert.ok(b >= 2 * a, `${b} y ${a}`);
+ assert.equal(b, 2 * a);
 });
 test('el chorro salpica en un cono 2,5 veces más ancho', () => {
  const radio = EXTINTOR / 2, lejos = Math.max(...rociar(con(EXTINTOR)).motas.map(([, y]) => Math.abs(y - 300)));
  const antes = radio * (0.9 + ANCHA.salpica); // hasta donde llegaría una boquilla de ese grosor
  assert.ok(lejos > 2.3 * antes && lejos <= 2.5 * antes, `${lejos} de ${2.5 * antes}`);
 });
-test('el chorro tiene el borde sucio: manchas a los dos lados, a ±15 % del borde, sin dejar huecos', () => {
- const s = rociar(con(EXTINTOR)), borde = s.pasadas[0].ancho / 2, cerca = EXTINTOR / 2 * 0.15;
+const METRO = [0, 300, 1000, 300];
+/** Lo que tapa el chorro en (x, y), como lo pinta piezas.ts sobre un trazo recto en y = 300: las pasadas se acumulan; las motas (a 0,8) y las manchas del borde, una vez cada grupo. */
+function tapa(s: Spray, x: number, y: number) {
+ const dentro = (m: [number, number, number][]) => m.some(([mx, my, r]) => (mx - x) ** 2 + (my - y) ** 2 <= r * r);
+ let libre = s.pasadas.reduce((l, p) => Math.abs(y - 300) <= p.ancho / 2 ? l * (1 - p.alfa) : l, 1);
+ if (dentro(s.motas)) libre *= 1 - 0.8;
+ if (s.salpicado && dentro(s.salpicado.motas)) libre *= 1 - s.salpicado.alfa;
+ return 1 - libre;
+}
+test('el chorro tiene el borde sucio y no un contorno: el borde tapa menos que lo de justo dentro', () => {
+ const s = rociar(con(EXTINTOR, METRO)), borde = s.pasadas[0].ancho / 2, ancho = EXTINTOR / 2 * 0.15;
+ const media = (de: number, a: number) => {
+  let suma = 0, n = 0;
+  for (const lado of [1, -1]) for (let x = 0; x <= 1000; x += 4) for (let d = de + 2; d < a; d += 4) { suma += tapa(s, x, 300 + lado * d); n++; }
+  return suma / n;
+ };
+ const dentro = media(borde - 3 * ancho, borde - ancho), enElBorde = media(borde - ancho, borde + ancho);
+ assert.ok(enElBorde < dentro - 0.1, `${enElBorde} en el borde y ${dentro} dentro`);
+});
+test('las manchas del borde son salpicadura suelta: pocas, pequeñas, variadas y con tramos sin ninguna', () => {
+ const s = rociar(con(EXTINTOR, METRO)), { alfa, motas } = s.salpicado!, borde = s.pasadas[0].ancho / 2;
+ assert.ok(alfa < 0.8, String(alfa));
+ const radios = motas.map(m => m[2]);
+ assert.ok(Math.max(...radios) <= 10 && Math.max(...radios) - Math.min(...radios) > 4, `${Math.min(...radios)} a ${Math.max(...radios)}`);
  for (const lado of [1, -1]) {
-  const m = s.motas.filter(([x, y, r]) => r >= 10 && Math.abs(x) <= 900 && Math.abs((y - 300) * lado - borde) <= cerca + 1e-9).sort((a, b) => a[0] - b[0]);
-  assert.ok(m.length >= 170, `${m.length} manchas en 180 pasos`);
-  for (let i = 1; i < m.length; i++) assert.ok(m[i][0] - m[i][2] < m[i - 1][0] + m[i - 1][2], `hueco en ${m[i][0]}`);
-  const fuera = m.map(([, y]) => (y - 300) * lado);
-  assert.ok(Math.max(...fuera) - Math.min(...fuera) > 1.5 * cerca, 'no es una línea');
+  const m = motas.filter(([x, y]) => x > 0 && x < 1000 && (y - 300) * lado > 0).sort((a, b) => a[0] - a[2] - (b[0] - b[2]));
+  assert.ok(m.length > 18 && m.length < 50, `${m.length} manchas en 100 pasos`);
+  const d = m.map(([, y]) => (y - 300) * lado - borde);
+  assert.ok(Math.max(...d) - Math.min(...d) > EXTINTOR / 2 * 0.6, 'repartidas en una franja ancha');
+  let hasta = 0, libre = 0, huecos = 0;
+  for (const [x, , r] of m) { if (x - r > hasta) { libre += x - r - hasta; if (x - r - hasta > 15) huecos++; } hasta = Math.max(hasta, x + r); }
+  assert.ok(libre > 300 && huecos >= 8, `${libre} mm sin mancha y ${huecos} huecos`);
  }
 });
-test('el chorro no acaba en arco limpio: las puntas, y un punto solo, también llevan manchas', () => {
+test('el chorro no acaba en arco limpio: las puntas, y un punto solo, también salpican', () => {
  for (const [puntos, x, lado] of [[LARGO, 900, 1], [LARGO, -900, -1], [[0, 300], 0, 1], [[0, 300], 0, -1]] as const) {
   const s = rociar(con(EXTINTOR, [...puntos])), borde = s.pasadas[0].ancho / 2;
-  const m = s.motas.filter(([mx, y, r]) => r >= 10 && (mx - x) * lado > borde * 0.8 && Math.abs(Math.hypot(mx - x, y - 300) - borde) <= EXTINTOR / 2 * 0.15 + 1e-9);
-  assert.ok(m.length > 15, `${m.length} en ${x}, ${lado}`);
+  const m = s.salpicado!.motas.filter(([mx, y]) => (mx - x) * lado > 0 && Math.abs(Math.hypot(mx - x, y - 300) - borde) <= EXTINTOR / 2 * 0.45);
+  assert.ok(m.length > 8, `${m.length} en ${x}, ${lado}`);
  }
 });
+test('las latas no salpican borde', () => { for (const b of AJUSTES.boquillas) assert.equal(rociar(con(b.grosor)).salpicado, undefined); });
 test('el chorro gotea hacia abajo', () => {
  // En mm de la zona la y sube: un chorretón acaba en y - largo.
  const s = rociar(con(EXTINTOR));
@@ -109,8 +135,10 @@ test('el chorro: un chorretón cada 0,35 m o así, de 150 a 600 mm al terminar y
 test('el chorro es determinista, y lo ya pintado no cambia al seguir el trazo', () => {
  assert.deepStrictEqual(rociar(con(EXTINTOR)), rociar(con(EXTINTOR)));
  const antes = rociar(con(EXTINTOR, [-900, 300, 0, 300])), luego = rociar(con(EXTINTOR));
- // Todo menos la vuelta del borde en la punta, que va con ella.
- const vuelta = Math.ceil((Math.PI * antes.pasadas[0].ancho) / 20) + 1;
- assert.deepStrictEqual(luego.motas.slice(0, antes.motas.length - vuelta), antes.motas.slice(0, -vuelta));
+ assert.deepStrictEqual(luego.motas.slice(0, antes.motas.length), antes.motas);
+ // De las del borde solo cambia la vuelta de la punta, que va con ella.
+ const a = antes.salpicado!.motas, b = luego.salpicado!.motas, i = a.findIndex((m, k) => m.join() !== b[k].join());
+ assert.ok(i > 0);
+ for (const [x, y] of a.slice(i)) assert.ok(Math.hypot(x, y - 300) < 240, `${x}, ${y}`);
  assert.deepStrictEqual(luego.chorretones.slice(0, antes.chorretones.length).map(c => [c[0], c[1], c[3]]), antes.chorretones.map(c => [c[0], c[1], c[3]]));
 });
