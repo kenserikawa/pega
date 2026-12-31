@@ -76,8 +76,13 @@ Con `--calor 0`, `quieto` y `huir` salen iguales byte a byte (`cmp`) que las de 
 - En todas hay 319 paredes. A pie, de las 169 se sale siempre por algún lado, con cualquier calor; en moto, de 167, también con cualquiera.
 - La última columna es una cuenta (lo de a pie y lo de moto, según las veces que vienen en cada una), no una simulación.
 - **A pie el calor casi no cambia si te cogen**, y de 2 a 4 nada. Quien huye en la simulación corre sin parar por el camino más corto, así que los segundos de más sin verte pesan poco. Donde se nota es en moto.
-- Lo que la tabla no mide: vienen más seguidos (a 4, menos de la mitad de espera), hay que estar más rato escondido y la zona vigilada es mayor.
-- En la simulación el calor es fijo. En el juego sube al bajarse ellos, así que la primera persecución ya se juega con calor 1 (5 s sin verte, no 4).
+- **El tope de 30 s (`policia.maximo`) recorta los niveles altos**: muchas huidas acaban por él antes de cumplirse los segundos sin verte. Si se nota flojo, es el primer valor que mirar. Medido en la revisión con una muestra (una pared de cada 400, a pie, desde el aviso): escapar pasa de 21,6 s de media con calor 0 a 26,9 s con calor 4, y acaban por el tope 12 de 106 huidas con calor 0 y 33 de 105 con calor 4.
+- La simulación empieza en el aviso y acaba al escapar o cuando te cogen: no mide cada cuánto vienen (a 4, menos de la mitad de espera), el rato que hay que estar escondido ni el tamaño de la zona vigilada.
+- En la simulación el calor es fijo, así que cada fila es una persecución que corre con ese nivel.
+
+**Regla (decidida por Ken): cada persecución corre con el calor de antes de verte.** Lo que sube al bajarse ellos se nota a partir de la siguiente. En una partida nueva, la primera es la de siempre: 45 m de vista, 4 s sin verte y, si te cogen, 60 m de zona vigilada. La segunda corre ya con calor 1, o con 2 si en la primera estabas en alto. El nivel se fija al salir la patrulla (el aviso) y vale para la vista, los segundos, la zona, las motos y el sonido.
+
+**Enfriar pintando:** terminar una pieza sin que te busquen (tampoco durante el aviso) baja 2 niveles una sola vez entre dos persecuciones, y solo si lleva 6 m pintados o más (`calor.limpioMetros`). El tiempo sigue enfriando aparte.
 
 Sonido (`herramientas/mezcla.mjs`): la radio de la policía, sintetizada, −33,8 LUFS al lado (la sirena a 5 m, −33,5). La sirena a 60 m pasa de −43,7 a −37,6 con calor 4.
 

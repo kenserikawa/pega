@@ -215,11 +215,11 @@ export const AJUSTES = {
   ] as { edificio: string; tramo: number; s0: number; s1: number; y: number }[],
  },
  /**
-  * El calor, de 0 a `maximo`: baja uno cada `enfria` segundos sin persecución y `limpio` al terminar una pieza sin que te vean. En cada nivel, `espera` multiplica
+  * El calor, de 0 a `maximo`: baja uno cada `enfria` segundos sin persecución y `limpio` al terminar una pieza de `limpioMetros` pintados o más sin que te vean, una vez entre dos persecuciones. En cada nivel, `espera` multiplica
   * lo que tarda la siguiente patrulla; `vista` es la del coche; `sinVerte`, la de los policías; `motos`, las veces que vienen en moto; `vigilada`, el radio en metros. El 0 es la patrulla sin calor.
   */
  calor: {
-  maximo: 4, enfria: 90, limpio: 2,
+  maximo: 4, enfria: 90, limpio: 2, limpioMetros: 6,
   niveles: [
    { espera: 1, vista: 45, sinVerte: 4, motos: MOTO_SALE, vigilada: 60 },
    { espera: 0.85, vista: 50, sinVerte: 5, motos: MOTO_SALE, vigilada: 70 },

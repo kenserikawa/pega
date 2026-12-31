@@ -132,6 +132,8 @@ export type EstadoPatrulla = {
  secreta: boolean;
  /** Los números de los policías de esta salida, vayan a pie o en su vehículo. */
  polis: readonly number[];
+ /** Los metros que tendrá la zona vigilada si te cogen estos. */
+ radio: number;
  /** Segundos pintando que faltan para la próxima. */
  quedan: number;
 };
@@ -184,6 +186,8 @@ export class Patrulla {
  private vigilada: Vigilada | null = null;
  /** El calor que tiene contigo, de 0 a 4 (calor.ts): lo pone quien lo lleva. Al cogerte ella, se queda en 0. */
  calor = 0;
+ /** El que había al salir los que vienen o te persiguen: lo que suba al verte es para la siguiente. El secreta va siempre con 0. */
+ private corren = 0;
  private libre: Agente | null = null;
  private bloqueado = 0;
  /** El policía que te ha echado otro jugador, desde que deja de perseguirte: cuánto lleva, cómo busca por dónde irse, si va al coche y si ya `anda`. */
@@ -226,6 +230,7 @@ export class Patrulla {
    vigilada: this.vigilada && { ...this.vigilada },
    secreta: this.deCalle && !!this.caza,
    polis: this.polis,
+   radio: this.conEl.vigilada,
    quedan: this.espera,
   };
  }
@@ -257,7 +262,7 @@ export class Patrulla {
  prestar(j: Jugador, poli: number, p: Punto, casa: Punto | null = null, y?: number): boolean {
   if (!this.libreDelTodo) return false;
   this.jugador = p; this.yJugador = y;
-  this.soloUno(j, poli);
+  this.soloUno(j, poli, this.calor);
   this.prestado = true;
   this.llamada = null;
   this.casa = casa;
@@ -307,14 +312,16 @@ export class Patrulla {
  secreta(j: Jugador, p: Punto, y?: number): boolean {
   if (!this.libreDelTodo || this.esperandoPrestado) return false;
   this.jugador = p; this.yJugador = y;
-  this.soloUno(j, this.numero());
+  this.soloUno(j, this.numero(), 0);
   return this.deCalle = true;
  }
 
- private soloUno(j: Jugador, poli: number) {
+ private soloUno(j: Jugador, poli: number, calor: number) {
+  this.corren = calor;
   this.caza = new Persecucion(this.m, this.jugador, undefined, undefined, this.yJugador);
   this.polis = [poli];
   this.caza.desde(j, poli);
+  this.caza.seRinden = efectos(calor).sinVerte;
   this.fase = 'persecucion';
  }
 
@@ -336,8 +343,9 @@ export class Patrulla {
  /** El policía secreta que acaba de dejarlo, una vez, para que vuelva con los transeúntes. */
  soltar(): Agente | null { const a = this.libre; this.libre = null; return a; }
 
- /** Cómo son los que te persiguen con el calor que hay. El secreta es siempre igual. */
- private get conEl() { return efectos(this.deCalle ? 0 : this.calor); }
+ /** Con qué calor van los que vienen o te persiguen; si no hay nadie, el que hay. */
+ get nivel(): number { return this.fase === 'calma' ? this.calor : this.corren; }
+ private get conEl() { return efectos(this.nivel); }
 
  private sorteo([min, max]: [number, number]): number { return min + (max - min) * this.azar(); }
 
@@ -345,7 +353,6 @@ export class Patrulla {
   const c = this.coche;
   if (this.vigilada && (this.vigilada.cuenta -= dt) <= 1e-9) this.vigilada = null;
   if (this.fase === 'persecucion') {
-   this.caza!.seRinden = this.conEl.sinVerte;
    const r = this.caza!.avanzar(dt, j.p, j.v, j.y, j.cuelga, j.ata);
    if (r === 'atrapado' && j.caido) { this.caza!.puestos = null; return; }
    if (r === 'atrapado') { this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; const en = this.caza!.cogidoEn?.p ?? j.p; this.suelo = [en[0], en[1]]; sucesos.push('atrapado'); }
@@ -468,7 +475,7 @@ export class Patrulla {
  }
 
  /** ¿Ve el coche, parado en `coche`, a quien está en p con los pies a la altura `y`? */
- private veDesde(coche: Punto, p: Punto, y?: number): boolean { return ve(this.m, coche, p, y === undefined ? y : alturaSuelo(this.m, coche), y, efectos(this.calor).vista); }
+ private veDesde(coche: Punto, p: Punto, y?: number): boolean { return ve(this.m, coche, p, y === undefined ? y : alturaSuelo(this.m, coche), y, this.conEl.vista); }
 
  /** Sale de modo que, al acabar la cuenta, esté parado cerca de `p`, donde los pies están a la altura `y`. Si la ruta se queda corta, espera en el extremo. false si no puede llegar. */
  private salir(p: Punto, y?: number): boolean {
@@ -485,9 +492,11 @@ export class Patrulla {
   this.enMotos = this.enBici || (this.conMotos > 0 && this.azar() < this.conMotos);
   this.polis = [this.numero(), this.numero()];
   this.fase = 'aviso';
+  this.corren = this.calor;
   this.cuenta = AJUSTES.aviso;
   this.bloqueado = 0;
   this.caza = new Persecucion(this.m, p, undefined, undefined, y);
+  this.caza.seRinden = this.conEl.sinVerte;
   // Entre la calle y un recinto se va trepando; si no hace falta, se rodean las rejas.
   const para = enRuta(r, parada).p, trepan = recintoEn(this.m, sitio) !== recintoEn(this.m, para);
   const aLaVista = this.veDesde(para, sitio, ySitio);

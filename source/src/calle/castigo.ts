@@ -2,10 +2,12 @@
 // para la siguiente. Se guarda con la hora real, así que cuenta también en la vista aérea y con la web cerrada.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
+import { alCogerte, type Calor } from './calor.ts';
+import type { Partida } from './partida.ts';
 import type { Vigilada } from './patrulla.ts';
 
-/** `radio`: a cuántos metros no se pinta, si no es el de siempre. */
-type Zona = { p: Punto; hasta: number; radio?: number };
+/** `radio`: a cuántos metros no se pinta, si no es el de siempre. `secreta`: en la alerta, quien te persigue es uno. */
+type Zona = { p: Punto; hasta: number; radio?: number; secreta?: true };
 type Guardado = { version: 1; vigilada?: Zona | null; alerta?: Zona | null; espera?: { quedan: number; hasta: number } | null };
 export type Pendiente = { vigilada: Vigilada | null; espera: number | null };
 
@@ -15,7 +17,7 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 const numero = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const RADIO_MAX = Math.max(...AJUSTES.calor.niveles.map(n => n.vigilada));
 const conRadio = (r: unknown) => (numero(r) && r > 0 && r <= RADIO_MAX ? { radio: r } : null);
-const zona = (x: unknown): Zona | null => (esObjeto(x) && Array.isArray(x.p) && x.p.length === 2 && x.p.every(numero) && numero(x.hasta) ? { p: [x.p[0], x.p[1]], hasta: x.hasta, ...conRadio(x.radio) } : null);
+const zona = (x: unknown): Zona | null => (esObjeto(x) && Array.isArray(x.p) && x.p.length === 2 && x.p.every(numero) && numero(x.hasta) ? { p: [x.p[0], x.p[1]], hasta: x.hasta, ...conRadio(x.radio), ...(x.secreta === true && { secreta: true }) } : null);
 
 export class Castigo {
  private almacen: Storage | null;
@@ -29,10 +31,10 @@ export class Castigo {
  /** Te han cogido en `p`: `segundos` sin pintar cerca, a `radio` metros o menos. */
  vigilar(p: Punto, segundos: number, radio?: number): void { this.cambiar({ vigilada: { p: [p[0], p[1]], hasta: this.reloj() + segundos * 1000, ...conRadio(radio) }, alerta: null }); }
 
- /** Viene la patrulla o te persiguen, y pintabas en `p`; null: ya no. */
- alerta(p: Punto | null): void {
+ /** Viene la patrulla o te persiguen, y pintabas en `p`; null: ya no. `radio`: el de la zona si te cogen. `secreta`: es uno de esos, no la patrulla. */
+ alerta(p: Punto | null, radio?: number, secreta = false): void {
   const { aviso, policia, detencion } = AJUSTES;
-  this.cambiar({ alerta: p && { p: [p[0], p[1]], hasta: this.reloj() + (aviso + policia.maximo + detencion) * 1000 } });
+  this.cambiar({ alerta: p && { p: [p[0], p[1]], hasta: this.reloj() + (aviso + policia.maximo + detencion) * 1000, ...conRadio(radio), ...(secreta && { secreta: true }) } });
  }
 
  /** Segundos pintando que faltan para la próxima patrulla. */
@@ -43,18 +45,18 @@ export class Castigo {
   const { vigilada: v, alerta: a, espera: e } = this.leer(), t = this.reloj();
   const viva = (z: Zona | null | undefined): z is Zona => !!z && z.hasta > t;
   return {
-   vigilada: viva(a) ? { p: a.p, cuenta: AJUSTES.vigilada } : viva(v) ? { p: v.p, cuenta: Math.min(AJUSTES.vigilada, (v.hasta - t) / 1000), ...conRadio(v.radio) } : null,
+   vigilada: viva(a) ? { p: a.p, cuenta: AJUSTES.vigilada, ...conRadio(a.radio) } : viva(v) ? { p: v.p, cuenta: Math.min(AJUSTES.vigilada, (v.hasta - t) / 1000), ...conRadio(v.radio) } : null,
    espera: e && e.hasta > t ? e.quedan : null,
   };
  }
 
- /** Se dejó con la patrulla encima, haga lo que haga: en pausa la alerta caduca, porque va con la hora real, pero la persecución sigue. */
- get enAlerta(): boolean { return !!this.leer().alerta; }
+ /** Quién te perseguía al dejarlo, haga lo que haga, y el radio de su zona: en pausa la alerta caduca, porque va con la hora real, pero la persecución sigue. */
+ get enAlerta(): { quien: 'patrulla' | 'secreta'; radio?: number } | null { const { alerta: a } = this.leer(); return a ? { quien: a.secreta ? 'secreta' : 'patrulla', ...conRadio(a.radio) } : null; }
 
- /** Al abrir la web. Si se cerró con la patrulla encima (`cogido`), es como si te hubieran cogido: la zona, de `radio` metros. */
- alCargar(radio?: number): Pendiente & { cogido: boolean } {
+ /** Al abrir la web. Si se cerró con la patrulla encima (`cogido`), es como si te hubieran cogido. */
+ alCargar(): Pendiente & { cogido: boolean } {
   const x = this.ahora(), a = this.leer().alerta, cogido = !!x.vigilada && !!a && a.hasta > this.reloj();
-  if (cogido) this.vigilar(x.vigilada!.p, x.vigilada!.cuenta, radio);
+  if (cogido) this.vigilar(x.vigilada!.p, x.vigilada!.cuenta, x.vigilada!.radio);
   return { ...x, cogido };
  }
 
@@ -76,4 +78,13 @@ export class Castigo {
   const x = this.memoria = { ...this.leer(), ...c };
   try { this.almacen?.setItem(this.clave, JSON.stringify(x)); } catch { this.almacen = null; } // sin sitio: vale lo de esta pestaña
  }
+}
+
+/** Al coger el turno: si se dejó a media persecución, es como si te hubieran cogido. Solo la patrulla cambia el calor; ni el secreta ni quien vigila un recinto o el metro. */
+export function alVolver(x: Castigo, calor: Calor, partida: Pick<Partida, 'estado' | 'p' | 't'> | null, ahora = Date.now()): { cogido: boolean; calor: Calor } {
+ const alerta = x.enAlerta, { cogido, vigilada } = x.alCargar(), seguian = partida?.estado === 'cogido';
+ // El guardia no sale en la alerta de la patrulla: la zona vigilada, solo si acaba de pasar.
+ if (seguian && !cogido && ahora - partida.t < 60_000) x.vigilar(partida.p, AJUSTES.vigilada, alerta ? alerta.radio : vigilada?.radio);
+ if (alerta && !cogido) x.alerta(null); // ya está cobrada
+ return { cogido, calor: alerta?.quien === 'patrulla' && (cogido || seguian) ? alCogerte(calor) : calor };
 }

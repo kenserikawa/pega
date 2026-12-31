@@ -19,7 +19,7 @@ import type { EstadoPatrulla, Suceso } from './patrulla.ts';
 import { type Mundo, bajadaALaCalle, poseCruce, sobreCalzada } from './mundo.ts';
 import { COLORES, firmaCompartida, Paint } from './Paint.tsx';
 import { enMundo, SEPARACION, type Sitio } from './pared.ts';
-import { avanzarObra, callesDeObra, conVisto, guardarObra, haciaCalle, leerObra, type Obra, otraObra, planDeObras } from './obra.ts';
+import { avanzarObra, callesDeObra, conVisto, guardarObra, haciaCalle, leerObra, metrosDePieza, type Obra, otraObra, planDeObras } from './obra.ts';
 import { guardarRacha, leerRacha, perderRacha, type Racha, rachaNueva, sumarPieza } from './racha.ts';
 import { lineasSalida } from './salida.ts';
 import { CartelSalida } from './Salida.tsx';
@@ -43,8 +43,8 @@ import { Menu } from './Menu.tsx';
 import { Efectos } from './efectos.ts';
 import { Sonidos } from './sonido.ts';
 import { normal } from './teclado.ts';
-import { Castigo } from './castigo.ts';
-import { alCogerte, type Calor, calorNuevo, efectos, guardarCalor, leerCalor } from './calor.ts';
+import { alVolver, Castigo } from './castigo.ts';
+import { type Calor, calorNuevo, guardarCalor, leerCalor, Perseguidas } from './calor.ts';
 import { guardarPartida, leerPartida } from './partida.ts';
 import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
@@ -389,8 +389,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
  // El calor lo lleva la escena; aquí se guarda, en su clave, cuando cambia de nivel.
  const claveCalor = claveLocal(location.pathname, 'calor');
- /** Las piezas a medias desde las que te ha perseguido la patrulla: terminarlas ya no la enfría. */
- const perseguidas = useRef(new Set<string>()), mePerseguia = useRef(false);
+ /** Las piezas a medias desde las que te ha buscado la patrulla: terminarlas ya no la enfría. */
+ const perseguidas = useRef(new Perseguidas());
  /** El cartel de la comisaría o del hospital, y si ya se está en la puerta. */
  const [salida, setSalida] = useState<{ n: number; tipo: TipoSede; titulo: string; lineas: string[]; fuera: boolean } | null>(null);
  useEffect(() => {
@@ -507,17 +507,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (perdida.current) { location.reload(); return; }
   if (seguida.current === e) return;
   seguida.current = e;
-  let calor = CALOR ?? leerCalor(almacenLocal(), claveCalor) ?? calorNuevo();
+  const guardado = CALOR ?? leerCalor(almacenLocal(), claveCalor) ?? calorNuevo();
   // Con calor te ha perseguido hace poco: lo que estaba a medias no se sabe si fue antes o después.
-  if (calor.nivel) for (const p of pendientesActual.current.lista) perseguidas.current.add(p.id);
-  const { vigilada: radio } = efectos(calor.nivel), patrulla = castigo.current!.enAlerta;
-  const antes = castigo.current!.alCargar(radio), partida = leerPartida(almacenLocal(), CLAVE_PARTIDA), cae = !!partida && partida.estado !== 'libre';
-  if (antes.cogido || cae) { const r = cambiarRacha(perderRacha); if (cae) rachaPerdida.current = r; } // el cartel sale al bajar
-  // El guardia no sale en la alerta de la patrulla: la zona vigilada, solo si acaba de pasar.
-  if (partida?.estado === 'cogido' && !antes.cogido && Date.now() - partida.t < 60_000) castigo.current!.vigilar(partida.p, AJUSTES.vigilada, patrulla ? radio : antes.vigilada?.radio);
-  if (patrulla && !antes.cogido) castigo.current!.alerta(null); // ya está cobrada
-  if (!CALOR && (antes.cogido || (patrulla && partida?.estado === 'cogido'))) guardarCalor(almacenLocal(), claveCalor, calor = alCogerte(calor));
-  e.calor = calor;
+  if (guardado.nivel) perseguidas.current.anotar(pendientesActual.current.lista.map(p => p.id));
+  const partida = leerPartida(almacenLocal(), CLAVE_PARTIDA), cae = !!partida && partida.estado !== 'libre', { cogido, calor } = alVolver(castigo.current!, guardado, partida);
+  if (cogido || cae) { const r = cambiarRacha(perderRacha); if (cae) rachaPerdida.current = r; } // el cartel sale al bajar
+  if (!CALOR && calor !== guardado) guardarCalor(almacenLocal(), claveCalor, calor);
+  e.calor = CALOR ?? calor;
   e.radioAlCargar = castigo.current!.ahora().vigilada?.radio ?? 0;
   if (partida) e.retomar(partida);
   if (aJugar.current && cruce === null) jugar();
@@ -974,7 +970,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    x.boceto = null;
    x.terminada = pasa === 'terminada';
    setNota(x.terminada ? 'Pieza terminada.' : 'Te has quedado sin trazos: esta pieza se queda como está.');
-   if (x.terminada) alDejarPieza.current(x);
+   if (x.terminada) alDejarPieza.current(x, metrosDePieza({ trazos: visto?.mio ?? trazos! }));
   }
   escena.current?.marcarFallos(pasa === 'sigue' ? x.id : null, fuera);
   return guardado;
@@ -1052,13 +1048,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (s.includes('atrapado')) setFase('nada');
   if (s.includes('aviso') && x.motos) notaUnaVez('motos', '¡Vienen en moto! No saltan las rejas con ella.');
   if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
-  const persigue = x.fase === 'persecucion' && !x.secreta;
-  if (persigue && !mePerseguia.current) for (const id of [...pendientesActual.current.lista.map(p => p.id), ...(pintando.current ? [pintando.current.intento] : [])]) perseguidas.current.add(id);
-  mePerseguia.current = persigue;
+  if (x.fase !== 'calma') perseguidas.current.paso(x, [...pendientesActual.current.lista.map(p => p.id), ...(pintando.current ? [pintando.current.intento] : [])]);
   const c = castigo.current!, peligro = x.fase !== 'calma';
   // Solo en la calle compartida: en local el tiempo está parado mientras se dibuja.
   if (peligro && faseActual.current === 'cuaderno') cerrarCuaderno(null);
-  if (peligro !== enAlerta.current) { enAlerta.current = peligro; c.alerta(peligro ? e.calleActual.p : null); }
+  if (peligro !== enAlerta.current) { enAlerta.current = peligro; c.alerta(peligro ? e.calleActual.p : null, x.radio, x.secreta); }
   if (s.includes('pillado') && x.vigilada) c.vigilar(x.vigilada.p, x.vigilada.cuenta, x.vigilada.radio);
   if (!PATRULLA_YA && !peligro && (quedaban.current === null || Math.abs(quedaban.current - x.quedan) >= 1)) { quedaban.current = x.quedan; c.esperar(x.quedan); }
   const p = e.calleActual.p, lejos = (q: readonly [number, number]) => Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -1119,11 +1113,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const tocaCalle = callesObra[obra.hechas.length] ?? null;
  const [finObra, setFinObra] = useState(false);
  /** Una pieza que cuenta para la racha y la obra: al terminar su boceto. */
- const alDejarPieza = useRef<(x: Pintando) => void>(() => {});
- alDejarPieza.current = x => {
+ const alDejarPieza = useRef<(x: Pintando, metros: number) => void>(() => {});
+ alDejarPieza.current = (x, metros) => {
   // La racha, en cualquier calle; la obra, solo en la que toca.
   cambiarRacha(r => sumarPieza(r, { id: x.intento, vale: true }));
-  if (!perseguidas.current.delete(x.intento)) escena.current?.piezaLimpia();
+  if (perseguidas.current.limpia(x.intento)) escena.current?.piezaLimpia(metros);
   // La del marcador solo cuenta lo pintado online y con sesión, y la lleva la base. La que ya se cerró en otro aparato no cuenta otra vez.
   if (red && miCuenta.dentro) void (sincro.current?.cerrar(x.intento) ?? Promise.resolve(null)).then(si => { if (si !== false) miCuenta.pieza(); });
   if (!zona || !tocaCalle || esDelMetro(x.sitio.tramo.edificio)) return; // lo del metro no es de la calle de arriba

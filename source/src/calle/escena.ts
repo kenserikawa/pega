@@ -1276,9 +1276,9 @@ export class Escena {
   // Abajo del todo la calle se para: ni se ve ni se oye, y a nadie de arriba le importa quien pasa por debajo. La gente es la de la estación.
   // Lo que le quede a la zona vigilada sí corre.
   const gente = this.avanzarGente(dt), ronda = ((!hondo || this.patrulla?.libreDelTodo) && this.avanzarPatrulla(dt)) || gente, vigila = [!hondo && this.avanzarVigilantes(dt), this.avanzarGuardias(dt)].some(x => x);
-  const e = hondo ? undefined : this.patrulla?.estado;
-  this.fx?.sirena(lejosSirena(e, this.jugador.p), this.calor.nivel);
-  this.fx?.radio(lejosRadio(e, this.jugador.p), this.calor.nivel);
+  const e = hondo ? undefined : this.patrulla?.estado, nivel = this.patrulla?.nivel ?? 0;
+  this.fx?.sirena(lejosSirena(e, this.jugador.p), nivel);
+  this.fx?.radio(lejosRadio(e, this.jugador.p), nivel);
   this.ponerCalor(pasoCalor(this.calor, dt, !!this.patrulla?.tePersigue)); // también bajo tierra
   this.avanzarReaparicion(dt);
   if (!hondo) this.ponerAjenos(dt);
@@ -1814,8 +1814,8 @@ export class Escena {
   this.calor = c;
   if (c.nivel !== antes.nivel) this.alCalor?.(c);
  }
- /** Has terminado una pieza sin que te persiguieran desde que la empezaste. */
- piezaLimpia(): void { this.ponerCalor(alTerminarLimpio(this.calor)); }
+ /** Has terminado una pieza de `metros` pintados sin que te buscara la patrulla desde que la empezaste. */
+ piezaLimpia(metros: number): void { this.ponerCalor(alTerminarLimpio(this.calor, metros)); }
  private calentar(x: Patrulla) { x.calor = this.calor.nivel; x.conMotos = this.conMotos ?? efectos(this.calor.nivel).motos; }
 
  private prepararPatrulla(): Patrulla {

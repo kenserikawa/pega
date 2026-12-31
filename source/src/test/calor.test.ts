@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { alCogerte, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, guardarCalor, leerCalor, pasoCalor } from '../calle/calor.ts';
+import { alCogerte, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, guardarCalor, leerCalor, pasoCalor, Perseguidas } from '../calle/calor.ts';
 
 const de = (nivel: number, frio = 0): Calor => ({ version: 1, nivel, frio });
 const almacen = (x: Record<string, string> = {}) => ({ x, getItem: (k: string) => x[k] ?? null, setItem: (k: string, v: string) => { x[k] = v; } });
@@ -38,10 +38,57 @@ test('sin calor no se guarda calma para el siguiente', () => {
 });
 
 test('terminar limpio baja 2 y no pasa de 0; que te cojan, a 0', () => {
- assert.deepEqual(alTerminarLimpio(de(3, 40)), de(1, 40));
- assert.deepEqual(alTerminarLimpio(de(1, 40)), calorNuevo());
- assert.deepEqual(alTerminarLimpio(calorNuevo()), calorNuevo());
+ assert.deepEqual(alTerminarLimpio(de(3, 40), 6), { ...de(1, 40), enfriado: true });
+ assert.deepEqual(alTerminarLimpio(de(1, 40), 6), calorNuevo());
+ assert.deepEqual(alTerminarLimpio(calorNuevo(), 6), calorNuevo());
  assert.deepEqual(alCogerte(de(4, 40)), calorNuevo());
+});
+
+test('una pieza de menos de 6 m pintados no enfría, ni gasta la vez', () => {
+ assert.equal(AJUSTES.calor.limpioMetros, 6);
+ const c = de(4, 40);
+ assert.equal(alTerminarLimpio(c, 5.99), c);
+ assert.equal(alTerminarLimpio(c, 0.8), c);
+ assert.equal(alTerminarLimpio(c, 6).nivel, 2);
+});
+
+test('terminar limpio enfría una sola vez entre dos persecuciones; el tiempo sigue enfriando', () => {
+ const una = alTerminarLimpio(de(4), 10);
+ assert.equal(una.nivel, 2);
+ assert.equal(alTerminarLimpio(una, 10), una);
+ const luego = pasoCalor(una, 90, false);
+ assert.equal(luego.nivel, 1);
+ assert.equal(alTerminarLimpio(luego, 10), luego, 'enfriarse con el tiempo no da otra vez');
+ const otra = alVerte(luego, false);
+ assert.deepEqual(otra, de(2));
+ assert.deepEqual(alTerminarLimpio(otra, 10), calorNuevo());
+ assert.deepEqual([alCogerte(una), pasoCalor(una, 180, false)], [calorNuevo(), calorNuevo()]);
+});
+
+test('que ya enfrió se guarda; lo guardado sin decirlo es que no', () => {
+ const a = almacen(), una = alTerminarLimpio(de(4), 10);
+ guardarCalor(a, 'k', una);
+ assert.deepEqual(leerCalor(a, 'k'), una);
+ assert.equal(leerCalor(almacen({ k: JSON.stringify(de(2)) }), 'k')!.enfriado, undefined);
+ assert.deepEqual(leerCalor(almacen({ k: JSON.stringify({ ...de(2), enfriado: 'no' }) }), 'k'), de(2));
+});
+
+test('que te vean pone la calma a 0, también en lo que se guarda', () => {
+ assert.deepEqual(alVerte(de(1, 85), false), de(2));
+ assert.deepEqual(alVerte(de(4, 85), true), de(4));
+});
+
+test('una pieza deja de ser limpia desde el aviso, también si se empieza con él; el secreta no cuenta', () => {
+ const x = new Perseguidas();
+ x.paso({ fase: 'calma', secreta: false }, ['a']);
+ x.paso({ fase: 'persecucion', secreta: true }, ['a']);
+ assert.equal(x.limpia('a'), true);
+ x.paso({ fase: 'aviso', secreta: false }, ['a', 'b']);
+ x.paso({ fase: 'aviso', secreta: false }, ['a', 'b', 'c']);
+ x.paso({ fase: 'calma', secreta: false }, ['a', 'b', 'c', 'd']);
+ assert.deepEqual(['a', 'b', 'c', 'd'].map(k => x.limpia(k)), [false, false, false, true]);
+ x.anotar(['d']);
+ assert.equal(x.limpia('d'), false);
 });
 
 test('con calor 0, los valores de hoy', () => {
