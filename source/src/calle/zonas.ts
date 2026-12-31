@@ -182,10 +182,18 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
  return motivo;
 }
 
+/** El trozo de `en` (metros del tramo) al que llega el chorro desde ahí sin una reja ni una esquina en medio, siguiendo la pared a los dos lados de `s`. */
+function aTiro(m: Mundo, desde: Punto, t: Tramo, s: number, en: readonly [number, number]): [number, number] {
+ const [ux, uz] = [(t.b[0] - t.a[0]) / t.largo, (t.b[1] - t.a[1]) / t.largo];
+ const llega = (q: number) => { const p: Punto = [t.a[0] + ux * q + t.normal[0] * 0.05, t.a[1] + uz * q + t.normal[1] * 0.05], d = lejos(desde, p); return !cruzaValla(m, desde, p) && vistaLibre(m, desde, p, d) === d; };
+ const hasta = (fin: number) => { const signo = Math.sign(fin - s); let q = s; while (q !== fin) { const x = Math.abs(fin - q) <= 0.1 ? fin : q + signo * 0.1; if (!llega(x)) break; q = x; } return q; };
+ return llega(s) ? [hasta(en[0]), hasta(en[1])] : [s, s];
+}
+
 /**
  * La zona alta, la del extintor, con el chorro cayendo a `impacto` metros sobre la acera: de 2 a 6 m de ancho y de 2,4 a 6 de
  * alto, bajo el alero y el alcance, a la altura del chorro. No tapa ni una pieza de lata (va al hueco libre, debajo o encima, o se
- * estrecha) ni otra alta; si el chorro da en una alta, se retoma esa. No mira la cámara. `'alto'`: el chorro no llega, por alta o por lejos.
+ * estrecha) ni otra alta; si el chorro da en una alta, se retoma esa. Lo que queda tras una reja o una esquina, vista desde donde se está, no entra. No mira la cámara. `'alto'`: el chorro no llega, por alta o por lejos.
  */
 export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impacto: number, rumbo?: number): { sitio: Sitio; pieza: Pieza | null } | NoPintar | 'alto' {
  const { abajo: ABAJO, ancho: ANCHO } = AJUSTES.zona, { alcance, altoMin, altoMax, anchoMax } = AJUSTES.extintor;
@@ -197,8 +205,10 @@ export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impact
   const ancho = esMuro(x.t.edificio) ? Math.min(ANCHO, alCm(x.t.largo - 2 * MARGEN - 0.005)) : ANCHO, hueco = ancho / 2 + MARGEN;
   if (x.t.largo < 2 * hueco) continue;
   const franjas = franjasDe(m, x.t), pisa = (q: number, mide: number) => franjas.some(([a, b]) => q + mide / 2 > a + 1e-9 && q - mide / 2 < b - 1e-9);
-  const vista = aLaVistaSinEscaleras(m, x.t, x.s, anchoMax + 2 * MARGEN);
-  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
+  const entera = aLaVistaSinEscaleras(m, x.t, x.s, anchoMax + 2 * MARGEN);
+  if (!entera || entera[1] - entera[0] < 2 * hueco - 1e-9) continue;
+  const vista = aTiro(m, desde, x.t, Math.max(entera[0], Math.min(entera[1], x.s)), entera);
+  if (vista[1] - vista[0] < 2 * hueco - 1e-9) { motivo = 'sin-hueco'; continue; }
   const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
   const deAqui = piezas.filter(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && !pisa(p.s, medidas(p).ancho));
   const altas = deAqui.filter(esAlta), bajas = deAqui.filter(p => !esAlta(p));
@@ -207,7 +217,12 @@ export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impact
    if (Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2 || Math.abs(p.y - impacto) > medidas(p).alto / 2 + 1e-6) continue;
    if (!pieza || Math.abs(p.s - s) <= Math.abs(pieza.s - s)) pieza = p;
   }
-  if (pieza) return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
+  if (pieza) {
+   // La que sigue al otro lado de una reja no se retoma desde aquí.
+   const { a, b, largo } = x.t, { s: medio } = pieza, borde = medidas(pieza).ancho / 2;
+   if ([medio - borde, medio, medio + borde].some(q => cruzaValla(m, desde, [a[0] + ((b[0] - a[0]) * q) / largo + x.t.normal[0] * 0.05, a[1] + ((b[1] - a[1]) * q) / largo + x.t.normal[1] * 0.05]))) { motivo = 'sin-hueco'; continue; }
+   return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
+  }
   // De la más ancha a la mínima, en diez pasos como la de la lata: la primera que cabe de alto sin pisar nada.
   const suyo = Math.max(ancho, Math.min(anchoMax, alCm(vista[1] - vista[0] - 2 * MARGEN)));
   for (let k = 10; k >= 0; k--) {

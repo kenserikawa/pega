@@ -1,11 +1,12 @@
 // Desde dónde se ve al pintar con el extintor. No se va a la pared: se pinta desde donde se está, y la cámara depende del sitio que haya
-// detrás. Con sitio, se aleja por detrás y por encima hasta ver al muñeco entero y toda la pieza que quepa; sin él, se pinta por sus ojos.
+// detrás. Con sitio, se aleja por detrás y por encima hasta ver al muñeco entero y toda la pieza que quepa; sin él, se pinta por sus ojos, que
+// retroceden lo que deje el hueco: a él no se le ve, y pegado a la pared solo se verían unos centímetros.
 // En los dos casos la cámara se queda quieta y, si la pieza no cabe, gira. Las cuentas van en metros de la pared: [a la derecha del centro
 // de la pieza, sobre su acera, hacia fuera].
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { medidas } from './graffiti.ts';
-import { cabeCamara, cruzaValla, type Mundo, vistaLibre } from './mundo.ts';
+import { cabeCamara, cruzaValla, estorbo, type Mundo, vistaLibre } from './mundo.ts';
 import { enMundo, type Medidas, type Sitio } from './pared.ts';
 
 export type Modo = 'lejos' | 'ojos';
@@ -21,8 +22,11 @@ const C = AJUSTES.extintor.camara, RAD = Math.PI / 180;
 const LADOS = [0, 1, -1, 2, -2, 3, -3].map(k => (k * C.deLado * RAD) / 3);
 const PASO = 0.25, MARGEN = 0.22, HOMBROS = 0.35, ALTO = 1.9, CUADROS = 8;
 
-/** Con ese hueco detrás, ¿desde dónde se ve? Se decide al empezar y dura hasta salir. */
-export const modoPara = (hueco: number): Modo => (hueco >= C.hueco ? 'lejos' : 'ojos');
+/**
+ * Con ese hueco detrás y esos metros hasta la pared, ¿desde dónde se ve? Se decide al empezar y dura hasta salir. Los dos juntos son el ancho libre de la
+ * calle: en una estrecha es siempre por sus ojos, porque arrimarse a la pared deja más hueco detrás y, solo con eso, un paso cambiaría el modo.
+ */
+export const modoPara = (hueco: number, pared: number): Modo => (hueco >= C.hueco && hueco + pared >= C.calle ? 'lejos' : 'ojos');
 
 /** Dónde cae `p` en la pantalla (de −1 a 1) con la cámara en `ojo`, girada `yaw` a la derecha y `pitch` hacia arriba; null si queda detrás. */
 export function aLaPantalla(ojo: Vec, yaw: number, pitch: number, p: Vec, { aspecto, fov }: Pantalla): [number, number] | null {
@@ -79,8 +83,8 @@ export function encuadreLejos(z: Pieza, pies: Vec, p: Pantalla, cabe: (angulo: n
    }
    const el = cajaDe(bulto(HOMBROS, ALTO).map(q => aLaPantalla(camara, yaw, pitch, q, p)));
    const entero = el[0] >= -C.lados - 0.02 && el[1] <= C.lados + 0.02 && el[2] >= -C.abajo - 0.02 && el[3] <= C.arriba + 0.02;
-   const visto = loVisto(camara, yaw, pitch, z, el, p), parte = visto.parte * ve(camara);
-   const n = parte - (entero ? 0 : 0.5) - 0.012 * d - 0.05 * Math.abs(a);
+   const visto = loVisto(camara, yaw, pitch, z, el, p), libre = ve(camara), parte = visto.parte * libre;
+   const n = parte - (entero ? 0 : 0.5) - (1 - libre) - 0.012 * d - 0.05 * Math.abs(a);
    if (n > nota + 1e-6) { nota = n; mejor = { camara, yaw, pitch, ...visto, parte }; }
   }
  }
@@ -97,36 +101,43 @@ function ejes(sitio: Sitio) {
  };
 }
 
-/** Hasta cuántos metros por detrás de `pies` cabe la cámara, a `angulo` de la perpendicular a la pared, subiendo con la distancia. */
-function hastaDonde(m: Mundo, e: ReturnType<typeof ejes>, pies: Vec, angulo: number): number {
- const [u, v, w] = pies, de = e.fuera(pies), en = (d: number) => e.fuera([u + Math.sin(angulo) * d, v + C.ojos + d * C.sube, w + Math.cos(angulo) * d]);
+/** Hasta cuántos metros por detrás de `pies` cabe la cámara, `tope` como mucho, a `angulo` de la perpendicular a la pared y subiendo `sube` por metro. `limpio`: sin acabar dentro de un árbol, un coche o un banco. */
+function hastaDonde(m: Mundo, e: ReturnType<typeof ejes>, pies: Vec, angulo: number, tope = C.aleja, sube = C.sube, limpio = false): number {
+ const [u, v, w] = pies, de = e.fuera(pies), en = (d: number) => e.fuera([u + Math.sin(angulo) * d, v + C.ojos + d * sube, w + Math.cos(angulo) * d]);
  let bien = 0;
- for (let d = 0.1; d <= C.aleja + 1e-9; d += 0.1) {
+ for (let d = 0.1; d <= tope + 1e-9; d += 0.1) {
   const q = en(d), suelo = m.terreno.cota(q[0], q[2]);
   if (!cabeCamara(m, [q[0], q[2]], q[1], MARGEN) || q[1] < suelo + 0.4 || cruzaValla(m, [de[0], de[2]], [q[0], q[2]])) break;
-  bien = d;
+  if (!limpio || !estorbo(m, [q[0], q[2]], MARGEN)) bien = d;
  }
  return bien;
 }
-/** El hueco libre detrás de quien pinta, en metros hacia fuera de la pared. */
-export function huecoDetras(m: Mundo, sitio: Sitio, pies: Punto, y = m.terreno.cota(...pies)): number {
+/** El hueco libre detrás de quien pinta, en metros hacia fuera de la pared, y los que lo separan de ella. */
+export function huecoDetras(m: Mundo, sitio: Sitio, pies: Punto, y = m.terreno.cota(...pies)): [hueco: number, pared: number] {
  const e = ejes(sitio), l = e.dentro(pies, y);
- return Math.max(...LADOS.map(a => hastaDonde(m, e, l, a) * Math.cos(a)));
+ return [Math.max(...LADOS.map(a => hastaDonde(m, e, l, a) * Math.cos(a))), l[2]];
+}
+/** Los metros que hay de `p` a la pared. */
+export const aLaPared = ({ tramo: { a, normal: n } }: Sitio, p: Punto): number => (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1];
+/** La parte de la pieza (por columnas) que se ve desde `c` sin una esquina en medio. */
+export function sinEsquinas(m: Mundo, sitio: Sitio, c: Vec): number {
+ const e = ejes(sitio), { ancho } = medidas(sitio), l = [-0.49, -0.25, 0, 0.25, 0.49].map(k => e.fuera([k * ancho, sitio.y, 0.05]));
+ return l.filter(q => { const d = Math.hypot(q[0] - c[0], q[2] - c[2]); return vistaLibre(m, [c[0], c[2]], [q[0], q[2]], d) === d; }).length / l.length;
 }
 
 /** Dónde se pone la cámara. `y`: la altura de sus pies; `impacto`, a qué altura sobre la acera daba el chorro: ahí se empieza mirando si la pieza no cabe. */
 export function puestoDelChorro(m: Mundo, sitio: Sitio, pies: Punto, y: number, modo: Modo, p: Pantalla, impacto: number): PuestoChorro {
  const e = ejes(sitio), l = e.dentro(pies, y), z: Pieza = { ...medidas(sitio), v: sitio.y }, quien = { rumbo: e.rumbo, pies: [pies[0], pies[1]] as Punto };
  if (modo === 'ojos') {
-  const t = Math.tan((p.fov * RAD) / 2), cabe = { ancho: Math.min(z.ancho, 2 * l[2] * t * p.aspecto * C.lados), alto: Math.min(z.alto, 2 * l[2] * t * C.abajo) };
+  // Hasta `pared` metros de ella, sin que una esquina tape lo que sus ojos sí ven.
+  const en = (d: number) => e.fuera([l[0], l[1] + C.ojos, l[2] + d]);
+  let d = hastaDonde(m, e, l, 0, Math.max(0, C.pared - l[2]), 0, true);
+  for (const suyo = sinEsquinas(m, sitio, en(0)); d > 0 && sinEsquinas(m, sitio, en(d)) < suyo; ) d = Math.max(0, d - 0.2);
+  const w = l[2] + d, t = Math.tan((p.fov * RAD) / 2), cabe = { ancho: Math.min(z.ancho, 2 * w * t * p.aspecto * C.lados), alto: Math.min(z.alto, 2 * w * t * C.abajo) };
   const vista = moverVista({ u: l[0], v: impacto }, sitio, cabe, 0, 0);
-  return { ...quien, camara: e.fuera([l[0], l[1] + C.ojos, l[2]]), mira: e.fuera([vista.u, vista.v, 0]), vista, cabe };
+  return { ...quien, camara: en(d), mira: e.fuera([vista.u, vista.v, 0]), vista, cabe };
  }
- const ve = (c: Vec) => {
-  const o = e.fuera(c), l = [-0.45, 0, 0.45].map(k => e.fuera([k * z.ancho, z.v, 0.1]));
-  return l.filter(q => { const d = Math.hypot(q[0] - o[0], q[2] - o[2]); return vistaLibre(m, [o[0], o[2]], [q[0], q[2]], d) === d; }).length / l.length;
- };
- const r = encuadreLejos(z, l, p, a => hastaDonde(m, e, l, a), ve), k = r.camara[2] / (Math.cos(r.yaw) * Math.cos(r.pitch));
+ const r = encuadreLejos(z, l, p, a => hastaDonde(m, e, l, a), c => sinEsquinas(m, sitio, e.fuera(c))), k = r.camara[2] / (Math.cos(r.yaw) * Math.cos(r.pitch));
  const mira: Vec = [r.camara[0] + Math.sin(r.yaw) * Math.cos(r.pitch) * k, r.camara[1] + Math.sin(r.pitch) * k, 0];
  return { ...quien, camara: e.fuera(r.camara), mira: e.fuera(mira), vista: r.vista, cabe: r.cabe };
 }
@@ -142,9 +153,10 @@ export function llevarVista<P extends { mira: Vec }>(sitio: Sitio, base: P, desd
  return { ...base, mira: [x + n[1] * u, y + a.v - desde.v, z - n[0] * u] };
 }
 
-/** Un punto a mano en la dirección de `a`: el brazo apunta hacia lo que pinta, que está a metros, sin estirarse para llegar. */
-export function apuntando(pies: Vec, a: Vec): Vec {
+/** Un punto a mano en la dirección de `a`: el brazo apunta hacia lo que pinta, que está a metros, sin estirarse para llegar. Con la pared a `pared` metros lo encoge, para que quepa el tubo. */
+export function apuntando(pies: Vec, a: Vec, pared = Infinity, normal: Punto = [0, 0]): Vec {
  const r = Math.atan2(a[0] - pies[0], a[2] - pies[2]), hombro: Vec = [pies[0] - Math.cos(r) * 0.165, pies[1] + 1.38, pies[2] + Math.sin(r) * 0.165];
- const v = a.map((x, i) => x - hombro[i]), l = Math.hypot(...v) || 1;
- return hombro.map((x, i) => x + (v[i] / l) * C.brazo) as Vec;
+ const v = a.map((x, i) => x - hombro[i]), l = Math.hypot(...v) || 1, va = -(v[0] * normal[0] + v[2] * normal[1]) / l;
+ const largo = va > 1e-3 ? Math.max(0.16, Math.min(C.brazo, (pared - 0.3) / va)) : C.brazo;
+ return hombro.map((x, i) => x + (v[i] / l) * largo) as Vec;
 }

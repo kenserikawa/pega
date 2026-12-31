@@ -247,7 +247,7 @@ export const AJUSTES = {
  /**
   * El extintor de pintura (extintor.ts). Montarle la válvula son `montaje` segundos quieto y `recarga`, cargarle un bote, que da `bote` metros de trazo; en él caben `botes`. La válvula y el bote ocupan en la mochila sus `espacios` (el extintor, ninguno: va colgado).
   * El chorro llega a `alcance` metros, de alto y de distancia a la pared; la pieza, de `altoMin` a `altoMax` de alto y hasta `anchoMax` de ancho, con un chorro de `grosor` mm, y el trazo se corta cada `trozo` metros. Llevándolo se anda a `paso` veces el paso; el que se deja en el suelo se vuelve a coger solo tras alejarse `rearmar` metros.
-  * `camara` (lejos.ts): con `hueco` metros libres detrás se ve de lejos, a `aleja` como mucho del muñeco, subiendo `sube` por cada metro desde los `ojos` y hasta a `deLado` grados de la pared; con menos, por sus ojos. La pieza y el muñeco caben entre `lados`, `arriba` y `abajo` de la pantalla (de 0, el centro, a 1, el borde: abajo están los colores). `brazo`, a qué distancia del hombro queda la mano que apunta; `tapa`, lo que se ve de la gente que pasa por delante.
+  * `camara` (lejos.ts): con `hueco` metros libres detrás, y `calle` contando también los que hay hasta la pared, se ve de lejos, a `aleja` como mucho del muñeco, subiendo `sube` por cada metro desde los `ojos` y hasta a `deLado` grados de la pared; con menos, por sus ojos, que retroceden hasta quedar a `pared` metros de la pared si hay sitio. La pieza y el muñeco caben entre `lados`, `arriba` y `abajo` de la pantalla (de 0, el centro, a 1, el borde: abajo están los colores). `brazo`, a qué distancia del hombro queda la mano que apunta; `tapa`, lo que se ve de la gente que pasa por delante.
   * `mano`, la que se ve por los ojos: en qué punto de la pantalla (`en`), a cuántos metros de la cámara (`fondo`), a qué `escala` y cuántos metros se mece.
   * Lo que no cabe se mira girando la cámara a `sube` m/s, también sola al pintar a menos de `borde` de la pantalla de su filo; `pixeles`, el tope de cada hoja. Con `terminada` metros de trazo la pieza se da por terminada; los testigos te ven a `ve` veces la distancia.
   * `alcanza`, los segundos que tarda la vista en llegar adonde se la manda. `cadera`: dónde cuelga del muñeco, desde la pelvis.
@@ -264,7 +264,7 @@ export const AJUSTES = {
   alcance: 8, altoMin: 2.4, altoMax: 6, anchoMax: 6,
   grosor: 240, trozo: 3,
   paso: 0.85, rearmar: 2,
-  camara: { hueco: 3, aleja: 8, sube: 0.32, deLado: 40, ojos: 1.6, lados: 0.86, arriba: 0.84, abajo: 0.41, brazo: 0.57, tapa: 0.3 },
+  camara: { hueco: 3, calle: 5.5, aleja: 8, sube: 0.32, deLado: 40, ojos: 1.6, pared: 4, lados: 0.86, arriba: 0.84, abajo: 0.41, brazo: 0.57, tapa: 0.3 },
   mano: { en: [0.5, -0.36], fondo: 0.36, escala: 0.8, balanceo: 0.004 },
   sube: 2, borde: 0.15, alcanza: 0.08, cadera: [-0.1, -0.54, -0.225] as [number, number, number],
   chorro: { motas: 2, salpica: 2.5, chorreo: 1000 / 350, largo: [150, 450], ancho: [12, 18], sucio: 0.4, borde: 1 / 3, alfa: 0.45, salto: 1 },

@@ -37,7 +37,7 @@ import { aPieDeCalle, aZona, deZona, obraDe, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
 import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, rejaDelante, pasoLateral } from './zonas.ts';
-import { apuntando, huecoDetras, llevarVista, type Modo, modoPara, moverVista, type PuestoChorro, puestoDelChorro, type Vista } from './lejos.ts';
+import { aLaPared, apuntando, huecoDetras, llevarVista, type Modo, modoPara, moverVista, type PuestoChorro, puestoDelChorro, type Vista } from './lejos.ts';
 import { Boquilla } from './boquilla.ts';
 import { puntoDe, type Rayo, type SitioObjeto } from './superficies.ts';
 import { corteDe, despejar, ponerCorte } from './despeje.ts';
@@ -149,6 +149,7 @@ const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
 const POLICIA = -1, MOTO = -20, VIGILANTE = -50; // los números de quien no es de la gente, para chocar: POLICIA − k y VIGILANTE − k
 const LANZA_S = 0.33;         // s que tarda el brazo en bajar después
 const TOMA_IMPULSO = 0.12;   // s que el brazo va hacia atrás antes de soltar la lata que se tira
+const META = new THREE.Vector3(), PUNO = new THREE.Vector3(), SALE = new THREE.Vector3(); // del tubo del extintor, en cada fotograma
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
@@ -1881,7 +1882,7 @@ export class Escena {
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
-  const de: Punto = [c.p[0], c.p[1]], modo = impacto === null ? undefined : modoPara(huecoDetras(this.paraPintar(), sitio, de, this.jugador.y)), base = modo && this.puestoChorro(sitio, de, modo, impacto!), vista = base?.vista, puesto = base ?? this.puestoPara(sitio, de);
+  const de: Punto = [c.p[0], c.p[1]], modo = impacto === null ? undefined : modoPara(...huecoDetras(this.paraPintar(), sitio, de, this.jugador.y)), base = modo && this.puestoChorro(sitio, de, modo, impacto!), vista = base?.vista, puesto = base ?? this.puestoPara(sitio, de);
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
   this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true, vista, meta: vista, base, modo, mira: this.jugador.rumbo };
   this.ponerMarco(sitio);
@@ -3108,7 +3109,8 @@ export class Escena {
   */
  apuntarMano(punto: Vec3 | null) {
   this.mano = punto;
-  this.brazo.apuntar(punto && this.creacion?.vista ? apuntando(this.pies(), punto) : punto);
+  const c = this.creacion;
+  this.brazo.apuntar(punto && c?.vista ? apuntando(this.pies(), punto, aLaPared(c.sitio, this.jugador.p), c.sitio.tramo.normal) : punto);
   this.despertar();
  }
 
@@ -3526,9 +3528,9 @@ export class Escena {
    this.camara.quaternion.slerp(GIRO_PINTAR.setFromRotationMatrix(MATRIZ_PINTAR.lookAt(DESDE_PINTAR.set(...cr.puesto.camara), HACIA_PINTAR.set(...cr.puesto.mira), ARRIBA)), k);
    // Va por delante de lo que pinta: casi transparente, solo con su silueta.
    if (!cr.vista) this.muneco?.opacidad(1 - (1 - TRANSLUCIDO) * k, true);
-   else { // de lejos se le ve entero; por sus ojos, al llegar a ellos deja de verse
+   else { // de lejos se le ve entero; por sus ojos deja de verse por el camino, aunque la cámara se quede detrás de él
     const { x, y, z } = this.camara.position;
-    this.muneco?.opacidad(opacidad(Math.hypot(x - pies[0], z - pies[2], Math.max(0, y - pies[1] - 1.6))));
+    this.muneco?.opacidad(Math.min(cr.modo === 'ojos' ? Math.max(0, 1 - k / 0.7) : 1, opacidad(Math.hypot(x - pies[0], z - pies[2], Math.max(0, y - pies[1] - 1.6)))));
    }
   }
   this.ponerBoquilla();
@@ -3546,13 +3548,13 @@ export class Escena {
   const c = this.creacion, m = this.muneco;
   if (!c?.vista || !c.entra || !m || !this.aCuestas || this.atropello || this.caida || (c.modo === 'ojos' && c.t < 0.8)) { this.boquilla?.quitar(); return; }
   if (!this.boquilla) { this.boquilla = new Boquilla(figurasDe(m).cosas.clone(), PIEL); this.escena.add(this.boquilla.grupo); }
-  const meta = this.mano ? new THREE.Vector3(...this.mano) : new THREE.Vector3(...c.puesto.mira);
-  if (c.modo === 'ojos') { this.boquilla.anteLosOjos(this.camara, meta, sinMovimiento() ? 0 : Math.sin(this.reloj / 620)); return; }
+  const meta = META.set(...(this.mano ?? c.puesto.mira)), pared = (p: THREE.Vector3) => aLaPared(c.sitio, [p.x, p.z]);
+  if (c.modo === 'ojos') { this.boquilla.anteLosOjos(this.camara, meta, pared(this.camara.position), sinMovimiento() ? 0 : Math.sin(this.reloj / 620)); return; }
   m.grupo.updateMatrixWorld(true);
-  const puno = m.grupo.localToWorld(m.puno('D', new THREE.Vector3())), k = suave(Math.min(1, c.t));
+  const puno = m.grupo.localToWorld(m.puno('D', PUNO)), k = suave(Math.min(1, c.t));
   // Mientras se gira, el tubo cae con el brazo; ya en su sitio, apunta.
-  if (c.t < 1) meta.lerpVectors(new THREE.Vector3(puno.x, puno.y - 1, puno.z), meta, k * k);
-  this.boquilla.enSuMano(puno, meta, new THREE.Vector3(-0.02, 0.455, 0).applyMatrix4(this.aCuestas.matrixWorld));
+  if (c.t < 1) meta.lerpVectors(SALE.set(puno.x, puno.y - 1, puno.z), meta, k * k);
+  this.boquilla.enSuMano(puno, meta, SALE.set(-0.02, 0.455, 0).applyMatrix4(this.aCuestas.matrixWorld), pared(puno));
  }
 
  /** El sol, siempre con la misma inclinación, apuntando a (x, z). */

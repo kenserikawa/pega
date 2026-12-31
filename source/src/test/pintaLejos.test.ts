@@ -52,7 +52,7 @@ for (const [modo, calle, d] of [['lejos', 15, 5], ['ojos', 4, 2]] as const) {
   assert.ok(Math.abs(e.jugador.rumbo) < 1e-9, 'de cara a la pared');
   assert.deepEqual(visto(), modo === 'ojos' ? { cuerpo: false, tubo: true, mano: true } : { cuerpo: true, tubo: true, mano: false });
   if (modo === 'lejos') { assert.equal((muneco.grupo.children.find(x => (x as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh | undefined ?? muneco.grupo.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh).visible, true); assert.ok(camara.position.y > 2); }
-  else assert.ok(camara.position.distanceTo(new THREE.Vector3(p[0], AJUSTES.extintor.camara.ojos, p[1])) < 1e-6);
+  else assert.ok(camara.position.distanceTo(new THREE.Vector3(...e.creacion.puesto.camara)) < 1e-6 && camara.position.z < p[1] && camara.position.y === AJUSTES.extintor.camara.ojos, 'detrás de él, a la altura de sus ojos');
   // La mano va hacia lo que se pinta, pero a la distancia de un brazo.
   e.apuntarMano([67, 6, 50]);
   const l = Math.hypot(e.apuntado[0] - p[0], e.apuntado[2] - p[1]); assert.ok(l < 0.7 && e.apuntado[1] > 1.4 && e.apuntado[1] < 2 && e.apuntado[0] > p[0], String(e.apuntado));
@@ -63,7 +63,6 @@ for (const [modo, calle, d] of [['lejos', 15, 5], ['ojos', 4, 2]] as const) {
   camara.updateMatrixWorld();
   if (modo === 'ojos') {
    const q = e.boquilla.mano.position.clone().project(camara); assert.ok(q.x > 0.2 && q.y < -0.2, `la mano, abajo a la derecha: ${q.x}, ${q.y}`);
-   const punta = new THREE.Vector3(0, 0.27, 0).applyMatrix4(e.boquilla.tubo.matrixWorld.compose(e.boquilla.tubo.position, e.boquilla.tubo.quaternion, e.boquilla.tubo.scale)); assert.ok(punta.z < 50, 'no se mete en la pared');
   }
   // Al llevar la vista, si no cabe entera, la mano va con ella y la cámara no se mueve.
   if (modo === 'ojos') {
@@ -100,4 +99,20 @@ test('con la lata, nada de esto: ni modo, ni tubo, y va a la pared', () => {
  e.crear(z.sitio); for (let i = 0; i < 60; i++) cuadro();
  assert.deepEqual([e.creacion.modo, e.creacion.vista, e.boquilla], [undefined, undefined, null]);
  assert.ok(Math.abs(50 - e.jugador.p[1] - 0.65) < 1e-6);
+});
+test('mano y tubo no se meten en la pared, por cerca que esté y se apunte adonde se apunte, en los dos modos y las dos pantallas', () => {
+ for (const d of [0.4, 0.9, 2]) for (const modo of ['ojos', 'lejos'] as const) for (const aspecto of [1.6, 0.46]) {
+  const { e, cuadro, sitio, camara, muneco } = montar(15, d);
+  camara.aspect = aspecto; camara.updateProjectionMatrix();
+  e.crear(sitio, undefined, 3); e.creacion.modo = modo;
+  // Aunque la vista no pudiera retroceder: la cámara, en sus ojos.
+  if (modo === 'ojos') Object.assign(e.creacion.puesto, { camara: [65, 1.6, 50 - d], mira: [65, 3, 50] });
+  for (let i = 0; i < 40; i++) cuadro();
+  for (const meta of [[65, 1.5, 50], [62.5, 6, 50], [67, 0.8, 50]] as const) {
+   e.apuntarMano([...meta]);
+   if (modo === 'lejos') { muneco.alcanzar(e.apuntado, 1, 0); }
+   e.ponerBoquilla(); e.boquilla.grupo.updateMatrixWorld(true);
+   for (const x of [e.boquilla.tubo, ...(modo === 'ojos' ? [e.boquilla.mano] : [])]) { const z = new THREE.Box3().setFromObject(x, true).max.z; assert.ok(z < 50, `${modo} a ${d}, ${aspecto}, ${meta}: ${x.name} llega a ${z}`); }
+  }
+ }
 });

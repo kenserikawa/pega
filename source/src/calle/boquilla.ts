@@ -5,7 +5,7 @@ import { AJUSTES } from './ajustes.ts';
 import { unirColor } from './figuras.ts';
 import { NEGRO, ROJO } from './paleta.ts';
 
-const Y = new THREE.Vector3(0, 1, 0), COLA = -0.055, AGARRE = 0.02;
+const Y = new THREE.Vector3(0, 1, 0), COLA = -0.055, AGARRE = 0.02, PUNTA = 0.27, ROCE = 0.05; // ROCE: lo que queda del tubo a la pared
 const cil = (r: number, r2: number, de: number, a: number, lados = 10) => new THREE.CylinderGeometry(r2, r, a - de, lados).translate(0, (de + a) / 2, 0);
 /** Apunta a +y, con el agarre en el origen; +z es arriba. */
 export const formaBoquilla = (): THREE.BufferGeometry => unirColor([[cil(0.016, 0.016, COLA, 0.15), NEGRO], [cil(0.023, 0.023, 0.1, 0.125), ROJO], [cil(0.019, 0.034, 0.15, 0.27), NEGRO]]);
@@ -22,7 +22,7 @@ export function formaMano(color: string): THREE.BufferGeometry {
 }
 
 const ANILLOS = 14, LADOS = 7;
-const p = new THREE.Vector3(), t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c1 = new THREE.Vector3(), c2 = new THREE.Vector3(), base = new THREE.Matrix4();
+const p = new THREE.Vector3(), t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c1 = new THREE.Vector3(), c2 = new THREE.Vector3(), cola = new THREE.Vector3(), en = new THREE.Vector3(), sale = new THREE.Vector3(), arriba = new THREE.Vector3(), base = new THREE.Matrix4();
 
 export class Boquilla {
  readonly grupo = new THREE.Group();
@@ -54,22 +54,23 @@ export class Boquilla {
   this.mano.quaternion.copy(this.tubo.quaternion); this.mano.position.copy(en); this.mano.scale.setScalar(escala);
  }
 
- /** En la mano del muñeco (`puno`, su centro), con la manguera hasta el extintor (`sale`). Todo, en el mundo. */
- enSuMano(puno: THREE.Vector3, meta: THREE.Vector3, sale: THREE.Vector3): void {
-  this.colocar(puno, meta, Y, 1.25);
+ /** En la mano del muñeco (`puno`, su centro), con la manguera hasta el extintor (`sale`). Todo, en el mundo. `pared`: los metros del puño a la pared; si el tubo no cabe, encoge. */
+ enSuMano(puno: THREE.Vector3, meta: THREE.Vector3, sale: THREE.Vector3, pared: number): void {
+  this.colocar(puno, meta, Y, Math.max(0.35, Math.min(1.25, (pared - ROCE) / PUNTA)));
   this.tender(sale, 0.012, 0.35);
   this.mano.visible = false; this.tubo.castShadow = this.manguera.castShadow = true;
   this.grupo.visible = true;
  }
 
- /** Por sus ojos: pegada a la cámara, abajo a la derecha. `mece`, de −1 a 1. */
- anteLosOjos(camara: THREE.PerspectiveCamera, meta: THREE.Vector3, mece: number): void {
-  const { en: [x, y], fondo, escala, balanceo } = AJUSTES.extintor.mano, alto = Math.tan((camara.fov * Math.PI) / 360) * fondo, ancho = alto * camara.aspect;
+ /** Por sus ojos: pegada a la cámara, abajo a la derecha. `pared`: los metros de la cámara a la pared; `mece`, de −1 a 1. */
+ anteLosOjos(camara: THREE.PerspectiveCamera, meta: THREE.Vector3, pared: number, mece: number): void {
+  const { en: [x, y], fondo: f, escala, balanceo } = AJUSTES.extintor.mano, t = Math.tan((camara.fov * Math.PI) / 360), entera = escala * Math.min(1, 0.45 + camara.aspect * 0.4);
   // En una pantalla de pie todo es más estrecho: la mano, también, para no tapar el centro.
-  const s = escala * Math.min(1, 0.45 + camara.aspect * 0.4), q = camara.quaternion;
-  const en = new THREE.Vector3(x * ancho, y * alto + mece * balanceo, -fondo).applyQuaternion(q).add(camara.position);
-  this.colocar(en, meta, new THREE.Vector3(0, 1, 0).applyQuaternion(q), s);
-  const sale = new THREE.Vector3(x * ancho - 0.09 * s, -1.6 * alto, -fondo * 0.95).applyQuaternion(q).add(camara.position);
+  // Con la pared encima, todo más pequeño y más cerca: en la pantalla se ve igual y no se mete en ella.
+  const k = Math.min(1, (pared - ROCE) / (f * Math.hypot(1, x * t * camara.aspect, y * t) + PUNTA * entera)), s = entera * k, fondo = f * k, alto = t * fondo, ancho = alto * camara.aspect, q = camara.quaternion;
+  en.set(x * ancho, y * alto + mece * balanceo * k, -fondo).applyQuaternion(q).add(camara.position);
+  this.colocar(en, meta, arriba.set(0, 1, 0).applyQuaternion(q), s);
+  sale.set(x * ancho - 0.09 * s, -1.6 * alto, -fondo * 0.95).applyQuaternion(q).add(camara.position);
   this.tender(sale, 0.013 * s, 0.11 * s);
   this.mano.visible = true; this.tubo.castShadow = this.manguera.castShadow = false;
   this.grupo.visible = true;
@@ -77,7 +78,8 @@ export class Boquilla {
 
  /** La manguera, de `sale` a la cola del tubo, con su curva: cuelga y entra en él por detrás. */
  private tender(sale: THREE.Vector3, r: number, cuelga: number): void {
-  const s = this.tubo.scale.x, cola = new THREE.Vector3(0, (COLA + AGARRE) * s, 0).applyQuaternion(this.tubo.quaternion).add(this.tubo.position), g = this.manguera.geometry;
+  const s = this.tubo.scale.x, g = this.manguera.geometry;
+  cola.set(0, (COLA + AGARRE) * s, 0).applyQuaternion(this.tubo.quaternion).add(this.tubo.position);
   t.set(0, 1, 0).applyQuaternion(this.tubo.quaternion);
   c2.copy(cola).addScaledVector(t, -cuelga); c2.y -= cuelga * 0.3;
   c1.copy(sale); c1.y += cuelga * 0.2;

@@ -5,10 +5,13 @@ import * as THREE from 'three';
 import type { Punto, Zona } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { medidas } from '../calle/graffiti.ts';
-import { aLaPantalla, encuadreLejos, huecoDetras, llevarVista, modoPara, moverVista, puestoDelChorro, type Pantalla } from '../calle/lejos.ts';
-import { cabeCamara, crearMundo, type Mundo } from '../calle/mundo.ts';
+import { aLaPantalla, apuntando, encuadreLejos, huecoDetras, llevarVista, modoPara, moverVista, puestoDelChorro, type Pantalla } from '../calle/lejos.ts';
+import { cabeCamara, crearMundo, cruzaValla, type Mundo, vistaLibre } from '../calle/mundo.ts';
 import { pieDe, type Sitio } from '../calle/pared.ts';
 import { impactoDe, zonaParaExtintor } from '../calle/zonas.ts';
+import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
+import { MUROS } from '../calle/soportes.ts';
+import { zonaReal } from './zonaReal.ts';
 
 const E = AJUSTES.extintor, ANCHA: Pantalla = { aspecto: 1.6, fov: 65 }, DE_PIE: Pantalla = { aspecto: 390 / 844, fov: 65 };
 /** La pared, en z = 50 mirando a −z; enfrente, si se pide, otra a `calle` metros. */
@@ -38,12 +41,14 @@ test('de lejos, el impacto sigue siendo donde da la mirada', () => {
  assert.ok(Math.abs(y - (1.6 + (10 * 0.3) / 0.954)) < 1e-6, String(y));
 });
 
-test('el modo, según el hueco de detrás: con el justo, de lejos; con menos, por los ojos', () => {
- assert.equal(modoPara(E.camara.hueco), 'lejos'); assert.equal(modoPara(E.camara.hueco - 0.01), 'ojos'); assert.equal(modoPara(0), 'ojos');
- // En una calle de 4 m, en medio; en una de 15, y sin nada detrás.
- const h = (calle: number | undefined, d: number) => huecoDetras(mundo(calle), zona(mundo(calle), [65, 50 - d]), [65, 50 - d]);
- assert.ok(h(4, 2) < 2.01, String(h(4, 2))); assert.equal(modoPara(h(4, 2)), 'ojos');
- assert.equal(modoPara(h(15, 4)), 'lejos'); assert.ok(Math.abs(h(undefined, 4) - E.camara.aleja) < 0.3);
+test('el modo, según el hueco de detrás y el ancho libre: en una calle estrecha, siempre por los ojos, esté donde esté', () => {
+ const { hueco, calle } = E.camara;
+ assert.equal(modoPara(hueco, calle - hueco), 'lejos'); assert.equal(modoPara(hueco - 0.01, 9), 'ojos'); assert.equal(modoPara(calle - 0.6, 0.5), 'ojos', 'pegado a la pared de una estrecha');
+ const que = (ancho: number | undefined, d: number) => modoPara(...huecoDetras(mundo(ancho), zona(mundo(ancho), [65, 50 - d]), [65, 50 - d]));
+ for (const ancho of [3, 4, 5]) for (let d = 0.4; d < ancho - 0.3; d += 0.1) assert.equal(que(ancho, d), 'ojos', `calle de ${ancho} m, a ${d}`);
+ // En las demás cambia una sola vez: de lejos mientras quede sitio detrás.
+ for (const ancho of [6, 8, 15]) { let l = ''; for (let d = 0.4; d < Math.min(8, ancho - 0.3); d += 0.1) l += que(ancho, d)[0]; assert.match(l, /^l+o*$/, `${ancho}: ${l}`); }
+ assert.equal(que(undefined, 4), 'lejos');
 });
 
 test('de lejos: el muñeco sale entero, la pieza también si cabe, y la cámara está detrás de él, dentro del hueco y por encima de los ojos', () => {
@@ -65,21 +70,40 @@ test('el encuadre de lejos no se sale del hueco que se le da', () => {
  assert.ok(Math.hypot(r.camara[0], r.camara[2] - 3) <= 3.5 + 1e-9);
 });
 
-test('por los ojos: la cámara, en los suyos, y el centro de la pantalla da en el punto de la pared al que se apunta', () => {
- const m = mundo(4), p: Punto = [65, 48], s = zona(m, p);
- const x = puestoDelChorro(m, s, p, 0, 'ojos', ANCHA, 2);
- assert.deepEqual(x.camara, [65, E.camara.ojos, 48]);
- // Al centro, arriba del todo, abajo y a un lado: la mirada pasa por el píxel y llega al punto que se ve en él.
- for (const [u, v] of [[0, 0], [0, 2.4], [0, -2], [1.4, 1]]) {
-  const y = llevarVista(s, x, x.vista, moverVista({ u, v: s.y + v }, s, x.cabe, 0, 0)), c = camara(y, ANCHA);
-  for (const [px, py] of [[0, 0], [0.5, 0.4], [-0.6, -0.5]]) {
-   const rayo = new THREE.Raycaster(); rayo.setFromCamera(new THREE.Vector2(px, py), c);
-   const q = rayo.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, -1), 50), new THREE.Vector3())!;
-   assert.ok(q, 'da en la pared'); const w = q.clone().project(c); assert.ok(Math.abs(w.x - px) < 1e-6 && Math.abs(w.y - py) < 1e-6);
+test('por los ojos: la vista retrocede lo que deja el hueco, y en la misma calle se ve lo mismo pegado a la pared que lejos de ella', () => {
+ for (const [ancho, d, alto, grados] of [[4, 0.5, 1.9, 58], [4, 1, 1.9, 58], [4, 2, 1.9, 58], [3, 0.6, 1.3, 66]] as const) {
+  const m = mundo(ancho), p: Punto = [65, 50 - d], s = zona(m, p, 4), x = puestoDelChorro(m, s, p, 0, 'ojos', ANCHA, 4), que = `calle de ${ancho} m, a ${d}`, pared = 50 - x.camara[2];
+  assert.ok(pared > ancho - 0.4 && pared <= E.camara.pared, `${que}: la cámara, a ${pared}`); assert.ok(cabeCamara(m, [x.camara[0], x.camara[2]], x.camara[1], 0.2), que);
+  assert.equal(x.camara[1], E.camara.ojos); assert.ok(x.cabe.alto >= alto, `${que}: se ven ${x.cabe.alto} m`);
+  const arriba = llevarVista(s, x, x.vista, moverVista(x.vista, s, x.cabe, 0, 99)), sube = (Math.atan2(arriba.mira[1] - x.camara[1], pared) * 180) / Math.PI;
+  assert.ok(sube < grados, `${que}: sube a ${sube}°`);
+  assert.deepEqual(x.pies, p);
+ }
+ // Lejos ya de la pared, no retrocede.
+ const m = mundo(), p: Punto = [65, 44], x = puestoDelChorro(m, zona(m, p), p, 0, 'ojos', ANCHA, 3); assert.equal(x.camara[2], 44);
+});
+test('por los ojos, el centro de la pantalla y los demás píxeles dan en el punto de la pared que toca, calculado a mano', () => {
+ const m = mundo(4), p: Punto = [65.7, 48], s = zona(m, p), x = puestoDelChorro(m, s, p, 0, 'ojos', ANCHA, 2), T = Math.tan((65 * Math.PI) / 360), pie = 0;
+ for (const [u, v] of [[0, s.y], [0.5, s.y + 2.4], [0, s.y - 2], [1.2, s.y + 1]]) {
+  const y = llevarVista(s, x, x.vista, moverVista({ u, v }, s, x.cabe, 0, 0)), c = camara(y, ANCHA), a = moverVista({ u, v }, s, x.cabe, 0, 0);
+  // Mirando a +z la derecha es −x: a mano, sin las cuentas de lejos.ts.
+  const wx = 50 + s.s - a.u, wy = pie + a.v, dx = wx - x.camara[0], dy = wy - x.camara[1], dz = 50 - x.camara[2], q = new THREE.Vector3(wx, wy, 50).project(c);
+  assert.ok(Math.abs(q.x) < 1e-6 && Math.abs(q.y) < 1e-6, `el centro, en ${q.x}, ${q.y}`);
+  const l = Math.hypot(dx, dy, dz), f = [dx / l, dy / l, dz / l], h = Math.hypot(f[0], f[2]), r = [-f[2] / h, 0, f[0] / h], arr = [-f[1] * f[0] / h, h, -f[1] * f[2] / h];
+  for (const [px, py] of [[0.5, 0.4], [-0.6, -0.5]]) {
+   const d = f.map((k, i) => k + px * T * 1.6 * r[i] + py * T * arr[i]), t = dz / d[2], rayo = new THREE.Raycaster(); rayo.setFromCamera(new THREE.Vector2(px, py), c);
+   const w = rayo.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, -1), 50), new THREE.Vector3())!;
+   assert.ok(Math.hypot(w.x - x.camara[0] - d[0] * t, w.y - x.camara[1] - d[1] * t) < 1e-6, `${px}, ${py}: ${w.toArray()}`);
   }
   assert.deepEqual(y.camara, x.camara, 'gira, no se mueve');
  }
 });
+test('por los ojos se empieza a la altura del chorro y delante de quien pinta, dentro de la pieza', () => {
+ const m = mundo(4), p: Punto = [65, 48], s: Sitio = { ...zona(m, p), s: 16 }, v = (q: Punto, impacto: number) => puestoDelChorro(m, s, q, 0, 'ojos', ANCHA, impacto).vista;
+ assert.ok(Math.abs(v(p, 4).v - 4) < 1e-9); assert.ok(v(p, 0.5).v > s.y - s.alto! / 2 && v(p, 0.5).v < 2);
+ const estrecha = puestoDelChorro(m, s, p, 0, 'ojos', DE_PIE, 4).vista; assert.ok(Math.abs(estrecha.u - 1) < 1e-9, String(estrecha.u)); // s = 16 queda a la izquierda de quien está en 15
+});
+
 test('llevando la vista hasta el tope se llega a toda la pieza, en los dos modos y en las dos pantallas', () => {
  for (const pantalla of [ANCHA, DE_PIE]) for (const [modo, calle, d] of [['ojos', 4, 2], ['ojos', 4, 3], ['lejos', 15, 2], ['lejos', undefined, 6]] as const) {
   const m = mundo(calle), p: Punto = [65, 50 - d], s = zona(m, p, 4), x = puestoDelChorro(m, s, p, 0, modo, pantalla, 4), { ancho, alto } = medidas(s);
@@ -95,4 +119,34 @@ test('aLaPantalla es la cuenta de la cámara de three', () => {
  c.position.set(...ojo); c.lookAt(1 + Math.sin(yaw) * Math.cos(pitch), 3 + Math.sin(pitch), 9 - Math.cos(yaw) * Math.cos(pitch)); c.updateMatrixWorld();
  const q = new THREE.Vector3(2, 4, 0).project(c), r = aLaPantalla([...ojo], yaw, pitch, [2, 4, 0], ANCHA)!;
  assert.ok(Math.abs(q.x - r[0]) < 1e-9 && Math.abs(q.y - r[1]) < 1e-9);
+});
+
+/** Los bordes de la zona, en el mundo y a 5 cm de la pared, y todo lo de en medio. */
+const alo = (s: Sitio): Punto[] => { const { a, b, largo, normal: n } = s.tramo, { ancho } = medidas(s); return Array.from({ length: 25 }, (_, i) => { const q = s.s + (i / 24 - 0.5) * ancho; return [a[0] + ((b[0] - a[0]) * q) / largo + n[0] * 0.05, a[1] + ((b[1] - a[1]) * q) / largo + n[1] * 0.05]; }); };
+const aTiro = (m: Mundo, p: Punto, s: Sitio) => alo(s).every(q => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); return !cruzaValla(m, p, q) && vistaLibre(m, p, q, d) === d; });
+test('la zona no pasa detrás de una reja ni de una esquina: se estrecha, y si no queda la mínima no se ofrece', () => {
+ // Una reja perpendicular a la pared, en x = 66.
+ const reja = (x: number, quiosco?: Punto[]) => { const base = { version: 1 as const, id: 'p', nombre: 'P', origen: [0, 0] as Punto, limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]] as Punto[], edificios: [{ id: 'e', planta: [[50, 50], [80, 50], [80, 60], [50, 60], [50, 50]] as Punto[], plantas: 3, altura: 12 }, ...(quiosco ? [{ id: 'q', planta: quiosco, plantas: 1, altura: 3 }] : [])], calles: [], pegables: [], cruces: [], fuentes: [], aceras: [], peatonales: [] }; return crearMundo(base, [[[x, 38], [x, 50]]]); };
+ const p: Punto = [65, 46], m = reja(66), r = zonaParaExtintor(m, p, [], 3, 0);
+ assert.ok(typeof r === 'object', String(r)); assert.ok(aTiro(m, p, r.sitio)); assert.ok(50 + r.sitio.s + r.sitio.ancho! / 2 <= 66.01 && r.sitio.ancho! >= 2);
+ const libre = zonaParaExtintor(mundo(), p, [], 3, 0); assert.ok(typeof libre === 'object'); assert.equal(libre.sitio.ancho, 6, 'sin reja, entera');
+ // Metido en el rincón de 1,5 m que deja la reja con el final de la pared, no cabe la mínima.
+ assert.equal(zonaParaExtintor(reja(78.5), [79.3, 48], [], 3, 0), 'sin-hueco');
+ // Un quiosco a un lado: lo que tapa de la pared, tampoco.
+ const q = reja(200, [[66, 47], [67, 47], [67, 48], [66, 48], [66, 47]]), tras = zonaParaExtintor(q, p, [], 3, 0);
+ assert.ok(typeof tras === 'object', String(tras)); assert.ok(aTiro(q, p, tras.sitio) && tras.sitio.ancho! >= 2 && 50 + tras.sitio.s < 65.5, `${tras.sitio.s}, ${tras.sitio.ancho}`);
+ // Y la alta que ya está al otro lado no se retoma a través de ella.
+ const alta = { id: 'g', edificio: 'e', tramo: r.sitio.tramo.indice, s: 17.5, y: 3.5, ancho: 6, alto: 6, fecha: '2026-12-31T10:00:00.000Z', trazos: [] };
+ const otra = zonaParaExtintor(m, p, [alta], 3, 0); assert.ok(typeof otra === 'string' || !otra.pieza);
+});
+test('en el barrio de verdad: la reja del recinto que se pintaba desde la calle, y ninguna zona pasa detrás de nada', () => {
+ const m = crearMundo(zonaReal(), VALLAS, RECINTOS, MUROS), p: Punto = [-320.8, -172.7], r = zonaParaExtintor(m, p, [], 3, 0.52);
+ assert.ok(typeof r === 'string' || aTiro(m, p, r.sitio), JSON.stringify(typeof r === 'object' && { s: r.sitio.s, ancho: r.sitio.ancho }));
+ let n = 0;
+ for (let x = -330; x < 330; x += 37) for (let z = -330; z < 330; z += 41) for (const rumbo of [0, 1.6, 3.1, -1.6]) { const q = zonaParaExtintor(m, [x, z], [], 3, rumbo); if (typeof q === 'object') { n++; assert.ok(aTiro(m, [x, z], q.sitio), `${x}, ${z}, ${rumbo}`); } }
+ assert.ok(n > 40, String(n));
+});
+test('cerca de la pared el brazo se encoge, para que quepa el tubo', () => {
+ for (const d of [0.4, 0.9, 3]) { const q = apuntando([65, 0, 50 - d], [65, 1.4, 50], d, [0, -1]); assert.ok(50 - q[2] >= 0.2, `a ${d}: ${50 - q[2]}`); }
+ assert.ok(Math.abs(apuntando([65, 0, 47], [65, 1.4, 50], 3, [0, -1])[2] - 47.57) < 0.02, 'lejos, entero');
 });

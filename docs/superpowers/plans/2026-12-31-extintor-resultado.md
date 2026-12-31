@@ -7,18 +7,29 @@ Rama `extintor`, 31-12-2026, desde `vertical` en `84d8df0`, y ya con `vertical` 
 - **Lo que hay por la calle.** Válvulas delante de los garajes con vado y en la entrada de los recintos (32), extintores vacíos en las calles más estrechas (12) y botes de pintura por la acera. Se cogen al pasar por encima si caben en los seis espacios de la mochila.
 - **Llevarlo.** El extintor va colgado y pesa: sin sprint, sin bici ni patinete y al 85 % del paso. R le pone la válvula (2,5 s) o le echa un bote (4 s), de pie y quieto; G lo deja en el suelo. Si te cogen, se queda allí y pierdes válvulas y botes.
 - **Montarlo y cargarlo se ve.** El muñeco se pone de perfil a la cámara: con una rodilla en tierra enrosca la válvula y da un apretón, o de pie levanta el bote y lo vuelca en la boca, y se ve caer la pintura, del color elegido. En el móvil de pie lo hace hacia la izquierda, lejos de los botones, y también si a la derecha hay una pared. Al cancelar, el extintor vuelve a la cadera en el acto y el muñeco se levanta en 0,2 s, aunque ya eche a andar. También lo cancelan tirar una lata y abrir el cuaderno por cualquier página (dibujar, obra o ajustes); la pausa sola no, lo deja parado. La barra de progreso sube por encima de su cabeza y, en el móvil de pie, también el contador de la mochila. Con «reducir movimiento» es una postura fija, con el chorro quieto, y al cancelar se corta de golpe. Los demás jugadores no lo ven.
-- **Pintar desde la acera.** Con F, piezas de hasta 6 × 6 m con el chorro a 8 m de alto como mucho. Se pinta desde donde estás, a 8 m de la pared o menos. Si detrás de ti hay 3 m libres, la cámara se abre y se te ve pintando con el tubo en la mano y la pieza entera, o casi; si no, se pinta por tus ojos, con una mano y el tubo. El chorro no se ve en el aire. Gasta lo que mide el trazo: 40 m por bote, y caben dos.
+- **Pintar desde la acera.** Con F, piezas de hasta 6 × 6 m con el chorro a 8 m de alto como mucho. Se pinta desde donde estás, a 8 m de la pared o menos. Si detrás de ti hay 3 m libres y la calle no es estrecha (5,5 m libres hasta la pared), la cámara se abre y se te ve pintando con el tubo en la mano y la pieza entera, o casi; si no, se pinta por tus ojos, con una mano y el tubo. El chorro no se ve en el aire, y no se pinta al otro lado de una reja ni de una esquina. Gasta lo que mide el trazo: 40 m por bote, y caben dos.
 - **El chorro.** Una boquilla de 24 cm, con el doble de motas, borde salpicado y chorretones. Lo de la lata sale igual que antes: lo comprueba una prueba con los datos sacados antes de tocar nada (`spray-antes.json`).
 - **La pieza alta.** Sale a la altura a la que se apunta, cabe bajo el alero y busca el hueco libre entre lo pintado con la lata. La resolución de su dibujo tiene un tope de 1,6 millones de píxeles.
 - **Lo que cuenta.** Con 20 m de chorro, la pared está terminada al salir: una pieza para la racha, la obra y el marcador, y un nivel más de calor.
 - **La cámara no se centra sola** con el extintor a cuestas, tampoco al montarlo o cargarlo: la altura de la pieza sale de adónde miras. Sin él, a los 2 s, como siempre.
 - **El servidor** acepta las piezas altas, y el protocolo del online pasa de 7 a 8.
 
+## Pintar pegado a la pared
+
+En una calle estrecha da igual lo cerca que estés: la vista por tus ojos retrocede lo que deja el hueco de detrás, hasta 4 m de la pared, y se ve lo mismo desde el medio que pegado a ella. A ti no se te ve.
+
+| Calle y distancia a la pared | La vista queda a | Alto que se pinta sin mover la vista | Mirando arriba del todo |
+|---|---|---|---|
+| 4 m, a 0,5, a 1 y a 2 m | 3,7 m | 1,9 m | 50° |
+| 3 m, a 0,6 m | 2,7 m | 1,4 m | 60° |
+
+Antes, en la de 4 m a 1 m de la pared eran 0,5 m y 78°, y en la de 3 m, 0,3 m y 83°. La pieza sigue siendo de hasta 6 m: el resto se alcanza moviendo la vista. En una calle ancha, pegado a la pared, la cámara se abre como siempre. Donde de verdad no hay hueco, un rincón o entre un coche y la pared, se ve menos: en una muestra de todo el mapa, menos de 1,2 m de alto en 148 de 9.810 sitios.
+
 ## Tus ocho decisiones
 
 1. La rama sale de `vertical` en local, y se vuelve a unir cuando `vertical` cierre.
 2. El extintor no entra en la mochila: va colgado.
-3. La cámara: primero fue al pie de la pared; tras jugarlo pediste pintar desde lejos, en tercera persona abierta o en primera según el hueco de detrás. Es lo que hay ahora.
+3. La cámara: primero fue al pie de la pared; tras jugarlo pediste pintar desde lejos, en tercera persona abierta o en primera según el hueco de detrás y el ancho de la calle. Es lo que hay ahora.
 4. Alcance de 8 m y pieza de hasta 6 m de alto.
 5. Un bote son 40 m y caben dos.
 6. Llevarlo quita la bici, el patinete y el sprint, y se anda al 85 %.
@@ -111,11 +122,11 @@ Se ha intentado reproducir, cuatro veces cada caso, alternando y con la página 
 
 El montón no crece. Hay seis geometrías y una textura más.
 
-**Peso** de `estrato-VistaCalle.js` con gzip, ya unida: 329.062 (`vertical` sola) → 339.415 bytes (+10.353, un 3,1 % más). Con las animaciones de montar y cargar, el chorro y la salida al cancelar, 342.186 (unos 2.800 más). Con la cámara de lejos y el tubo, 345.706 (unos 3.500 más). Todas, con `gzip -c assets/estrato-VistaCalle.js | wc -c`. Antes de unir era 312.705 → 323.122.
+**Peso** de `estrato-VistaCalle.js` con gzip, ya unida: 329.062 (`vertical` sola) → 339.415 bytes (+10.353, un 3,1 % más). Con las animaciones de montar y cargar, el chorro y la salida al cancelar, 342.186 (unos 2.800 más). Con la cámara de lejos y el tubo, 345.706 (unos 3.500 más), y con su revisión, 346.220. Todas, con `gzip -c assets/estrato-VistaCalle.js | wc -c`. Antes de unir era 312.705 → 323.122.
 
 ## Pruebas
 
-Con la cámara de lejos y el extintor rojo: web, 2.265 de 2.265; servidor, 151 de 151. En Chrome sin ventana, en el ordenador y en el móvil emulado y sin errores en la consola, se pintó en los dos modos, se siguió la misma pieza tras recargar y se pintó con la lata. No se ha jugado con la patrulla deteniéndote en estos dos modos: eso lo miran las pruebas automáticas.
+Con la cámara de lejos, el extintor rojo y su revisión: web, 2.271 de 2.271; servidor, 151 de 151. En Chrome sin ventana, en el ordenador y en el móvil emulado y sin errores en la consola, se pintó en los dos modos, se siguió la misma pieza tras recargar y se pintó con la lata. No se ha jugado con la patrulla deteniéndote en estos dos modos: eso lo miran las pruebas automáticas.
 
 Con las animaciones de montar y cargar, sus remates y la ronda de revisión: web, 2.253 de 2.255 en la tanda entera; servidor, 151 de 151. Al unir `vertical` eran 2.226 y 151. Las dos que fallaron son las de tiempos que fallan a ratos con la máquina cargada («la hoja más cargada se compara en menos de 50 ms» y «se monta en tareas cortas»): repetidas solas, pasaron las tres veces.
 
@@ -125,11 +136,11 @@ Después de unir se jugó otra vez, en el ordenador y sin ningún error en la co
 
 ## Capturas
 
-Son de antes de unir `vertical`, menos las `animacion-montar` y `animacion-recargar`, las del extintor rojo y las de la cámara de lejos, que son de después. En `capturas-extintor/`, a 1280 × 800 y a 390 × 844 (el móvil, emulado en Chrome): la válvula en un garaje, el extintor en un portal, el bote en la acera, el montaje, el aviso con la bici al lado, el chorro a 6 m desde la acera, la pieza alta antes y después de recargar la página, y los fps con `?medir=1` (los 18 que salen en la de escritorio son con la máquina ocupada). Aparte, `union-entre-trozos-ampliada.png`, la unión entre dos trozos a dos aumentos y medio.
+Son de antes de unir `vertical`, menos las `animacion-montar` y `animacion-recargar`, las del extintor rojo y las de la cámara de lejos, que son de después. En `capturas-extintor/`, a 1280 × 800 y a 390 × 844 (el móvil, emulado en Chrome): la válvula en un garaje, el extintor en un portal, el bote en la acera, el montaje, el aviso con la bici al lado, el chorro a 6 m desde la calzada, la pieza alta antes y después de recargar la página, y los fps con `?medir=1` (los 18 que salen en la de escritorio son con la máquina ocupada). Aparte, `union-entre-trozos-ampliada.png`, la unión entre dos trozos a dos aumentos y medio.
 
 El extintor, la carga y el sitio se pusieron desde un guion, y en las del chorro, las de la pieza alta y la de los fps en el móvil se paró además a la patrulla, que llegaba antes de acabar.
 
-- **`chorro-a-6-m-desde-la-acera`** y `de-lejos-antes-de-pintar`: a 6 m de la pared en San Bernardo, ya con la cámara de lejos. **`por-los-ojos`**, con `-arriba` y `-abajo`: en una calle de 4 m, por sus ojos. `pintar-se-ofrece-a-6-m`, antes de pulsar F, y `con-la-lata-como-siempre`, que la lata no ha cambiado.
+- **`chorro-a-6-m-desde-la-calzada`** y `de-lejos-antes-de-pintar`: a 6 m de la pared en San Bernardo, ya con la cámara de lejos. **`por-los-ojos`**, con `-arriba` y `-abajo`: en una calle de 4 m, a 2 m de la pared. `por-los-ojos-a-1-m-arriba` y `por-los-ojos-pegado-a-la-pared` (a 0,5 m): en la misma calle. `pintar-se-ofrece-a-6-m`, antes de pulsar F, y `con-la-lata-como-siempre`, que la lata no ha cambiado.
 - **`pieza-alta-al-recargar`** enseña el extintor con 80 m porque el guion se lo vuelve a dar después de recargar. En el juego, al recargar se empieza sin él: lo que se conserva es la pieza, idéntica antes y después.
 
 ## Lo que no ha salido del todo bien
