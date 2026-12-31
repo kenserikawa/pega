@@ -7,7 +7,7 @@ import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { alcance, cabeceoColgado, camaraDetras, conSitioDetras, radioCamara, DETRAS, DETRAS_VERTICAL, type Encuadre, encuadreColgado, hombroAlero, hombroPared, ladoLibre, opacidad } from '../calle/camara.ts';
-import { corteDe, despejable, despejeEn } from '../calle/despeje.ts';
+import { corteDe, despejable, despejeEn, ORDEN_DESPEJE } from '../calle/despeje.ts';
 import { Entrada } from '../calle/entrada.ts';
 import { aPieDeCalle } from '../calle/piezas.ts';
 import { Cabo, Cornisas, LineaBorde, MarcasNivel } from '../calle/dibujoVertical.ts';
@@ -2002,9 +2002,12 @@ test('El cabo: la argolla en el borde, y la cuerda de ella a la mano', () => {
  assert.deepEqual([...quedan], [AJUSTES.vertical.caboAlPintar]);
  assert.equal(quedaDe(deEscalera), AJUSTES.despeje.queda);
  assert.deepEqual([...claves], [deEscalera.customProgramCacheKey()]);
- // Lo amarillo va antes: escribe la profundidad y lo oscuro de detrás no se le suma, que taparía el doble.
- for (const g of c.grupo.children) assert.deepEqual(g.children.map(o => '#' + ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHexString()), [AMARILLO, NEGRO]);
- assert.ok(argolla.children[0].id < argolla.children[1].id && cuerda.children[0].id < cuerda.children[1].id);
+ // Lo amarillo va antes: escribe la profundidad y lo oscuro de detrás no se le suma, que taparía el doble. Tiene que decirlo `renderOrder`:
+ // a igual orden, Three.js mira la profundidad del centro de cada malla, y cambiaría al mover la mano. Las dos, después de las pintadas.
+ for (const g of c.grupo.children) {
+  const orden = (color: string) => g.children.find(o => '#' + ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHexString() === color)!.renderOrder;
+  assert.ok(orden(AMARILLO) >= ORDEN_DESPEJE && orden(NEGRO) > orden(AMARILLO), `${orden(AMARILLO)} y ${orden(NEGRO)}`);
+ }
  deEscalera.dispose();
  assert.ok(colores.has(AMARILLO) && colores.size === 2);
  c.poner(null);

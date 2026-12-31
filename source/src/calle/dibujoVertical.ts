@@ -307,7 +307,6 @@ export class Cabo {
  private cola = new THREE.Group();
 
  constructor() {
-  // Primero lo amarillo: al aclararse, lo oscuro de detrás no se le suma y no tapa el doble.
   const mallas = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => [new THREE.Mesh(a, this.claro), new THREE.Mesh(b, this.oscuro)];
   const { radio, borde } = CABO, tubo = (r: number) => new THREE.CylinderGeometry(r, r, 1, 7, 1, true).translate(0, 0.5, 0), fino = tubo(radio), gordo = tubo(radio + borde);
   this.cuerda.add(...mallas(fino, gordo)); this.cola.add(...mallas(fino, gordo));
@@ -315,6 +314,8 @@ export class Cabo {
   this.grupo.name = 'cabo';
   this.grupo.add(this.argolla, this.cuerda, this.cola);
   this.grupo.traverse(o => { o.layers.set(CAPA_TRAZOS); o.renderOrder = ORDEN_DESPEJE; });
+  // Lo oscuro, siempre después de lo amarillo: al aclararse no se le suma y no tapa el doble. A igual orden, Three.js los cambiaría según la mano.
+  this.grupo.traverse(o => { if (o instanceof THREE.Mesh && o.material === this.oscuro) o.renderOrder += 0.1; });
   this.grupo.visible = false;
  }
 
