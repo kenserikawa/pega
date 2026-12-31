@@ -12,24 +12,41 @@ export type PropsArmario = {
  /** Lo que lleva ahora, como se guarda (comun/aspecto.ts). */ puesto: string; logros: Logros; comprados?: readonly string[];
  /** Lo nuevo, ya entero. Solo se llama con algo que se puede poner. */ ponerAspecto: (texto: string) => void;
  /** No se ha podido guardar en la cuenta. */ fallo?: boolean;
- /** El retrato del muñeco con lo que lleva ahora (el del expediente); null mientras no esté hecho. Sin él, no hay vista previa. */ retrato?: () => HTMLCanvasElement | null;
+ /** El muñeco de cuerpo entero con lo que lleva ahora, vuelto `giro` rad; null mientras no esté hecho. Sin él, no hay vista previa. */ retrato?: (giro: number) => HTMLCanvasElement | null;
 };
 
-/** El muñeco, con lo puesto: se rehace al cambiar algo. Si aún no está hecho (recién cargada la maqueta), se espera. */
-export function Retrato({ de, puesto }: { de: () => HTMLCanvasElement | null; puesto: string }) {
- const marco = useRef<HTMLDivElement>(null);
+/** Rad que gira por píxel arrastrado y por pulsación de flecha, y de cara al empezar: algo de tres cuartos. */
+export const GIRA = { porPixel: 0.012, porTecla: Math.PI / 8, alEmpezar: 0.55 };
+export const girado = (giro: number, cuanto: number): number => { const v = Math.PI * 2; return (((giro + cuanto) % v) + v) % v; };
+
+/** El muñeco, con lo puesto: se rehace al cambiar algo y al girarlo, arrastrando o con las flechas, la vuelta entera. Si aún no está hecho (recién cargada la maqueta), se espera. */
+export function Retrato({ de, puesto }: { de: (giro: number) => HTMLCanvasElement | null; puesto: string }) {
+ const marco = useRef<HTMLDivElement>(null), giro = useRef(GIRA.alEmpezar), pedido = useRef(0), tirando = useRef<number | null>(null);
+ const pintar = useRef(() => {});
+ pintar.current = () => {
+  let lienzo: HTMLCanvasElement | null = null;
+  try { lienzo = de(giro.current); } catch { /* sin retrato, se elige igual */ }
+  if (lienzo && lienzo.parentNode !== marco.current) marco.current?.replaceChildren(lienzo);
+  return !!lienzo;
+ };
  useEffect(() => {
   let vivo = true, t: ReturnType<typeof setTimeout> | undefined;
-  const poner = () => {
-   if (!vivo) return;
-   let lienzo: HTMLCanvasElement | null = null;
-   try { lienzo = de(); } catch { /* sin retrato, se elige igual */ }
-   if (lienzo) marco.current?.replaceChildren(lienzo); else t = setTimeout(poner, 400);
-  };
+  const poner = () => { if (vivo && !pintar.current()) t = setTimeout(poner, 400); };
   poner();
   return () => { vivo = false; clearTimeout(t); };
  }, [de, puesto]);
- return <div ref={marco} className="calle-ropa-retrato" role="img" aria-label="Tu muñeco, con lo que lleva puesto" />;
+ useEffect(() => () => cancelAnimationFrame(pedido.current), []);
+ // Uno por fotograma como mucho: cada vuelta es un dibujo entero.
+ const girar = (cuanto: number) => {
+  giro.current = girado(giro.current, cuanto);
+  marco.current?.setAttribute('aria-valuenow', String(Math.round(giro.current * 180 / Math.PI)));
+  if (!pedido.current) pedido.current = requestAnimationFrame(() => { pedido.current = 0; pintar.current(); });
+ };
+ return <div ref={marco} className="calle-ropa-retrato" role="slider" tabIndex={0} aria-label="Tu muñeco, con lo que lleva puesto. Arrastra o usa las flechas para girarlo" aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round(GIRA.alEmpezar * 180 / Math.PI)}
+  onPointerDown={e => { tirando.current = e.clientX; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+  onPointerMove={e => { if (tirando.current === null) return; girar((e.clientX - tirando.current) * GIRA.porPixel); tirando.current = e.clientX; }}
+  onPointerUp={() => { tirando.current = null; }} onPointerCancel={() => { tirando.current = null; }}
+  onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); girar(e.key === 'ArrowLeft' ? -GIRA.porTecla : GIRA.porTecla); }} />;
 }
 
 export function Armario({ puesto, logros, comprados = SIN_COMPRAR, ponerAspecto, fallo = false }: Omit<PropsArmario, 'retrato'>) {

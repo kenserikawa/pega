@@ -657,7 +657,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const aspecto = pago ? miCuenta.perfil!.aspecto : puestoAqui, aspectoActual = useRef(aspecto);
  aspectoActual.current = aspecto;
  useEffect(() => { if (estado.tipo === 'lista') escena.current?.ponerAspecto(aspecto); }, [aspecto, estado.tipo]);
- const retratoDeAhora = useCallback(() => escena.current?.retrato ?? null, []);
+ const retratoDeAhora = useCallback((giro: number) => escena.current?.retratoGirado(giro) ?? null, []);
  /** La ropa, a la vista en lugar de la tapa: solo con el menú o la pausa delante. */
  const [ropa, setRopa] = useState(false);
  useEffect(() => { if (!menu) setRopa(false); }, [menu]);

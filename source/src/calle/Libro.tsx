@@ -140,11 +140,15 @@ export function Ropa(x: Pick<PropsLibro, 'armario' | 'obra' | 'cuenta'> & { alCe
   return () => document.removeEventListener('keydown', tecla, true);
  }, []);
  return <div ref={raiz} className="calle-ropa-panel" role="dialog" aria-modal="true" aria-label="Ropa">
-  {x.armario.retrato && <Retrato de={x.armario.retrato} puesto={x.armario.puesto} />}
-  <div className="calle-ropa-lista">
+  <div className="calle-ropa-caja">
    <div className="calle-ropa-cabeza"><h2>Ropa</h2><button ref={volver} type="button" className="calle-boton" onClick={x.alCerrar}>Volver</button></div>
-   <p className="calle-armario-nota">Las skins se ganan jugando y no cambian cómo se juega.</p>
-   <Armario {...x.armario} logros={logros({ piezas: x.obra.piezas, record: x.obra.record, cuenta: x.cuenta?.perfil?.record, obras: obrasCerradas(x.obra) })} />
+   <div className="calle-ropa-cuerpo">
+    {x.armario.retrato && <div className="calle-ropa-figura"><Retrato de={x.armario.retrato} puesto={x.armario.puesto} /><p className="calle-armario-nota">Arrastra para girar</p></div>}
+    <div className="calle-ropa-lista">
+     <p className="calle-armario-nota">Las skins se ganan jugando y no cambian cómo se juega.</p>
+     <Armario {...x.armario} logros={logros({ piezas: x.obra.piezas, record: x.obra.record, cuenta: x.cuenta?.perfil?.record, obras: obrasCerradas(x.obra) })} />
+    </div>
+   </div>
   </div>
  </div>;
 }

@@ -66,7 +66,7 @@ const CUENTA = { hay: true, lista: true, dentro: true, id: 'i', perfil: { apodo:
 test('la ropa es un panel propio, en lugar de la tapa, y se abre sin cuenta; no es el cuaderno', () => {
  const sin = libro({ ropa: true });
  assert.match(sin, /<div class="calle-ropa-panel" role="dialog" aria-modal="true" aria-label="Ropa">/);
- assert.match(sin, /<h2>Ropa<\/h2><button type="button" class="calle-boton">Volver<\/button>/);
+ assert.match(sin, /<div class="calle-ropa-caja"><div class="calle-ropa-cabeza"><h2>Ropa<\/h2><button type="button" class="calle-boton">Volver<\/button>/);
  assert.doesNotMatch(sin, /calle-paint-panel|calle-libro-cuerpo|role="tab"|calle-cuaderno/, 'ni el cuaderno ni sus pestañas');
  assert.match(sin, /calle-libro-oculto/); assert.match(sin, /class="calle-libro-tapa[^"]*" inert/, 'la tapa se quita de en medio');
  assert.doesNotMatch(sin, /[Aa]rmario</, 'no se llama armario en ningún sitio que se lea');
@@ -77,7 +77,10 @@ test('la ropa es un panel propio, en lugar de la tapa, y se abre sin cuenta; no 
  const con = libro({ ropa: true, cuenta: CUENTA, armario: { puesto: '100', ponerAspecto() {}, fallo: true, retrato: () => null } });
  assert.match(con, /<b>Chistera<\/b><small><i>fresh<\/i><\/small>/, 'vale el récord de la cuenta, que es mayor');
  assert.match(con, /role="alert">No se ha podido guardar en tu cuenta/);
- assert.match(con, /aria-label="Ropa"><div class="calle-ropa-retrato" role="img" aria-label="Tu muñeco, con lo que lleva puesto"><\/div><div class="calle-ropa-lista">/);
+ assert.match(con, /<div class="calle-ropa-cuerpo"><div class="calle-ropa-figura"><div class="calle-ropa-retrato" role="slider" tabindex="0"[^>]*><\/div><p[^>]*>Arrastra para girar<\/p><\/div><div class="calle-ropa-lista">/, 'el muñeco y la lista, en la misma caja');
+ assert.equal(con.match(/calle-ropa-caja/g)!.length, 1);
+ // la vuelta entera, hacia los dos lados y sin salirse
+ assert.equal(A.girado(0, -0.5), Math.PI * 2 - 0.5); assert.ok(Math.abs(A.girado(6, 1) - (7 - Math.PI * 2)) < 1e-9); assert.equal(A.girado(1, 0), 1);
  assert.doesNotMatch(libro(), /calle-ropa-panel/); assert.doesNotMatch(libro({ ropa: true, tapa: false }), /calle-ropa-panel/, 'solo con el menú o la pausa delante');
  assert.equal(L.obrasCerradas({ numero: 2, calles: ['A'], hechas: 1 }), 3); assert.equal(L.obrasCerradas({ numero: 2, calles: [], hechas: 0 }), 2);
 });

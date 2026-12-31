@@ -82,7 +82,7 @@ import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
 import { Proyecciones } from './proyeccion.ts';
 import { dibujarRotulos, RotulosSedes } from './rotulosSedes.ts';
-import { retratar } from './retrato.ts';
+import { Probador, retratar } from './retrato.ts';
 import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede } from './sedes.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
@@ -2685,6 +2685,13 @@ export class Escena {
   if (this.retratos?.aspecto !== this.aspecto) this.retratos = { aspecto: this.aspecto, lienzo: medido('retrato', () => retratar(this.renderer, this.muneco!, this.materiales.muneco, this.aspecto)) };
   return this.retratos.lienzo;
  }
+ /** El muñeco de cuerpo entero y vuelto `giro` rad, con lo que lleva: para probarse la ropa. El lienzo es siempre el mismo, y se monta la primera vez que se pide. */
+ retratoGirado(giro: number): HTMLCanvasElement | null {
+  if (!this.muneco || this.destruida || this.renderer.getContext().isContextLost()) return null;
+  this.probador ??= new Probador(this.muneco, this.materiales.muneco);
+  return this.probador.pintar(this.renderer, this.aspecto, giro);
+ }
+ private probador: Probador | null = null;
  /** Te han cogido o ha muerto, y todavía no ha salido por la puerta. */
  get porSalir(): boolean { return !!this.reaparicion || !!this.atropello?.muere; }
 
@@ -3053,6 +3060,7 @@ export class Escena {
 
  destruir() {
   this.destruida = true;
+  this.probador?.dispose(); this.probador = null;
   this.dejarDePegar();
   cancelAnimationFrame(this.raf);
   clearTimeout(this.temporizador);
