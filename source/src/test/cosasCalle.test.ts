@@ -143,7 +143,9 @@ test('formas: su tamaño, con el culo en el origen, pocos polígonos y sus color
   assert.ok(g.getAttribute('position').count / 3 < 400);
  }
  assert.ok(Math.abs(medidas(bote).caja.max.x - 0.045) < 1e-3);
- assert.ok(Math.abs(medidas(calle).caja.max.z - 0.07) < 1e-3);
- for (const g of [valvula, bote, calle]) assert.deepEqual(colores(g), [NEGRO, AMARILLO].sort());
+ assert.ok(Math.abs(medidas(mano).caja.max.z - 0.07) < 1e-3);
+ assert.ok(medidas(calle).caja.max.z > 0.17 && medidas(calle).caja.max.z < 0.2, 'el aro que pisa');
+ for (const g of [valvula, bote]) assert.deepEqual(colores(g), [NEGRO, AMARILLO].sort());
+ assert.deepEqual(colores(calle), [NEGRO, AMARILLO, ROJO].sort(), 'rojo, con el aro amarillo');
  assert.deepEqual(colores(mano), [NEGRO, ROJO].sort());
 });

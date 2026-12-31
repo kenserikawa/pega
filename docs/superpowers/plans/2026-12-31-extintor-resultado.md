@@ -36,7 +36,7 @@ Para que lo juzgues. Casi todo se cambia tocando un valor o una condición.
 - Uno de la calle solo se coge si no tienes ninguno, o si el tuyo está en el suelo y sin válvula. Así no se pierde el montado; a cambio, tras una detención hay que volver a por él. Solo si te cogen donde no hay acera a 40 m se pierde, **sin que ningún aviso lo diga**, y entonces se puede coger otro.
 - R y G solo se ofrecen cuando hacen algo. Agachado no se monta ni se carga.
 - Con el cuaderno abierto, el extintor a cuestas no se ve: sentado se hundía en la acera y pasaba por delante de la cámara. Vuelve al levantarse.
-- El extintor que se lleva es del mismo rojo que el metro y la policía (`ROJO`). Tenía uno propio casi igual, y se ha quitado.
+- El extintor es del mismo rojo que el metro y la policía (`ROJO`), en el suelo y a cuestas, y mide igual en los dos sitios: un 25 % más que antes (62 cm; `tamanoExtintor`). Lo pediste al jugarlo: el amarillo del suelo se confundía y al cogerlo parecía otro. Lo que dice que se coge es un aro amarillo con borde oscuro, en el suelo. Al montarlo o cargarlo encoge a sus 50 cm de siempre mientras el muñeco se coloca.
 - La válvula se dibuja al doble de su tamaño: a 8 cm eran unos píxeles.
 - Los extintores salen todos en calles de 4 m de ancho: 3 junto a un portal y 9 en la acera.
 

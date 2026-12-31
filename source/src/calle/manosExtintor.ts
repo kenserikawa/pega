@@ -9,7 +9,7 @@ import type { Muneco } from './muneco.ts';
 import { BLANCO } from './paleta.ts';
 import { faseMontar, faseRecargar, mezclarDePie, pesoLabor, type Pose } from './poses.ts';
 
-const { cadera: CADERA, tamanoValvula, botesCalle: { tamano: tamanoBote }, animacion: { suelta: SUELTA, giro: GIRO, rodea: RODEA, montar: M, recargar: R } } = AJUSTES.extintor;
+const { cadera: CADERA, tamanoValvula, tamanoExtintor, botesCalle: { tamano: tamanoBote }, animacion: { suelta: SUELTA, giro: GIRO, rodea: RODEA, montar: M, recargar: R } } = AJUSTES.extintor;
 const G = Math.PI / 180, Y = new THREE.Vector3(0, 1, 0), DERECHO = new THREE.Quaternion();
 const cadera = new THREE.Vector3(), sitio = new THREE.Vector3(), puno = new THREE.Vector3(), giro = new THREE.Quaternion(), euler = new THREE.Euler(), arriba = new THREE.Vector3(), abajo = new THREE.Vector3();
 
@@ -78,6 +78,7 @@ export class ManosExtintor {
   else this.muneco.puno(sujeta, sitio).add(de(puno, R.agarre));
   x.position.lerpVectors(cadera, sitio, peso).addScaledVector(puno.fromArray(RODEA), Math.sin(Math.PI * peso)); // sin cruzar la pierna
   x.quaternion.slerpQuaternions(pelvis.quaternion, DERECHO, peso);
+  x.scale.setScalar(tamanoExtintor + (1 - tamanoExtintor) * peso);
 
   c.geometry = this.formas[que];
   this.muneco.puno(trabaja, puno);

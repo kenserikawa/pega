@@ -345,9 +345,9 @@ test('Con el cuaderno, el extintor a cuestas se va al sentarse, no estorba a la 
  const { pie } = M.escaleras![4], e = Object.assign(dePie(pie, alturaSuelo(M, pie)), { dibuja: DE_PIE, ojos: 0, vuelta: null, aCuestas: new THREE.Object3D(), muneco: { hueso: () => new THREE.Bone() } });
  e.llevas = { valvulas: 0, botes: 0, aparato: { estado: 'cargado', montado: true, metros: 38, en: null } };
  const seg = (meta: 0 | 1) => { e.dibuja = { ...e.dibuja, meta }; for (let k = 0; k < 60; k++) { e.sentarle(poseReposo(0), 0.05); if (e.ojos > 0) assert.equal(e.aCuestas.visible, false, `ojos ${e.ojos}`); } };
- seg(0); assert.deepEqual([e.aCuestas.visible, e.aCuestas.scale.x], [true, 1]);
+ seg(0); assert.deepEqual([e.aCuestas.visible, e.aCuestas.scale.x], [true, AJUSTES.extintor.tamanoExtintor]);
  seg(1); assert.deepEqual([e.ojos, e.aCuestas.visible], [1, false]);
- seg(0); assert.deepEqual([e.ojos, e.aCuestas.visible, e.aCuestas.scale.x], [0, true, 1]);
+ seg(0); assert.deepEqual([e.ojos, e.aCuestas.visible, e.aCuestas.scale.x], [0, true, AJUSTES.extintor.tamanoExtintor]);
  e.llevas = { ...e.llevas, aparato: { ...e.llevas.aparato, estado: 'suelto', en: [0, 0] } };
  seg(0); assert.equal(e.aCuestas.visible, false, 'dejado en el suelo');
 });

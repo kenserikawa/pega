@@ -20,7 +20,7 @@ Sin huecos de inventario nuevos: los espacios son los 6 de la mochila de hoy y e
 - **Bote de pintura**: 2 espacios, la munición. Cilindro de r 45 mm y 24 cm (cabe en la caja de 0,319 m).
 - **Extintor vacío**: 0 espacios; se lleva colgado. Es el pesado.
 
-Dónde salen: la válvula, junto a los 10 portones de garaje y en los recintos vallados; el extintor, en portales y en las calles más estrechas (`calle.ancho`); los botes, por la acera como las latas pero más raros (2 a la vez, uno cada 8 s). Se cogen como las latas: al pasar a 0,7 m y, si no caben, se quedan. En amarillo y negro. Que el extintor salga cerca de paredes que se puedan pintar.
+Dónde salen: la válvula, junto a los 10 portones de garaje y en los recintos vallados; el extintor, en portales y en las calles más estrechas (`calle.ancho`); los botes, por la acera como las latas pero más raros (2 a la vez, uno cada 8 s). Se cogen como las latas: al pasar a 0,7 m y, si no caben, se quedan. En amarillo y negro (el extintor, desde que Ken lo jugó, rojo y con un aro amarillo en el suelo). Que el extintor salga cerca de paredes que se puedan pintar.
 
 ## Montaje, recarga y peso
 

@@ -2439,7 +2439,7 @@ export class Escena {
   if (this.labor) return; // lo lleva ponerEnManos, en cada fotograma
   this.manos?.quitar();
   this.muneco!.hueso(mano ? 'manoI' : 'pelvis').add(m);
-  if (mano) enLaManoI(m, MANETA); else { m.position.set(...AJUSTES.extintor.cadera); m.rotation.set(0, 0, 0); }
+  if (mano) enLaManoI(m, MANETA * AJUSTES.extintor.tamanoExtintor); else { m.position.set(...AJUSTES.extintor.cadera); m.rotation.set(0, 0, 0); }
  }
 
  /** Con el cuaderno se encoge al sentarse y no se ve hasta levantarse: se hundiría en la acera y pasaría por delante de la cámara. */
@@ -2448,7 +2448,7 @@ export class Escena {
   if (!m) return;
   const e = 1 - this.dibuja.k / 0.3;
   m.visible = loLlevas(this.llevas) && e > 0;
-  m.scale.setScalar(e > 0 ? e : 1);
+  if (!this.labor) m.scale.setScalar(AJUSTES.extintor.tamanoExtintor * (e > 0 ? e : 1)); // montándolo o cargándolo, el tamaño lo lleva ManosExtintor
  }
 
  /** `p`, o montando o cargando el extintor. Al empezar elige de qué lado se pone: hacia la derecha, o en una pantalla de pie, donde están los botones, hacia la izquierda; y si ahí no hay sitio, al otro. */
@@ -2496,7 +2496,7 @@ export class Escena {
   const r: Cosas = {
    valvulas: new Fijas(valvulas, E.vuelve), botes: new LatasCalle(m, Math.random, E.botesCalle), extintores: null,
    dibujoValvulas: dibujo(formaValvula(), 'valvulasCalle', { ...C, maximo: Math.max(1, valvulas.length), tamano: E.tamanoValvula }), dibujoBotes: dibujo(formaBote(), 'botesCalle', E.botesCalle),
-   dibujoExtintores: dibujo(formaExtintor(true), 'extintoresCalle', { ...C, maximo: E.sitios + 1, tamano: 1 }), // y el tuyo, si lo dejas
+   dibujoExtintores: dibujo(formaExtintor(true), 'extintoresCalle', { ...C, maximo: E.sitios + 1, tamano: E.tamanoExtintor }), // y el tuyo, si lo dejas
   };
   // Buscar dónde van cuesta décimas de segundo: una vez, con la calle ya en marcha y cuando el navegador esté libre.
   const buscar = () => { if (this.destruida) return; r.extintores = new Fijas(medido('extintores', () => sitiosExtintor(m)).map((x, i) => dePie(m, x, i)), E.vuelve); if (this.modo === 'calle') this.despertar(); };

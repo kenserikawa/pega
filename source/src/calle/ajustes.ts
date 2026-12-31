@@ -250,7 +250,7 @@ export const AJUSTES = {
   * La cámara encuadra `encuadre` y sube o baja a `sube` m/s, también sola al pintar a menos de `borde` de la pantalla de su filo; `pixeles`, el tope de cada hoja. Con `terminada` metros de trazo la pieza se da por terminada; los testigos te ven a `ve` veces la distancia.
   * `ojos`, a qué altura sobre la acera se queda la cámara; `alcanza`, los segundos que tarda la vista en llegar adonde se la manda, y `anda`, cada cuántos metros se mira si la cámara cabe al ir de lado. `cadera`: dónde cuelga del muñeco, desde la pelvis.
   * `chorro`, lo que lo distingue de la boquilla ancha del spray: tantas veces sus `motas` y en un cono `salpica` veces mayor, `chorreo` chorretones por metro, con su `largo` y su `ancho` en mm (lo mínimo y lo que se le suma), y el borde `sucio` (lo que se desvían de él las manchas, en radios): en cada tirada y a cada lado cae una mancha `borde` de cada vez, que tapa `alfa`. El que sigue a otro empieza a `salto` radios de donde acabó: con menos se nota el disco, con más se estrecha.
-  * `botesCalle`, los botes por la calle (como `latasCalle`). La válvula se dibuja a `tamanoValvula` veces el suyo: con sus 8 cm no se vería al pasar. Lo que no se mueve (válvulas y extintores) vuelve a los `vuelve` segundos; hay `sitios` extintores en el mapa, a `separados` metros o más uno de otro.
+  * `botesCalle`, los botes por la calle (como `latasCalle`). La válvula se dibuja a `tamanoValvula` veces el suyo: con sus 8 cm no se vería al pasar; el extintor, a `tamanoExtintor`, igual en el suelo que a cuestas y en la mano, para que no cambie al cogerlo (solo encoge al suyo mientras se monta o se carga). Lo que no se mueve (válvulas y extintores) vuelve a los `vuelve` segundos; hay `sitios` extintores en el mapa, a `separados` metros o más uno de otro.
   * `animacion`: el muñeco al montar y al cargar (poses.ts y manosExtintor.ts). `entra` y `sale`: la parte de la labor en que deja su postura y vuelve a ella; `suelta`: los segundos que tarda en volver a ella si se cancela; `giro`: los grados que se vuelve respecto a la cámara, para que no lo tape la espalda; `rodea`, lo que se aparta del cuerpo el extintor de camino; `saca`: cuándo empieza a salir de la mochila lo que lleva en la mano y cuándo ha vuelto del todo; `pared`: los metros libres que necesita a ese lado, y si no los hay se pone al otro. `fases`, en partes de la labor, cuándo empieza y acaba cada cosa: al montar, `pone` la válvula en la boca, la mano entra a dar vueltas (`gira`) y lo deja (`suelta`), la `rosca` baja, y da el apretón (`aprieta`) y `afloja` hasta que se levanta; al cargar, `vuelca` el bote, `vierte` y lo `endereza`.
   *  Los brazos van en grados, [brazo, codo, abre]. Al montar, la izquierda sujeta y la derecha va de `arriba` a la `boca`, donde da `vueltas`: `radioX` y `radioZ` son lo que cambia el brazo a un radio por delante y por la derecha, y `muneca`, lo que se tuerce.
   *  Al cargar, de `alto` a `vierte`, con un `vaiven` del brazo `veces` veces. En metros, desde los pies o desde el puño: `suelo`, dónde se apoya el extintor; `alto`, el de su boca; `rosca`, lo que baja la válvula; `agarre`, el extintor desde la izquierda; `asido`, por dónde se coge el bote. `vuelca` y `haciaDentro`, los grados que se inclina. `chorro`: el radio de la pintura que cae y, en partes de la labor, lo que tarda en llegar abajo y en cortarse (`cae`).
@@ -262,7 +262,7 @@ export const AJUSTES = {
   alcance: 8, altoMin: 2.4, altoMax: 6, anchoMax: 6,
   grosor: 240, trozo: 3,
   paso: 0.85, rearmar: 2,
-  encuadre: { ancho: 3, alto: 1.9 }, sube: 2, borde: 0.15, ojos: 1.6, alcanza: 0.08, anda: 0.1, cadera: [-0.1, -0.42, -0.21] as [number, number, number],
+  encuadre: { ancho: 3, alto: 1.9 }, sube: 2, borde: 0.15, ojos: 1.6, alcanza: 0.08, anda: 0.1, cadera: [-0.1, -0.54, -0.225] as [number, number, number],
   chorro: { motas: 2, salpica: 2.5, chorreo: 1000 / 350, largo: [150, 450], ancho: [12, 18], sucio: 0.4, borde: 1 / 3, alfa: 0.45, salto: 1 },
   pixeles: 1_600_000,
   terminada: 20, ve: 1.5,
@@ -276,7 +276,7 @@ export const AJUSTES = {
    },
    recargar: { tronco: -2, nuca: 4, sujeta: [16, 50.5, -5], alto: [108.5, 89, 38], vierte: [74, 101.5, 22], vaiven: [7, -3, 1.5], veces: 3, agarre: [0.04, -0.2, 0.095], asido: 0.11, vuelca: 150, haciaDentro: 35, vaivenBote: 10, chorro: 0.019, cae: 0.04, fases: { vuelca: 0.24, vierte: [0.4, 0.8], endereza: 0.9 } },
   },
-  tamanoValvula: 2, vuelve: 180, sitios: 12, separados: 60, sale: { porton: 0.8, portal: 0.6, cerca: 30, margen: 1.5 },
+  tamanoValvula: 2, tamanoExtintor: 1.25, vuelve: 180, sitios: 12, separados: 60, sale: { porton: 0.8, portal: 0.6, cerca: 30, margen: 1.5 },
  },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,

@@ -270,3 +270,16 @@ test('levantándose aún del cuaderno no se empieza', () => {
 test('al cancelar, lo hecho vuelve a cero: también con «reducir movimiento»', () => {
  for (const quieto of [false, true]) { ponerQuietoEscena(quieto); try { const { e } = aMedias('montar'); assert.ok(e.perfil.k > 0); e.laborar(); assert.equal(e.perfil.k, 0); } finally { ponerQuietoEscena(false); } }
 });
+test('el extintor a cuestas mide lo que el del suelo, y al montarlo o cargarlo encoge a su tamaño sin salto', () => {
+ const T = AJUSTES.extintor.tamanoExtintor;
+ for (const que of ['montar', 'recargar'] as const) {
+  const { e, aCuestas, cuadro } = conExtintor(que);
+  assert.equal(aCuestas.scale.x, T);
+  e.laborar();
+  let antes = T;
+  for (let i = 0; i < 60; i++) { cuadro(); const s = aCuestas.scale.x; assert.ok(s <= antes + 1e-9 && antes - s < 0.05, `${antes} ${s}`); antes = s; }
+  assert.ok(Math.abs(antes - 1) < 1e-6, String(antes));
+  e.laborar();
+  assert.equal(aCuestas.scale.x, T);
+ }
+});
