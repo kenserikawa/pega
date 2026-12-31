@@ -452,21 +452,23 @@ export function posePorra(p: Pose, alto: number, golpe: number): Pose {
 
 // ---------- montar y cargar el extintor ----------
 
-const { entra: ENTRA, sale: SALE, montar: MONTAR, recargar: RECARGAR } = AJUSTES.extintor.animacion;
+const { entra: ENTRA, sale: SALE, saca: SACA, montar: MONTAR, recargar: RECARGAR } = AJUSTES.extintor.animacion;
 /** De 0 a 1, lo que va de `a` a `b` de la labor. */
 const tramo = (k: number, a: number, b: number) => suave(entre((k - a) / (b - a)));
 /** Cuánto está ya en ello, con `k` hecho: entra y sale poco a poco de la postura que traía. */
 export const pesoLabor = (k: number): number => tramo(k, 0, ENTRA) * (1 - tramo(k, 1 - SALE, 1));
-const ROSCA = [0.26, 0.76] as const, VIERTE = [0.4, 0.8] as const;
+const { fases: { pone: PONE, gira: GIRA, rosca: ROSCA, suelta: SUELTA, aprieta: APRIETA, afloja: AFLOJA } } = MONTAR, { vuelca: VUELCA, vierte: VIERTE, endereza: ENDEREZA } = RECARGAR.fases;
+/** Lo que lleva en la mano: sale de la mochila y vuelve. */
+const fuera = (k: number) => tramo(k, SACA[0], ENTRA) * (1 - tramo(k, 1 - SALE, SACA[1]));
 /** Por dónde va al montar: la válvula `fuera` de la mochila, `puesta` en la boca, el `angulo` que se lleva girado (0 a mitad de camino), lo `enroscada` que está y el apretón final. */
 export function faseMontar(k: number): { fuera: number; puesta: number; angulo: number; enroscada: number; aprieta: number } {
  const enroscada = entre((k - ROSCA[0]) / (ROSCA[1] - ROSCA[0]));
- return { fuera: tramo(k, 0.02, ENTRA) * (1 - tramo(k, 1 - SALE, 0.98)), puesta: tramo(k, 0.15, 0.24), angulo: VUELTA * MONTAR.vueltas * (enroscada - 0.5), enroscada, aprieta: tramo(k, 0.77, 0.82) * (1 - tramo(k, 0.84, 1 - SALE)) };
+ return { fuera: fuera(k), puesta: tramo(k, PONE[0], PONE[1]), angulo: VUELTA * MONTAR.vueltas * (enroscada - 0.5), enroscada, aprieta: tramo(k, APRIETA[0], APRIETA[1]) * (1 - tramo(k, AFLOJA, 1 - SALE)) };
 }
 /** Por dónde va al cargar: el bote `fuera`, cuánto se `vuelca`, el `vaiven` mientras cae la pintura (de −1 a 1; 0 a mitad de camino) y, de 0 a 1 entre las dos bocas, por dónde van la punta y la cola del `chorro`. */
 export function faseRecargar(k: number): { fuera: number; vuelca: number; vaiven: number; chorro: { punta: number; cola: number } } {
  const u = entre((k - VIERTE[0]) / (VIERTE[1] - VIERTE[0]));
- return { fuera: tramo(k, 0.02, ENTRA) * (1 - tramo(k, 1 - SALE, 0.98)), vuelca: tramo(k, 0.24, VIERTE[0]) * (1 - tramo(k, VIERTE[1], 0.9)), vaiven: Math.sin(VUELTA * RECARGAR.veces * (u - 0.5)) * Math.sin(Math.PI * u), chorro: { punta: tramo(k, VIERTE[0], VIERTE[0] + RECARGAR.cae), cola: tramo(k, VIERTE[1] - RECARGAR.cae, VIERTE[1]) } };
+ return { fuera: fuera(k), vuelca: tramo(k, VUELCA, VIERTE[0]) * (1 - tramo(k, VIERTE[1], ENDEREZA)), vaiven: Math.sin(VUELTA * RECARGAR.veces * (u - 0.5)) * Math.sin(Math.PI * u), chorro: { punta: tramo(k, VIERTE[0], VIERTE[0] + RECARGAR.cae), cola: tramo(k, VIERTE[1] - RECARGAR.cae, VIERTE[1]) } };
 }
 /** La misma postura con la izquierda y la derecha cambiadas. */
 function espejo(p: Pose): Pose {
@@ -493,7 +495,7 @@ function brazo(p: Pose, l: Lado, [b, c, a]: readonly number[]) { p[`brazo${l}`] 
 export function poseMontar(p: Pose, k: number): Pose {
  const peso = pesoLabor(k);
  if (peso <= 0) return p;
- const f = faseMontar(k), gira = tramo(k, 0.22, 0.3) * (1 - tramo(k, 0.72, 0.78)), s = gira * Math.sin(f.angulo), c = gira * Math.cos(f.angulo), a = f.aprieta;
+ const f = faseMontar(k), gira = tramo(k, GIRA[0], GIRA[1]) * (1 - tramo(k, SUELTA[0], SUELTA[1])), s = gira * Math.sin(f.angulo), c = gira * Math.cos(f.angulo), a = f.aprieta;
  const o: Pose = { ...poseRodilla(), tronco: (MONTAR.tronco + MONTAR.aprieta * a) * G, nuca: MONTAR.nuca * G, torso: (4 * s - MONTAR.aprieta * a) * G };
  brazo(o, 'I', MONTAR.sujeta);
  // La mano da vueltas alrededor de la válvula, como a una manivela.

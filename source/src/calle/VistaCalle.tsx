@@ -1305,6 +1305,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (no !== null) { if (no) setNota(no); return; }
   if (!menu) mirabaConRaton.current = motivo !== 'obra' && capturado;
   setElegido(null); setConfirmar(false);
+  e.dejarLabor();
   devolverFoco.current = recordarFoco();
   setLibro(l => abrir(l, pagina, menu ? 'tapa' : 'juego', dibuja || sinMovimiento())); // sentarse ya es la animación
   setSentado(dibuja);

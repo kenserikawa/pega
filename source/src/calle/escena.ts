@@ -145,6 +145,7 @@ export type Modo = 'aire' | 'calle';
 const FOV = 65;
 const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
 const POLICIA = -1, MOTO = -20, VIGILANTE = -50; // los números de quien no es de la gente, para chocar: POLICIA − k y VIGILANTE − k
+const LANZA_S = 0.33;         // s que tarda el brazo en bajar después
 const TOMA_IMPULSO = 0.12;   // s que el brazo va hacia atrás antes de soltar la lata que se tira
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
@@ -1321,7 +1322,7 @@ export class Escena {
   }
   const cr = this.creacion, n = cr?.sitio.tramo.normal ?? [0, 0], tira = this.tiro;
   // Al tirar una lata el brazo va atrás por encima del hombro y sale hacia delante.
-  const lanza = tira && tira.t < 0.33 ? { peso: tira.t < 0.18 ? 1 : 1 - (tira.t - 0.18) / 0.15, saca: tira.t < 0 ? suave(1 + tira.t / TOMA_IMPULSO) : Math.max(0, 1 - tira.t / 0.14), agita: 0 } : null;
+  const lanza = tira && tira.t < LANZA_S ? { peso: tira.t < 0.18 ? 1 : 1 - (tira.t - 0.18) / 0.15, saca: tira.t < 0 ? suave(1 + tira.t / TOMA_IMPULSO) : Math.max(0, 1 - tira.t / 0.14), agita: 0 } : null;
   if (this.atropello) { this.salida = null; this.avanzarAtropello(this.atropello, dt); }
   else {
    if (this.cuerda) b.pose = posePintarColgado(poseColgado(b.pose, this.cuerda.r.y, suave(this.cuerda.borde)), b.pose, this.aLaPared(this.cuerda.r.tramo), this.pintaColgado);
@@ -1499,7 +1500,12 @@ export class Escena {
   this.despertar();
  }
 
- /** Un fotograma con el tiempo parado: solo sentarse o levantarse, y la cámara. Devuelve si hace falta otro. */
+ private avanzarParado(dt: number): void {
+  if (!this.dibuja.meta && !this.dibuja.k && !this.salida) return;
+  if (this.avanzarSentado(dt)) this.pedirDibujo(); else this.despierta = false;
+ }
+
+ /** Un fotograma con el tiempo parado: solo sentarse o levantarse (también de una labor que se deja), y la cámara. Devuelve si hace falta otro. */
  private avanzarSentado(dt: number): boolean {
   if (this.modo !== 'calle' || !this.muneco) return false;
   this.girarCamara(dt);
@@ -2316,6 +2322,7 @@ export class Escena {
   if (!this.enMetro && e?.fase === 'persecucion') e.agentes.forEach((a, i) => { const d = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]); if (!a.aturdido && d < cerca && this.veo(a.p, l.alcance, a.y)) { k = i; cerca = d; } });
   const ajeno = k < 0 && !this.enMetro ? this.deOtro() : null, quien = k < 0 && !ajeno ? this.aTiro(this.transeuntes?.gente ?? []) : null, a = ajeno ?? quien ?? e?.agentes[k];
   if (!a) return 'nadie';
+  if (this.labor) this.cambiarLlevas(this.llevas, null); // el brazo que la tira es el que lleva la válvula o el bote
   if (k < 0) cerca = Math.hypot(a.p[0] - p[0], a.p[1] - p[1]);
   const s = Math.max(0.25, cerca / l.velocidad);
   this.tiro = { t: -TOMA_IMPULSO, s, poli: e?.agentes[k]?.poli ?? null, id: quien?.id ?? null, ajeno, de: null, a: new THREE.Vector3(a.p[0], a.y + 1.3, a.p[1]) };
@@ -2449,8 +2456,8 @@ export class Escena {
   const x = this.labor;
   if (!x) return p;
   if (!x.t) {
-   const m = this.aqui(), en = this.jugador.p, camara = this.calleActual.rumbo;
-   const cabe = (lado: 1 | -1) => { const a = rumboLabor(0.5, 0, camara, lado); return libre(m, [en[0] + 0.45 * Math.sin(a), en[1] + 0.45 * Math.cos(a)]); };
+   const m = this.aqui(), en = this.jugador.p, camara = this.calleActual.rumbo, PARED = AJUSTES.extintor.animacion.pared;
+   const cabe = (lado: 1 | -1) => { const a = rumboLabor(0.5, 0, camara, lado); return libre(m, [en[0] + PARED * Math.sin(a), en[1] + PARED * Math.cos(a)]); };
    const mejor = this.camara.aspect < 1 ? -1 : 1, lado = cabe(mejor) || !cabe(-mejor as 1 | -1) ? mejor : (-mejor as 1 | -1);
    this.perfil = { k: 0, camara, lado };
   }
@@ -2474,7 +2481,10 @@ export class Escena {
  private cambiarLlevas(l: Llevas, x: Labor | null = this.labor): void {
   const pose = this.labor && this.perfil?.pose;
   // Cancelada a medias (también al moverse, que la pone a cero): se levanta desde donde estaba.
-  if (pose && this.perfil.k > 0 && !(x && x.t >= this.labor!.t) && !sinMovimiento()) { this.salida = new SalidaLabor(pose, this.muneco!.grupo.rotation.y + Math.PI / 2); this.perfil.k = 0; }
+  if (this.labor && this.perfil?.k > 0 && !(x && x.t >= this.labor.t)) {
+   if (pose && !sinMovimiento()) this.salida = new SalidaLabor(pose, this.muneco!.grupo.rotation.y + Math.PI / 2);
+   this.perfil.k = 0;
+  }
   this.llevas = l; this.labor = x;
   this.ponerACuestas();
   this.alLlevas?.(l, x);
@@ -2547,7 +2557,7 @@ export class Escena {
  /** Por qué no puede ponerse a montarlo o a cargarlo: lo ve quien le persigue, o no está de pie en la calle o en el andén. null si puede. */
  private get noLabora(): 'siguen' | 'sitio' | null {
   if (this.perseguido || (this.patrulla?.tePersigue && !this.patrulla.estado.perdido)) return 'siguen';
-  return this.modo === 'calle' && !this.volando && this.manosLibres && !this.agachado && !this.enAlto ? null : 'sitio';
+  return this.modo === 'calle' && !this.volando && this.manosLibres && !this.agachado && !this.enAlto && !this.dibuja?.k ? null : 'sitio';
  }
 
  /** Le pone la válvula o le carga un bote, lo que toque: hay que quedarse quieto hasta que acabe. Si ya estaba en ello, lo cancela. Dice por qué no puede. */
@@ -2557,6 +2567,14 @@ export class Escena {
   this.cambiarLlevas(this.llevas, this.labor ? null : { que: que!, t: 0 });
   this.despertar();
   return null;
+ }
+
+ /** Deja la labor a medias, si la hay: al abrir el cuaderno por cualquier página. El tiempo puede pararse ya: lo que falte por levantarse lo hace `avanzarParado`. */
+ dejarLabor(): void {
+  if (!this.labor) return;
+  this.cambiarLlevas(this.llevas, null);
+  if (!this.salida) { this.muneco?.poner(this.pose); this.colocarMuneco(); } // de golpe, por si no hay más fotogramas
+  this.despertar();
  }
 
  /** Avisa al cambiar lo que se puede hacer con él. */
@@ -2571,7 +2589,7 @@ export class Escena {
   const x = this.labor;
   if (!x) return false;
   if (this.noLabora || labor(this.llevas) !== x.que) { this.cambiarLlevas(this.llevas, null); return false; }
-  const r = avanzarLabor(x, dt, parado(this.jugador) && !this.moviendose);
+  const r = avanzarLabor(x, dt, parado(this.jugador) && !this.moviendose && !(this.tiro && this.tiro.t < LANZA_S)); // con el brazo tirando una lata, espera
   if (r === 'hecho') { this.perfil.k = 0; this.alSonido?.('asienta', 0.8, 0); this.cambiarLlevas(hacer(this.llevas, x.que), null); return false; }
   if (r.t || x.t) this.cambiarLlevas(this.llevas, r);
   return true;
@@ -3598,13 +3616,12 @@ export class Escena {
 
  private fotograma = (ahora: number) => {
   this.raf = 0;
-  // Con el tiempo parado se vuelve a dibujar lo mismo (al cambiar de tamaño, por ejemplo), y lo único que se mueve es quien se sienta a dibujar.
+  // Con el tiempo parado se vuelve a dibujar lo mismo (al cambiar de tamaño, por ejemplo), y lo único que se mueve es quien se sienta a dibujar o deja una labor.
   if (this.congeladaEn !== null) {
    if (this.despierta) {
     const dt = Math.min(0.1, Math.max(0, (ahora - this.ultimoPaso) / 1000));
     this.ultimoPaso = ahora;
-    if ((this.dibuja.meta || this.dibuja.k) && this.avanzarSentado(dt)) this.pedirDibujo();
-    else if (this.dibuja.meta || this.dibuja.k) this.despierta = false;
+    this.avanzarParado(dt);
    }
   } else {
    if (this.animacion && this.animacion(ahora)) this.pedirDibujo();
@@ -3644,7 +3661,7 @@ export class Escena {
   if (this.modo !== 'calle' || !this.enLoHondo || aLaCalle(this.jugador.p) < CALLE_A_LA_VISTA) return [];
   const queda = new Set<THREE.Object3D | undefined>([this.estacion!.raiz, this.muneco?.grupo, this.lata?.grupo, this.libreta?.malla, this.ambiente, this.sol, this.sol.target,
    // Lo que se pinta y se pega abajo, la gente y los guardias.
-   this.loPintado, this.losPosteres, this.marco ?? undefined, this.pincel ?? undefined, this.proyectil?.grupo, this.escupitajos.raiz, ...[...this.peatones.values()].map(q => q.grupo), ...this.deMetro().map(q => q.grupo)]);
+   this.manos?.chorro, this.loPintado, this.losPosteres, this.marco ?? undefined, this.pincel ?? undefined, this.proyectil?.grupo, this.escupitajos.raiz, ...[...this.peatones.values()].map(q => q.grupo), ...this.deMetro().map(q => q.grupo)]);
   const fuera = this.escena.children.filter(o => o.visible && !queda.has(o));
   for (const o of fuera) o.visible = false;
   return fuera;

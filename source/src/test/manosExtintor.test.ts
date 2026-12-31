@@ -202,3 +202,71 @@ test('acabar la labor no abre otra salida, y con «reducir movimiento» se corta
  assert.deepEqual(corre(true, 60), [null, true]);
  assert.notEqual(corre(false, 60)[0], null);
 });
+
+// ---------- ronda de revisión ----------
+
+const corto = (x: number) => Math.atan2(Math.sin(x), Math.cos(x)), DT = 1 / 60, GIRAR = 10; // rad/s, el de fisica.ts
+/** Un fotograma como el de la calle: la labor, la salida, el cuerpo y las manos. Devuelve hacia dónde mira el cuerpo. */
+const fotograma = (x: ReturnType<typeof conExtintor>, base = poseReposo(9)): number => { const p = x.e.salirDeLabor(x.e.poseDeLabor(base), DT); x.muneco.poner(p); x.e.colocarMuneco(); x.e.ponerEnManos(); x.e.avanzarLabor(DT); return x.muneco.grupo.rotation.y + Math.PI / 2; };
+const aMedias = (que: 'montar' | 'recargar') => { const x = conExtintor(que), dura = que === 'montar' ? AJUSTES.extintor.montaje : AJUSTES.extintor.recarga; x.e.laborar(); for (let i = 0; i < dura * 30; i++) fotograma(x); return x; };
+
+test('cancelar echando a andar hacia cualquiera de los ocho lados: el cuerpo se vuelve sin latigazos, y acaba mirando a donde va', () => {
+ for (const lado of [1, -1] as const) for (let i = 0; i < 8; i++) {
+  const x = conExtintor('montar'), { e } = x, meta = (i * Math.PI) / 4, giros: number[] = [];
+  e.camara.aspect = lado === 1 ? 1.6 : 0.46;
+  e.laborar(); let antes = 0; for (let k = 0; k < 75; k++) antes = fotograma(x);
+  assert.equal(e.perfil.lado, lado);
+  e.moviendose = true;
+  for (let k = 0; k < 40; k++) {
+   e.jugador.rumbo += Math.max(-GIRAR * DT, Math.min(GIRAR * DT, corto(meta - e.jugador.rumbo))); // como en fisica.ts
+   const g = fotograma(x); giros.push((corto(g - antes) * 180) / Math.PI); antes = g;
+  }
+  assert.ok(Math.max(...giros.map(Math.abs)) < 40, `lado ${lado}, a ${i * 45}°: ${giros.slice(0, 16).map(Math.round)}`);
+  assert.ok(Math.abs(corto(antes - meta)) < 1e-6);
+ }
+});
+test('en lo hondo de la estación, donde se esconde la calle, el chorro se sigue viendo', () => {
+ const x = conExtintor('recargar'), { e, muneco } = x, escena = new THREE.Group(), calle = new THREE.Group();
+ escena.add(muneco.grupo, calle);
+ e.laborar(); for (let i = 0; i < AJUSTES.extintor.recarga * 30; i++) fotograma(x);
+ const hoja = () => ({ grupo: undefined, raiz: undefined, malla: undefined, target: undefined });
+ Object.defineProperty(e, 'enLoHondo', { value: true });
+ Object.assign(e, { escena, jugador: { ...e.jugador, p: [1e4, 1e4] }, estacion: hoja(), sol: hoja(), escupitajos: hoja(), peatones: new Map() });
+ const fuera = e.quitarCalle();
+ assert.ok(e.manos.chorro.visible && e.manos.chorro.parent === escena);
+ assert.deepEqual([calle.visible, fuera.length], [false, 1]);
+});
+for (const que of ['montar', 'recargar'] as const) test(`${que}: tirar una lata cancela la labor, y la lata sale`, () => {
+ const { e, enSuSitio } = aMedias(que);
+ Object.assign(e, { alLatas: NADA, latas: 2, entreTiros: 0, tiro: null, reaparicion: null, transeuntes: null, pinta: { color: '#ff5e57', grosor: 20 }, proyectil: { sacar: NADA, grupo: new THREE.Group() }, veo: () => true, aTiro: () => null, deOtro: () => null });
+ assert.equal(e.lanzarLata(), 'nadie'); assert.ok(e.labor, 'sin nadie a tiro no se tira nada: sigue');
+ e.aTiro = () => ({ id: 7, p: [P[0] + 3, P[1]], y: 0 });
+ assert.equal(e.lanzarLata(), 'lanzada');
+ assert.deepEqual([e.labor, e.latas, e.tiro.id], [null, 1, 7]); enSuSitio('tras tirarla');
+ assert.ok(e.salida);
+ // Con el brazo aún en el aire no empieza otra: espera a que lo baje.
+ e.laborar(); for (let i = 0; i < 20; i++) e.avanzarLabor(DT); assert.equal(e.labor.t, 0);
+ e.tiro.t = 0.4; e.avanzarLabor(DT); assert.ok(e.labor.t > 0);
+});
+test('abrir el cuaderno por cualquier página cancela la labor, también con el tiempo parado y con «reducir movimiento»', () => {
+ for (const quieto of [false, true]) {
+  ponerQuietoEscena(quieto);
+  try {
+   const { e, muneco, enSuSitio } = aMedias('montar'); e.pose = poseReposo(9);
+   e.dejarLabor(); enSuSitio('abierto'); assert.equal(e.labor, null);
+   if (quieto) { assert.equal(e.salida ?? null, null); assert.ok(Math.abs(corto(muneco.grupo.rotation.y + Math.PI / 2 - e.jugador.rumbo)) < 1e-9, 'ya de frente'); assert.ok(muneco.hueso('pelvis').position.y > 0.8, 'ya de pie'); continue; }
+   Object.assign(e, { congeladaEn: 0, despierta: true, ultimoPaso: 0, renderer: { info: { reset: NADA } } });
+   let pasos = 0; e.girarCamara = NADA; e.seguirConCamara = () => false; e.pedirDibujo = () => pasos++;
+   for (let i = 0; e.salida && i < 60; i++) e.avanzarParado(DT);
+   assert.equal(e.salida, null); assert.ok(pasos > 5); assert.ok(muneco.hueso('pelvis').position.y > 0.8);
+  } finally { ponerQuietoEscena(false); }
+ }
+});
+test('levantándose aún del cuaderno no se empieza', () => {
+ const { e } = conExtintor('montar');
+ e.dibuja = { ...DE_PIE, k: 0.4 }; assert.equal(e.laborar(), 'sitio'); assert.equal(e.labor, null);
+ e.dibuja = DE_PIE; assert.equal(e.laborar(), null); assert.ok(e.labor);
+});
+test('al cancelar, lo hecho vuelve a cero: también con «reducir movimiento»', () => {
+ for (const quieto of [false, true]) { ponerQuietoEscena(quieto); try { const { e } = aMedias('montar'); assert.ok(e.perfil.k > 0); e.laborar(); assert.equal(e.perfil.k, 0); } finally { ponerQuietoEscena(false); } }
+});

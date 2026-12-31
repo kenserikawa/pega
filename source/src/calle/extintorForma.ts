@@ -12,9 +12,12 @@ export function formaValvula(): THREE.BufferGeometry {
  return unirColor([[cil(0.016, 0.022, 0), NEGRO], [cil(0.028, 0.032, 0.022, 0.028, 6), AMARILLO], [cil(0.008, 0.016, 0.054), AMARILLO], [cil(0.03, 0.01, 0.07), NEGRO]]);
 }
 
+const TAPA_Y = 0.222, TAPA_ALTO = 0.018;
+/** La altura de la boca del bote. */
+export const ALTO_BOTE = TAPA_Y + TAPA_ALTO;
 /** El bote de pintura: r 4,5 cm y 24 de alto. */
 export function formaBote(): THREE.BufferGeometry {
- return unirColor([[cil(0.045, 0.2, 0), AMARILLO], [cil(0.045, 0.022, 0.2, 0.02), NEGRO], [cil(0.018, 0.018, 0.222), NEGRO]]);
+ return unirColor([[cil(0.045, 0.2, 0), AMARILLO], [cil(0.045, 0.022, 0.2, 0.02), NEGRO], [cil(0.018, TAPA_ALTO, TAPA_Y), NEGRO]]);
 }
 
 /** A qué altura se agarra el extintor. */

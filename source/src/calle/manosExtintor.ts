@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { AJUSTES } from './ajustes.ts';
 import type { Labor } from './extintor.ts';
-import { formaBote, formaValvula } from './extintorForma.ts';
+import { ALTO_BOTE, formaBote, formaValvula } from './extintorForma.ts';
 import { unirColor } from './figuras.ts';
 import type { Muneco } from './muneco.ts';
 import { BLANCO } from './paleta.ts';
@@ -12,7 +12,6 @@ import { faseMontar, faseRecargar, mezclarDePie, pesoLabor, type Pose } from './
 const { cadera: CADERA, tamanoValvula, botesCalle: { tamano: tamanoBote }, animacion: { suelta: SUELTA, giro: GIRO, rodea: RODEA, montar: M, recargar: R } } = AJUSTES.extintor;
 const G = Math.PI / 180, Y = new THREE.Vector3(0, 1, 0), DERECHO = new THREE.Quaternion();
 const cadera = new THREE.Vector3(), sitio = new THREE.Vector3(), puno = new THREE.Vector3(), giro = new THREE.Quaternion(), euler = new THREE.Euler(), arriba = new THREE.Vector3(), abajo = new THREE.Vector3();
-const TAPA = 0.24; // la altura de la boca del bote, sin agrandar
 
 /** Hacia dónde mira el cuerpo, que iba a `rumbo`: se pone de perfil a la cámara, por su derecha (`lado` 1) o su izquierda, para que la espalda no tape las manos. */
 export function rumboLabor(k: number, rumbo: number, camara: number, lado: 1 | -1 = 1): number {
@@ -22,17 +21,24 @@ export function rumboLabor(k: number, rumbo: number, camara: number, lado: 1 | -
 /** Con «reducir movimiento», la postura del medio y nada más; sin haber empezado (se está moviendo), ninguna. */
 export const avanceVisto = (hecho: number, quieto: boolean): number => (quieto && hecho > 0 ? 0.5 : hecho);
 
-/** Al cancelar a medias: de la postura `de` y mirando a `rumbo` a lo que toque hacer, sin salto. Puede estar ya andando. */
+/** Al cancelar a medias: de la postura `de` y mirando a `mira` a lo que toque hacer, sin salto. Puede estar ya andando. */
 export class SalidaLabor {
  private t = 0;
  private de: Pose;
- private miraba: number;
- constructor(de: Pose, miraba: number) { this.de = de; this.miraba = miraba; }
+ private mira: number;
+ /** Lo que ya se ha vuelto, de 0 a 1. */
+ private vuelto = 0;
+ constructor(de: Pose, mira: number) { this.de = de; this.mira = mira; }
  private get k(): number { const t = Math.min(1, this.t / SUELTA); return t * t * (3 - 2 * t); }
  /** Devuelve si sigue. */
  avanzar(dt: number): boolean { this.t += dt; return this.t < SUELTA; }
  pose(p: Pose): Pose { return mezclarDePie(this.de, p, this.k); }
- rumbo(r: number): number { return r + Math.atan2(Math.sin(this.miraba - r), Math.cos(this.miraba - r)) * (1 - this.k); }
+ /** Se va volviendo hacia `r` desde donde mira ya, no desde donde miraba: `r` puede dar la vuelta mientras tanto, y pasar por detrás no lo hace saltar. */
+ rumbo(r: number): number {
+  const k = this.k;
+  if (k > this.vuelto) { this.mira += Math.atan2(Math.sin(r - this.mira), Math.cos(r - this.mira)) * (k - this.vuelto) / (1 - this.vuelto); this.vuelto = k; }
+  return this.mira;
+ }
 }
 
 export class ManosExtintor {
@@ -91,7 +97,7 @@ export class ManosExtintor {
    c.quaternion.setFromEuler(euler.set(0, lado * R.haciaDentro * G * f.vuelca, -(R.vuelca * f.vuelca + R.vaivenBote * f.vaiven) * G, 'YXZ'));
    c.position.set(0, -R.asido * tamano, 0).applyQuaternion(c.quaternion).add(puno);
    if (color) (this.chorro.material as THREE.MeshToonMaterial).color.set(color);
-   arriba.set(0, TAPA * tamano, 0).applyQuaternion(c.quaternion).add(c.position);
+   arriba.set(0, ALTO_BOTE * tamano, 0).applyQuaternion(c.quaternion).add(c.position);
    abajo.set(0, M.alto, 0).applyQuaternion(x.quaternion).add(x.position);
    this.caer(f.chorro);
   }
