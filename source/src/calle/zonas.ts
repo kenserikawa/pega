@@ -1,7 +1,8 @@
 // Qué pared toca: la que se propone para el póster y la zona donde se pinta. Así nadie tiene que adivinar dónde se puede.
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import { seSolapanEnAlto, medidas, type Pieza } from './graffiti.ts';
+import { esAlta, seSolapanEnAlto, medidas, type Pieza } from './graffiti.ts';
+import { alcanza } from './extintor.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, clave, cruzaValla, estorbo, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
 import { ALCANCE, aLaVistaSinEscaleras, altoDePared, enMundo, franjasDe, MARGEN, type Medidas, type Sitio, sitioTocado, susTramos, type Tramo } from './pared.ts';
@@ -114,10 +115,15 @@ const alCm = (x: number) => Math.floor(x * 100 + 1e-6) / 100;
 
 export type NoPintar = 'lejos' | 'no-cabe' | 'sin-hueco';
 
+/** ¿Pisa la pieza `p` algo de `ancho` × `alto` con el centro en (`s`, `y`)? Tocarse no es pisarse. */
+const pisaPieza = (p: Pieza, s: number, y: number, ancho: number, alto: number) =>
+ Math.abs(p.s - s) < (ancho + medidas(p).ancho) / 2 - 1e-6 && seSolapanEnAlto(p, y, alto - 2e-6);
+
 /**
  * La zona donde se pintaría desde aquí (de 2 × 1,5 m a 3 × 1,9 m, lo que dé la pared y la cámara vea entero), o por qué no
  * se puede: sin pared a mano, sin sitio en ella o sin hueco delante para la cámara. `pide` dice a cuántos metros se planta
  * esta para cada tamaño. Con `rumbo`, manda la pared a la que se mira. Si pisaría una pieza, se retoma esa.
+ * Una pieza alta, la del extintor, ni se retoma ni se pisa.
  * `fija`: siempre la mínima. `nivel`: cuántas plantas por encima de la calle; lo de los demás niveles ni se retoma ni estorba.
  */
 export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (zona: Medidas) => number = () => FRENTE, rumbo?: number, fija = false, nivel = 0): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
@@ -138,17 +144,21 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
   if (!cabeEn(x.t, s)) continue;
   if (sitioCamara(m, { tramo: x.t, s, y }, FRENTE) === null) { motivo = 'sin-hueco'; continue; }
   // Una pieza anterior a la escalera que la pisa no se retoma ni quita sitio: lo nuevo va encima.
-  const suyas = piezas.filter(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && seSolapanEnAlto(p, y) && !pisa(p.s, medidas(p).ancho));
+  const deAqui = piezas.filter(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && !pisa(p.s, medidas(p).ancho));
+  const altas = deAqui.filter(esAlta), suyas = deAqui.filter(p => !esAlta(p) && seSolapanEnAlto(p, y));
   let pieza: Pieza | null = null;
   for (const p of suyas) {
    if (Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2) continue;
    if (!pieza || Math.abs(p.s - s) <= Math.abs(pieza.s - s)) pieza = p; // en el mismo sitio, la de encima
   }
-  if (pieza) return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
+  // Encima de una alta no se pinta, ni retomando lo que quedó debajo: se prueba más allá.
+  const toca = pieza ? { s: pieza.s, y: pieza.y, ...medidas(pieza) } : { s, y, ancho, alto };
+  if (altas.some(p => pisaPieza(p, toca.s, toca.y, toca.ancho, toca.alto))) { motivo = 'sin-hueco'; continue; }
+  if (pieza) return { sitio: { tramo: x.t, ...toca }, pieza };
   if (fija) return { sitio: { tramo: x.t, s, y, ancho, alto }, pieza: null };
   // La mínima cabe: crece hasta la máxima sin salirse de lo que se ve de la pared ni pisar las piezas de al lado.
   let [izq, der] = vista;
-  for (const p of suyas) {
+  for (const p of [...suyas, ...altas.filter(a => seSolapanEnAlto(a, y))]) {
    const medio = medidas(p).ancho / 2 - MARGEN;
    if (p.s < s) izq = Math.max(izq, p.s + medio); else der = Math.min(der, p.s - medio);
   }
@@ -158,9 +168,52 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
    const suAncho = alCm(ancho + ((suyo - ancho) * k) / 10), medio = suAncho / 2 + MARGEN, donde = Math.min(der - medio, Math.max(izq + medio, x.s));
    // En cuesta, correrse a un lado puede dejar el tejado más cerca.
    if (!cabeEn(x.t, donde)) { if (k) continue; continue sitios; }
-   const suAlto = Math.max(alto, Math.min(altoMax, alCm((nivel ? altoDePared(x.t, donde) : x.t.altura) - abajo)));
+   // Una alta que empiece por encima le pone techo.
+   const encima = altas.filter(p => Math.abs(p.s - donde) < (suAncho + medidas(p).ancho) / 2 - 1e-6).map(p => p.y - medidas(p).alto / 2).filter(base => base >= abajo + alto - 1e-6);
+   const suAlto = Math.max(alto, Math.min(altoMax, alCm(Math.min(nivel ? altoDePared(x.t, donde) : x.t.altura, ...encima) - abajo)));
    const mide = { ancho: suAncho, alto: alCm(alto + ((suAlto - alto) * k) / 10) }, sitio: Sitio = { tramo: x.t, s: donde, y: abajo + mide.alto / 2, ...mide };
    if (!k || sitioCamara(m, sitio, pide(mide)) === pide(mide)) return { sitio, pieza: null };
+  }
+ }
+ return motivo;
+}
+
+/**
+ * La zona alta, la del extintor, con el chorro cayendo a `impacto` metros sobre la acera: de 2 a 6 m de ancho y de 2,4 a 6 de
+ * alto, bajo el alero y el alcance, a la altura del chorro. No tapa ni una pieza de lata (empieza por encima o se estrecha) ni
+ * otra alta; si el chorro da en una alta, se retoma esa. No mira la cámara. `'alto'`: el chorro no llega.
+ */
+export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impacto: number, rumbo?: number): { sitio: Sitio; pieza: Pieza | null } | NoPintar | 'alto' {
+ const { abajo: ABAJO, ancho: ANCHO } = AJUSTES.zona, { alcance, altoMin, altoMax, anchoMax } = AJUSTES.extintor;
+ let motivo: NoPintar = 'lejos';
+ for (const x of aMano(m, desde, rumbo)) {
+  if (!alcanza(impacto)) return 'alto';
+  if (motivo === 'lejos') motivo = 'no-cabe';
+  const ancho = esMuro(x.t.edificio) ? Math.min(ANCHO, alCm(x.t.largo - 2 * MARGEN - 0.005)) : ANCHO, hueco = ancho / 2 + MARGEN;
+  if (x.t.largo < 2 * hueco) continue;
+  const franjas = franjasDe(m, x.t), pisa = (q: number, mide: number) => franjas.some(([a, b]) => q + mide / 2 > a + 1e-9 && q - mide / 2 < b - 1e-9);
+  const vista = aLaVistaSinEscaleras(m, x.t, x.s, anchoMax + 2 * MARGEN);
+  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
+  const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
+  const deAqui = piezas.filter(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && !pisa(p.s, medidas(p).ancho));
+  const altas = deAqui.filter(esAlta), bajas = deAqui.filter(p => !esAlta(p));
+  let pieza: Pieza | null = null;
+  for (const p of altas) {
+   if (Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2 || Math.abs(p.y - impacto) > medidas(p).alto / 2) continue;
+   if (!pieza || Math.abs(p.s - s) <= Math.abs(pieza.s - s)) pieza = p;
+  }
+  if (pieza) return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
+  // De la más ancha a la mínima, en diez pasos como la de la lata: la primera que cabe de alto sin pisar nada.
+  const suyo = Math.max(ancho, Math.min(anchoMax, alCm(vista[1] - vista[0] - 2 * MARGEN)));
+  for (let k = 10; k >= 0; k--) {
+   const suAncho = alCm(ancho + ((suyo - ancho) * k) / 10), medio = suAncho / 2 + MARGEN, donde = Math.min(vista[1] - medio, Math.max(vista[0] + medio, x.s));
+   const pared = altoDePared(x.t, donde), techo = Math.min(pared, alcance);
+   const suelo = Math.max(ABAJO, ...bajas.filter(p => Math.abs(p.s - donde) < (suAncho + medidas(p).ancho) / 2 - 1e-6).map(p => p.y + medidas(p).alto / 2));
+   const alto = alCm(Math.min(altoMax, techo - suelo));
+   if (alto < altoMin) { if (techo - ABAJO < altoMin - 1e-6) continue; motivo = 'sin-hueco'; continue; }
+   const y = Math.min(techo - alto, Math.max(suelo, impacto - alto / 2)) + alto / 2;
+   if (altas.some(p => pisaPieza(p, donde, y, suAncho, alto))) { motivo = 'sin-hueco'; continue; }
+   return { sitio: { tramo: x.t, s: donde, y, ancho: suAncho, alto }, pieza: null };
   }
  }
  return motivo;
