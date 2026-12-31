@@ -46,8 +46,8 @@ export function obraDe(sitio: Sitio): Obra {
  return { id: lugar(sitio), p: [centro[0], centro[2]], normal, ancho: mide.ancho, pie: centro[1] };
 }
 
-/** ¿Está en el nivel de la calle? La gente solo se para a mirar esas. */
-export const aPieDeCalle = (sitio: Sitio): boolean => sitio.y < AJUSTES.vertical.planta;
+/** ¿Empieza en el nivel de la calle? La gente solo se para a mirar esas. Cuenta el borde de abajo: el centro de una alta pasa de la primera planta. */
+export const aPieDeCalle = (sitio: Sitio): boolean => sitio.y - medidas(sitio).alto / 2 < AJUSTES.vertical.planta;
 
 /** Al revés que aZona: el punto de la pared que está a (x, y) mm del centro de la zona. */
 export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {

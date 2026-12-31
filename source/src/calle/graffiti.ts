@@ -22,6 +22,9 @@ const TOLERANCIA = 5;
 /** Lo que mide una zona o una pieza. Las pintadas antes de que la zona se adaptara a la pared no lo llevan apuntado: son de la mínima. */
 export const medidas = ({ ancho = AJUSTES.zona.ancho, alto = AJUSTES.zona.alto }: Partial<Medidas>): Medidas => ({ ancho, alto });
 
+/** Si pasa del alto de la mayor zona de la lata: es de las del extintor. */
+export const esAlta = (m: Partial<Medidas>): boolean => medidas(m).alto > AJUSTES.zona.altoMax;
+
 /** Si `p` queda a la altura de algo de `alto` metros con el centro a `y`: con todo en el mismo nivel, siempre. */
 export const seSolapanEnAlto = (p: Pick<Pieza, 'y'> & Partial<Medidas>, y: number, alto = AJUSTES.zona.alto): boolean => Math.abs(p.y - y) < (alto + medidas(p).alto) / 2;
 

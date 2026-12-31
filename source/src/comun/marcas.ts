@@ -9,7 +9,7 @@ import type { ConTam } from '../calle/tamano.ts';
 /** Por hora: `pegar` y `trazos`, que es para parar abusos y no a quien pinta sin parar (25 por minuto). `trazoLargo`, en mm: rellenar de lado a lado la zona más grande con la boquilla ancha son unos 50 m. */
 export const LIMITES = { pegar: 10, trazos: 1500, firmas: 5, trazoBytes: 8192, trazoLargo: 60_000, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
 /** Lo más grande que hace el juego, para lo compartido. Si en AJUSTES bajase, dejaría de valer lo ya guardado en el servidor. */
-const { anchoMax, altoMax } = AJUSTES.zona, GROSOR_MAX = Math.max(...AJUSTES.boquillas.map(b => b.grosor));
+const GROSOR_MAX = Math.max(...AJUSTES.boquillas.map(b => b.grosor));
 const REDONDEO = 0.001; // m: las medidas se guardan al centímetro, pero la cuenta puede dejar un pico
 
 type Pared = { edificio: string; tramo: number; s: number; y: number };
@@ -35,7 +35,11 @@ const casa = (x: unknown, re: RegExp) => typeof x === 'string' && re.test(x);
 const MARGEN = 1;
 /** Lo que se calcula al dibujarlo crece con lo que mide, no con lo que ocupa: sin tope, 8 KB dan para kilómetros. */
 function cabeEnPieza({ ancho, alto, grosor, puntos }: Medidas & Trazo): boolean {
- if (grosor > GROSOR_MAX || ancho > anchoMax + REDONDEO || alto > altoMax + REDONDEO) return false;
+ // lo que pasa de la zona de la lata es del extintor: empieza en su alto mínimo (entre medias no hay pieza), admite además su chorro y llega a sus medidas
+ const alta = alto > AJUSTES.zona.altoMax + REDONDEO, tope = alta ? AJUSTES.extintor : AJUSTES.zona;
+ if (alta && alto < AJUSTES.extintor.altoMin - REDONDEO) return false;
+ if (grosor > GROSOR_MAX && !(alta && grosor === AJUSTES.extintor.grosor)) return false;
+ if (ancho > tope.anchoMax + REDONDEO || alto > tope.altoMax + REDONDEO) return false;
  const x = ancho * 500 + MARGEN, y = alto * 500 + MARGEN;
  let largo = 0;
  for (let i = 0; i < puntos.length; i += 2) {

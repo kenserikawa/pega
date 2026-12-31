@@ -188,3 +188,32 @@ test('un trazo puede cerrar una pieza: con su crew y los ids de lo que la forma'
  assert.ok(con({ crew: 'zero', piezas: [trazo.pieza, ...Array.from({ length: 8 }, () => idMarca('g'))] }));
  assert.ok(!('fin' in leerMarca({ ...poster, fin: { crew: 'zero', piezas: [trazo.pieza] } })!), 'un póster no cierra nada');
 });
+
+// El extintor de pintura: piezas altas, de hasta 6 × 6 m, con un chorro que la lata no da.
+const alta: MarcaTrazo = { ...trazo, alto: 6, ancho: 6, y: 8, grosor: 240 };
+
+test('un alto de 6 y un y de 8 pasan', () => {
+ assert.deepEqual(leerMarca(alta), alta);
+ assert.notEqual(leerMarca({ ...alta, grosor: 110 }), null, 'una alta también admite la lata');
+});
+
+test('un alto de 6,1 no pasa', () => {
+ assert.equal(leerMarca({ ...alta, alto: 6.1 }), null);
+ assert.equal(leerMarca({ ...alta, ancho: 6.1 }), null);
+ assert.equal(leerMarca({ ...alta, grosor: 239 }), null, 'entre la lata y el chorro, nada');
+ assert.equal(leerMarca({ ...alta, grosor: 241 }), null);
+});
+
+test('el chorro no vale en una pieza de lata', () => {
+ assert.equal(leerMarca({ ...trazo, ancho: 2, alto: 1.5, grosor: 240 }), null);
+ assert.equal(leerMarca({ ...trazo, grosor: 240 }), null);
+});
+
+test('la de siempre sigue igual', () => {
+ assert.notEqual(leerMarca({ ...trazo, alto: 1.9, grosor: 110 }), null);
+});
+
+test('entre la zona de la lata y la pieza del extintor no hay pieza que valga', () => {
+ for (const alto of [2, 2.39]) assert.equal(leerMarca({ ...trazo, alto, grosor: 110 }), null, `${alto}`);
+ assert.notEqual(leerMarca({ ...trazo, alto: 2.4, grosor: 110 }), null);
+});

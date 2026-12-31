@@ -5,7 +5,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import type { Pieza, Trazo } from '../calle/graffiti.ts';
 import { rociar } from '../calle/spray.ts';
 import { enMundo, SEPARACION, tramos, type Sitio } from '../calle/pared.ts';
-import { aZona, Piezas, pintarTrazo, trozoDe } from '../calle/piezas.ts';
+import { aPieDeCalle, aZona, Piezas, pintarTrazo, trozoDe } from '../calle/piezas.ts';
 
 const CUADRADO: Punto[] = [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]];
 const E: Edificio = { id: 'e', planta: CUADRADO, plantas: 3, altura: 9.6 };
@@ -544,3 +544,8 @@ test('lo que ya se veía no desaparece al acabar de rehacerla, aunque hayan lleg
  }
  assert.deepEqual(cuales(lienzoDe(malla())), [2, 3, 4, 5, 6, 7, 8, 9, 11]);
 }));
+
+test('a pie de calle está la que empieza abajo, aunque su centro pase de una planta', () => {
+ const tramo = tramos(E)[0];
+ assert.deepEqual([{ y: 3.5, alto: 6 }, { y: 1.25 }, { y: 4.45, alto: 1.5 }].map(m => aPieDeCalle({ tramo, s: 5, ...m })), [true, true, false]);
+});
