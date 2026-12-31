@@ -33,6 +33,8 @@ const TOQUE = { px: UMBRAL_PX, ms: 300 };
 const MARGEN_DEDO_PX = 24;
 /** Tras soltar el ratón con Esc, el navegador no deja capturarlo otra vez durante algo más de un segundo: no es una negativa. */
 const RECIEN_SUELTO_MS = 2000;
+/** Sin tocar nada durante esto, la cámara se pone detrás del muñeco. */
+const CENTRAR_S = 2;
 /** El trazo que se pinta con el teclado, frente a los de un puntero. */
 const TECLADO = -1000;
 const PASO_RUEDA = 50;
@@ -149,7 +151,25 @@ export class Controles {
   document.removeEventListener('pointerlockerror', this.fallaCaptura);
  }
 
- private interaccion() { const f = this.alInteractuar; this.alInteractuar = null; f?.(); }
+ private interaccion() { if (this.centrada) this.escena.dejarDeCentrar(); this.sinTocar = 0; this.centrada = false; const f = this.alInteractuar; this.alInteractuar = null; f?.(); }
+
+ private sinTocar = 0;     // s
+ private centrada = false; // ya se ha centrado sola desde la última vez que se tocó algo
+ /** Lleva la cuenta de cuánto se lleva sin tocar nada y centra la cámara una vez. Devuelve si sigue contando. */
+ private centrarSola(dt: number): boolean {
+  const e = this.escena, toca = this.entrada.activa || this.mirada.activa || this.punteros.size > 0;
+  if (toca || this.pausado || this.modoCrear || this.modoPegar || e.pegando || !e.enReposo) {
+   if (this.centrada && toca) e.dejarDeCentrar();
+   this.sinTocar = 0; this.centrada = false;
+   return false;
+  }
+  if (this.centrada) return false;
+  this.sinTocar += dt;
+  if (this.sinTocar < CENTRAR_S) return true;
+  this.centrada = true;
+  e.centrarCamara();
+  return false;
+ }
 
  // ---------- pintar ----------
 
@@ -606,12 +626,13 @@ export class Controles {
   if (this.pausado || this.modoCrear) this.mirada.soltar();
   else if (this.mirada.activa) this.girar(c, ...this.mirada.avanzar(dt));
   if (this.modoCrear) this.avanzarPincel(dt);
+  const cuenta = this.centrarSola(dt); // antes de dar la orden, que gasta el salto
   const orden = this.entrada.orden(c.rumbo);
   const sigue = this.escena.avanzarCalle(this.escena.pegando || this.pausado || this.modoCrear ? QUIETO : orden, dt);
   // Ya con la cámara en su sitio, y no en todos los fotogramas: buscar qué se mira cuesta.
   this.sinSeguir += dt;
   const sigueMirada = this.siguiendo && !this.pausado && !this.escena.pegando, toca = this.sinSeguir >= SEGUIR_S;
   if (sigueMirada && toca) { this.sinSeguir = 0; this.seguirMirada(); }
-  return sigue || this.entrada.activa || this.mirada.activa || (sigueMirada && !toca);
+  return sigue || cuenta || this.entrada.activa || this.mirada.activa || (sigueMirada && !toca);
  };
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Calle, Punto } from '../../datos/lib/tipos.ts';
-import { ALCANCE, alBorde, aMediasEnMinimapa, calleEn, centrar, chapasCerca, enElMapa, letreros, textoAMedias } from '../calle/minimapa.ts';
+import { ALCANCE, alBorde, aMediasEnMinimapa, calleEn, centrar, encajarVista, chapasCerca, enElMapa, letreros, textoAMedias } from '../calle/minimapa.ts';
 
 const calle = (nombre: string, eje: Punto[]): Calle => ({ id: nombre, nombre, eje, ancho: 6, sentido: 'doble', peatonal: false });
 const CALLES = [calle('Pez', [[-100, 0], [100, 0]]), calle('Luna', [[0, -100], [0, 100]]), calle('', [[50, -100], [50, 100]])];
@@ -39,6 +39,13 @@ test('mapa ampliado: no se arrastra fuera del barrio y, si cabe entero, se queda
  assert.equal(centrar(-500, -100, 100, 50), -75);
  assert.equal(centrar(10, -100, 100, 50), 10);
  assert.equal(centrar(80, -100, 100, 400), 0);
+});
+test('mapa ampliado: se puede arrastrar más allá del barrio y, si cabe entero, sale centrado hasta que se arrastra', () => {
+ assert.equal(encajarVista(-500, -100, 100, 50, true), -95);
+ assert.equal(encajarVista(98, -100, 100, 50, false), 95);
+ assert.equal(encajarVista(80, -100, 100, 400, false), 0);
+ assert.equal(encajarVista(50, -100, 100, 400, true), 50);
+ assert.equal(encajarVista(500, -100, 100, 400, true), 60);
 });
 test('minimapa: las comisarías y los hospitales salen si caen dentro, no en el borde', () => {
  const l = [{ p: [ALCANCE - 1, 0] as Punto, tipo: 'comisaria' as const }, { p: [0, ALCANCE + 1] as Punto, tipo: 'hospital' as const }];

@@ -80,3 +80,17 @@ test('girando en la zona real, la cámara no salta al topar con una pared ni la 
  console.log(`salto mayor por fotograma: p50 ${saltos[30].toFixed(2)}, p90 ${saltos[54].toFixed(2)}, máx ${saltos[59].toFixed(2)} m`);
  assert.ok(saltos[54] < 0.35 && saltos[59] < 0.8);
 });
+test('a los 2 s sin tocar nada la cámara se centra una vez; tocar algo reinicia la cuenta y corta el giro', () => {
+ const { c, escena, evento, pasos } = montar(), n = { centra: 0, corta: 0 };
+ const e = Object.assign(escena, { enReposo: true, centrarCamara() { n.centra++; }, dejarDeCentrar() { n.corta++; } });
+ const seg = (s: number) => pasos(Math.round(s / DT));
+ seg(1.9); assert.equal(n.centra, 0);
+ evento('pointerdown', 0); evento('pointermove', 50); evento('pointerup', 50);
+ seg(1.8); assert.equal(n.centra, 0);
+ seg(1); assert.equal(n.centra, 1);
+ seg(10); assert.equal(n.centra, 1);
+ c.joystick(0, 1); seg(3); assert.deepEqual(n, { centra: 1, corta: 1 });
+ c.joystick(0, 0); seg(2.1); assert.equal(n.centra, 2);
+ c.joystick(0, 1); seg(0.1); c.joystick(0, 0); c.modoPegar = true; seg(5); assert.equal(n.centra, 2);
+ c.modoPegar = false; e.enReposo = false; seg(5); assert.equal(n.centra, 2);
+});
