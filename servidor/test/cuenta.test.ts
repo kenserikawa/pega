@@ -41,7 +41,7 @@ test('un token bueno entra con su cuenta y su aspecto, en ES256 y en RS256', asy
   const k = await par(alg, 'k1'), s = supabase([k.jwk]), token = await k.firmar(DATOS);
   assert.deepEqual(await new Cuentas(s.o).entrar(token), { si: true, autor: 'u:' + ID, apodo: 'ana', aspecto: '120', crew: 'zero' }, alg);
   assert.equal(s.pedidas[0].url, `${URL_}/auth/v1/.well-known/jwks.json`);
-  assert.equal(s.pedidas[1].url, `${URL_}/rest/v1/perfiles?select=apodo,aspecto,crew&id=eq.${ID}`);
+  assert.equal(s.pedidas[1].url, `${URL_}/rest/v1/perfiles?select=apodo,aspecto,crew,castigado_hasta&id=eq.${ID}`);
   assert.deepEqual(s.pedidas[1].headers, { apikey: PUBLICABLE, authorization: `Bearer ${token}` });
  }
 });
@@ -120,4 +120,12 @@ test('las claves se piden una vez, se renuevan a los 10 minutos y antes si llega
 test('sin crew, o con una que no existe, no se entra', async () => {
  const k = await par('ES256', 'k1'), token = await k.firmar(DATOS);
  for (const crew of [null, undefined, '', 'nada']) assert.deepEqual(await new Cuentas(supabase([k.jwk], [{ apodo: 'ana', aspecto: '', crew }]).o).entrar(token), { si: false, motivo: 'crew' });
+});
+
+test('en el calabozo no se entra hasta la hora, y se sabe con la misma consulta', async () => {
+ const k = await par('ES256', 'k1'), token = await k.firmar(DATOS), ahora = Date.parse('2026-12-31T18:00:00+01:00');
+ const con = async (castigado_hasta: unknown, mas = {}) => { const s = supabase([k.jwk], [{ apodo: 'ana', aspecto: '', crew: 'zero', castigado_hasta, ...mas }]), r = await new Cuentas({ ...s.o, ahora: () => ahora }).entrar(token); assert.equal(s.pedidas.length, 2, 'claves y perfil'); return r.si ? 'entra' : r.motivo; };
+ assert.equal(await con('2026-12-31T23:00:00+00:00'), 'calabozo');
+ assert.equal(await con('2026-12-31T23:00:00+00:00', { crew: null }), 'calabozo', 'antes que pedirle una crew');
+ for (const libre of [null, undefined, '2026-12-31T17:00:00+00:00', '2026-12-30T23:00:00+00:00', 'x', 7]) assert.equal(await con(libre), 'entra', String(libre));
 });

@@ -5,7 +5,7 @@ import { aspectoLimpio } from '../../source/src/comun/aspecto.ts';
 import { crewActiva } from '../../source/src/comun/crews.ts';
 
 /** `autor`: con lo que se firma lo que se pinta. `aspecto`: lo que lleva puesto, ya comprobado. `apodo`: su nombre para los demás. `crew`: la suya, que está en juego. */
-export type Entrada = { si: true; autor: string; apodo: string; aspecto: string; crew: string } | { si: false; motivo: 'cuenta' | 'invitado' | 'crew' };
+export type Entrada = { si: true; autor: string; apodo: string; aspecto: string; crew: string } | { si: false; motivo: 'cuenta' | 'invitado' | 'crew' | 'calabozo' };
 export type Opciones = {
  /** https://<proyecto>.supabase.co, sin barra al final. */
  url: string;
@@ -56,11 +56,13 @@ export class Cuentas {
   const { invitados } = this.o;
   if (invitados.length && !invitados.includes(quien.correo)) return { si: false, motivo: 'invitado' };
   // con su propio token: la base solo le deja leer lo suyo
-  const r = await this.o.traer(`${this.o.url}/rest/v1/perfiles?select=apodo,aspecto,crew&id=eq.${quien.id}`, { headers: { apikey: this.o.clave, authorization: `Bearer ${token}` } });
+  const r = await this.o.traer(`${this.o.url}/rest/v1/perfiles?select=apodo,aspecto,crew,castigado_hasta&id=eq.${quien.id}`, { headers: { apikey: this.o.clave, authorization: `Bearer ${token}` } });
   if (!r.ok) throw new Error('no se ha podido leer el perfil');
-  const filas = await r.json(), perfil = Array.isArray(filas) ? filas[0] as { apodo?: unknown; aspecto?: unknown; crew?: unknown } | undefined : undefined;
+  const filas = await r.json(), perfil = Array.isArray(filas) ? filas[0] as { apodo?: unknown; aspecto?: unknown; crew?: unknown; castigado_hasta?: unknown } | undefined : undefined;
   // sin apodo todavía no ha terminado de registrarse
   if (!perfil || !esApodo(perfil.apodo)) return { si: false, motivo: 'cuenta' };
+  // tres detenciones en el día: hasta la medianoche de Madrid, la hora que ha puesto la base
+  if (typeof perfil.castigado_hasta === 'string' && Date.parse(perfil.castigado_hasta) > this.o.ahora()) return { si: false, motivo: 'calabozo' };
   const crew = crewActiva(perfil.crew);
   return crew ? { si: true, autor: 'u:' + quien.id, apodo: perfil.apodo, aspecto: aspectoLimpio(perfil.aspecto), crew: crew.id } : { si: false, motivo: 'crew' };
  }

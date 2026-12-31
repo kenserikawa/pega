@@ -50,7 +50,7 @@ paso('el apodo: de 3 a 16 letras, números o _, y único sin mirar mayúsculas')
 
 assert.deepEqual((await base(b, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { apodo: 'robado' } })).datos, [], 'no cambia el de otro');
 assert.deepEqual((await base(b, `perfiles?id=eq.${a.id}&select=apodo`)).datos, [], 'ni lo lee');
-for (const campo of [{ pago: true }, { record: 999 }, { racha: 999 }, { id: b.id }])
+for (const campo of [{ pago: true }, { record: 999 }, { racha: 999 }, { id: b.id }, { detenciones: 0 }, { castigado_hasta: null }])
  assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: campo })).estado, 403, JSON.stringify(campo));
 assert.equal((await base(a, 'perfiles', { method: 'POST', body: { id: a.id } })).estado, 403);
 assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'DELETE' })).estado, 403);
@@ -75,8 +75,25 @@ mio = await base(a, 'perfiles?select=racha,record');
 assert.deepEqual(mio.datos, [{ racha: 0, record: 1 }]);
 paso('la racha sube de una en una y con espera, al perderla queda el récord, y el marcador solo da apodo y récord');
 
-assert.deepEqual(await cuentas.entrar(a.token), { si: true, autor: 'u:' + a.id, aspecto: '' });
-paso('con apodo, el servidor deja entrar');
+const calabozo = async () => (await base(a, 'perfiles?select=detenciones,castigado_hasta')).datos as { detenciones: number; castigado_hasta: string | null }[];
+assert.deepEqual(await calabozo(), [{ detenciones: 0, castigado_hasta: null }], 'perder la racha sin que te cojan no cuenta');
+for (const n of [1, 2]) {
+ assert.equal((await base(a, 'rpc/racha_perdida', { method: 'POST', body: { detenido: true } })).estado, 204);
+ assert.deepEqual(await calabozo(), [{ detenciones: n, castigado_hasta: null }]);
+}
+paso('las detenciones se cuentan aparte, y a la segunda aún se juega');
+
+assert.deepEqual(await cuentas.entrar(a.token), { si: false, motivo: 'crew' });
+assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { crew: 'zero' } })).estado, 200);
+assert.deepEqual(await cuentas.entrar(a.token), { si: true, autor: 'u:' + a.id, apodo, aspecto: '', crew: 'zero' });
+paso('con apodo y crew, el servidor deja entrar');
+
+assert.equal((await base(a, 'rpc/racha_perdida', { method: 'POST', body: { detenido: true } })).estado, 204);
+const fin = Date.parse((await calabozo())[0].castigado_hasta!);
+assert.equal(new Intl.DateTimeFormat('es', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(fin), '00:00');
+assert.ok(fin > Date.now() && fin - Date.now() <= 25 * 3_600_000);
+assert.deepEqual(await cuentas.entrar(a.token), { si: false, motivo: 'calabozo' });
+paso('a la tercera, al calabozo hasta la medianoche de Madrid, y el servidor no deja entrar');
 
 await comprobarBocetos((quien, ruta, init) => base(quien && { a, b }[quien], ruta, init), a.id, paso);
 console.log("\nTodo bien.");
