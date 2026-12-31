@@ -291,10 +291,10 @@ export function pasoRapel(r: Rapel, orden: -1 | 0 | 1, dt: number): Rapel {
  return { ...r, y: r.y + Math.sign(meta - r.y) * anda, va };
 }
 
-/** Las rayas de los niveles de una cuerda, a la altura de los pies en cada uno. `actual`: la del último en que se ha parado. */
+/** Las rayas de los niveles de una cuerda, a la altura de los pies en cada uno; la de abajo, algo separada del suelo, que ahí la cruzaría la línea del pie de la fachada. `actual`: la del último en que se ha parado. */
 export type MarcaNivel = { nivel: number; y: number; actual: boolean };
 export const marcasNivel = ({ tramo, s, nivel }: Rapel): MarcaNivel[] =>
- Array.from({ length: nivelesDe(tramo, s) }, (_, k) => ({ nivel: k, y: altoNivel(tramo, s, k), actual: k === nivel }));
+ Array.from({ length: nivelesDe(tramo, s) }, (_, k) => ({ nivel: k, y: altoNivel(tramo, s, k) + (k ? 0 : V.marcas.pie), actual: k === nivel }));
 /** De qué `s` a qué `s` van, desde la cuerda hacia fuera: a la derecha según se mira la pared o, si ahí se acaba la fachada o hay una escalera, a la izquierda. */
 export function ladoMarcas(m: Mundo, { tramo: t, s }: { tramo: Tramo; s: number }): [number, number] {
  const { aparte, largo, mas } = V.marcas, derecha = Math.sign((t.b[0] - t.a[0]) * t.normal[1] - (t.b[1] - t.a[1]) * t.normal[0]) || 1, franjas = franjasDe(m, t);

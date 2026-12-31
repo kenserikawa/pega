@@ -6,14 +6,14 @@ import type { Edificio, Punto, Zona } from '../../datos/lib/tipos.ts';
 import type { Recinto } from '../../datos/lib/recintos.ts';
 import { BORDILLO } from '../../datos/lib/plano.ts';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { alcance, cabeceoColgado, camaraDetras, conSitioDetras, DETRAS, DETRAS_VERTICAL, type Encuadre, encuadreColgado, hombroAlero, hombroPared, ladoLibre, opacidad } from '../calle/camara.ts';
+import { alcance, cabeceoColgado, camaraDetras, conSitioDetras, radioCamara, DETRAS, DETRAS_VERTICAL, type Encuadre, encuadreColgado, hombroAlero, hombroPared, ladoLibre, opacidad } from '../calle/camara.ts';
 import { corteDe, despejable, despejeEn } from '../calle/despeje.ts';
 import { Entrada } from '../calle/entrada.ts';
 import { aPieDeCalle } from '../calle/piezas.ts';
 import { Cabo, Cornisas, LineaBorde, MarcasNivel } from '../calle/dibujoVertical.ts';
 import { AMARILLO, NEGRO, TINTA } from '../calle/paleta.ts';
 import { CORRER, crearJugador, ESPRINTAR, type Jugador, type Orden, pasoJugador, QUIETO } from '../calle/fisica.ts';
-import { type Alero, aleroBajo, alturaPiso, alturaSuelo, altoAlero, cabeCamara, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, puntoDeAcera, RADIO_POSTE, recintoEn, sobreCalzada, sobreLaCalle, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
+import { type Alero, aleroBajo, alrededor, alturaPiso, alturaSuelo, altoAlero, cabeCamara, crearMundo, edificioBajo, enTejado, libre, moverCuerpo, type Mundo, pegadoAPoste, ponerObstaculos, ponerParedes, puntoDeAcera, RADIO_POSTE, recintoEn, sobreCalzada, sobreLaCalle, vistaLibre, vistaLibreAlta } from '../calle/mundo.ts';
 import { Patrulla, type Ruta, ve } from '../calle/patrulla.ts';
 import { Persecucion, seVe } from '../calle/persecucion.ts';
 import { fotoPolicia } from '../calle/red/fotoPolicia.ts';
@@ -1789,6 +1789,10 @@ test('Pintar en el nivel 2: la pieza se guarda a 7,65 y se vuelve a leer igual',
  const ojo: [number, number, number] = [corte.centro[0], corte.centro[1], corte.centro[2] + corte.normal[1] * 4], en = (alto: number): [number, number, number] => [ojo[0], alto, corte.centro[2] + corte.normal[1]];
  assert.equal(despejeEn(en(BASE + 1.5), ojo, corte), 1);
  assert.ok(despejeEn(en(BASE + 7.65), ojo, corte) < 0.2);
+ // La cuerda, delante de la zona, se queda a medias: ni desaparece ni tapa lo pintado.
+ const queda = AJUSTES.vertical.caboAlPintar;
+ assert.ok(queda >= 0.3 && queda <= 0.5);
+ assert.equal(despejeEn(en(BASE + 7.65), ojo, corte, 1, queda), queda);
 });
 test('Al pintar colgado se aparta de la zona sin salirse de su fachada, y a su altura', () => {
  for (const s of [0.6, 5, 9.4]) for (const nivel of [0, 2, 4]) {
@@ -1977,8 +1981,14 @@ test('La cámara del que cuelga no se mete en la fachada, gire a donde gire', ()
   if (Math.cos(rumbo) > 0.5) assert.ok(distancia > 3.5, `de cara a la pared, ${g}°: ${distancia}`);
  }
 });
+/** Cuánto deja ver de un material el corte de pintar. */
+function quedaDe(m: THREE.Material): number {
+ const s = { vertexShader: '', fragmentShader: '', uniforms: {} as Record<string, THREE.IUniform> };
+ m.onBeforeCompile(s as never, null as never);
+ return s.uniforms.corteQueda.value;
+}
 test('El cabo: la argolla en el borde, y la cuerda de ella a la mano', () => {
- const c = new Cabo(), t = alSur(W16, ALTO16), en = { tramo: t, s: 5 }, colores = new Set<string>(), cortes = new Set<unknown>();
+ const c = new Cabo(), t = alSur(W16, ALTO16), en = { tramo: t, s: 5 }, colores = new Set<string>(), quedan = new Set<number>(), claves = new Set<string>();
  c.poner(en, BASE + 16);
  const [argolla, cuerda] = c.grupo.children;
  assert.deepEqual([c.grupo.visible, argolla.visible, cuerda.visible], [true, true, false]);
@@ -1986,10 +1996,15 @@ test('El cabo: la argolla en el borde, y la cuerda de ella a la mano', () => {
  c.grupo.updateMatrixWorld(true);
  const punta = new THREE.Vector3(0, 1, 0).applyMatrix4(cuerda.matrixWorld);
  assert.ok(punta.distanceTo(new THREE.Vector3(54, BASE + 8, 49.4)) < 1e-6);
- c.grupo.traverse(o => { if (o instanceof THREE.Mesh) { colores.add('#' + (o.material as THREE.MeshBasicMaterial).color.getHexString()); cerca((o.material as THREE.MeshBasicMaterial).opacity, 1); cortes.add(o.material.onBeforeCompile); } });
- // Al pintar no se aclara entero, sino lo que tape la zona, como una escalera.
+ c.grupo.traverse(o => { if (o instanceof THREE.Mesh) { colores.add('#' + (o.material as THREE.MeshBasicMaterial).color.getHexString()); cerca((o.material as THREE.MeshBasicMaterial).opacity, 1); quedan.add(quedaDe(o.material)); claves.add(o.material.customProgramCacheKey()); } });
+ // Al pintar se aclara solo lo que tape la zona, y menos que una escalera: se tiene que ver llegar a la mano.
  const deEscalera = despejable(new THREE.MeshBasicMaterial());
- assert.deepEqual([...cortes], [deEscalera.onBeforeCompile]);
+ assert.deepEqual([...quedan], [AJUSTES.vertical.caboAlPintar]);
+ assert.equal(quedaDe(deEscalera), AJUSTES.despeje.queda);
+ assert.deepEqual([...claves], [deEscalera.customProgramCacheKey()]);
+ // Lo amarillo va antes: escribe la profundidad y lo oscuro de detrás no se le suma, que taparía el doble.
+ for (const g of c.grupo.children) assert.deepEqual(g.children.map(o => '#' + ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHexString()), [AMARILLO, NEGRO]);
+ assert.ok(argolla.children[0].id < argolla.children[1].id && cuerda.children[0].id < cuerda.children[1].id);
  deEscalera.dispose();
  assert.ok(colores.has(AMARILLO) && colores.size === 2);
  c.poner(null);
@@ -2002,7 +2017,11 @@ test('El cabo: la argolla en el borde, y la cuerda de ella a la mano', () => {
 test('Las marcas de una cuerda: una por nivel, a la altura de cada uno, y solo la del nivel en que se está resaltada', () => {
  const x = colgadoEn(2), marcas = marcasNivel(x.r), t = x.r.tramo;
  assert.deepEqual(marcas.map(q => q.nivel), [0, 1, 2, 3, 4]);
- for (const q of marcas) cerca(q.y, altoNivel(t, x.r.s, q.nivel));
+ for (const q of marcas) if (q.nivel) cerca(q.y, altoNivel(t, x.r.s, q.nivel));
+ // La de abajo, separada del suelo: ahí está la línea del pie de la fachada y la cruzaría.
+ const { grueso, borde, pie } = AJUSTES.vertical.marcas;
+ cerca(marcas[0].y, altoNivel(t, x.r.s, 0) + pie);
+ assert.ok(pie - (grueso * 1.5) / 2 - borde > 0.1, `${pie}`);
  assert.deepEqual(marcas.filter(q => q.actual).map(q => q.nivel), [2]);
  // De camino al siguiente sigue marcado el último en que se paró.
  assert.deepEqual(marcasNivel(pasoColgado(x, -1, 0.3).x.r).filter(q => q.actual).map(q => q.nivel), [2]);
@@ -2038,7 +2057,7 @@ test('El dibujo de las marcas: azul, y la de ahora en amarillo con borde oscuro,
  assert.deepEqual([...de.keys()].sort(), [AMARILLO, NEGRO, TINTA].sort());
  const y = altoNivel(t, x.r.s, 1);
  for (const q of [AMARILLO, NEGRO]) assert.ok(de.get(q)!.every(v => Math.abs(v - y) < 0.2), q);
- for (const k of [0, 2, 3, 4]) assert.ok(de.get(TINTA)!.some(v => Math.abs(v - altoNivel(t, x.r.s, k)) < 0.1), `nivel ${k}`);
+ for (const k of [0, 2, 3, 4]) assert.ok(de.get(TINTA)!.some(v => Math.abs(v - marcasNivel(x.r)[k].y) < 0.1), `nivel ${k}`);
  d.dispose();
 });
 
@@ -2055,10 +2074,10 @@ const COLGADOS = BARRIO.escaleras!.flatMap(e => {
  }
  return l;
 });
-/** La cámara de quien cuelga en `x`, de cara a la pared, y dónde sale en la pantalla (−1 abajo, 1 arriba) un punto del mundo. */
-function vistaColgado(w: Mundo, x: Colgado, aspecto: number) {
+/** La cámara de quien cuelga en `x`, de cara a la pared (o girada `gira` y con el cabeceo `mira`), y dónde sale en la pantalla (−1 abajo, 1 arriba) un punto del mundo. */
+function vistaColgado(w: Mundo, x: Colgado, aspecto: number, gira = 0, mira?: number) {
  const { p, y } = cuerpoColgado(x), pies: [number, number, number] = [p[0], y, p[1]], t = x.r.tramo, alto = y - pieDe(t, x.r.s), n = t.normal;
- const e = { ...encuadreColgado(aspecto, alto), fuera: hombroPared(t, p) }, rumbo = Math.atan2(-n[0], -n[1]), cabeceo = cabeceoColgado(aspecto, FOV_CALLE, alto);
+ const e = { ...encuadreColgado(aspecto, alto), fuera: hombroPared(t, p) }, rumbo = Math.atan2(-n[0], -n[1]) + gira, cabeceo = mira ?? cabeceoColgado(aspecto, FOV_CALLE, alto);
  const { posicion, distancia } = camaraDetras(w, pies, rumbo, cabeceo, { ...e, lado: ladoLibre(w, pies, rumbo, cabeceo, e) });
  const c = new THREE.PerspectiveCamera(FOV_CALLE, aspecto, 0.1, 500);
  c.position.set(...posicion); c.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ'); c.updateMatrixWorld();
@@ -2082,6 +2101,27 @@ test('Colgado en las ocho fachadas con escalera, la cámara no atraviesa nada y 
  }
  assert.ok(n > 200, `${n}`);
  assert.ok(justas < n / 4, `sin sitio para abrirse, ${justas} de ${n}`);
+});
+test('Colgado y girando la vista del todo, la cámara no atraviesa nada, y el suavizado ve las mismas paredes que si mirara el barrio entero', () => {
+ let n = 0;
+ for (let k = 0; k < COLGADOS.length; k++) {
+  // Un giro completo por colgado, con el rumbo, el nivel y la forma de la pantalla repartidos entre todos.
+  let x = COLGADOS[k];
+  for (let b = k % 3; b > 0 && x.r.nivel > 0; b--) x = hasta(x, -1).x;
+  const aspecto = k % 2 ? 0.5 : 1.6, p = cuerpoColgado(x).p, m = alrededor(BARRIO, p, radioCamara(encuadreColgado(aspecto, 99)));
+  for (let g = 0; g < 24; g++) for (const mira of [-1.1, -0.5, 0, 0.6]) {
+   const gira = ((g + (k % 5) / 5) * Math.PI) / 12, quien = `${x.r.tramo.edificio} s ${x.r.s.toFixed(1)} nivel ${x.r.nivel} ${aspecto} giro ${gira.toFixed(2)} cabeceo ${mira}`;
+   const v = vistaColgado(m, x, aspecto, gira, mira), [cx, cy, cz] = v.posicion;
+   n++;
+   assert.ok(cabeCamara(BARRIO, [cx, cz], cy, 0.2), `dentro de algo: ${quien}`);
+   assert.deepEqual(v.posicion, vistaColgado(BARRIO, x, aspecto, gira, mira).posicion, quien);
+  }
+ }
+ assert.ok(n > 3000, `${n}`);
+});
+test('Lo que se busca alrededor de la cámara crece con lo que se aleja, y en la calle es lo de siempre', () => {
+ for (const e of [DETRAS, DETRAS_VERTICAL]) assert.equal(radioCamara(e), 6);
+ for (const aspecto of [0.5, 1.6]) { const e = encuadreColgado(aspecto, 99); assert.ok(radioCamara(e) >= Math.hypot(e.distancia, e.lado) + AJUSTES.vertical.hombro + 0.22, `${aspecto}`); }
 });
 test('La cámara se abre y baja más la vista cuanto más alto se cuelga; a pie de calle, como siempre', () => {
  for (const aspecto of [0.5, 1.6]) {

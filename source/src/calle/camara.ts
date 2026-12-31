@@ -23,6 +23,8 @@ const ABANICO = 40 * GRADO, CADA = 5 * GRADO; // hasta dónde mira a los lados p
 const ANTES = 12 * GRADO;             // cuánto antes de llegar a la pared está ya la cámara en su sitio
 /** Todo lo que puede tocar la cámara de detrás queda a menos de esto del jugador. */
 export const RADIO_CAMARA = 6;
+/** Lo mismo con un encuadre que se aleja más, como al colgarse: la distancia, el lado y lo que se separa de la fachada. */
+export const radioCamara = (e: Encuadre): number => Math.max(RADIO_CAMARA, e.distancia + Math.abs(e.lado) + 1.5);
 const LADOS = 5;                      // a los lados se prueban 5 sitios
 const POR_CAMBIAR = 0.8;              // cada metro que se aparta de su lado cuenta como 0,8 m menos de distancia
 export const SITIO_DETRAS = 1.5;      // al bajar, al menos esto libre detrás

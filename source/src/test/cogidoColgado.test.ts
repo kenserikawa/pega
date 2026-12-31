@@ -139,7 +139,7 @@ test('Al cargar una partida guardada donde no se cabe se baja a una acera con sa
 });
 
 test('Al pintar colgado la cuerda llega a la mano izquierda, y las marcas de nivel solo se ven sin pintar', () => {
- const { e, x } = montar(2), g = Muneco.crear(new THREE.MeshToonMaterial());
+ const { e } = montar(2), g = Muneco.crear(new THREE.MeshToonMaterial());
  let r = g.next(); while (!r.done) r = g.next();
  const muneco = r.value, cabo = new Cabo(), marcas = new MarcasNivel(), cola = cabo.grupo.children[2];
  Object.assign(e, { muneco, cabo, rayas: marcas, escena: { add: NADA }, cuelga: 1, atropello: null, reaparicion: null });
@@ -157,7 +157,6 @@ test('Al pintar colgado la cuerda llega a la mano izquierda, y las marcas de niv
  e.cuerda = null;
  poner();
  assert.deepEqual([marcas.malla.visible, cabo.grupo.visible], [false, false]);
- assert.ok(x);
 });
 test('Colgado, la vista baja con la altura y al soltarse o al cogerte vuelve a donde estaba', () => {
  const { e } = montar(2);

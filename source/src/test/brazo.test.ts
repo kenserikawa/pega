@@ -110,7 +110,19 @@ test('pintando colgado: la izquierda por encima del hombro, en la cuerda, la der
   }
  }
 });
-test('sin peso, la pose de colgado no cambia, y la de pintar en la calle no se toca', () => {
+test('sin peso, la pose de colgado no cambia', () => {
  const q = poseColgado(poseReposo(0), 3, 1);
  assert.deepEqual(posePintarColgado(q, poseReposo(0), 0.65, 0), q);
+});
+/** Pintando de pie en la calle, a los 2 s: dónde quedaba cada hueso antes de que se pudiera pintar colgado (446757e). */
+const EN_LA_CALLE: [Vec3, Record<string, Vec3>][] = [
+ [[-0.2, 1.3, 0.65], { pelvis: [0, 0.88, 0], cabeza: [-0.0122, 1.4245, 0.1535], anteI: [0.1879, 1.0681, 0.1589], manoI: [0.1917, 0.8353, 0.2498], anteD: [-0.2353, 1.2352, 0.3335], manoD: [-0.2081, 1.2851, 0.577], piernaI: [0.09, 0.4615, 0.099], pieD: [-0.09, 0.0707, -0.0228] }],
+ [[-0.4, 2.1, 0.65], { pelvis: [0, 0.95, 0], cabeza: [-0.0537, 1.4321, 0.2701], anteI: [0.131, 1.0795, 0.278], manoI: [0.1072, 0.8453, 0.3623], anteD: [-0.2703, 1.5997, 0.3139], manoD: [-0.3185, 1.8044, 0.4491], piernaI: [0.0849, 0.5271, 0.0831], pieD: [-0.0886, 0.132, -0.0256] }],
+ [[0.1, 0.6, 0.65], { pelvis: [0, 0.49, 0], cabeza: [0.0109, 0.981, 0.2626], anteI: [0.2333, 0.6804, 0.3134], manoI: [0.2379, 0.5868, 0.5452], anteD: [-0.0701, 0.7206, 0.4007], manoD: [0.0608, 0.6278, 0.5925], piernaI: [0.09, 0.3737, 0.414], pieD: [-0.09, 0.1175, -0.1983] }],
+];
+test('pintar en la calle: la pose, la misma que antes de poder pintar colgado', () => {
+ for (const [p, huesos] of EN_LA_CALLE) {
+  const b = new Brazo(); b.apuntar(p); correr(b, 2);
+  for (const [h, [x, y, z]] of Object.entries(huesos)) { const falla = donde(h).distanceTo(new THREE.Vector3(x, y, z)); assert.ok(falla < 2e-4, `${p} ${h}: a ${falla.toFixed(4)} m`); }
+ }
 });

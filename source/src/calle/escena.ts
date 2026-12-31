@@ -6,7 +6,7 @@ import { BORDILLO } from '../../datos/lib/plano.ts';
 import { Brazo, type Vec3 } from './brazo.ts';
 import { type Aire, type Barrio, desdeDonde, encuadreInicial, limitarCentro, reencuadrar, ZOOM_INICIAL, zoomMinimo } from './aire.ts';
 import { contornoMaqueta, Maqueta } from './maqueta.ts';
-import { entreMedias, acercar, alcance, type Alcance, CABECEO, cabeceoColgado, camaraDetras, RADIO_CAMARA, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, encuadreColgado, hombroAlero, hombroEscalera, hombroPared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
+import { entreMedias, acercar, alcance, type Alcance, CABECEO, cabeceoColgado, camaraDetras, radioCamara, CERCA, conSitioDetras, type Encuadre, encuadrePara, encuadreCaida, encuadreDibujo, miradaCaida, TURNOS, encuadreObjeto, encuadrePared, encuadreSuelo, encuadreColgado, hombroAlero, hombroEscalera, hombroPared, ladoLibre, mezclarEncuadre, mirarDesdeDetras, ojoDetras, opacidad, rumboDeHuida, rumboDespejado } from './camara.ts';
 import { type Atlas, crearAtlas, disenoCara } from './caras.ts';
 import { AJUSTES } from './ajustes.ts';
 import { alCogerte, alTerminarLimpio, alVerte, type Calor, calorNuevo, efectos, pasoCalor } from './calor.ts';
@@ -1331,9 +1331,9 @@ export class Escena {
   const m = this.aqui(), c = this.calleActual;
   const tr = this.transicion;
   if (tr) { tr.t = tr.s > 0 ? Math.min(1, tr.t + dt / tr.s) : 1; if (tr.t >= 1 && !tr.a) this.transicion = null; }
-  const cerca = alrededor(m, c.p, RADIO_CAMARA + (this.atropello ? 4 : 0));
+  const e = this.encuadre(), cerca = alrededor(m, c.p, radioCamara(e) + (this.atropello ? 4 : 0));
   if (this.atropello) this.mirarCaida(this.atropello.vista, cerca, dt);
-  const e = this.encuadre(), pies = this.pies();
+  const pies = this.pies();
   // Por un alero, la cámara va por fuera de la fachada; con un encuadre propio (pintar, pegar, la caída), el suyo.
   const fachada = this.cuerda && !this.atropello && !this.creacion?.entra ? hombroPared(this.cuerda.r.tramo, this.jugador.p) : (this.subida && !this.atropello && hombroEscalera(this.subida.e, this.jugador.p)?.fuera) || null; // colgado y por los rellanos de una escalera, igual
   const alero = fachada ?? (tr?.a || this.creacion || this.atropello ? null : hombroAlero(cerca, pies)), lado = alero && !fachada ? 0 : ladoLibre(cerca, pies, c.rumbo, c.cabeceo, fachada ? { ...e, fuera: fachada } : e), meta = alero ?? [0, 0];

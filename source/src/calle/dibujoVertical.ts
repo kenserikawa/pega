@@ -299,15 +299,16 @@ const ARRIBA = new THREE.Vector3(0, 1, 0);
 /** La cuerda y la argolla a la que se ata, en amarillo con el borde oscuro. La argolla sola dice que ahí se puede colgar. */
 export class Cabo {
  readonly grupo = new THREE.Group();
- private claro = despejable(new THREE.MeshBasicMaterial({ color: AMARILLO }));
+ private claro = despejable(new THREE.MeshBasicMaterial({ color: AMARILLO }), AJUSTES.vertical.caboAlPintar);
  // Por detrás de lo amarillo y más gordo: solo asoma alrededor.
- private oscuro = despejable(new THREE.MeshBasicMaterial({ color: NEGRO, side: THREE.BackSide }));
+ private oscuro = despejable(new THREE.MeshBasicMaterial({ color: NEGRO, side: THREE.BackSide }), AJUSTES.vertical.caboAlPintar);
  private argolla = new THREE.Group();
  private cuerda = new THREE.Group();
  private cola = new THREE.Group();
 
  constructor() {
-  const mallas = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => [new THREE.Mesh(b, this.oscuro), new THREE.Mesh(a, this.claro)];
+  // Primero lo amarillo: al aclararse, lo oscuro de detrás no se le suma y no tapa el doble.
+  const mallas = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => [new THREE.Mesh(a, this.claro), new THREE.Mesh(b, this.oscuro)];
   const { radio, borde } = CABO, tubo = (r: number) => new THREE.CylinderGeometry(r, r, 1, 7, 1, true).translate(0, 0.5, 0), fino = tubo(radio), gordo = tubo(radio + borde);
   this.cuerda.add(...mallas(fino, gordo)); this.cola.add(...mallas(fino, gordo));
   this.argolla.add(...mallas(new THREE.TorusGeometry(GANCHO.radio, GANCHO.grueso, 6, 18), new THREE.TorusGeometry(GANCHO.radio, GANCHO.grueso + GANCHO.borde, 6, 18)));

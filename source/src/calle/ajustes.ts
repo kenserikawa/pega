@@ -201,8 +201,10 @@ export const AJUSTES = {
    * para que el suelo a `suelo` metros de la pared salga en la mitad de abajo de la pantalla (0, el centro; 1, el borde): a `bajo` desde la acera, y `sube` más arriba por metro de altura, hasta `alto`.
    */
   colgado: { lejos: 1.2, porMetro: 0.25, tope: 3, suelo: 1, bajo: 0.9, sube: 0.025, alto: 0.5, cabeceo: 62 },
-  /** Las rayas de los niveles, junto a la cuerda: a cuánto de ella empiezan, lo que miden, lo que sale la del nivel en que se está más que las otras y su borde oscuro. En metros. */
-  marcas: { aparte: 0.5, largo: 0.55, grueso: 0.09, fondo: 0.09, mas: 0.25, borde: 0.035 },
+  /** Las rayas de los niveles, junto a la cuerda: a cuánto de ella empiezan, lo que miden, lo que sale la del nivel en que se está más que las otras, su borde oscuro y lo que se separa del suelo la de abajo. En metros. */
+  marcas: { aparte: 0.5, largo: 0.55, grueso: 0.09, fondo: 0.09, mas: 0.25, borde: 0.035, pie: 0.25 },
+  /** Al pintar colgado, lo que se ve de la cuerda donde tapa la zona (tanto por uno): lo justo para verla llegar a la mano, con la pintura debajo. Lo demás se aclara hasta `despeje.queda`. */
+  caboAlPintar: 0.4,
   rellano: { fondo: 1, ancho: 2.5, canto: 0.14, libre: 2.2, minimo: 2.6 },
   cojea: 1.6, cojera: 10, busca: 2,
   escaleras: [
