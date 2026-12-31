@@ -5,7 +5,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import type { Pieza, Trazo } from '../calle/graffiti.ts';
 import { rociar } from '../calle/spray.ts';
 import { enMundo, SEPARACION, tramos, type Sitio } from '../calle/pared.ts';
-import { aPieDeCalle, aZona, Piezas, pintarTrazo, trozoDe } from '../calle/piezas.ts';
+import { aPieDeCalle, aZona, lienzoDe as medidaLienzo, Piezas, pintarTrazo, PX, pxDe, trozoDe } from '../calle/piezas.ts';
 
 const CUADRADO: Punto[] = [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]];
 const E: Edificio = { id: 'e', planta: CUADRADO, plantas: 3, altura: 9.6 };
@@ -548,4 +548,65 @@ test('lo que ya se veía no desaparece al acabar de rehacerla, aunque hayan lleg
 test('a pie de calle está la que empieza abajo, aunque su centro pase de una planta', () => {
  const tramo = tramos(E)[0];
  assert.deepEqual([{ y: 3.5, alto: 6 }, { y: 1.25 }, { y: 4.45, alto: 1.5 }].map(m => aPieDeCalle({ tramo, s: 5, ...m })), [true, true, false]);
+});
+
+// ---------- piezas altas: el lienzo tiene un tope ----------
+test('las piezas de lata dan el mismo lienzo que antes, entero y a un cuarto', () => {
+ const de = (ancho: number, alto: number) => [1, 1 / 4].map(e => { const l = medidaLienzo({ ancho, alto }, e); return [l.width, l.height]; });
+ assert.deepEqual(de(2, 1.5), [[1024, 768], [256, 192]]);
+ assert.deepEqual(de(2.5, 1.7), [[1280, 870], [320, 218]]);
+ assert.deepEqual(de(3, 1.9), [[1536, 973], [384, 243]]);
+ assert.equal(PX, 0.512);
+ for (const [ancho, alto] of [[2, 1.5], [2.5, 1.7], [3, 1.9]]) assert.equal(pxDe({ ancho, alto }), 0.512);
+});
+test('las altas no pasan de 1,6 Mpx', () => {
+ for (const [ancho, alto] of [[2, 6], [6, 6]]) {
+  const { width, height } = medidaLienzo({ ancho, alto }, 1);
+  assert.ok(width * height <= 1_600_000 && width * height >= 1_500_000, `${width} × ${height}`);
+  assert.ok(pxDe({ ancho, alto }) < PX);
+ }
+});
+test('en una alta, los trazos y lo que se sube van a su resolución', () => {
+ const { p, lienzos } = nuevas(), alta = { ancho: 6, alto: 6 }, k = pxDe(alta);
+ const trazos = [{ ...T, puntos: [-3000, -3000, 3000, 3000] }];
+ p.poner([{ ...P, y: 3.3, ...alta, trazos }]); ver(p, [55, 48]);
+ const { width, height, hecho } = lienzos[0], X = (mm: number) => Math.round(width / 2 + mm * k), Y = (mm: number) => Math.round(height / 2 - mm * k);
+ assert.ok(hecho.includes(`moveTo(${X(-3000)},${Y(-3000)})`) && hecho.includes(`lineTo(${X(3000)},${Y(3000)})`), hecho.join());
+ // En curso y con uno nuevo: el rectángulo que se repinta está donde el trazo.
+ const sitio: Sitio = { tramo: tramos(E)[0], s: 5, y: 3.3, ...alta }, punta = { ...T, puntos: [2500, 2500, 2600, 2500] };
+ const rectangulo = (l: { hecho: string[] }) => l.hecho.filter(x => x.startsWith('clearRect(')).at(-1)!.slice(10, -1).split(',').map(Number);
+ p.enCurso('g1', sitio, punta);
+ const [x, y, w, h] = rectangulo(lienzos[0]);
+ assert.ok(x < X(2500) && x + w > X(2600) && y < Y(2500) && y + h > Y(2500) && w < width / 10, `${[x, y, w, h]}`);
+ p.enCurso('g1', sitio, null);
+ lienzos[0].hecho.length = 0;
+ p.poner([{ ...P, y: 3.3, ...alta, trazos: [...trazos, punta] }]);
+ assert.ok(lienzos[0].hecho.includes(`lineTo(${X(2600)},${Y(2500)})`), lienzos[0].hecho.join());
+});
+const ALTA = { ancho: 2, alto: 6, y: 3.3 };
+const ANCHA_ALTA = medidaLienzo(ALTA, 1).width, PEQUENA_ALTA = medidaLienzo(ALTA, 1 / 4).width;
+test('con 6 altas cerca, enteras solo esas 6', () => {
+ const { p, anchos, raiz } = larga();
+ p.poner(MUCHAS.map((x, i) => (i < 6 ? { ...x, ...ALTA } : x))); ver(p, [55, 48]);
+ const a = anchos();
+ assert.equal(raiz.children.length, 30);
+ for (let i = 0; i < 40; i++) assert.equal(a.get(i), i < 6 ? ANCHA_ALTA : i < 30 ? 256 : undefined, String(i));
+});
+test('en pequeño una alta también cuenta como dos', () => {
+ const { p, anchos, raiz } = larga();
+ p.poner(MUCHAS.map(x => ({ ...x, ...ALTA }))); ver(p, [55, 48]);
+ assert.equal(raiz.children.length, 18);
+ assert.deepEqual([cuantas(anchos(), ANCHA_ALTA), cuantas(anchos(), PEQUENA_ALTA)], [6, 12]);
+});
+test('una alta que no cabe entera va en pequeño, y ninguna de más lejos le quita el sitio', () => {
+ const { p, anchos } = larga();
+ p.poner(MUCHAS.map((x, i) => (i === 11 ? { ...x, ...ALTA } : x))); ver(p, [55, 48]);
+ assert.deepEqual([anchos().get(10), anchos().get(11), anchos().get(12)], [1024, PEQUENA_ALTA, 256]);
+});
+test('una alta recién empezada, que aún no está en la lista, descuenta dos', () => {
+ const { p, anchos } = larga();
+ p.poner(MUCHAS.slice(0, 20)); ver(p, [55, 48]);
+ p.enCurso('m:nueva', { tramo: tramos(LARGA)[0], s: 140, ...ALTA }, T);
+ p.ver([55, 54]); while (p.preparar());
+ assert.equal(cuantas(anchos(), 1024), 10);
 });
