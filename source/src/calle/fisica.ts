@@ -21,6 +21,8 @@ export type Orden = { dir: Punto; corre: boolean; saltar: boolean; velocidad?: n
 export const QUIETO: Orden = { dir: [0, 0], corre: false, saltar: false };
 /** Cojo: ni corre ni salta. */
 export const cojear = (o: Orden): Orden => ({ ...o, corre: false, saltar: false, velocidad: AJUSTES.atropello.cojeando });
+/** Con peso encima: a `factor` veces el paso que llevaría. */
+export const conPeso = (o: Orden, factor: number): Orden => (factor === 1 ? o : { ...o, velocidad: (o.velocidad ?? (o.corre ? CORRER : ANDAR)) * factor });
 
 /** `y`: altura de los pies. `t`: segundos en el estado. `bufer`: segundos que aún vale el salto pulsado. `cima`: lo más alto del vuelo. `caida`: los metros caídos, solo en el paso en que aterriza. `deAlto`: el último vuelo empezó por encima de la calle. */
 export type Jugador = { p: Punto; y: number; v: Punto; vy: number; rumbo: number; estado: 'suelo' | 'impulso' | 'aire'; t: number; bufer: number; cima?: number; caida?: number; deAlto?: boolean };

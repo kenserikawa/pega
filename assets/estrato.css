@@ -105,6 +105,23 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @media (max-height:480px){.calle:not(.calle-escritorio) .calle-velocimetro{left:calc(max(16px,env(safe-area-inset-left)) + 132px);bottom:calc(98px + env(safe-area-inset-bottom));width:88px}}
 @media (orientation:portrait) and (max-width:599px){.calle-con-mandos .calle-velocimetro{bottom:calc(178px + env(safe-area-inset-bottom))}}
 
+/* La mochila con válvulas o botes, o el extintor a cuestas: un hueco por espacio (amarillo entero, lo del extintor; en negro y blanco, las latas) y los metros de chorro. Donde el velocímetro; si está él, al lado. */
+.calle-llevas{position:absolute;z-index:12;left:max(16px,env(safe-area-inset-left));bottom:calc(218px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:3px;color:#16151c;pointer-events:none}
+.calle-llevas i{box-sizing:border-box;width:12px;height:16px;border:2px solid #16151c;border-radius:4px;background:rgba(255,255,255,.9)}
+.calle-llevas .calle-llevas-lata{background:linear-gradient(#16151c 35%,#fff 35%)}
+.calle-llevas .calle-llevas-cosa{background:#ffd23f}
+.calle-llevas b{margin-left:4px;padding:1px 5px;background:#ffd23f;border:2px solid #16151c;font-size:13px;white-space:nowrap}
+.calle-llevas:has(~.calle-velocimetro){margin-bottom:66px}
+.calle-escritorio .calle-llevas{top:108px;right:16px;bottom:auto;left:auto}
+.calle-escritorio .calle-llevas:has(~.calle-velocimetro){top:192px;margin:0}
+@media (max-width:839px){.calle-escritorio .calle-llevas{top:82px;right:12px}.calle-escritorio .calle-llevas:has(~.calle-velocimetro){top:146px}}
+@media (max-height:480px){.calle:not(.calle-escritorio) .calle-llevas{left:calc(max(16px,env(safe-area-inset-left)) + 132px);bottom:calc(98px + env(safe-area-inset-bottom))}}
+@media (orientation:portrait) and (max-width:599px){.calle-con-mandos .calle-llevas{bottom:calc(178px + env(safe-area-inset-bottom))}}
+.calle .calle-labor{max-width:200px}
+@media (orientation:portrait){.calle.calle-con-mandos .calle-pista.calle-labor{left:max(16px,env(safe-area-inset-left));right:auto;bottom:calc(210px + env(safe-area-inset-bottom));width:190px;margin:0}}
+.calle-labor i{display:block;box-sizing:border-box;height:14px;margin-top:6px;overflow:hidden;border:2px solid #16151c;border-radius:8px;background:rgba(255,255,255,.9)}
+.calle-labor i::after{content:"";display:block;height:100%;background:#ffd23f;transform:scaleX(var(--queda,0));transform-origin:left}
+
 /* Pintar en la pared y la patrulla */
 .calle-crear{position:absolute;left:12px;right:12px;bottom:calc(54px + env(safe-area-inset-bottom));margin:0 auto;width:fit-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;padding:10px;background:#fff;border:2px solid var(--tinta);box-shadow:3px 3px 0 var(--tinta)}
 .calle-crear .calle-paint-colores button,.calle-crear-boquillas button{width:42px;height:42px}

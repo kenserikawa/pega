@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { ANDAR, CORRER, crearJugador, type Jugador, type Orden, parado, pasoJugador, QUIETO } from '../calle/fisica.ts';
+import { ANDAR, conPeso, CORRER, crearJugador, type Jugador, type Orden, parado, pasoJugador, QUIETO } from '../calle/fisica.ts';
 import { alturaSuelo, crearMundo, libre, type Mundo } from '../calle/mundo.ts';
 import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
 
@@ -116,4 +116,12 @@ test('una orden puede llevar su propia velocidad', () => {
  let j = crearJugador(m, [30, 45], 0);
  for (let i = 0; i < 60; i++) j = pasoJugador(m, j, { dir: [1, 0], corre: true, saltar: false, velocidad: 4 }, 1 / 60);
  assert.ok(Math.abs(Math.hypot(...j.v) - 4) < 0.01, String(j.v));
+});
+
+test('con peso se va a una parte del paso que se llevaría, también agachado; sin él, la orden es la misma', () => {
+ const o: Orden = { dir: [1, 0], corre: true, saltar: true };
+ assert.equal(conPeso(o, 1), o);
+ assert.deepEqual(conPeso(o, 0.85), { ...o, velocidad: CORRER * 0.85 });
+ assert.equal(conPeso({ ...o, corre: false }, 0.85).velocidad, ANDAR * 0.85);
+ assert.equal(conPeso({ ...o, velocidad: 1 }, 0.85).velocidad, 0.85);
 });

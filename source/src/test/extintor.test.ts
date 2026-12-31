@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alcanza, type Aparato, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, queda } from '../calle/extintor.ts';
+import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, queda, recoger } from '../calle/extintor.ts';
 
 const aparato: Aparato = { estado: 'suelto', montado: false, metros: 0, en: [1, 2] };
 const con = (a: Partial<Aparato> = {}, resto: Partial<Llevas> = {}): Llevas => ({ ...NADA, ...resto, aparato: { estado: 'cargado', montado: false, metros: 0, en: null, ...a } });
@@ -112,4 +112,48 @@ test('paraPintar', () => {
 test('alcance a 8 m y no a 9', () => {
  assert.equal(alcanza(8), true);
  assert.equal(alcanza(9), false);
+});
+
+test('gastar no deja residuo: de 80 m, 400 gastos de 10 cm son 40 m justos, y ya cabe un bote', () => {
+ let l = con({ montado: true, metros: 80 }, { botes: 1 });
+ for (let i = 0; i < 400; i++) l = gastar(l, 100);
+ assert.equal(l.aparato?.metros, 40);
+ assert.equal(labor(l), 'recargar');
+ for (const metros of [80, 37.1234, 0.0001]) {
+  const seco = gastar(con({ montado: true, metros }), queda(con({ montado: true, metros })));
+  assert.equal(seco.aparato?.metros, 0);
+  assert.equal(paraPintar(seco), 'vacio');
+ }
+});
+
+test('si te cogen se pierden válvulas y botes, y el aparato se queda allí con lo que tenía', () => {
+ const l = con({ estado: 'equipado', montado: true, metros: 38 }, { valvulas: 1, botes: 2 });
+ assert.deepEqual(alDetenerte(l, [3, 4]), { valvulas: 0, botes: 0, aparato: { estado: 'suelto', montado: true, metros: 38, en: [3, 4] } });
+ assert.equal(l.botes, 2, 'no se toca');
+ const ya: Llevas = { valvulas: 1, botes: 0, aparato };
+ assert.deepEqual(alDetenerte(ya, [3, 4]), { valvulas: 0, botes: 0, aparato }, 'el que ya estaba en la calle no se mueve');
+ assert.equal(alDetenerte(NADA, [3, 4]), NADA);
+});
+
+test('el que se deja no se recoge hasta alejarse, y luego al pasar por encima', () => {
+ const l: Llevas = { ...NADA, aparato };
+ let r = recoger(l, [1, 2], false, true);
+ assert.deepEqual([r.l, r.lejos], [l, false], 'a los pies, recién dejado');
+ r = recoger(l, [2.9, 2], r.lejos, true);
+ assert.equal(r.lejos, false);
+ r = recoger(l, [1.5, 2], r.lejos, true);
+ assert.equal(r.l, l, 'volviendo sin haberse alejado');
+ r = recoger(l, [3, 2], r.lejos, true);
+ assert.deepEqual([r.l, r.lejos], [l, true], 'a los 2 m ya vale');
+ assert.equal(recoger(l, [1.5, 2], true, false).l, l, 'sin las manos libres, no');
+ assert.equal(recoger(l, [1.8, 2], true, true).l, l, 'a 0,8 m, no');
+ assert.deepEqual(recoger(l, [1.7, 2], true, true).l.aparato, { ...aparato, estado: 'cargado', en: null });
+ assert.equal(recoger(NADA, [1, 2], true, true).l, NADA);
+ const encima = con();
+ assert.equal(recoger(encima, [1, 2], true, true).l, encima, 'el que se lleva');
+});
+
+test('lo que lleva hecho la labor, de 0 a 1, y lo que le falta', () => {
+ assert.deepEqual(avance({ que: 'montar', t: 0 }), { hecho: 0, falta: 2.5 });
+ assert.deepEqual(avance({ que: 'recargar', t: 1 }), { hecho: 0.25, falta: 3 });
 });

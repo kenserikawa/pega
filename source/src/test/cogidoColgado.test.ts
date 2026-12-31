@@ -40,7 +40,7 @@ function montar(nivel: number) {
  assert.ok(typeof q !== 'string');
  const { sitio } = q, datos = new Map<string, string>(), almacen = { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => { datos.set(k, v); } } as unknown as Storage;
  const e = Object.assign(Object.create(Clase.prototype), {
-  zona: Z, mundoHecho: M, camara: { aspect: 1.6, position: { x: 0, y: 0, z: 0 } }, modoAhora: 'calle', abajo: false, bici: null, bicis: [], vigilantes: [], porteros: [], guardia: null, latas: 3, caida: 0, agachado: false,
+  zona: Z, mundoHecho: M, camara: { aspect: 1.6, position: { x: 0, y: 0, z: 0 } }, modoAhora: 'calle', abajo: false, bici: null, bicis: [], vigilantes: [], porteros: [], guardia: null, latas: 3, llevas: { valvulas: 0, botes: 0, aparato: null }, caida: 0, agachado: false,
   calleActual: { p: [...cuerpo.p], rumbo, cabeceo: 0 }, jugador: { ...crearJugador(M, cuerpo.p, rumbo), y: altoNivel(t, sitio.s, nivel) }, cuerda: { ...x, aparte: [0, 0, 0] },
   creacion: { sitio, entra: true, t: 1, puesto: puestoParaPintar(M, sitio, cuerpo.p, 4, cuerpo.y) }, brazo: { apuntar: NADA }, piezas: { enCurso: NADA }, estaban: new Map(), alPerder: NADA,
  });
@@ -172,4 +172,15 @@ test('Colgado, la vista baja con la altura y al soltarse o al cogerte vuelve a d
  e.soltarCuerda(null);
  for (let k = 0; k < 20; k++) e.girarCamara(0.1);
  assert.ok(Math.abs(e.calleActual.cabeceo - 0.1) < 1e-9, `${e.calleActual.cabeceo}`);
+});
+
+test('Cogido en lo alto con el extintor a cuestas: válvulas y botes se pierden, y el aparato queda en una acera donde se puede recoger', () => {
+ const { e } = montar(2), dichos: unknown[] = [];
+ Object.assign(e, { llevas: { valvulas: 1, botes: 1, aparato: { estado: 'cargado', montado: true, metros: 38, en: null } }, labor: { que: 'recargar', t: 1 }, lejosDelSuyo: true, alLlevas: (...x: unknown[]) => dichos.push(x) });
+ const desde = [...e.jugador.p] as Punto;
+ e.llevarASede(desde, desde);
+ const { valvulas, botes, aparato } = e.llevas;
+ assert.deepEqual([valvulas, botes, aparato.estado, aparato.montado, aparato.metros, e.labor, e.lejosDelSuyo], [0, 0, 'suelto', true, 38, null, false]);
+ assert.ok(libre(M, aparato.en) && Math.hypot(aparato.en[0] - desde[0], aparato.en[1] - desde[1]) < 40, String(aparato.en));
+ assert.deepEqual(dichos, [[e.llevas, null]]);
 });

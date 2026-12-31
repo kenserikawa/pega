@@ -139,6 +139,7 @@ function escena(nivel: number) {
  const avanzar = (_: number, j: { p: Punto }) => { const s = cola.shift() ?? []; if (s.includes('pillado')) { x.retomar({ vigilada: { p: j.p, cuenta: 45, radio: N[x.calor].vigilada }, espera: null }); x.calor = 0; } return s; };
  x.avanzar = avanzar as typeof x.avanzar;
  const e = Object.assign(Object.create(Clase.prototype), {
+  llevas: { valvulas: 0, botes: 0, aparato: null },
   zona: Z, mundoHecho: M, patrulla: x, calor: { version: 1, nivel, frio: 30 }, conMotos: null, calleActual: { p: PARED, rumbo: 0, cabeceo: 0 }, jugador: crearJugador(M, PARED, 0), cuerda: null, creacion: null, abajo: false, bici: null,
   latas: 3, castigado: false, ayuda: { rellena: true }, coche: null, motos: [], policias: [], secreta: null, vigilantes: [], porteros: [], guardia: null, caida: 0, alCalor: (c: { nivel: number }) => niveles.push(c.nivel),
   abrirsePaso: nada, llevarASede: (...q: unknown[]) => sede.push(q[3]),

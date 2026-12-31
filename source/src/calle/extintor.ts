@@ -2,7 +2,7 @@
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 
-const { extintor: E, latas: { caben: CABEN } } = AJUSTES;
+const { extintor: E, latas: { caben: CABEN }, latasCalle: { alcance: ALCANCE } } = AJUSTES;
 
 /** `suelto`: en la calle, en `en`; `cargado`: colgado, con las manos libres; `equipado`: en las dos manos. `montado`: ya tiene su válvula. `metros`: los de trazo que le quedan. */
 export type Estado = 'suelto' | 'cargado' | 'equipado';
@@ -24,6 +24,15 @@ const poner = (l: Llevas, a: Aparato, estado: Estado, en: Punto | null = null): 
 export const loLlevas = (l: Llevas): boolean => l.aparato !== null && l.aparato.estado !== 'suelto';
 export const cogerAparato = (l: Llevas, a: Aparato): Llevas => (loLlevas(l) ? l : poner(l, a, 'cargado'));
 export const dejar = (l: Llevas, p: Punto): Llevas => (loLlevas(l) ? poner(l, l.aparato!, 'suelto', p) : l);
+/** Te cogen o te matan en `p`: válvulas y botes se pierden, como las latas, y el aparato se queda allí. */
+export const alDetenerte = (l: Llevas, p: Punto): Llevas => (l === NADA ? l : { ...dejar(l, p), valvulas: 0, botes: 0 });
+/** Un fotograma en `p` con el tuyo en la calle: se recoge al pasar por encima, si `coge` y ya te habías alejado (`lejos`) desde que lo dejaste. */
+export const recoger = (l: Llevas, p: Punto, lejos: boolean, coge: boolean): { l: Llevas; lejos: boolean } => {
+ const a = l.aparato;
+ if (a?.estado !== 'suelto' || !a.en) return { l, lejos };
+ const d = Math.hypot(p[0] - a.en[0], p[1] - a.en[1]);
+ return lejos && coge && d <= ALCANCE ? { l: cogerAparato(l, a), lejos } : { l, lejos: lejos || d >= E.rearmar };
+};
 export const equipar = (l: Llevas): Llevas => (l.aparato?.estado === 'cargado' ? poner(l, l.aparato, 'equipado') : l);
 export const colgar = (l: Llevas): Llevas => (l.aparato?.estado === 'equipado' ? poner(l, l.aparato, 'cargado') : l);
 /** Lo que pesa: sin sprint y a `factor` del paso. */
@@ -40,11 +49,14 @@ export const labor = (l: Llevas): Labor['que'] | null => {
  if (!a.montado) return l.valvulas > 0 ? 'montar' : null;
  return l.botes > 0 && a.metros + E.bote <= E.bote * E.botes ? 'recargar' : null;
 };
+const dura = (x: Labor): number => (x.que === 'montar' ? E.montaje : E.recarga);
+/** Lo que lleva hecho, de 0 a 1, y los segundos que le faltan. */
+export const avance = (x: Labor): { hecho: number; falta: number } => ({ hecho: x.t / dura(x), falta: dura(x) - x.t });
 /** Un fotograma de la labor: moverse la pone a cero. */
 export const avanzarLabor = (x: Labor, dt: number, quieto: boolean): Labor | 'hecho' => {
  if (!quieto) return { ...x, t: 0 };
  const t = x.t + dt;
- return t >= (x.que === 'montar' ? E.montaje : E.recarga) ? 'hecho' : { ...x, t };
+ return t >= dura(x) ? 'hecho' : { ...x, t };
 };
 export const hacer = (l: Llevas, que: Labor['que']): Llevas => {
  if (labor(l) !== que) return l;
@@ -60,8 +72,9 @@ export const largo = (puntos: number[]): number => {
  for (let i = 2; i + 1 < puntos.length; i += 2) mm += Math.hypot(puntos[i] - puntos[i - 2], puntos[i + 1] - puntos[i - 1]);
  return mm;
 };
+/** Redondeado a la décima de milímetro: sumando trozos no queda un resto que impida cargar otro bote o que parezca pintura. */
 export const gastar = (l: Llevas, mm: number): Llevas =>
- l.aparato && l.aparato.metros > 0 && mm > 0 ? { ...l, aparato: { ...l.aparato, metros: Math.max(0, l.aparato.metros - mm / 1000) } } : l;
+ l.aparato && l.aparato.metros > 0 && mm > 0 ? { ...l, aparato: { ...l.aparato, metros: Math.max(0, Math.round((l.aparato.metros - mm / 1000) * 1e4) / 1e4) } } : l;
 /** Los mm de trazo que aún da. */
 export const queda = (l: Llevas): number => (l.aparato?.metros ?? 0) * 1000;
 export const alcanza = (y: number): boolean => y <= E.alcance;

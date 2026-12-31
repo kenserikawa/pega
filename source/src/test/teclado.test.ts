@@ -6,7 +6,7 @@ import { aZona, deZona } from '../calle/piezas.ts';
 import { accionDe, AEREA_DESDE_LA_CALLE, encendidas, nombreRaton, Pincel } from '../calle/teclado.ts';
 
 test('las teclas hacen lo que toca en cada momento, y nunca pisan las de andar y saltar', () => {
- assert.deepEqual(['e', 'f', 'Delete', 'r', '1'].map(k => accionDe(k, 'calle')), ['pegar', 'pintar', 'quitar', null, null]);
+ assert.deepEqual(['e', 'f', 'Delete', 'j', '1'].map(k => accionDe(k, 'calle')), ['pegar', 'pintar', 'quitar', null, null]);
  assert.deepEqual(['e', 'Enter', 'r', 't', 'Escape', 'f', 'm'].map(k => accionDe(k, 'apuntar')), ['pegar-aqui', 'pegar-aqui', 'firma', 'tamano', 'cancelar', null, null]);
  assert.deepEqual(['q', 'e', 'z', 'x', 'f', 'Escape', 'm'].map(k => accionDe(k, 'crear')), ['color-antes', 'color-despues', 'fino', 'grueso', 'cancelar', 'cancelar', null]);
  assert.deepEqual(['1', '8', '0', '9'].map(k => accionDe(k, 'crear')), [{ color: 0 }, { color: 7 }, null, null]);
@@ -81,4 +81,9 @@ test('la T: en la calle, el metro; apuntando, el tamaño', () => {
  assert.equal(accionDe('T', 'calle'), 'metro');
  assert.equal(accionDe('t', 'apuntar'), 'tamano');
  assert.equal(accionDe('t', 'crear'), null);
+});
+
+test('el extintor: en la calle, R lo monta o lo recarga y G lo deja; apuntando, la R sigue siendo la firma', () => {
+ assert.deepEqual((['calle', 'aire', 'apuntar', 'crear'] as const).map(m => accionDe('g', m)), ['soltar-extintor', null, null, null]);
+ assert.deepEqual((['calle', 'aire', 'apuntar', 'crear'] as const).map(m => accionDe('r', m)), ['extintor', null, 'firma', null]);
 });

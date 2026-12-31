@@ -16,6 +16,7 @@ import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { sitiosCarteles } from '../calle/rotulos.ts';
 import { fachadasACalle } from '../calle/trazos.ts';
 import { Patrulla } from '../calle/patrulla.ts';
+import { huecoParaLatas, NADA } from '../calle/extintor.ts';
 import { puertaDe, rellenarLatas, SEDES, sortearSede } from '../calle/sedes.ts';
 import { zonaReal } from './zonaReal.ts';
 
@@ -132,4 +133,14 @@ test('ayudando a otro no se rellenan, y ayudar no devuelve las que te han quitad
  assert.deepEqual(rellenarLatas(1, true, 'calma', ['escapas'], false, true), { latas: 1, castigado: false });
  assert.deepEqual(rellenarLatas(1, true, 'calma', [], false, false), { latas: 1, castigado: true });
  assert.deepEqual(rellenarLatas(1, false, 'calma', [], false, false), { latas: 3, castigado: false });
+});
+
+test('las latas se rellenan solo hasta donde dejan sitio las válvulas y los botes, y nunca quitan de las que hay', () => {
+ const con = (latas: number, valvulas: number, botes: number) => rellenarLatas(latas, false, 'calma', [], false, false, huecoParaLatas({ ...NADA, valvulas, botes })).latas;
+ assert.equal(con(0, 0, 0), 3);
+ assert.equal(con(0, 1, 1), 3, 'hueco para 3: no pasa de 3');
+ assert.equal(con(0, 0, 2), 2);
+ assert.equal(con(0, 1, 2), 1);
+ assert.equal(con(0, 0, 3), 0);
+ assert.equal(con(2, 0, 2), 2);
 });
