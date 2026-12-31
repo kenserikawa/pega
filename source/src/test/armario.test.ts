@@ -1,4 +1,4 @@
-// La ropa (la lista es Armario.tsx): lo ganado se pone; lo bloqueado se ve, con el candado y lo que falta, y tocarlo no cambia nada. Tiene su página en el cuaderno, con botón en las dos tapas. Y no se mueve, como el menú.
+// La ropa (la lista es Armario.tsx): lo ganado se pone; lo bloqueado se ve, con el candado y lo que falta, y tocarlo no cambia nada. Tiene su panel, que no es el cuaderno, con botón en las dos tapas y en los ajustes. Y no se mueve, como el menú.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -58,40 +58,41 @@ test('una skin de cada rareza, con su nombre; y lo que se lleva de antes sin hab
  assert.deepEqual(pedidos, ['']);
 });
 
-const libro = (pagina: string, cuenta: object | null, mas: object = {}) => L.pintar('Abierto', { estado: { paso: 'abierto', pagina }, enCalle: true, cuenta, porEnviar: 0, alPagina() {}, alCerrar() {}, alJugar() {}, sonido: { si: true, al() {} }, quieto: { si: false, sistema: false, al() {} },
- obra: { numero: 0, calles: ['A', 'B'], hechas: 0, racha: 4, record: 4, piezas: 6, alOtra() {} }, armario: { puesto: '100', ponerAspecto() {}, fallo: false }, ...mas });
+const PROPS = { estado: { paso: 'cerrado', pagina: 'dibujar', desde: 'tapa' }, tapa: true, enCalle: true, parado: true, online: false, cuenta: null as object | null, porEnviar: 0, alPagina() {}, alCerrar() {}, alJugar() {}, alAbrir() {}, alRopa() {}, sonido: { si: true, al() {} }, quieto: { si: false, sistema: false, al() {} },
+ obra: { numero: 0, calles: ['A', 'B'], hechas: 0, racha: 4, record: 4, piezas: 6, alOtra() {} }, armario: { puesto: '100', ponerAspecto() {}, fallo: false } };
+const libro = (mas: object = {}) => L.pintar('Libro', { ...PROPS, ...mas });
 const CUENTA = { hay: true, lista: true, dentro: true, id: 'i', perfil: { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 11, crew: 'zero' }, fallo: false, crews: async () => ({}), marcador: async () => [], entrar() {}, salir() {} };
 
-test('la ropa tiene su página en el cuaderno y se abre sin cuenta; en los ajustes solo queda el botón que lleva a ella', () => {
- const sin = libro('ropa', null);
- assert.match(sin, /<h2>Ropa<\/h2>/); assert.match(sin, /<section class="calle-armario"/);
+test('la ropa es un panel propio, en lugar de la tapa, y se abre sin cuenta; no es el cuaderno', () => {
+ const sin = libro({ ropa: true });
+ assert.match(sin, /<div class="calle-ropa-panel" role="dialog" aria-modal="true" aria-label="Ropa">/);
+ assert.match(sin, /<h2>Ropa<\/h2><button type="button" class="calle-boton">Volver<\/button>/);
+ assert.doesNotMatch(sin, /calle-paint-panel|calle-libro-cuerpo|role="tab"|calle-cuaderno/, 'ni el cuaderno ni sus pestañas');
+ assert.match(sin, /calle-libro-oculto/); assert.match(sin, /class="calle-libro-tapa[^"]*" inert/, 'la tapa se quita de en medio');
  assert.doesNotMatch(sin, /[Aa]rmario</, 'no se llama armario en ningún sitio que se lea');
- assert.match(sin, /role="tab" aria-selected="true">Ropa</);
  assert.match(sin, /aria-pressed="true"><b>Gorra<\/b>/);
  assert.match(sin, /<b>Gorro de lana<\/b><small><i>biter<\/i><\/small>/, 'con seis piezas, las de cinco');
  assert.match(sin, /<b>Cono de obra<\/b><small><i>clean<\/i><svg[^>]*>.*?<\/svg><span>Racha 4 de 5<\/span>/);
  assert.doesNotMatch(sin, /role="alert"|calle-ropa-retrato/, 'sin retrato que enseñar, no hay hueco');
- const con = libro('ropa', CUENTA, { armario: { puesto: '100', ponerAspecto() {}, fallo: true, retrato: () => null } });
+ const con = libro({ ropa: true, cuenta: CUENTA, armario: { puesto: '100', ponerAspecto() {}, fallo: true, retrato: () => null } });
  assert.match(con, /<b>Chistera<\/b><small><i>fresh<\/i><\/small>/, 'vale el récord de la cuenta, que es mayor');
  assert.match(con, /role="alert">No se ha podido guardar en tu cuenta/);
- assert.match(con, /<div class="calle-ropa"><div class="calle-ropa-retrato" role="img" aria-label="Tu muñeco, con lo que lleva puesto"><\/div><section class="calle-armario"/);
- assert.doesNotMatch(con, /calle-menu-cuenta/, 'la cuenta no está en esta página');
- const ajustes = libro('ajustes', CUENTA);
- assert.match(ajustes, /<button class="calle-boton" type="button">Ropa<\/button>/); assert.doesNotMatch(ajustes, /calle-armario/); assert.match(ajustes, /calle-menu-cuenta/);
+ assert.match(con, /aria-label="Ropa"><div class="calle-ropa-retrato" role="img" aria-label="Tu muñeco, con lo que lleva puesto"><\/div><div class="calle-ropa-lista">/);
+ assert.doesNotMatch(libro(), /calle-ropa-panel/); assert.doesNotMatch(libro({ ropa: true, tapa: false }), /calle-ropa-panel/, 'solo con el menú o la pausa delante');
  assert.equal(L.obrasCerradas({ numero: 2, calles: ['A'], hechas: 1 }), 3); assert.equal(L.obrasCerradas({ numero: 2, calles: [], hechas: 0 }), 2);
 });
 
-test('«Ropa» está en la tapa del principio y en la de la pausa; sobre la maqueta el cuaderno se abre solo por ella, y sin pestañas', async () => {
- const { porDonde, seAbre, PAGINAS } = await import('../calle/libro.ts');
+test('«Ropa» está en la tapa del principio, en la de la pausa y en los ajustes; el cuaderno no tiene página de ropa ni se abre sin jugar', async () => {
+ const { PAGINAS, porDonde } = await import('../calle/libro.ts');
  const tapa = (mas: object) => L.pintar('Tapa', { enCalle: false, parado: false, cuenta: null, online: false, porEnviar: 0, alJugar() {}, ...mas });
  assert.match(tapa({ alRopa() {} }), />Jugar<\/button><button class="calle-boton" type="button">Ropa<\/button>/);
- assert.doesNotMatch(tapa({ alRopa() {} }), />Cuaderno<|>Obra<|>Ajustes<|calle-libro-abrible/, 'en el menú del principio, lo demás del cuaderno sigue sin abrirse');
+ assert.doesNotMatch(tapa({ alRopa() {} }), />Cuaderno<|>Obra<|>Ajustes<|calle-libro-abrible/, 'en el menú del principio el cuaderno no se abre');
  assert.doesNotMatch(tapa({}), />Ropa</);
  assert.match(tapa({ enCalle: true, alAbrir() {}, alRopa() {} }), />Obra<\/button><button class="calle-boton" type="button">Ropa<\/button><button class="calle-boton" type="button">Ajustes</);
- assert.equal(porDonde('ropa'), 'ropa'); assert.deepEqual(PAGINAS, ['obra', 'ropa', 'ajustes']);
- for (const m of ['cuaderno', 'cuenta', 'obra', 'ropa'] as const) { assert.equal(seAbre(m, true), true); assert.equal(seAbre(m, false), m === 'ropa', m); }
- const inicio = libro('ropa', null, { enCalle: false });
- assert.doesNotMatch(inicio, /role="tab"/); assert.match(inicio, /aria-label="La ropa"/); assert.match(inicio, /<h2>Ropa<\/h2>/); assert.match(inicio, />Cerrar</);
+ assert.deepEqual(PAGINAS, ['obra', 'ajustes']); void porDonde;
+ const ajustes = libro({ estado: { paso: 'abierto', pagina: 'ajustes', desde: 'tapa' }, cuenta: CUENTA });
+ assert.match(ajustes, /<button class="calle-boton" type="button">Ropa<\/button>/); assert.doesNotMatch(ajustes, /calle-armario|calle-ropa-panel/); assert.match(ajustes, /calle-menu-cuenta/);
+ assert.doesNotMatch(libro({ estado: { paso: 'abierto', pagina: 'ajustes', desde: 'juego' }, tapa: false }), />Ropa</, 'sin la pausa detrás, no');
 });
 
 test('abierto desde la pausa, la tapa escondida no tapa el cuaderno: ni lo tiñe ni se queda con los toques', () => {

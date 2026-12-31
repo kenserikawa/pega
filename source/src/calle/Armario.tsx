@@ -1,4 +1,4 @@
-// La ropa, en su página del cuaderno (Libro.tsx): lo que se puede poner el muñeco, parte por parte, y su retrato al lado. Se abre sin cuenta: las skins
+// La ropa, en su panel (Ropa, en Libro.tsx; no es el cuaderno): lo que se puede poner el muñeco, parte por parte, y su retrato al lado. Se abre sin cuenta: las skins
 // se ganan jugando (skins.ts), y lo bloqueado se ve, con lo que le falta. La lista no tiene estado propio: lo puesto y lo hecho se lo dan, y solo avisa del cambio.
 import React, { useEffect, useRef } from 'react';
 import { escribirAspecto, leerAspecto, SIN_ASPECTO } from '../comun/aspecto.ts';

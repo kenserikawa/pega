@@ -33,7 +33,7 @@ import { LeccionRejas, ObraEnCalle } from './Obra.tsx';
 import { conParedAMano, distanciaPintar, type NoPintar, posterAMano } from './zonas.ts';
 import type { VistaHoja } from './bloc.ts';
 import { Libro, obrasCerradas } from './Libro.tsx';
-import { abrir, acabar, cerrar as cerrarLibro, CERRADO, controlesQuietos, estaAbierto, guardarQuieto, leerQuieto, type Motivo, mundoParado, type Pagina, pasarA, porDonde, seAbre } from './libro.ts';
+import { abrir, acabar, cerrar as cerrarLibro, CERRADO, controlesQuietos, estaAbierto, guardarQuieto, leerQuieto, type Motivo, mundoParado, type Pagina, pasarA, porDonde } from './libro.ts';
 import { loPideElSistema, ponerQuieto, sinMovimiento } from './movimiento.ts';
 import { conCrew, CREW, hojaParaPintar, usables } from './cuaderno.ts';
 import { avisoCalle, marcaDeFirma, textoGanada, textoQueda } from './firmaCrew.ts';
@@ -658,6 +658,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  aspectoActual.current = aspecto;
  useEffect(() => { if (estado.tipo === 'lista') escena.current?.ponerAspecto(aspecto); }, [aspecto, estado.tipo]);
  const retratoDeAhora = useCallback(() => escena.current?.retrato ?? null, []);
+ /** La ropa, a la vista en lugar de la tapa: solo con el menú o la pausa delante. */
+ const [ropa, setRopa] = useState(false);
+ useEffect(() => { if (!menu) setRopa(false); }, [menu]);
  const ponerAspecto = (texto: string) => {
   setPuestoAqui(texto); guardarPuesto(almacenLocal(), clavePuesto, texto);
   escena.current?.ponerAspecto(texto); // el muñeco se viste en el sitio
@@ -1224,7 +1227,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Abre el cuaderno o el panel, solo jugando: en el menú inicial no hay. Donde no se puede dibujar no se abre, y se dice por qué. Al cerrarlo se vuelve a la tapa si estaba puesta; si no, al juego. */
  const abrirLibro = (motivo: Motivo) => {
   const e = escena.current;
-  if (!e || !seAbre(motivo, modo === 'calle') || e.volando || e.pegando || fase !== 'nada') return;
+  if (!e || modo !== 'calle' || e.volando || e.pegando || fase !== 'nada') return;
   const pagina = porDonde(motivo), dibuja = pagina === 'dibujar', no = dibuja ? noDibujar() : null;
   if (no !== null) { if (no) setNota(no); return; }
   if (!menu) mirabaConRaton.current = motivo !== 'obra' && capturado;
@@ -1247,6 +1250,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (controles.current) controles.current.pausado = false;
   if (mirabaConRaton.current) controles.current?.recapturar();
  };
+ /** Desde la tapa o desde los ajustes del cuaderno, que se cierra: la ropa no es una de sus páginas. */
+ const alRopa = (si: boolean) => { if (si && estaAbierto(libro)) cerrarCuaderno(null); setRopa(si && menu); };
  /** Jugar desde la tapa, o desde dentro al acabar de elegir crew. */
  const alJugar = (online: boolean | null) => { if (preso) { setFicha({ fundido: false }); return; } if (estaAbierto(libro)) cerrarCuaderno(null); jugar(online); };
  const cerrarMapa = () => { setFase('nada'); if (controles.current) controles.current.pausado = false; if (mirabaConRaton.current) controles.current?.recapturar(); };
@@ -1361,7 +1366,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas}
    alJugar={alJugar} alAbrir={modo === 'calle' ? abrirLibro : undefined} alPagina={alPagina} alCerrar={cerrarCuaderno} alMapa={modo === 'calle' && AJUSTES.libro.mapaDesdeLaPausa ? volverAlMapa : undefined}
    cuaderno={{ cuaderno, crew: crew?.siglas ?? null, alCambiar: dibujar, vista: vistaHoja, alHoja: (d, x, dir) => { if (dir) sonidos.current?.sonar('hoja', 1, ++hojasPasadas.current); escena.current?.ponerHoja(d, x, dir); } }}
-   armario={{ puesto: aspecto, ponerAspecto, fallo: armarioFallo, retrato: retratoDeAhora }} alRopa={() => abrirLibro('ropa')}
+   armario={{ puesto: aspecto, ponerAspecto, fallo: armarioFallo, retrato: retratoDeAhora }} ropa={ropa} alRopa={alRopa}
    obra={{ numero: obra.numero, calles: callesObra, hechas: obra.hechas.length, racha: racha.cuenta, record: racha.record, piezas: racha.contadas.length, alOtra: () => ponerObra(otraObra(obraActual.current)) }}
    sonido={{ si: !silencio, al: alSilencio }} quieto={{ si: quieto, sistema: loPideElSistema(), sinGuardar, al: alQuieto }} />}
   {enCalle && fase === 'nada' && !menu && tocaCalle && !alerta && !testigo && escena.current && zona && <ObraEnCalle escena={escena.current} calles={zona.calles} calle={tocaCalle} hechas={obra.hechas.length} total={callesObra.length} racha={racha.cuenta} />}

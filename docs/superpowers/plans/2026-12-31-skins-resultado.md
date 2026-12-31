@@ -12,14 +12,14 @@ Ken pegó el encargo sin contestarlas, así que van **con el voto que traía cad
 4. **Se abre sin cuenta y sin `pago`.**
 5. **Aviso al desbloquear**, con el nombre de lo nuevo.
 
-Después de verlo, Ken pidió otra cosa para la interfaz (31-12): **no va en un «armario» dentro de los ajustes, sino en la Home y en opciones.** Elegido por él entre tres: un botón «Ropa» que abre su página, y con el retrato al lado.
+Después de verlo, Ken corrigió la interfaz dos veces (31-12). Primero: **no va en un «armario» dentro de los ajustes, sino en la Home y en opciones.** Y luego, al verlo como página del cuaderno: **el cuaderno no es parte del menú para editar al personaje; no se abre en el menú, se enseña de otra forma.** Así que la ropa es un panel propio.
 
 ## Qué hace
 
 - **24 skins en siete partes**: gorro (7), mochila (3), extra (3), torso (3), piernas (3), cadena (3) y macuto (2). El catálogo, con nombre y rareza, en `comun/skins.ts`, sin Three.
 - **Se ganan jugando y no se guarda nada nuevo.** `calle/skins.ts` saca lo hecho de lo que ya había: `racha.contadas.length`, el mayor de `racha.record` y `perfil.record`, y las obras cerradas. Cero columnas, cero mensajes.
-- **«Ropa»**: un botón en la tapa del menú del principio y en la de la pausa, y otro en «Ajustes». Abre una página propia del cuaderno (`calle/Armario.tsx`, dentro de `Libro.tsx`): a la izquierda, el retrato del expediente con lo puesto, que se rehace al tocar algo y se queda a la vista al bajar; a la derecha, una fila de botones por parte, cada skin con su rareza. Lo bloqueado se ve a rayas, con el candado y «Racha 4 de 10»; tocarlo no cambia nada. Sin animaciones. La palabra «armario» ya no sale en pantalla (el fichero y las clases de CSS sí se llaman así).
-- **Desde el menú del principio el cuaderno se abre solo por la ropa**, y sin pestañas: la obra, dibujar y los ajustes siguen siendo de la partida (`seAbre`, en `libro.ts`). Es la única excepción a «el cuaderno solo se abre jugando».
+- **«Ropa»**: un botón en la tapa del menú del principio y en la de la pausa, y otro en «Ajustes». Abre un panel propio (`Ropa`, en `Libro.tsx`; la lista es `calle/Armario.tsx`) que sale en lugar de la tapa: a la izquierda, suelto y grande, el retrato del expediente con lo puesto, que se rehace al tocar algo; a la derecha, una fila de botones por parte, cada skin con su rareza. Lo bloqueado se ve a rayas, con el candado y «Racha 4 de 10»; tocarlo no cambia nada. «Volver» o Esc devuelven a la tapa. Sin animaciones. La palabra «armario» ya no sale en pantalla (el fichero y las clases de CSS sí se llaman así).
+- **No es el cuaderno**: no tiene página ni pestaña en él, y `libro.ts` queda como en `main`; el cuaderno sigue abriéndose solo jugando. El botón de «Ajustes» cierra el cuaderno y saca el panel sobre la pausa.
 - **Lo puesto** va en `estrato.v2:<ruta>:puesto`. Con cuenta y `pago`, además, a `perfiles.aspecto`, como antes; sin `pago` no se manda. El muñeco se viste en el sitio, al tocar el botón. Si la cuenta no lo guarda, se dice y el muñeco vuelve a lo que la cuenta sí tiene.
 - **El aviso**: al terminar una pieza se compara lo hecho antes y después y, si cruza un escalón, sale «Ropa nueva: Gorra, Banderín y 5 más.». Si esa pieza además avanza la obra, va detrás del aviso de la obra, en la misma nota.
 - **La ropa no son triángulos.** `torso` y `piernas` son colores sobre la malla de todos (`colorDeAtuendo`), una malla por par, cacheada en `Figuras.ropa`. La piel sigue blanca. Lo que cuelga sí son piezas: la capucha caída, los cordones y el bolsillo de la sudadera; la cremallera y el cuello del chándal; las solapas y los botones de la pana; y los cuatro corazones de los calzones, dos en cada muslo (el pantalón es corto, coral, y los corazones son geometría, no textura). Vaqueros y chándal de abajo son solo color.
@@ -64,8 +64,8 @@ Nuevas: `skins.test.ts`, `aspecto.test.ts`, `atuendo.test.ts` y `armario.test.ts
 
 En `capturas-skins/`, a 1280 × 800 (`escritorio-`) y 390 × 844 (`movil-`), con Chrome sin ventana:
 
-- `0-home`: el menú del principio, con «Ropa» en la tapa. `0b-home-ropa`: su página abierta sobre la maqueta, con el retrato.
-- `1a-pausa`: la tapa de la pausa, con «Ropa» entre «Obra» y «Ajustes». `1-ropa` y `2-ropa-sigue`: la página, con racha de 6: lo de `toy`, `biter` y `clean` ganado y lo de `fresh` y `king` bloqueado, con lo que falta. Hay una skin de cada rareza a la vista. `2b-ajustes`: el botón «Ropa» en los ajustes.
+- `0-home`: el menú del principio, con «Ropa» en la tapa. `0b-home-ropa`: el panel sobre la maqueta, con el retrato.
+- `1a-pausa`: la tapa de la pausa, con «Ropa» entre «Obra» y «Ajustes». `1-ropa` y `2-ropa-sigue`: el panel, con racha de 6: lo de `toy`, `biter` y `clean` ganado y lo de `fresh` y `king` bloqueado, con lo que falta. Hay una skin de cada rareza a la vista. `2b-ajustes`: el botón «Ropa» en los ajustes.
 - `3-calle-sudadera-calzones`: el muñeco en San Bernardo, de frente.
 - `4-expediente-cadena-pasamontanas`: el retrato, con la cadena de oro.
 - `5-macuto-bolsillos`: de cerca, desde atrás.
@@ -74,7 +74,7 @@ En las capturas el muñeco vestido se lee en la calle: la piel blanca y el conto
 
 ## Sin probar
 
-- **Con cuenta y `pago`**: no se puede sin servidor y clave. Lo cubren las pruebas (la página avisa, la vista decide si manda) y no tiene captura.
+- **Con cuenta y `pago`**: no se puede sin servidor y clave. Lo cubren las pruebas (el panel avisa, la vista decide si manda) y no tiene captura.
 - **Un móvil de verdad** y los fps con varios jugadores vestidos.
 - **Cómo se ven vestidos los demás** en el online: es el mismo `Puesto` que el retrato, pero no lo he visto.
 - **Las skins una a una**: he mirado en la calle la gorra, el gorro de lana, el pañuelo, el pasamontañas, las gafas, el banderín, las tres de arriba, las tres de abajo, las tres cadenas y los dos macutos. Retoqué tres al verlas: la raja del pasamontañas (sobresalía como unas gafas), el pañuelo (se cortaba por detrás) y las solapas de la pana (salían en Λ). Las once de antes no las he tocado ni vuelto a mirar todas.
