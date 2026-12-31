@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { leerGraffiti } from '../calle/graffiti.ts';
 import { piezasDe } from '../comun/cuadros.ts';
+import { largo } from '../calle/extintor.ts';
 import { rociar } from '../calle/spray.ts';
-import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
+import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, marcasDeTrazo, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
 
 const firma = 'f' + 'A'.repeat(43);
 const poster: MarcaPoster = { tipo: 'poster', id: idMarca('p'), firma, edificio: 'e1', tramo: 0, s: 2, y: 1.5, giro: 0 };
@@ -237,4 +238,17 @@ test('un trazo de chorro no pasa de 4,5 m; los de lata siguen con sus 60', () =>
  assert.notEqual(de(4500, 240), null);
  assert.equal(de(4600, 240), null);
  assert.notEqual(de(4600, 110), null);
+});
+
+test('un chorro de 10 m sale en marcas de 3 m o menos, todas válidas, que juntas son el mismo', () => {
+ const sitio = { edificio: 'e1', tramo: 0, s: 5, y: 8, ancho: 6, alto: 6 };
+ const seguido = Array.from({ length: 101 }, (_, i) => [i <= 50 ? -2500 + i * 100 : 2500 - (i - 50) * 100, i <= 50 ? 0 : 500]).flat(), aSaltos = [-2500, 0, 2500, 0, -2500, 0];
+ for (const puntos of [seguido, aSaltos]) {
+  const m = marcasDeTrazo(idMarca('g'), sitio, { color: '#ff00aa', grosor: 240, puntos });
+  assert.ok(m.length >= 4 && m.every(x => largo(x.puntos) <= 3000 && leerMarca(x)), String(m.map(x => largo(x.puntos))));
+  assert.ok(Math.abs(m.reduce((s, x) => s + largo(x.puntos), 0) - largo(puntos)) < 5);
+  m.slice(1).forEach((x, i) => assert.deepEqual(x.puntos.slice(0, 2), m[i].puntos.slice(-2)));
+ }
+ // El mismo recorrido con la lata sigue siendo uno.
+ assert.equal(marcasDeTrazo(idMarca('g'), sitio, { color: '#ff00aa', grosor: 110, puntos: seguido }).length, 1);
 });

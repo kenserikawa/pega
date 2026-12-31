@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger } from '../calle/extintor.ts';
+import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cogerAparato, colgar, chorrear, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger } from '../calle/extintor.ts';
 
 const aparato: Aparato = { estado: 'suelto', montado: false, metros: 0, en: [1, 2] };
 const con = (a: Partial<Aparato> = {}, resto: Partial<Llevas> = {}): Llevas => ({ ...NADA, ...resto, aparato: { estado: 'cargado', montado: false, metros: 0, en: null, ...a } });
@@ -164,3 +164,41 @@ test('uno de la calle solo se coge si no se pierde nada: sin aparato, o con el t
  for (const metros of [0, 80]) assert.equal(puedeCogerOtro({ ...NADA, aparato: { ...aparato, montado: true, metros } }), false, `montado, ${metros} m`);
  for (const estado of ['cargado', 'equipado'] as const) assert.equal(puedeCogerOtro(con({ estado })), false, estado);
 });
+
+test('con el tuyo recién dejado y sin montar, el de la calle de al lado no se coge hasta alejarse', () => {
+ assert.equal(puedeCogerOtro({ ...NADA, aparato }, false), false);
+ assert.equal(puedeCogerOtro({ ...NADA, aparato }, true), true);
+ assert.equal(puedeCogerOtro(NADA, false), true, 'sin ninguno dejado, da igual');
+});
+
+/** Pinta por esos puntos con `m` metros en el extintor. Devuelve los trozos, lo que queda y si se ha acabado. */
+const chorro = (m: number, ...ps: [number, number][]) => {
+ let l = con({ montado: true, metros: m }), llevado = 0, trozo: number[] = [...ps[0]], acaba = false;
+ const trozos = [trozo];
+ for (const a of ps.slice(1)) {
+  const r = chorrear(trozo.slice(-2) as [number, number], a, llevado, queda(l));
+  for (const x of r.puntos) {
+   trozo.push(...x.p); l = gastar(l, x.mm); llevado += x.mm;
+   if (x.corta) { trozos.push(trozo = [...x.p]); llevado = 0; }
+  }
+  if ((acaba = r.acaba)) break;
+ }
+ return { trozos, queda: queda(l), acaba };
+};
+test('el chorro se corta antes de los 3 m, aunque el puntero salte de punta a punta, y el siguiente trozo repite el punto', () => {
+ const { trozos, queda: q, acaba } = chorro(80, [-2900, 0], [2900, 0], [2900, 2900], [-2900, 2900]);
+ assert.ok(trozos.length >= 5 && trozos.every(t => largo(t) <= 3000 && t.length >= 4), String(trozos.map(largo)));
+ assert.ok(Math.abs(trozos.reduce((s, t) => s + largo(t), 0) - 14500) < 1e-6);
+ trozos.slice(1).forEach((t, i) => assert.deepEqual(t.slice(0, 2), trozos[i].slice(-2)));
+ assert.deepEqual([q, acaba], [65500, false]);
+});
+test('un bote son 40 m justos: el último tramo se queda donde se acaba la pintura', () => {
+ const ps: [number, number][] = [[-2500, 0]];
+ for (let i = 1; i < 20; i++) ps.push([i % 2 ? 2500 : -2500, 0]);
+ const r = chorro(40, ...ps);
+ assert.deepEqual([r.queda, r.acaba], [0, true]);
+ assert.ok(Math.abs(r.trozos.reduce((s, t) => s + largo(t), 0) - 40000) < 1);
+ const corto = chorro(1, [0, 0], [3000, 0]);
+ assert.deepEqual([corto.trozos, corto.queda, corto.acaba], [[[0, 0, 1000, 0]], 0, true]);
+});
+test('sin moverse el puntero no gasta ni añade nada', () => assert.deepEqual(chorrear([5, 5], [5, 5], 0, 1000), { puntos: [], acaba: false }));

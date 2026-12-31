@@ -5,8 +5,8 @@ import { esAlta, seSolapanEnAlto, medidas, type Pieza } from './graffiti.ts';
 import { alcanza } from './extintor.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, clave, cruzaValla, estorbo, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
-import { ALCANCE, aLaVistaSinEscaleras, altoDePared, enMundo, franjasDe, MARGEN, type Medidas, type Sitio, sitioTocado, susTramos, type Tramo } from './pared.ts';
-import { puntoDe, type SitioObjeto } from './superficies.ts';
+import { ALCANCE, aLaVistaSinEscaleras, altoDePared, enMundo, franjasDe, MARGEN, type Medidas, pieDe, type Sitio, sitioTocado, susTramos, type Tramo } from './pared.ts';
+import { puntoDe, type Rayo, type SitioObjeto } from './superficies.ts';
 import { esMuro } from './soportes.ts';
 import type { Tam } from './tamano.ts';
 import { buscarAndando } from './patrulla.ts';
@@ -227,6 +227,19 @@ export function zonaParaExtintor(m: Mundo, desde: Punto, piezas: Pieza[], impact
  return motivo;
 }
 
+/**
+ * A qué altura sobre la acera daría el chorro: donde corta la mirada de la cámara (`ojo`) el plano de la pared que se tiene a mano. Si mira
+ * más abajo que la zona, o no la mira, al pie de ella.
+ */
+export function impactoDe(m: Mundo, desde: Punto, { origen: o, dir: d }: Rayo, rumbo?: number): number {
+ const { abajo } = AJUSTES.zona, x = aMano(m, desde, rumbo).next().value as Toque | undefined;
+ if (!x) return abajo;
+ const { a, b, normal: n, largo } = x.t, va = -(d[0] * n[0] + d[2] * n[1]), k = ((o[0] - a[0]) * n[0] + (o[2] - a[1]) * n[1]) / va;
+ if (va <= 1e-6 || k <= 0) return abajo;
+ const s = ((o[0] + d[0] * k - a[0]) * (b[0] - a[0]) + (o[2] + d[2] * k - a[1]) * (b[1] - a[1])) / largo;
+ return Math.max(abajo, o[1] + d[1] * k - pieDe(x.t, Math.max(0, Math.min(largo, s))));
+}
+
 /** Dónde se proyectaría un boceto: 2 × 1,5 m justos, porque va a su tamaño. `aMedias`: las piezas empezadas; si pisaría una, se retoma. Lo demás que haya en la pared se queda debajo. */
 export const zonaParaBoceto = (m: Mundo, desde: Punto, aMedias: Pieza[], pide?: (zona: Medidas) => number, rumbo?: number, nivel = 0) => zonaParaPintar(m, desde, aMedias, pide, rumbo, true, nivel);
 
@@ -303,6 +316,53 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia
  }
  const c = en(0, sitioCamara(m, sitio, distancia) ?? Math.min(FRENTE, distancia));
  return { camara: [c[0], centro[1], c[1]], mira, rumbo, pies };
+}
+
+// ---------- el encuadre del extintor ----------
+// Su pieza no cabe en la pantalla: la cámara se queda al pie de la pared, a la altura de los ojos, y mira a un trozo que se mueve por ella.
+
+const OJOS = 1.6; // m sobre la acera
+/** Adónde mira: `u`, metros a la derecha del centro de la pieza, y `v`, a qué altura sobre la acera. */
+export type Vista = { u: number; v: number };
+
+/** Lo que se encuadra de una zona. */
+export const encuadreDe = (zona: Medidas): Medidas => ({ ancho: Math.min(zona.ancho, AJUSTES.extintor.encuadre.ancho), alto: Math.min(zona.alto, AJUSTES.extintor.encuadre.alto) });
+/** La altura del encuadre tras subir `dy` metros, sin salirse de la pieza. */
+export function subirEncuadre(v: number, sitio: Sitio, dy: number): number {
+ const mide = medidas(sitio), sobra = (mide.alto - encuadreDe(mide).alto) / 2;
+ return Math.max(sitio.y - sobra, Math.min(sitio.y + sobra, v + dy));
+}
+/** Lo mismo a los lados: en vertical, en el móvil, una pieza ancha tampoco cabe. */
+export function correrEncuadre(u: number, sitio: Sitio, dx: number): number {
+ const mide = medidas(sitio), sobra = (mide.ancho - encuadreDe(mide).ancho) / 2;
+ return Math.max(-sobra, Math.min(sobra, u + dx));
+}
+/** Metros a la derecha del centro de la zona, mirando la pared de frente. */
+function aLaDerecha(sitio: Sitio, p: Punto): number {
+ const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
+ return (p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0];
+}
+/** Empieza donde da el chorro y delante de quien pinta. */
+export const vistaInicial = (sitio: Sitio, desde: Punto, impacto: number): Vista => ({ u: correrEncuadre(aLaDerecha(sitio, desde), sitio, 0), v: subirEncuadre(impacto, sitio, 0) });
+/** Hacia dónde se corre el encuadre con el puntero en (`x`, `y`) de la pantalla, de 0 a 1 desde arriba a la izquierda: [a la derecha, arriba]. */
+export function enElBorde(x: number, y: number): [number, number] {
+ const { borde } = AJUSTES.extintor, lado = (v: number) => (v < borde ? -1 : v > 1 - borde ? 1 : 0);
+ return [lado(x), 0 - lado(y)];
+}
+
+const mirando = (sitio: Sitio, { u, v }: Vista): [number, number, number] => {
+ const { centro: c, normal: n } = enMundo(sitio.tramo, sitio.s, v, 0);
+ return [c[0] + n[1] * u, c[1], c[2] - n[0] * u];
+};
+/** Desde dónde se pinta con el extintor: como con la lata ante una zona del tamaño del encuadre y a la altura de los ojos, pero mirando a `vista`. */
+export function puestoConChorro(m: Mundo, sitio: Sitio, desde: Punto, distancia: number, vista: Vista): Puesto {
+ const { a, b, largo } = sitio.tramo, p = mirando(sitio, vista), s = ((p[0] - a[0]) * (b[0] - a[0]) + (p[2] - a[1]) * (b[1] - a[1])) / largo;
+ return { ...puestoParaPintar(m, { tramo: sitio.tramo, s, y: OJOS, ...encuadreDe(medidas(sitio)) }, desde, distancia), mira: p };
+}
+/** El mismo puesto al pasar de una vista a otra: arriba y abajo solo se mira; a los lados la cámara va con el encuadre mientras quepa. */
+export function llevarEncuadre(m: Mundo, sitio: Sitio, puesto: Puesto, de: Vista, a: Vista): Puesto {
+ const n = sitio.tramo.normal, du = a.u - de.u, [x, y, z] = puesto.camara, c: [number, number, number] = [x + n[1] * du, y, z - n[0] * du];
+ return { ...puesto, camara: du && cabeCamara(m, [c[0], c[2]], y, 0.2) ? c : puesto.camara, mira: mirando(sitio, a) };
 }
 
 const ROZA = 0.5; // m: con la cámara pegada a una reja, los barrotes también se le meten delante

@@ -217,6 +217,16 @@ test('con el tuyo suelto y sin montar sí se coge otro de la calle', () => {
  assert.deepEqual([e.llevas.aparato.estado, extintores.visibles.length], ['cargado', 0]);
 });
 
+test('dejar el tuyo sin montar junto a uno de la calle: no se coge ese hasta alejarse 2 m y volver', () => {
+ const { e, p, extintores } = sobreUnExtintor({ estado: 'cargado', montado: false, metros: 0, en: null });
+ assert.equal(e.dejarExtintor(), true);
+ for (let k = 0; k < 3; k++) e.avanzarCosas(0.1, true, () => false);
+ assert.deepEqual([e.llevas.aparato.estado, extintores.visibles.length], ['suelto', 1]);
+ e.jugador = { ...e.jugador, p: [p[0] + 3, p[1]] }; e.avanzarCosas(0.1, true, () => false);
+ e.jugador = { ...e.jugador, p }; e.avanzarCosas(0.1, true, () => false);
+ assert.equal(e.llevas.aparato.estado, 'cargado');
+});
+
 test('R monta, otra vez R lo cancela, y ni agachado, ni en alto, ni perseguido se empieza; G solo donde se puede dejar', () => {
  const { e, p } = sobreUnExtintor({ estado: 'cargado', montado: false, metros: 0, en: null }), dichos: unknown[] = [];
  e.llevas = { ...e.llevas, valvulas: 1 };

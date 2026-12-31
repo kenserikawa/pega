@@ -23,8 +23,8 @@ export const coger = (latas: number, l: Llevas, que: 'valvula' | 'bote'): Llevas
 const poner = (l: Llevas, a: Aparato, estado: Estado, en: Punto | null = null): Llevas => ({ ...l, aparato: { ...a, estado, en } });
 export const loLlevas = (l: Llevas): boolean => l.aparato !== null && l.aparato.estado !== 'suelto';
 export const cogerAparato = (l: Llevas, a: Aparato): Llevas => (loLlevas(l) ? l : poner(l, a, 'cargado'));
-/** Uno vacío de la calle solo se coge si no se pierde nada: sin aparato, o con el tuyo en el suelo y también sin montar. */
-export const puedeCogerOtro = ({ aparato: a }: Llevas): boolean => !a || (a.estado === 'suelto' && !a.montado);
+/** Uno vacío de la calle solo se coge si no se pierde nada: sin aparato, o con el tuyo en el suelo, también sin montar, y ya `lejos` de donde lo dejaste (si no, al soltarlo se cogería el de al lado). */
+export const puedeCogerOtro = ({ aparato: a }: Llevas, lejos = true): boolean => !a || (lejos && a.estado === 'suelto' && !a.montado);
 export const dejar = (l: Llevas, p: Punto): Llevas => (loLlevas(l) ? poner(l, l.aparato!, 'suelto', p) : l);
 /** Te cogen o te matan en `p`: válvulas y botes se pierden, como las latas, y el aparato se queda allí. */
 export const alDetenerte = (l: Llevas, p: Punto): Llevas => (l === NADA ? l : { ...dejar(l, p), valvulas: 0, botes: 0 });
@@ -79,4 +79,24 @@ export const gastar = (l: Llevas, mm: number): Llevas =>
  l.aparato && l.aparato.metros > 0 && mm > 0 ? { ...l, aparato: { ...l.aparato, metros: Math.max(0, Math.round((l.aparato.metros - mm / 1000) * 1e4) / 1e4) } } : l;
 /** Los mm de trazo que aún da. */
 export const queda = (l: Llevas): number => (l.aparato?.metros ?? 0) * 1000;
+
+/** Los mm a los que se corta el trazo en curso: algo menos que `trozo`, porque al guardarlo se redondea y puede medir un pelo más. */
+const CORTA = E.trozo * 1000 - 50;
+/** Lo que ya no se podría gastar (ver `gastar`). */
+const NADA_MM = 0.05;
+/**
+ * El chorro va de un punto a otro (mm de la zona) con `llevado` mm ya en el trazo en curso y `queda` en el extintor: los puntos que se
+ * le añaden, lo que gasta cada uno y si ahí se corta (el trazo siguiente empieza en ese mismo punto). Si no da para llegar, se queda donde
+ * se acaba la pintura. Un puntero rápido salta metros de una vez: por eso se parte el tramo.
+ */
+export function chorrear(de: readonly [number, number], a: readonly [number, number], llevado: number, queda: number): { puntos: { p: [number, number]; mm: number; corta: boolean }[]; acaba: boolean } {
+ const dx = a[0] - de[0], dy = a[1] - de[1], total = Math.hypot(dx, dy), llega = Math.min(total, queda), puntos: { p: [number, number]; mm: number; corta: boolean }[] = [];
+ if (!total) return { puntos, acaba: false };
+ for (let hecho = 0, cabe = CORTA - llevado; hecho < llega; cabe = CORTA) {
+  const mm = Math.min(llega - hecho, Math.max(0, cabe)), corta = mm < llega - hecho;
+  hecho = corta ? hecho + mm : llega;
+  puntos.push({ p: hecho === total ? [a[0], a[1]] : [de[0] + (dx * hecho) / total, de[1] + (dy * hecho) / total], mm, corta });
+ }
+ return { puntos, acaba: queda - llega < NADA_MM };
+}
 export const alcanza = (y: number): boolean => y <= E.alcance;

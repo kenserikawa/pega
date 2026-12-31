@@ -32,8 +32,8 @@ function DibujoLata({ color, cual }: { color: string; cual: number }) {
 /** `cambiar`: pasa a otra hoja o a mano alzada, hasta el primer trazo. `valor`: lo que lleva, de 0 a 1. `dejar`: la quita de las que están a medias. */
 export type HojaEnPared = { nombre: string; cambiar: (() => void) | null; valor: number | null; dejar: (() => void) | null };
 
-/** `numeros`: cada color dice la tecla que lo elige. `alSalir`: en pantalla táctil, el botón de salir va aquí, para que arriba solo quede la línea de aviso. `hoja`: el boceto que se repasa. */
-export function Crear({ numeros, color, grosor, alColor, alBoquilla, alSalir, hoja = null }: { numeros: boolean; color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void; alSalir?: () => void; hoja?: HojaEnPared | null }) {
+/** `numeros`: cada color dice la tecla que lo elige. `alSalir`: en pantalla táctil, el botón de salir va aquí, para que arriba solo quede la línea de aviso. `hoja`: el boceto que se repasa. `chorro`: con el extintor, los metros que le quedan; no hay boquilla que elegir. */
+export function Crear({ numeros, color, grosor, alColor, alBoquilla, alSalir, hoja = null, chorro = null }: { numeros: boolean; color: string; grosor: number; alColor: (c: string) => void; alBoquilla: (g: number) => void; alSalir?: () => void; hoja?: HojaEnPared | null; chorro?: number | null }) {
  return <section className="calle-crear" aria-label="Pintar">
   {hoja && <div className="calle-crear-hoja">
    {hoja.cambiar ? <button type="button" onClick={hoja.cambiar}>{hoja.nombre}<span aria-hidden="true">⟳</span></button> : <span>{hoja.nombre}</span>}
@@ -44,9 +44,10 @@ export function Crear({ numeros, color, grosor, alColor, alBoquilla, alSalir, ho
   <div className="calle-paint-colores" role="group" aria-label="Colores">
    {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => alColor(c)}>{numeros && <kbd className="calle-numero" aria-hidden="true">{i + 1}</kbd>}</button>)}
   </div>
-  <div className="calle-crear-boquillas" role="group" aria-label="Boquilla">
-   <DibujoLata color={color} cual={Math.max(0, AJUSTES.boquillas.findIndex(b => b.grosor === grosor))} />
-   {AJUSTES.boquillas.map((b, i) => <button key={b.nombre} type="button" title={`Boquilla ${b.nombre.toLowerCase()}`} aria-label={`Boquilla ${b.nombre.toLowerCase()}`} aria-pressed={grosor === b.grosor} onClick={() => alBoquilla(b.grosor)}><DibujoBoquilla cual={i} /></button>)}
+  <div className="calle-crear-boquillas" role="group" aria-label={chorro === null ? 'Boquilla' : 'Extintor'}>
+   {chorro !== null && <b className="calle-crear-chorro" style={{ borderBottomColor: color }}>{chorro} m</b>}
+   {chorro === null && <DibujoLata color={color} cual={Math.max(0, AJUSTES.boquillas.findIndex(b => b.grosor === grosor))} />}
+   {chorro === null && AJUSTES.boquillas.map((b, i) => <button key={b.nombre} type="button" title={`Boquilla ${b.nombre.toLowerCase()}`} aria-label={`Boquilla ${b.nombre.toLowerCase()}`} aria-pressed={grosor === b.grosor} onClick={() => alBoquilla(b.grosor)}><DibujoBoquilla cual={i} /></button>)}
    {alSalir && <button type="button" className="calle-crear-salir" onClick={alSalir}>Salir</button>}
   </div>
  </section>;

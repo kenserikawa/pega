@@ -238,7 +238,7 @@ export const AJUSTES = {
  /**
   * El extintor de pintura (extintor.ts). Montarle la válvula son `montaje` segundos quieto y `recarga`, cargarle un bote, que da `bote` metros de trazo; en él caben `botes`. La válvula y el bote ocupan en la mochila sus `espacios` (el extintor, ninguno: va colgado).
   * El chorro llega a `alcance` metros de alto; la pieza, de `altoMin` a `altoMax` de alto y hasta `anchoMax` de ancho, con un chorro de `grosor` mm, y el trazo se corta cada `trozo` metros. Llevándolo se anda a `paso` veces el paso; el que se deja en el suelo se vuelve a coger solo tras alejarse `rearmar` metros.
-  * La cámara encuadra `encuadre` y sube o baja a `sube` m/s; `pixeles`, el tope de cada hoja. Con `terminada` metros de trazo la pieza se da por terminada; los testigos te ven a `ve` veces la distancia.
+  * La cámara encuadra `encuadre` y sube o baja a `sube` m/s, también sola al pintar a menos de `borde` de la pantalla de su filo; `pixeles`, el tope de cada hoja. Con `terminada` metros de trazo la pieza se da por terminada; los testigos te ven a `ve` veces la distancia.
   * `botesCalle`, los botes por la calle (como `latasCalle`). La válvula se dibuja a `tamanoValvula` veces el suyo: con sus 8 cm no se vería al pasar. Lo que no se mueve (válvulas y extintores) vuelve a los `vuelve` segundos; hay `sitios` extintores en el mapa, a `separados` metros o más uno de otro.
   */
  extintor: {
@@ -247,7 +247,7 @@ export const AJUSTES = {
   alcance: 8, altoMin: 2.4, altoMax: 6, anchoMax: 6,
   grosor: 240, trozo: 3,
   paso: 0.85, rearmar: 2,
-  encuadre: { ancho: 3, alto: 1.9 }, sube: 2,
+  encuadre: { ancho: 3, alto: 1.9 }, sube: 2, borde: 0.15,
   pixeles: 1_600_000,
   terminada: 20, ve: 1.5,
   botesCalle: { aLaVez: 2, cerca: 15, lejos: 60, entre: 14, cada: 8, seVa: 80, alcance: 0.7, aparta: 2, maximo: 6, tamano: 1.3 },

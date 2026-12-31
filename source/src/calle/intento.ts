@@ -6,13 +6,17 @@ import type { Pieza, Trazo } from './graffiti.ts';
 import type { Mundo } from './mundo.ts';
 import type { Medidas, Sitio } from './pared.ts';
 import type { TrazoVisto } from './pisado.ts';
-import { type NoPintar, zonaParaBoceto, zonaParaPintar } from './zonas.ts';
+import { type NoPintar, zonaParaBoceto, zonaParaExtintor, zonaParaPintar } from './zonas.ts';
 
 /** `retomar`: una de las que están a medias. `boceto`: una pieza nueva, encima de lo que haya. `mano`: a mano alzada, en `pieza` si ya hay una. */
 export type QuePintar = { que: 'retomar' | 'boceto' | 'mano'; sitio: Sitio; pieza: Pieza | null };
 
-/** `boceto`: si hay una hoja elegida. Donde no cabe (una pared estrecha), a mano alzada. `nivel`: el de `zonaParaPintar`. */
-export function quePintar(m: Mundo, desde: { p: Punto; rumbo?: number }, piezas: Pieza[], aMedias: Set<string>, boceto: boolean, pide?: (zona: Medidas) => number, nivel = 0): QuePintar | NoPintar {
+/** `boceto`: si hay una hoja elegida. Donde no cabe (una pared estrecha), a mano alzada. `nivel`: el de `zonaParaPintar`. `impacto`: con el extintor a cuestas, a qué altura da el chorro; con él no hay bocetos. */
+export function quePintar(m: Mundo, desde: { p: Punto; rumbo?: number }, piezas: Pieza[], aMedias: Set<string>, boceto: boolean, pide?: (zona: Medidas) => number, nivel = 0, impacto: number | null = null): QuePintar | NoPintar | 'alto' {
+ if (impacto !== null) {
+  const q = zonaParaExtintor(m, desde.p, piezas, impacto, desde.rumbo);
+  return typeof q === 'string' ? q : { que: 'mano', ...q };
+ }
  const abiertas = aMedias.size ? piezas.filter(p => aMedias.has(p.id)) : [];
  if (boceto || abiertas.length) {
   const q = zonaParaBoceto(m, desde.p, abiertas, pide, desde.rumbo, nivel);

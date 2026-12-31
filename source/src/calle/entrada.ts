@@ -42,6 +42,9 @@ export class Entrada {
   return l ? [x / l, y / l, corre] : [0, 0, false];
  }
 
+ /** Hacia dónde se empuja, a la derecha y hacia delante, de −1 a 1. */
+ get empuje(): Punto { const [x, y] = this.mando(); return [x, y]; }
+
  /** La orden de este fotograma, según hacia dónde mira la cámara. El salto pulsado se gasta al darla. */
  orden(rumbo: number): Orden {
   const [x, y, corre] = this.mando(), s = Math.sin(rumbo), c = Math.cos(rumbo), saltar = this.salto;

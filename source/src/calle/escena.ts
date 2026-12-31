@@ -34,8 +34,8 @@ import { enMundo, SEPARACION, type Sitio, type Tramo, tramoDe, tramos } from './
 import { aPieDeCalle, aZona, deZona, obraDe, Piezas } from './piezas.ts';
 import { crearRed, type Red, rutaHasta } from './red.ts';
 import { Visor } from './visible.ts';
-import { distanciaPintar, type Puesto, puestoParaObjeto, puestoParaPegar, puestoParaPintar, rejaDelante, pasoLateral } from './zonas.ts';
-import { puntoDe, type SitioObjeto } from './superficies.ts';
+import { correrEncuadre, distanciaPintar, encuadreDe, llevarEncuadre, type Puesto, puestoParaObjeto, puestoParaPegar, puestoConChorro, puestoParaPintar, subirEncuadre, vistaInicial, type Vista, rejaDelante, pasoLateral } from './zonas.ts';
+import { puntoDe, type Rayo, type SitioObjeto } from './superficies.ts';
 import { corteDe, despejar, ponerCorte } from './despeje.ts';
 import { Contornos, type Materiales, crearMateriales, encenderLuces, SOL } from './estilo.ts';
 import { cojear, conPeso, type Jugador, crearJugador, ESPRINTAR, GRAVEDAD, type Orden, parado, pasoJugador, QUIETO } from './fisica.ts';
@@ -53,7 +53,7 @@ import { enMochila, Mochila } from './mochila.ts';
 import { Puesto } from './atuendo.ts';
 import { alLlegar, DibujoLatas, LatasCalle, type LataSuelta } from './latasCalle.ts';
 import { Fijas, sitiosExtintor, sitiosValvula, type Puesto as SitioCosa } from './cosasCalle.ts';
-import { alDetenerte, avanzarLabor, cabe, coger, cogerAparato, dejar, hacer, huecoParaLatas, type Labor, labor, type Llevas, loLlevas, NADA, paso as pasoCargado, puedeCogerOtro, recoger } from './extintor.ts';
+import { alDetenerte, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, gastar, hacer, huecoParaLatas, type Labor, labor, type Llevas, loLlevas, NADA, paso as pasoCargado, puedeCogerOtro, recoger } from './extintor.ts';
 import { formaBote, formaExtintor, formaValvula } from './extintorForma.ts';
 import { DibujoPizza, Pizza } from './pizza.ts';
 import { kmh } from './velocimetro.ts';
@@ -138,6 +138,7 @@ const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
 const POLICIA = -1, MOTO = -20, VIGILANTE = -50; // los números de quien no es de la gente, para chocar: POLICIA − k y VIGILANTE − k
 const TOMA_IMPULSO = 0.12;   // s que el brazo va hacia atrás antes de soltar la lata que se tira
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
+const ENCUADRE_S = 0.08;     // lo que tarda la cámara en alcanzar al encuadre del extintor
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
 const VIGILANTE_LEJOS = 160;  // m a los que su ronda se queda parada
@@ -296,7 +297,8 @@ export class Escena {
  private mano: Vec3 | null = null;
  /** La línea del borde de un tejado; se hace la primera vez que hace falta. */
  private borde: LineaBorde | null = null;
- private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean } | null = null;
+ /** `vista`: con el extintor, adónde mira la cámara de su pieza, que no cabe entera, y `meta`, adónde va. */
+ private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean; vista?: Vista; meta?: Vista } | null = null;
  private marco: THREE.Mesh | null = null;
  private pincel: THREE.Mesh | null = null;
  /** La lata con la que pinta, que sale de la mochila, y el color y la boquilla elegidos. */
@@ -326,7 +328,7 @@ export class Escena {
  /** Se le ha salido una por ir hasta arriba: cuántas le quedan. */
  alPerderLata: ((latas: number) => void) | null = null;
  /** El extintor de pintura y lo suyo: lo que se lleva y lo que se le está haciendo. Es de la sesión: ni se guarda ni lo ven los demás. */
- private llevas: Llevas = NADA;
+ llevas: Llevas = NADA;
  private labor: Labor | null = null;
  alLlevas: ((l: Llevas, labor: Labor | null) => void) | null = null;
  /** Ha pasado por encima de una de sus cosas; `cupo`: si se la ha llevado. */
@@ -1759,8 +1761,14 @@ export class Escena {
 
  // ---------- pintar y la patrulla ----------
 
- /** A pintar en esa pared: el muñeco va a su puesto y la cámara se planta delante. null: la cámara vuelve detrás de él. */
- crear(sitio: Sitio | null, ms = 500) {
+ /** Dónde se pone y desde dónde se ve al pintar ahí; con el extintor (`vista`), al pie de la pared. */
+ private puestoPara(sitio: Sitio, de: Punto, vista?: Vista): Puesto {
+  const m = this.paraPintar(), mide = medidas(sitio), d = distanciaPintar(this.camara.aspect, FOV, vista ? encuadreDe(mide) : mide);
+  return vista ? puestoConChorro(m, sitio, de, d, vista) : puestoParaPintar(m, sitio, de, d, this.yPintando(sitio));
+ }
+
+ /** A pintar en esa pared: el muñeco va a su puesto y la cámara se planta delante. null: la cámara vuelve detrás de él. `impacto`: con el extintor, a qué altura da el chorro. */
+ crear(sitio: Sitio | null, ms = 500, impacto: number | null = null) {
   const c = this.calleActual;
   if (!sitio) {
    if (!this.creacion?.entra) return;
@@ -1769,6 +1777,7 @@ export class Escena {
    this.quitarMarco();
    this.apuntarMano(null);
    this.lata?.guardar(sinMovimiento());
+   if (this.creacion.vista) this.cambiarLlevas(colgar(this.llevas));
    // Con la patrulla encima, mirando a la pared no se podría echar a correr.
    const x = this.patrulla?.alerta ? this.patrulla.estado : null, viene = this.abajo ? (this.guardia?.v.teSigue ? this.guardia.v.agente.p : null) : x && (x.agentes[0]?.p ?? x.coche?.p);
    c.rumbo = viene ? rumboDeHuida(this.aqui(), c.p, this.creacion.puesto.rumbo, viene) : this.creacion.puesto.rumbo;
@@ -1783,14 +1792,32 @@ export class Escena {
   // Al salir se vuelve al encuadre normal, aunque se viniera de mirar un póster recién pegado.
   this.transicion = null;
   this.giro = null;
-  const de: Punto = [c.p[0], c.p[1]], puesto = puestoParaPintar(this.paraPintar(), sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)), this.yPintando(sitio));
+  const de: Punto = [c.p[0], c.p[1]], vista = impacto === null ? undefined : vistaInicial(sitio, de, impacto), puesto = this.puestoPara(sitio, de, vista);
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
-  this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true };
+  this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true, vista, meta: vista };
   this.ponerMarco(sitio);
-  this.lata?.sacar(this.pinta.color, this.pinta.grosor, sinMovimiento());
+  if (vista) this.cambiarLlevas(equipar(this.llevas), null); else this.lata?.sacar(this.pinta.color, this.pinta.grosor, sinMovimiento());
   this.prepararPatrulla();
   this.despertar();
  }
+
+ /** Corre el encuadre del extintor: a la derecha y arriba, de −1 a 1. Con «reducir movimiento», sin suavizar. Devuelve si se ha movido. */
+ moverEncuadre(dx: number, dy: number, dt: number): boolean {
+  const c = this.creacion;
+  if (!c?.vista || !c.meta || !c.entra || c.t < 1) return false;
+  const paso = AJUSTES.extintor.sube * dt, { u, v } = c.vista;
+  const m = c.meta = { u: correrEncuadre(c.meta.u, c.sitio, dx * paso), v: subirEncuadre(c.meta.v, c.sitio, dy * paso) };
+  const a = sinMovimiento() ? m : { u: hacia(u, m.u, ENCUADRE_S, dt), v: hacia(v, m.v, ENCUADRE_S, dt) };
+  if (a.u === u && a.v === v) return false;
+  c.puesto = llevarEncuadre(this.paraPintar(), c.sitio, c.puesto, c.vista, a);
+  c.vista = a;
+  return true;
+ }
+ /** Los mm del centro de la pieza al del encuadre: donde empieza el pincel del teclado. */
+ centroEncuadre(): Punto { const c = this.creacion; return c?.vista ? [c.vista.u * 1000, (c.vista.v - c.sitio.y) * 1000] : [0, 0]; }
+
+ /** La mirada de la cámara: adónde apunta el chorro. */
+ get mirada(): Rayo { const { x, y, z } = this.camara.position, d = this.camara.getWorldDirection(new THREE.Vector3()); return { origen: [x, y, z], dir: [d.x, d.y, d.z] }; }
 
  /** Los bocetos que hay que enseñar en las paredes. `sitio`: solo hace falta si su pieza aún no tiene ningún trazo. `pintando`: el que se ve siempre. */
  proyectar(l: { id: string; boceto: Trazo[]; sitio?: Sitio }[], pintando: string | null) {
@@ -2049,14 +2076,14 @@ export class Escena {
   const { x, y, z } = this.camara.position;
   // Al pintar, quien pasa por delante no tapa la pared.
   const mira = this.creacion?.entra && this.creacion.sitio;
-  if (mira && entreMedias(this.camara.position, deZona(mira, 0, 0), a.p, 1.6)) return 0;
+  if (mira && entreMedias(this.camara.position, deZona(mira, ...this.centroEncuadre()), a.p, 1.6)) return 0;
   return opacidad(Math.hypot(x - a.p[0], z - a.p[1], Math.max(0, y - a.y - 1.6)));
  }
 
  private dejarDeCrear() {
   if (this.creacion) this.brazo.apuntar(null);
   // Si se iba ya de la pared, la lata acaba de guardarse sola; si no (se sube al mapa, lo atropellan), desaparece.
-  if (this.creacion?.entra) { this.alDejarDePintar?.(); this.lata?.quitar(); }
+  if (this.creacion?.entra) { this.alDejarDePintar?.(); this.lata?.quitar(); if (this.creacion.vista) this.cambiarLlevas(colgar(this.llevas)); }
   this.creacion = null;
   this.quitarMarco();
  }
@@ -2102,7 +2129,7 @@ export class Escena {
   const n = c.sitio.tramo.normal, velocidad = this.acercarse(c, c.puesto.pies, Math.atan2(-n[0], -n[1])), p = this.jugador.p;
   // Ya en su sitio, el brazo se levanta hacia el borde de la zona que le queda a mano, listo para pintar.
   if (c.t >= 1) {
-   const { centro } = enMundo(c.sitio.tramo, c.sitio.s, c.sitio.y, SEPARACION), lado = Math.sign((p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0]);
+   const { x, y, z } = deZona(c.sitio, ...this.centroEncuadre()), centro = [x, y, z], lado = Math.sign((p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0]);
    this.apuntarMano([centro[0] + n[1] * lado * LISTO, centro[1], centro[2] - n[0] * lado * LISTO]);
   }
   return velocidad;
@@ -2352,7 +2379,7 @@ export class Escena {
   const r = recoger(this.llevas, p, this.lejosDelSuyo, coge);
   this.lejosDelSuyo = r.lejos;
   if (r.l !== this.llevas) alCoger('extintor', r.l);
-  const k = x.extintores?.avanzar(dt, p, coge && puedeCogerOtro(this.llevas), seVeria) ?? null;
+  const k = x.extintores?.avanzar(dt, p, coge && puedeCogerOtro(this.llevas, this.lejosDelSuyo), seVeria) ?? null;
   if (k !== null) alCoger('extintor', cogerAparato(this.llevas, { estado: 'suelto', montado: false, metros: 0, en: null }));
   // Los sitios que se le dieron a cada `Fijas` son ya cosas de pie (dePie).
   const seVen = (l: LataSuelta[], de: number) => l.filter(q => lejos(q.p) < seVa && this.visor.ve(m, de - q.id, q, dt)), a = this.llevas.aparato;
@@ -2410,6 +2437,13 @@ export class Escena {
   if (r === 'hecho') { this.alSonido?.('asienta', 0.8, 0); this.cambiarLlevas(hacer(this.llevas, x.que), null); return false; }
   if (r.t || x.t) this.cambiarLlevas(this.llevas, r);
   return true;
+ }
+
+ /** Lo que se va gastando al pintar. Se avisa solo cuando cambian los metros que se enseñan: son muchos puntos por segundo. */
+ gastarChorro(mm: number): void {
+  const de = (l: Llevas) => Math.round(l.aparato?.metros ?? 0), antes = de(this.llevas);
+  this.llevas = gastar(this.llevas, mm);
+  if (de(this.llevas) !== antes) this.cambiarLlevas(this.llevas);
  }
 
  /** TEMPORAL, para probar (borrar antes de unir): montado y lleno, sin buscarlo. */
@@ -3322,7 +3356,7 @@ export class Escena {
   else if (this.modo === 'calle') {
    // Al girar el móvil mientras se pinta, la zona tiene que seguir cabiendo entera; el muñeco no se mueve.
    const c = this.creacion;
-   if (c) c.puesto = { ...puestoParaPintar(this.paraPintar(), c.sitio, c.de, distanciaPintar(this.camara.aspect, FOV, medidas(c.sitio)), this.yPintando(c.sitio)), pies: c.puesto.pies };
+   if (c) c.puesto = { ...this.puestoPara(c.sitio, c.de, c.vista), pies: c.puesto.pies };
    this.colocarCamaraCalle();
    this.despertar();
   }

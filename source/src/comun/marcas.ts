@@ -90,16 +90,25 @@ export function leerMarca(x: unknown): Marca | null {
 /** Puntos por marca: aunque todos sean de los más largos, con lo demás no llegan a `trazoBytes`. */
 const PUNTOS_MARCA = 600;
 
+/** El mismo recorrido, sin ningún tramo de más de `tope` mm. */
+const partido = (puntos: number[], tope: number): number[] => puntos.length < 4 ? puntos : puntos.slice(2).reduce((r, _, i) => {
+ if (i % 2) return r;
+ const [x, y, a, b] = puntos.slice(i, i + 4), n = Math.max(1, Math.ceil((Math.hypot(a - x, b - y) + 2 * MARGEN) / tope));
+ for (let k = 1; k <= n; k++) r.push(k === n ? a : Math.round(x + ((a - x) * k) / n), k === n ? b : Math.round(y + ((b - y) * k) / n));
+ return r;
+}, puntos.slice(0, 2));
+
 /** Lo pintado de una vez en `pieza`, en las marcas que hagan falta para que quepa: cada una sigue donde acaba la anterior. */
 export function marcasDeTrazo(pieza: string, sitio: Pared & Medidas, { color, grosor, puntos }: Trazo): MarcaTrazo[] {
- const { edificio, tramo: indice, s, y, ancho, alto } = sitio, marcas: MarcaTrazo[] = [];
+ const { edificio, tramo: indice, s, y, ancho, alto } = sitio, marcas: MarcaTrazo[] = [], chorro = grosor === AJUSTES.extintor.grosor, tope = chorro ? 1000 * AJUSTES.extintor.trozo : LIMITES.trazoLargo;
+ if (chorro) puntos = partido(puntos, tope);
  let desde = 0;
  do {
   let hasta = desde + 2, largo = 0;
   // siempre avanza: dentro de una pieza, ningún tramo llega al tope él solo
   while (hasta < puntos.length && hasta - desde < 2 * PUNTOS_MARCA) {
    largo += tramo(puntos, hasta);
-   if (largo > LIMITES.trazoLargo && hasta > desde + 2) break;
+   if (largo > tope && hasta > desde + 2) break;
    hasta += 2;
   }
   marcas.push({ tipo: 'trazo', id: idMarca('t'), pieza, edificio, tramo: indice, s, y, ancho, alto, color, grosor, puntos: puntos.slice(desde, hasta) });
