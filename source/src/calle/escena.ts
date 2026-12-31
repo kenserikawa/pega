@@ -574,8 +574,8 @@ export class Escena {
 
  /** Las claraboyas de los patios tapados de la zona (huecos.ts). */
  private readonly claraboyas: Claraboya[];
- /** `huecos`: los patios sin salida de la zona, que ya viene con ellos tapados. `manos`: sus escaleras de mano entre tejados. */
- constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona, huecos: readonly Hueco[] = [], private readonly manos: readonly Mano[] = []) {
+ /** `huecos`: los patios sin salida de la zona, que ya viene con ellos tapados. `escalerasMano`: sus escaleras de mano entre tejados. */
+ constructor(private lienzo: HTMLCanvasElement, readonly zona: Zona, huecos: readonly Hueco[] = [], private readonly escalerasMano: readonly Mano[] = []) {
   this.claraboyas = claraboyasDe(huecos);
   this.vallas = zona.id === 'malasana' ? VALLAS : [];
   if (zona.id === 'malasana') this.bicis = [...BICIS.map(([x, z, rumbo], k): Bici => ({ p: [x, z], rumbo, clase: CLASES[k % CLASES.length] })), ...PATINETES_MALASANA.map(([x, z, rumbo], k): Bici => ({ p: [x, z], rumbo, clase: PATINETES[k % PATINETES.length] }))];
@@ -687,7 +687,7 @@ export class Escena {
    if (this.zona.id === 'malasana') ponerObstaculos(m, [...obstaculosMonumentos([...MONUMENTOS, ...FUENTES]), ...obstaculosBocas()]);
    if (this.zona.id === 'malasana') {
     const { escaleras, aleros } = AJUSTES.vertical, suyos = this.zona.edificios.filter(e => [...escaleras, ...aleros].some(x => x.edificio === e.id)).flatMap(e => tramos(e, m.terreno));
-    ponerEscaleras(m, suyos); ponerAleros(m, suyos); ponerManos(m, this.manos, this.zona.edificios);
+    ponerEscaleras(m, suyos); ponerAleros(m, suyos); ponerManos(m, this.escalerasMano, this.zona.edificios);
    }
    return m;
   });
