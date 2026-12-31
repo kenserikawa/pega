@@ -15,9 +15,9 @@ export function corteDe(sitio: Sitio): Corte {
  return { ...enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION), medio: [ancho / 2, alto / 2] };
 }
 
-/** Cuánto se ve de lo que hay en `p` (1, entero). La misma cuenta que hace el sombreador (GLSL, abajo): si cambia una, cambia la otra. */
-export function despejeEn(p: Vec, camara: Vec, { centro: c, normal: n, medio }: Corte, fuerza = 1): number {
- const { margen, borde, queda } = AJUSTES.despeje, q = p.map((x, i) => x - c[i]), o = camara.map((x, i) => x - c[i]);
+/** Cuánto se ve de lo que hay en `p` (1, entero), en un material que se aclara hasta `queda`. La misma cuenta que hace el sombreador (GLSL, abajo): si cambia una, cambia la otra. */
+export function despejeEn(p: Vec, camara: Vec, { centro: c, normal: n, medio }: Corte, fuerza = 1, queda = AJUSTES.despeje.queda): number {
+ const { margen, borde } = AJUSTES.despeje, q = p.map((x, i) => x - c[i]), o = camara.map((x, i) => x - c[i]);
  const delante = q[0] * n[0] + q[2] * n[1], lejos = o[0] * n[0] + o[2] * n[1];
  if (!(fuerza > 0 && delante > 0 && delante < lejos)) return 1;
  const t = lejos / (lejos - delante), [x, y, z] = o.map((a, i) => a + (q[i] - a) * t);
@@ -30,9 +30,10 @@ export function despejeEn(p: Vec, camara: Vec, { centro: c, normal: n, medio }: 
 const U = { corteCentro: { value: new THREE.Vector3() }, corteNormal: { value: new THREE.Vector2(0, 1) }, corteMedio: { value: new THREE.Vector2() }, corteFuerza: { value: 0 } };
 const MATERIALES = new Set<THREE.Material>();
 
-function cortar(s: { vertexShader: string; fragmentShader: string; uniforms: Record<string, THREE.IUniform> }): void {
- const { margen, borde, queda } = AJUSTES.despeje, f = (x: number) => x.toFixed(4);
- Object.assign(s.uniforms, U);
+function cortar(s: { vertexShader: string; fragmentShader: string; uniforms: Record<string, THREE.IUniform> }, queda: number): void {
+ const { margen, borde } = AJUSTES.despeje, f = (x: number) => x.toFixed(4);
+ // Todos los materiales comparten programa: lo que es de cada uno va en un uniforme, no escrito en el sombreador.
+ Object.assign(s.uniforms, U, { corteQueda: { value: queda } });
  s.vertexShader = s.vertexShader.replace('void main() {', `uniform vec3 corteCentro;
 varying vec3 vCorte;
 void main() {
@@ -42,7 +43,7 @@ void main() {
  #endif
  vCorte = ( modelMatrix * enCorte ).xyz - corteCentro;`);
  // Al final, sobre la opacidad ya calculada: vale igual para un programa compilado como opaco.
- s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec3 corteCentro; uniform vec2 corteNormal, corteMedio; uniform float corteFuerza;
+ s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform vec3 corteCentro; uniform vec2 corteNormal, corteMedio; uniform float corteFuerza, corteQueda;
 varying vec3 vCorte;
 void main() {`).replace('#include <colorspace_fragment>', `if ( corteFuerza > 0. ) {
   vec3 ojo = cameraPosition - corteCentro;
@@ -50,7 +51,7 @@ void main() {`).replace('#include <colorspace_fragment>', `if ( corteFuerza > 0.
   if ( delante > 0. && delante < lejos ) {
    vec3 q = ojo + ( vCorte - ojo ) * lejos / ( lejos - delante );
    vec2 r = abs( vec2( q.x * corteNormal.y - q.z * corteNormal.x, q.y ) ) - corteMedio;
-   gl_FragColor.a *= 1. - corteFuerza * ${f(1 - queda)} * ( 1. - smoothstep( ${f(margen - borde)}, ${f(margen)}, max( r.x, r.y ) ) );
+   gl_FragColor.a *= 1. - corteFuerza * ( 1. - corteQueda ) * ( 1. - smoothstep( ${f(margen - borde)}, ${f(margen)}, max( r.x, r.y ) ) );
   }
  }
  #include <colorspace_fragment>`);
@@ -65,9 +66,9 @@ function ajustar(m: THREE.Material): void {
  m.blending = m.transparent ? THREE.NormalBlending : THREE.NoBlending;
 }
 
-/** Lo que lleve este material se aclara donde tape la zona. Sus mallas, con `renderOrder` ORDEN_DESPEJE: después de las pintadas. */
-export function despejable<M extends THREE.Material>(m: M): M {
- m.onBeforeCompile = cortar;
+/** Lo que lleve este material se aclara donde tape la zona, hasta `queda` (tanto por uno). Sus mallas, con `renderOrder` ORDEN_DESPEJE: después de las pintadas. */
+export function despejable<M extends THREE.Material>(m: M, queda = AJUSTES.despeje.queda): M {
+ m.onBeforeCompile = s => cortar(s, queda);
  ajustar(m);
  MATERIALES.add(m);
  m.addEventListener('dispose', () => MATERIALES.delete(m));

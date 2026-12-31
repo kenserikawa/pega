@@ -1,7 +1,8 @@
 // Marcas inventadas, para medir lo que cuestan muchas: pegatinas (?pegatinas=2000), y pósters y pintadas (?multitud=1). No se guardan.
 import type { Pegable, Punto, Zona } from '../../datos/lib/tipos.ts';
+import { AJUSTES } from './ajustes.ts';
 import { LIMITES } from '../comun/marcas.ts';
-import { medidas, type Pieza } from './graffiti.ts';
+import { seSolapanEnAlto, medidas, type Pieza } from './graffiti.ts';
 import { ALCANCE_SOLAPE, GIRO_MAX, GIRO_PEGATINA, type Pegatina, type Poster } from './guardado.ts';
 import { crearMundo, edificiosAlrededor, libre } from './mundo.ts';
 import { ABAJO, ARRIBA, sitioTocado, type Tramo, tramos } from './pared.ts';
@@ -50,11 +51,11 @@ export function marcasDePrueba(zona: Zona, desde: Punto, posters: number, piezas
   }
  sitios.sort((a, b) => a.d - b.d);
 
- const pintadas: Pieza[] = [];
+ const pintadas: Pieza[] = [], aPieDeCalle = AJUSTES.zona.abajo + AJUSTES.zona.alto / 2;
  let hasta = 0; // cuántos sitios quedan a la distancia de las pintadas
  for (; hasta < sitios.length && pintadas.length < piezas; hasta++) {
   const { t, s, pies } = sitios[hasta];
-  if (pintadas.some(q => q.edificio === t.edificio && q.tramo === t.indice && Math.abs(q.s - s) < medidas(q).ancho / 2)) continue;
+  if (pintadas.some(q => q.edificio === t.edificio && q.tramo === t.indice && seSolapanEnAlto(q, aPieDeCalle) && Math.abs(q.s - s) < medidas(q).ancho / 2)) continue;
   const z = zonaParaPintar(m, pies, pintadas, undefined, Math.atan2(-t.normal[0], -t.normal[1]));
   if (typeof z === 'string' || z.pieza) continue;
   const n = pintadas.length, { tramo, s: centro, y } = z.sitio, mide = medidas(z.sitio), medioAlto = mide.alto * 500;

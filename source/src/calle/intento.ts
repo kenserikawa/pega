@@ -11,14 +11,14 @@ import { type NoPintar, zonaParaBoceto, zonaParaPintar } from './zonas.ts';
 /** `retomar`: una de las que están a medias. `boceto`: una pieza nueva, encima de lo que haya. `mano`: a mano alzada, en `pieza` si ya hay una. */
 export type QuePintar = { que: 'retomar' | 'boceto' | 'mano'; sitio: Sitio; pieza: Pieza | null };
 
-/** `boceto`: si hay una hoja elegida. Donde no cabe (una pared estrecha), a mano alzada. */
-export function quePintar(m: Mundo, desde: { p: Punto; rumbo?: number }, piezas: Pieza[], aMedias: Set<string>, boceto: boolean, pide?: (zona: Medidas) => number): QuePintar | NoPintar {
+/** `boceto`: si hay una hoja elegida. Donde no cabe (una pared estrecha), a mano alzada. `nivel`: el de `zonaParaPintar`. */
+export function quePintar(m: Mundo, desde: { p: Punto; rumbo?: number }, piezas: Pieza[], aMedias: Set<string>, boceto: boolean, pide?: (zona: Medidas) => number, nivel = 0): QuePintar | NoPintar {
  const abiertas = aMedias.size ? piezas.filter(p => aMedias.has(p.id)) : [];
  if (boceto || abiertas.length) {
-  const q = zonaParaBoceto(m, desde.p, abiertas, pide, desde.rumbo);
+  const q = zonaParaBoceto(m, desde.p, abiertas, pide, desde.rumbo, nivel);
   if (typeof q !== 'string' && (q.pieza || boceto)) return { que: q.pieza ? 'retomar' : 'boceto', ...q };
  }
- const q = zonaParaPintar(m, desde.p, piezas, pide, desde.rumbo);
+ const q = zonaParaPintar(m, desde.p, piezas, pide, desde.rumbo, false, nivel);
  return typeof q === 'string' ? q : { que: q.pieza && aMedias.has(q.pieza.id) ? 'retomar' : 'mano', ...q };
 }
 

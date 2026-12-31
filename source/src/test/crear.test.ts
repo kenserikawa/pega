@@ -198,6 +198,29 @@ test('trazo: soltarTrazo lo descarta', () => {
  assert.equal(trazos.length, 0);
  assert.equal(enCurso.at(-1), null);
 });
+test('trazo: si se deja de pintar a la fuerza a medio trazo, lo pintado hasta ahí se guarda, una sola vez', () => {
+ const { c, escena, trazos, enCurso, evento } = montar();
+ evento('pointerdown', 200, 200); evento('pointermove', 260, 200);
+ (escena as unknown as { alDejarDePintar: () => void }).alDejarDePintar();
+ assert.equal(trazos.length, 1);
+ assert.equal(enCurso.at(-1), null);
+ (escena as unknown as { alDejarDePintar: () => void }).alDejarDePintar(); evento('pointermove', 280, 200); evento('pointerup', 280, 200);
+ assert.equal(trazos.length, 1);
+ c.destruir();
+});
+test('trazo: si la vista se desmonta a medio trazo, se guarda antes de soltar los controles', () => {
+ const { c, trazos, evento } = montar();
+ evento('pointerdown', 200, 200); evento('pointermove', 260, 200); c.destruir();
+ assert.equal(trazos.length, 1);
+});
+test('trazo: salir con Esc a medio trazo lo descarta, y lo que venga después ya no lo guarda', () => {
+ const { c, escena, trazos, evento } = montar();
+ evento('pointerdown', 200, 200); evento('pointermove', 260, 200);
+ c.soltarTrazo(); // lo que hace Esc; luego la escena deja de pintar
+ (escena as unknown as { alDejarDePintar: () => void }).alDejarDePintar(); c.guardarTrazo(); evento('pointerup', 260, 200);
+ assert.equal(trazos.length, 0);
+ c.destruir();
+});
 test('crear: ni arrastrar ni las teclas mueven al muñeco o la cámara', () => {
  const { c, escena, ordenes, evento } = montar();
  evento('pointerdown', 200, 200); evento('pointermove', 300, 300); evento('pointerup', 300, 300);

@@ -256,6 +256,59 @@ const suave = (t: number) => t * t * (3 - 2 * t);
 
 // ---------- sigilo ----------
 
+/** Manos y pies a los barrotes o a los peldaños: `w`, de −1 a 1, qué lado va por delante. */
+function agarrado(w: number): Pose {
+ const sube: Pose = { ...base(), tronco: 6 * G, nuca: 18 * G };
+ for (const l of LADOS) {
+  const s = l === 'D' ? w : -w;
+  sube[`muslo${l}`] = (46 + 34 * s) * G; sube[`rodilla${l}`] = -(78 + 26 * s) * G; sube[`pie${l}`] = -24 * G;
+  sube[`brazo${l}`] = (138 - 22 * s) * G; sube[`codo${l}`] = (38 + 30 * s) * G; sube[`abre${l}`] = 12 * G;
+ }
+ return sube;
+}
+
+const ZANCADA = 0.8, PELDANOS = 1.28; // m que se suben con un pie y con el otro: por una vertical y por unos peldaños
+/** Por una escalera vertical, a `alto` metros del pie; `peso`: cuánto está ya agarrado a ella, de 0 a 1. */
+export const poseEscalera = (p: Pose, alto: number, peso: number): Pose => mezclar(p, agarrado(Math.sin((alto / ZANCADA) * VUELTA)), peso);
+
+/** Peldaños arriba (o abajo) andando deprisa, de dos en dos, a `alto` metros del pie: una pierna sube al siguiente mientras la otra empuja. */
+export function poseEscalones(p: Pose, alto: number, peso: number): Pose {
+ const w = Math.sin((alto / PELDANOS) * VUELTA), sube: Pose = { ...base(), tronco: 14 * G, nuca: -6 * G };
+ for (const l of LADOS) {
+  const s = l === 'D' ? w : -w;
+  sube[`muslo${l}`] = (28 + 36 * s) * G; sube[`rodilla${l}`] = -(40 + 34 * s) * G; sube[`pie${l}`] = -4 * G;
+  sube[`brazo${l}`] = (8 - 30 * s) * G; sube[`codo${l}`] = (58 - 12 * s) * G; sube[`abre${l}`] = 7 * G;
+ }
+ return mezclar(p, sube, peso);
+}
+/** Por una escalera, según de qué tipo sea. */
+export const poseSubida = (p: Pose, { tipo, alto, agarra }: { tipo: 'zigzag' | 'vertical'; alto: number; agarra: number }): Pose => (tipo === 'zigzag' ? poseEscalones : poseEscalera)(p, alto, agarra);
+
+/** Colgado de una cuerda, de cara a la pared: los pies apoyados en ella y las manos en la cuerda. `alto`: la altura a la que va, que mueve las piernas; `peso`, de 0 a 1. */
+export function poseColgado(p: Pose, alto: number, peso: number): Pose {
+ const w = Math.sin((alto / ZANCADA) * VUELTA), o: Pose = { ...base(), tronco: -12 * G, nuca: 14 * G };
+ for (const l of LADOS) {
+  const s = l === 'D' ? w : -w;
+  o[`muslo${l}`] = (62 + 16 * s) * G; o[`rodilla${l}`] = -(58 + 12 * s) * G; o[`pie${l}`] = -30 * G;
+  o[`brazo${l}`] = (l === 'D' ? 128 : 152) * G; o[`codo${l}`] = (l === 'D' ? 46 : 26) * G; o[`abre${l}`] = 4 * G; o[`separa${l}`] = 7 * G;
+ }
+ return mezclar(p, o, peso);
+}
+
+/**
+ * `p` (colgado), pero pintando: los pies contra la pared, que queda a `pared` metros, y la izquierda arriba, que lleva a la cuerda Muneco.agarrarCabo.
+ * De `alcance` (la que da el brazo que pinta) salen la altura del cuerpo, que se desliza por la cuerda en vez de agacharse, y el giro del tronco.
+ */
+export function posePintarColgado(p: Pose, alcance: Pose, pared: number, peso: number): Pose {
+ const o: Pose = { ...alcance, tronco: alcance.tronco - 8 * G * (1 - entre(alcance.tronco / (15 * G))), nuca: 6 * G, brazoI: 165 * G, codoI: 20 * G, abreI: 6 * G };
+ for (const l of LADOS) {
+  const a = pierna(pared - PLANTA, o.cadera - (l === 'D' ? 0.34 : 0.5), o.cadera);
+  o[`muslo${l}`] = a.muslo; o[`rodilla${l}`] = a.rodilla; o[`pie${l}`] = 72 * G; o[`separa${l}`] = 11 * G;
+ }
+ return mezclar(p, o, peso);
+}
+const PLANTA = 0.1; // m del tobillo a la pared, con la suela en ella
+
 const CADERA_AGACHADO = 0.6;
 /** `p`, pero agachado: los pies hacen lo mismo con la cadera más baja, el tronco se echa adelante y la cabeza mira al frente. `k`, de 0 a 1. */
 export function poseSigilo(p: Pose, k: number): Pose {
@@ -270,12 +323,7 @@ export function poseSigilo(p: Pose, k: number): Pose {
 }
 /** Trepando una reja: se agarra arriba y sube a pulso, pasa por encima encogido y se deja caer. `k`, de 0 a 1; empieza y acaba en `p`. */
 export function poseTrepar(p: Pose, k: number): Pose {
- const sube: Pose = { ...base(), tronco: 6 * G, nuca: 18 * G }, w = Math.sin(((k - 0.12) / 0.36) * 2 * Math.PI);
- for (const l of LADOS) {
-  const s = l === 'D' ? w : -w;
-  sube[`muslo${l}`] = (46 + 34 * s) * G; sube[`rodilla${l}`] = -(78 + 26 * s) * G; sube[`pie${l}`] = -24 * G;
-  sube[`brazo${l}`] = (138 - 22 * s) * G; sube[`codo${l}`] = (38 + 30 * s) * G; sube[`abre${l}`] = 12 * G;
- }
+ const sube = agarrado(Math.sin(((k - 0.12) / 0.36) * 2 * Math.PI));
  const pasa: Pose = { ...base(), tronco: 52 * G, nuca: 24 * G };
  for (const l of LADOS) {
   const d = l === 'D' ? 12 : 0;

@@ -290,3 +290,13 @@ test('un póster no lee las calles, ni recién despierto', async () => {
  await ana.quita(idMarca('p')); assert.ok(!m.base.dichas.some(s => /FROM calles/.test(s)));
  await ana.quita(g); assert.ok(m.base.dichas.some(s => /FROM calles/.test(s)));
 });
+
+test('una pieza en alto cuenta como cualquier otra: una vez, y sin tumbar la de abajo', async () => {
+ const m = new Mundo(), ana = await m.entra('ana:zero', A), berta = await m.entra('berta:guns', A);
+ assert.deepEqual(cuenta((await pieza(ana, 'zero', { y: 1.25 })).r), { zero: 1 });
+ assert.deepEqual(cuenta((await pieza(berta, 'guns', { y: 7.65 })).r), { zero: 1, guns: 1 });
+ // Encima de la de arriba solo cae la de arriba.
+ assert.deepEqual(cuenta((await pieza(ana, 'zero', { y: 7.65 })).r), { zero: 2 });
+ // Por encima del tejado (9,6 m) no hay pared.
+ assert.deepEqual(await ana.marca(trazo(idMarca('g'), 0, { y: 10.85 })).then((r: DelServidor) => [r.t, r.t === 'no' && r.motivo]), ['no', 'sitio']);
+});

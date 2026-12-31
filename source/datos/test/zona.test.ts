@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { expandirZona } from '../lib/compacto.ts';
 import type { Utm } from '../lib/tipos.ts';
 import type { Osm } from '../lib/osm.ts';
 import type { SenalCruda, FarolaCruda } from '../lib/fuentes.ts';
 import { caja, lonLatAUtm } from '../lib/geo.ts';
-import { montarZona, validarZona, vistaPrevia } from '../lib/zona.ts';
+import { montarZona, PLANTAS_A_MANO, validarZona, vistaPrevia } from '../lib/zona.ts';
 import { dentroDePoligono } from '../lib/plano.ts';
 
 // Un cuadrado de unos 100 m en el centro de Madrid como límite del barrio (relación 8815803).
@@ -41,6 +43,14 @@ test('montarZona: solo el edificio cercano, una señal con dos placas y sin la f
  assert.equal(senales[0].tipo === 'senal' && senales[0].placas.length, 2);
  assert.equal(z.pegables.some(p => p.tipo === 'farola'), false);
  assert.equal(z.fuentes.length, 3);
+});
+test('montarZona: las plantas corregidas a mano mandan sobre las del Catastro', () => {
+ const z = montarZona({ ...entrada(), catastro: [parte('0053308VK4705C_part6', mas(-20, 15)), parte('DENTRO_part1', mas(20, 15))] });
+ assert.deepEqual(z.edificios.map(e => [e.id, e.plantas, e.altura]), [['catastro:0053308VK4705C_part6', 2, 6.4], ['catastro:DENTRO_part1', 4, 12.8]]);
+});
+test('El fichero publicado lleva las plantas corregidas a mano', () => {
+ const z = expandirZona(JSON.parse(readFileSync(new URL('../../../assets/zonas/malasana.json', import.meta.url), 'utf8')));
+ for (const [id, plantas] of Object.entries(PLANTAS_A_MANO)) assert.equal(z.edificios.find(e => e.id === id)?.plantas, plantas, id);
 });
 test('validarZona: sin problemas salvo los tipos de pegable vacíos', () => {
  const problemas = validarZona(montarZona(entrada()));

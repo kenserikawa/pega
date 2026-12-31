@@ -19,6 +19,11 @@ const TOL_CALLE = 0.5;
 const RECORTE_CALLES = 90;  // las calles se cortan a la caja del límite + 90 m (lo que cubre el suelo)
 const TIPOS: Pegable['tipo'][] = ['senal', 'farola', 'semaforo'];
 
+/** Edificios con las plantas mal o que dejan un hueco del que no se sale. Tras cambiarla, hay que rehacer malasana.json. */
+export const PLANTAS_A_MANO: Record<string, number> = {
+ 'catastro:0053308VK4705C_part6': 2, // un cuerpo de 1,3 m² encajado en part4: con la suya, un pozo de 3,2 m en su tejado
+};
+
 export type Entrada = { osm: Osm; catastro: string[]; senales: SenalCruda[]; farolas: FarolaCruda[]; cruces: Crossing[]; descargado: string; terreno?: Rejilla };
 
 const porId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -45,7 +50,8 @@ export function montarZona(e: Entrada): Zona {
    vistos.add(id);
    const planta = simplificar(b.anillo.map(aL), TOL_EDIFICIO);
    if (planta.length < 4 || !planta.some(cerca)) continue;
-   edificios.push({ id, planta, plantas: b.plantas, altura: r1(b.plantas * ALTURA_PLANTA) });
+   const plantas = PLANTAS_A_MANO[id] ?? b.plantas;
+   edificios.push({ id, planta, plantas, altura: r1(plantas * ALTURA_PLANTA) });
   }
  }
  edificios.sort(porId);

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { leerGraffiti } from '../calle/graffiti.ts';
+import { piezasDe } from '../comun/cuadros.ts';
 import { rociar } from '../calle/spray.ts';
 import { idFirma, idMarca, ladoImagen, leerMarca, LIMITES, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../comun/marcas.ts';
 
@@ -43,6 +44,16 @@ test('rechaza lo que no vale', () => {
   { ...trazo, puntos: [0, 5001] }, { ...trazo, puntos: 'xx' }, { ...trazo, puntos: new Array(4) }, { ...trazo, puntos: Array(4000).fill(-5000) },
   { ...trazo, pieza: 'g1' }, { ...trazo, ancho: 11 }, { ...trazo, alto: undefined }, { ...trazo, y: -1 }])
   assert.equal(leerMarca(mala), null, JSON.stringify(mala)?.slice(0, 200));
+});
+
+test('lo pintado puede estar en alto, hasta 150 m; los pósters y las pegatinas, no', () => {
+ const alto = leerMarca(JSON.parse(JSON.stringify({ ...trazo, alto: 1.5, y: 7.65 }))) as MarcaTrazo;
+ assert.equal(alto.y, 7.65);
+ assert.equal(piezasDe([alto])[0].y, 7.65);
+ assert.notEqual(leerMarca({ ...trazo, y: 150 }), null); assert.equal(leerMarca({ ...trazo, y: 150.1 }), null);
+ for (const y of [2.21, 4.4, 7.65]) assert.equal(leerMarca({ ...poster, y }), null, `${y}`);
+ assert.notEqual(leerMarca({ ...poster, y: 2.2 }), null);
+ assert.equal(leerMarca({ ...pegatina, v: 2.51 }), null);
 });
 
 test('no acepta campos heredados ni trucos con __proto__', () => {

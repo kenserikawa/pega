@@ -5,7 +5,7 @@ import { caja } from '../../datos/lib/plano.ts';
 import { centroDeCaja, cruceMasCercano, vistaMovida, volverAUltima } from './aire.ts';
 import { Brujula } from './Brujula.tsx';
 import { Controles } from './controles.ts';
-import { Escena, type Modo, type QuienVigila, type SucesoAtropello, type Salida } from './escena.ts';
+import { Escena, type Modo, type QueTrepa, type QuienVigila, type SucesoAtropello, type Salida } from './escena.ts';
 import { claveLocal, conFirma, conPegatina, conPoster, deOtraPestana, escribir, GIRO_MAX, GIRO_PEGATINA, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Pegatina, type Poster, sinPegatina, sinPoster } from './guardado.ts';
 import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type HojaEnPared, type Testigo } from './Crear.tsx';
 import type { SucesoGente, Transeunte } from './transeuntes.ts';
@@ -19,7 +19,7 @@ import type { EstadoPatrulla, Suceso } from './patrulla.ts';
 import { type Mundo, bajadaALaCalle, poseCruce, sobreCalzada } from './mundo.ts';
 import { COLORES, firmaCompartida, Paint } from './Paint.tsx';
 import { enMundo, SEPARACION, type Sitio } from './pared.ts';
-import { avanzarObra, callesDeObra, conVisto, guardarObra, haciaCalle, leerObra, type Obra, otraObra, planDeObras } from './obra.ts';
+import { avanzarObra, callesDeObra, conVisto, guardarObra, haciaCalle, leerObra, metrosDePieza, type Obra, otraObra, planDeObras } from './obra.ts';
 import { guardarRacha, leerRacha, perderRacha, type Racha, rachaNueva, sumarPieza } from './racha.ts';
 import { lineasSalida } from './salida.ts';
 import { CartelSalida } from './Salida.tsx';
@@ -49,7 +49,8 @@ import { AJUSTES } from './ajustes.ts';
 import { Efectos } from './efectos.ts';
 import { Sonidos } from './sonido.ts';
 import { normal } from './teclado.ts';
-import { Castigo } from './castigo.ts';
+import { alVolver, Castigo } from './castigo.ts';
+import { type Calor, calorNuevo, guardarCalor, leerCalor, Perseguidas } from './calor.ts';
 import { guardarPartida, leerPartida } from './partida.ts';
 import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
@@ -73,6 +74,7 @@ import type { ComoQueda } from '../comun/protocolo.ts';
 import { useCuenta } from '../cuenta/useCuenta.ts';
 import { useSincro } from '../cuenta/useSincro.ts';
 import { unaVez } from './unaVez.ts';
+import { queImpide } from './vertical.ts';
 
 type Estado = { tipo: 'cargando' } | { tipo: 'sinWebgl' } | { tipo: 'error'; mensaje: string } | { tipo: 'lista' };
 /** Aviso: que lo que se ponga lo verán todos. Pegar: nada, el Paint (primera firma o cambiarla) o apuntando a una pared o a un objeto. Crear: pintando un graffiti. */
@@ -180,7 +182,7 @@ const MARCAS = (['punto', 'silueta'] as const).find(v => v === new URLSearchPara
 const SIN_TRAFICO = new URLSearchParams(location.search).get('trafico') === 'no';
 const ATROPELLO = Number(new URLSearchParams(location.search).get('atropello')) || 0;
 const EN_EL_SUELO = 'Espera a levantarte.';
-const TREPANDO = 'Espera a bajar de la reja.', TE_SIGUEN = 'Te persigue el vigilante.', TE_SIGUE_GUARDIA = 'Te persigue el guardia.', EN_LA_VIA = 'Sube antes al andén.';
+const TREPANDO = { reja: 'Espera a bajar de la reja.', escalera: 'Espera a acabar con la escalera.', borde: 'Espera a acabar de trepar.', cuerda: 'Colgado no: suelta antes la cuerda.' }, ENTRE_NIVELES = 'Espera a parar en un nivel para pintar.', TE_SIGUEN = 'Te persigue el vigilante.', TE_SIGUE_GUARDIA = 'Te persigue el guardia.', EN_LA_VIA = 'Sube antes al andén.', EN_EL_AIRE = 'Espera a tocar el suelo.';
 const DEL_VIGILANTE: Partial<Record<SucesoVigilante, string>> = {
  descubre: '¡Te ha visto el vigilante! Sal por una reja.', pierde: 'El vigilante te ha perdido.',
  escapa: 'El vigilante no te sigue fuera.', echado: `El vigilante te ha echado: ${AJUSTES.vigilante.vigilado} s más atento.`,
@@ -192,6 +194,10 @@ const DEL_GUARDIA: Partial<Record<SucesoVigilante, string>> = {
 const PATRULLA_YA = new URLSearchParams(location.search).get('patrulla') !== null;
 /** Y con ?patrulla=motos, además, en moto. */
 const EN_MOTO = new URLSearchParams(location.search).get('patrulla') === 'motos';
+/** TEMPORAL, para las capturas y las pruebas de la rama vertical (borrar antes de unir): con ?pintar=1, la primera vez que se para colgado en un nivel se abre sola la zona de pintar. */
+const PINTAR_YA = new URLSearchParams(location.search).get('pintar') === '1';
+/** TEMPORAL, para probar el calor de la rama vertical (borrar antes de unir): con ?calor=N, de 0 a 4, se empieza siempre con ese. */
+const CALOR = ((v: string | null): Calor | null => (v === null ? null : { ...calorNuevo(), nivel: Math.max(0, Math.min(AJUSTES.calor.maximo, Math.floor(Number(v)) || 0)) }))(new URLSearchParams(location.search).get('calor'));
 /** Con ?pegatinas=2000, esa cantidad repartida por los objetos a menos de 60 m de donde se baja, sin guardarlas (para medir lo que cuestan). */
 const PEGATINAS = Math.min(10_000, Math.floor(Number(new URLSearchParams(location.search).get('pegatinas'))) || 0);
 /** Con ?multitud=1, 200 pósters y 100 pintadas de otros tantos autores alrededor de donde se baja, sin guardarlos ni mandarlos (para medir lo que cuestan). */
@@ -266,8 +272,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  useEffect(() => { if (!nota) return; const t = setTimeout(() => setNota(null), Math.max(3000, nota.length * 70)); return () => clearTimeout(t); }, [nota]);
  const controles = useRef<Controles | null>(null), aguja = useRef<SVGGElement>(null);
  const barra = useRef<HTMLDivElement>(null), ojo = useRef<SVGSVGElement>(null);
- /** Hay una reja a mano que trepar, y si se va agachado. */
- const [valla, setValla] = useState(false), [agachado, setAgachado] = useState(false);
+ /** Hay una escalera de incendios, un borde o una reja a mano, y si se va agachado. */
+ const [escalera, setEscalera] = useState<QueTrepa | null>(null), [valla, setValla] = useState(false), [agachado, setAgachado] = useState(false);
  /** Hay una bici o un patinete a mano, o se va en ella. */
  const [bici, setBici] = useState<'cerca' | 'montado' | null>(null), [patinete, setPatinete] = useState(false);
  /** La estación de la boca que se tiene a mano, y desde cuál se está eligiendo a dónde ir en el mapa. */
@@ -400,6 +406,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (r !== antes || rachaSinGuardar.current) rachaSinGuardar.current = !guardarRacha(almacenLocal(), claveRacha, r);
   return antes;
  };
+ // El calor lo lleva la escena; aquí se guarda, en su clave, cuando cambia de nivel.
+ const claveCalor = claveLocal(location.pathname, 'calor');
+ /** Las piezas a medias desde las que te ha buscado la patrulla: terminarlas ya no la enfría. */
+ const perseguidas = useRef(new Perseguidas());
  /** El cartel de la comisaría o del hospital, y si ya se está en la puerta. */
  const [salida, setSalida] = useState<{ n: number; tipo: TipoSede; titulo: string; aviso?: string; lineas: string[]; fuera: boolean } | null>(null);
  useEffect(() => {
@@ -497,6 +507,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.conTrafico = !SIN_TRAFICO;
    e.variante = MARCAS;
    e.alAtropello = (x, kmh, mata) => manejadores.current.alAtropello(x, kmh, mata);
+   e.alMalaCaida = metros => manejadores.current.alMalaCaida(metros);
    // Cambia en cada fotograma: va directa al elemento, sin pasar por React.
    e.alLatas = setLatas;
    e.alBlanco = setBlanco;
@@ -517,6 +528,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alStamina = (v, moviendose) => { const b = barra.current; if (b) { b.style.setProperty('--queda', String(v)); b.classList.toggle('calle-stamina-visible', moviendose); } };
    e.alOjo = v => dibujarOjo(ojo.current, v);
    e.alValla = setValla;
+   e.alEscalera = que => {
+    setEscalera(que);
+    if (que === 'cuelga') notaUnaVez('cuelga', 'Desde aquí te puedes colgar de la fachada.');
+    if (que === 'iza') notaUnaVez('colgado', TACTIL ? 'Colgado: joystick arriba y abajo para cambiar de nivel. En cada uno puedes pintar.' : 'Colgado: W y S para cambiar de nivel. En cada uno puedes pintar.');
+   };
    e.alMetroCerrado = no => setNota(NO_VIAJA[no]);
    e.alBici = (x, p) => { setBici(x); setPatinete(p); };
    e.alMetro = setMetro;
@@ -524,9 +540,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alSigilo = (s, viene, quien) => manejadores.current.alSigilo(s, viene, quien);
    e.alGuardia = () => setNota('Han avisado al guardia: viene hacia aquí.');
    e.alVigilada = (p, cuenta) => castigo.current?.vigilar(p, cuenta);
-   if (ATROPELLO || MEDIR) (window as unknown as { estrato: Escena }).estrato = e;
+   if (ATROPELLO || MEDIR || PINTAR_YA) (window as unknown as { estrato: Escena }).estrato = e;
    e.suerteTestigo = SUERTE_TESTIGO;
    e.opinionFija = OPINION;
+   e.alCalor = c => { guardarCalor(almacenLocal(), claveCalor, c); };
    e.alTestigo = (t, s) => manejadores.current.alTestigo(t, s);
    e.alPatrulla = (x, s) => manejadores.current.alPatrulla(x, s);
    if (MEDIR) e.alDibujar = medidor(setMedida);
@@ -562,10 +579,14 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (perdida.current) { location.reload(); return; }
   if (seguida.current === e) return;
   seguida.current = e;
-  const antes = castigo.current!.alCargar(), partida = leerPartida(almacenLocal(), CLAVE_PARTIDA), cae = !!partida && partida.estado !== 'libre';
-  if (antes.cogido || cae) { const r = cambiarRacha(perderRacha); if (cae) rachaPerdida.current = r; } // el cartel sale al bajar
-  // El guardia no sale en la alerta de la patrulla: la zona vigilada, solo si acaba de pasar.
-  if (partida?.estado === 'cogido' && !antes.cogido && Date.now() - partida.t < 60_000) castigo.current!.vigilar(partida.p, AJUSTES.vigilada);
+  const guardado = CALOR ?? leerCalor(almacenLocal(), claveCalor) ?? calorNuevo();
+  // Con calor te ha perseguido hace poco: lo que estaba a medias no se sabe si fue antes o después.
+  if (guardado.nivel) perseguidas.current.anotar(pendientesActual.current.lista.map(p => p.id));
+  const partida = leerPartida(almacenLocal(), CLAVE_PARTIDA), cae = !!partida && partida.estado !== 'libre', { cogido, calor } = alVolver(castigo.current!, guardado, partida);
+  if (cogido || cae) { const r = cambiarRacha(perderRacha); if (cae) rachaPerdida.current = r; } // el cartel sale al bajar
+  if (!CALOR && calor !== guardado) guardarCalor(almacenLocal(), claveCalor, calor);
+  e.calor = CALOR ?? calor;
+  e.radioAlCargar = castigo.current!.ahora().vigilada?.radio ?? 0;
   if (partida) e.retomar(partida);
   if (aJugar.current && cruce === null) jugar();
  }, [deQuien, estado.tipo]);
@@ -690,7 +711,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   // La pausa: el cuaderno en la calle, cerrado o abierto. En la calle compartida no se para nada.
   const parado = (fase === 'mapa' && AJUSTES.mapa.paraElTiempo && !red) || mundoParado(delante) || otra || (!!ficha?.quieto && !red); // con el expediente de local, también
   escena.current?.congelar(parado);
-  if (parado) { sonidos.current?.traqueteo(0); sonidos.current?.sirena(0); } // sin fotogramas, nadie más lo cortaría
+  if (parado) { sonidos.current?.traqueteo(0); sonidos.current?.sirena(0); sonidos.current?.rotor(0); } // sin fotogramas, nadie más lo cortaría
   escena.current?.sentarse(sentado);
   callar.current = (fase !== 'cuaderno' && mundoParado(delante)) || otra; // con el cuaderno, se oye pasar la hoja
   sonidos.current?.alVer();
@@ -703,16 +724,16 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  }, [fase, color, grosor, estado.tipo, vueltaPintar]);
  useEffect(() => {
   if (fase !== 'crear') return;
-  return () => { controles.current?.soltarTrazo(); escena.current?.crear(null); void sincro.current?.subir(); pintando.current = null; escena.current?.marcarFallos(null, []); setVueltaPintar(n => n + 1); };
+  return () => { controles.current?.guardarTrazo(); escena.current?.crear(null); void sincro.current?.subir(); pintando.current = null; escena.current?.marcarFallos(null, []); setVueltaPintar(n => n + 1); };
  }, [fase]);
  // Andando se mira cada poco si aquí se puede pintar o pegar, para decirlo en los botones.
  useEffect(() => {
   if (fase !== 'nada' || modo !== 'calle' || !escena.current) return;
-  let antes: readonly [number, number, number] | null = null;
+  let antes: readonly [number, number, number, number | undefined] | null = null;
   const mirar = () => {
    const e = escena.current, c = e?.calleActual;
-   if (!e || !c || (antes && Math.hypot(c.p[0] - antes[0], c.p[1] - antes[1]) < 0.3 && Math.abs(c.rumbo - antes[2]) < 0.1)) return;
-   antes = [c.p[0], c.p[1], c.rumbo];
+   if (!e || !c || (antes && Math.hypot(c.p[0] - antes[0], c.p[1] - antes[1]) < 0.3 && Math.abs(c.rumbo - antes[2]) < 0.1 && antes[3] === e.colgado?.nivel)) return;
+   antes = [c.p[0], c.p[1], c.rumbo, e.colgado?.nivel];
    const q = dondePintar();
    setParaPintar(typeof q === 'string' ? q : q.que === 'retomar' ? 'seguir' : 'nueva');
    setAMano(!!posterAMano(e.aqui(), [c.p[0], c.p[1]], tamActual.current) || !!objetoAMano(e.aqui(), e.pegables, [c.p[0], c.p[1]], null, 0, tamActual.current));
@@ -721,15 +742,22 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const t = setInterval(mirar, 250);
   return () => clearInterval(t);
  }, [fase, modo, graffiti, comunes?.piezas, idsPendientes]);
+ const pintarYa = useRef(PINTAR_YA);
+ useEffect(() => {
+  if (!pintarYa.current || !colgando || fase !== 'nada') return;
+  const t = setInterval(() => { if (pintarYa.current && escena.current?.colgado) { pintarYa.current = false; empezarACrear(); } }, 200);
+  return () => clearInterval(t);
+ }, [escalera, fase]);
  // Cada segundo, y al irse: recargar o cerrar no cambia dónde se está ni libra de nada.
  useEffect(() => {
   // Quien pierde el turno ya no guarda, ni siquiera al recuperarlo: pisaría la partida buena.
   if (estado.tipo !== 'lista' || deQuien !== 'mio' || perdida.current) return;
-  const guardar = () => { const x = escena.current?.situacion; if (x) guardarPartida(almacenLocal(), CLAVE_PARTIDA, x, cruce); };
-  const alEsconder = () => { if (document.visibilityState === 'hidden') guardar(); };
-  const t = setInterval(() => { if (document.visibilityState === 'visible') guardar(); }, 1000);
-  addEventListener('pagehide', guardar); document.addEventListener('visibilitychange', alEsconder);
-  return () => { clearInterval(t); removeEventListener('pagehide', guardar); document.removeEventListener('visibilitychange', alEsconder); };
+  const guardar = () => { escena.current?.desatascar(); const x = escena.current?.situacion; if (x) guardarPartida(almacenLocal(), CLAVE_PARTIDA, x, cruce); }, alIrse = () => { controles.current?.guardarTrazo(); guardar(); };
+  const alEsconder = () => { if (document.visibilityState === 'hidden') alIrse(); };
+  const t = setInterval(() => { if (document.visibilityState === 'visible') guardar(); }, 1000), suya = escena.current;
+  if (suya) suya.alDesatascar = guardar;
+  addEventListener('pagehide', alIrse); document.addEventListener('visibilitychange', alEsconder);
+  return () => { clearInterval(t); if (suya) suya.alDesatascar = undefined; removeEventListener('pagehide', alIrse); document.removeEventListener('visibilitychange', alEsconder); };
  }, [estado.tipo, cruce, deQuien]);
  // La vigilancia va con la hora real: al bajar a la calle, o si cambia en otra pestaña, se pone al día.
  useEffect(() => {
@@ -923,21 +951,26 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** El id de una pieza nueva en ese sitio; null si ahí no se puede. */
  const idNuevo = (sitio: Sitio) => (red ? red.idDe(marcasDeTrazo(idMarca('g'), sitioDePieza(sitio), UN_PUNTO)[0]) : nuevoId('g'));
  const dondePintar = (hoja = hojaDe(), desde: Pintando['desde'] = aqui()) => {
-  const e = escena.current!;
-  return quePintar(e.paraPintar(), desde, lasPiezas(), new Set(pendientesActual.current.lista.flatMap(suyas)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide));
+  const e = escena.current!, cuelga = e.colgado;
+  if (queImpide(e, true) === 'niveles') return 'no-cabe';
+  const q = quePintar(e.paraPintar(), desde, lasPiezas(), new Set(pendientesActual.current.lista.flatMap(suyas)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide), cuelga?.nivel);
+  // Colgado, solo la pared de la cuerda.
+  return cuelga && typeof q !== 'string' && (q.sitio.tramo.edificio !== cuelga.tramo.edificio || q.sitio.tramo.indice !== cuelga.tramo.indice) ? 'no-cabe' : q;
  };
- const aqui = (): Pintando['desde'] => { const c = escena.current!.calleActual; return { p: [c.p[0], c.p[1]], rumbo: c.rumbo }; };
+ const aqui = (): Pintando['desde'] => { const c = escena.current!.calleActual, n = escena.current!.colgado?.tramo.normal; return { p: [c.p[0], c.p[1]], rumbo: n ? Math.atan2(-n[0], -n[1]) : c.rumbo }; };
  /** La quita de las que están a medias; lo pintado se queda. */
  const dejarla = (id: string) => { const p = laDe(pendientesActual.current.lista, id); if (p) cambiarPendientes(x => cerrar(x, p.id)); };
- /** Trepando o con el vigilante detrás no se pinta ni se pega: lo dice y devuelve true. */
- const noSePuede = () => {
-  const e = escena.current, por = e?.trepando ? TREPANDO : e?.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : e?.enVia ? EN_LA_VIA : null;
+ /** Trepando, cayendo de un tejado o con el vigilante detrás no se pinta ni se pega: lo dice y devuelve true. */
+ const noSePuede = (pintar = false) => {
+  const e = escena.current, q = e && queImpide(e, pintar), por = !q ? null : { niveles: ENTRE_NIVELES, trepa: TREPANDO[e.trepando!], aire: EN_EL_AIRE, sigue: e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN, via: EN_LA_VIA }[q];
   if (por) setNota(por);
   return !!por;
  };
+ /** Lo deja quien juega (Esc o «Salir»): el trazo a medias no se guarda. Si lo cogen, muere o se cierra la web, sí. */
+ const salir = () => { controles.current?.soltarTrazo(); setFase('nada'); };
  const empezarACrear = () => {
   if (escena.current?.atropellado) { setNota(EN_EL_SUELO); return; }
-  if (noSePuede()) return;
+  if (noSePuede(true)) return;
   if (alerta) { setNota(EN_ALERTA); return; }
   if (!escena.current?.latas) { setNota(SIN_LATAS); return; }
   if (vigilada) { setNota(`Zona vigilada: ${vigilada} s. Aléjate o espera.`); return; }
@@ -979,7 +1012,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!otra) { setNota('Aquí no se puede cambiar.'); return; }
   const { cual: hoja, q } = otra, id = q.pieza?.id ?? idNuevo(q.sitio);
   if (!id) { setNota(NO_PINTAR['sin-hueco']); return; }
-  const igual = q.sitio.s === x.sitio.s && medidas(q.sitio).ancho === medidas(x.sitio).ancho && medidas(q.sitio).alto === medidas(x.sitio).alto;
+  const igual = q.sitio.s === x.sitio.s && q.sitio.y === x.sitio.y && medidas(q.sitio).ancho === medidas(x.sitio).ancho && medidas(q.sitio).alto === medidas(x.sitio).alto;
   pintando.current = { ...x, sitio: q.sitio, id, intento: id, hoja, boceto: hoja === null ? null : cuadernoActual.current.hojas[hoja].trazos };
   if (hoja !== null) elegir(hoja); // a mano alzada, solo esta vez
   controles.current?.soltarTrazo();
@@ -1010,7 +1043,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    x.boceto = null;
    x.terminada = pasa === 'terminada';
    setNota(x.terminada ? 'Pieza terminada.' : 'Te has quedado sin trazos: esta pieza se queda como está.');
-   if (x.terminada) alDejarPieza.current(x);
+   if (x.terminada) alDejarPieza.current(x, metrosDePieza({ trazos: visto?.mio ?? trazos! }));
   }
   escena.current?.marcarFallos(pasa === 'sigue' ? x.id : null, fuera);
   return guardado;
@@ -1075,6 +1108,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!enLocal && enCalabozo(c, Date.now())) { porSalir.current = !fuera; return; } // en vez del cartel, el expediente
   setSalida(x => ({ n: (x?.n ?? 0) + 1, tipo, ...lineasSalida({ tipo, latas, racha: antes.cuenta, record: antes.record, causa, detenciones: c.detenciones, local: enLocal }), fuera }));
  };
+ // Los metros se cortan, no se redondean: con 9,57 no puede decir 9,6, que mata.
+ const alMalaCaida = (metros: number) => notaUnaVez('mala-caida', `Caída de ${String(Math.floor(Math.round(metros * 1000) / 100) / 10).replace('.', ',')} m: cojeas ${AJUSTES.vertical.cojera} s, sin correr ni saltar.`);
  const alAtropello = (x: SucesoAtropello, kmh: number, mata = false) => {
   const v = Math.round(kmh);
   // ya con el golpe: recargar durante la caída no la salva
@@ -1093,21 +1128,24 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (s.includes('pillado')) setFase('nada');
   if (s.includes('atrapado')) setFase('nada');
   if (s.includes('aviso') && x.motos) notaUnaVez('motos', '¡Vienen en moto! No saltan las rejas con ella.');
+  const heli = x.helicoptero && x.helicoptero.fase !== 'se-va' ? x.helicoptero : null;
+  if (heli?.fase === 'viene' && heli.corta) notaUnaVez('helicoptero', 'El helicóptero te va a cortar la escalera: baja colgándote de la fachada.');
   if (s.includes('escapas')) setNota('¡Les has dado esquinazo!');
+  if (x.fase !== 'calma') perseguidas.current.paso(x, [...pendientesActual.current.lista.map(p => p.id), ...(pintando.current ? [pintando.current.intento] : [])]);
   const c = castigo.current!, peligro = x.fase !== 'calma';
   // Solo en la calle compartida: en local el tiempo está parado mientras se dibuja.
   if (peligro && estaSentado.current) cerrarCuaderno(null);
-  if (peligro !== enAlerta.current) { enAlerta.current = peligro; c.alerta(peligro ? e.calleActual.p : null); }
-  if (s.includes('pillado') && x.vigilada) c.vigilar(x.vigilada.p, x.vigilada.cuenta);
+  if (peligro !== enAlerta.current) { enAlerta.current = peligro; c.alerta(peligro ? e.calleActual.p : null, x.radio, x.secreta); }
+  if (s.includes('pillado') && x.vigilada) c.vigilar(x.vigilada.p, x.vigilada.cuenta, x.vigilada.radio);
   if (!PATRULLA_YA && !peligro && (quedaban.current === null || Math.abs(quedaban.current - x.quedan) >= 1)) { quedaban.current = x.quedan; c.esperar(x.quedan); }
   const p = e.calleActual.p, lejos = (q: readonly [number, number]) => Math.hypot(q[0] - p[0], q[1] - p[1]);
-  const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? x.coche?.p ?? x.origen;
+  const viene = x.agentes.map(a => a.p).sort((a, b) => lejos(a) - lejos(b))[0] ?? heli?.p ?? x.coche?.p ?? x.origen;
   const nueva: Alerta | null = x.fase !== 'calma' && viene ? {
    segundos: x.fase === 'aviso' ? Math.max(1, Math.ceil(x.cuenta)) : null, cerca: Math.round(x.cerca ?? 0), perdido: Math.round(x.perdido * 20) / 20,
-   flecha: flechaA(viene), detenido: x.fase === 'detenido', secreta: x.secreta, uno: x.agentes.length === 1,
+   flecha: flechaA(viene), detenido: x.fase === 'detenido', secreta: x.secreta, uno: x.agentes.length === 1, helicoptero: !!heli,
   } : null;
   setAlerta(a => (JSON.stringify(a) === JSON.stringify(nueva) ? a : nueva));
-  setVigilada(x.vigilada && lejos(x.vigilada.p) <= AJUSTES.radioVigilada ? Math.ceil(x.vigilada.cuenta) : 0);
+  setVigilada(x.vigilada && lejos(x.vigilada.p) <= (x.vigilada.radio ?? AJUSTES.radioVigilada) ? Math.ceil(x.vigilada.cuenta) : 0);
  };
 
  const bajar = () => {
@@ -1131,7 +1169,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
 
  // ---------- con el teclado ----------
  /** Por qué no se puede subir ahora, o null. */
- const noSube = () => { const e = escena.current; return e?.atropellado ? EN_EL_SUELO : alerta || e?.esperaPoli ? EN_ALERTA : e?.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : e?.trepando ? TREPANDO : null; };
+ const noSube = () => { const e = escena.current; return e?.atropellado ? EN_EL_SUELO : alerta || e?.esperaPoli ? EN_ALERTA : e?.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : e?.trepando ? TREPANDO[e.trepando] : e?.enPlenaCaida ? EN_EL_AIRE : null; };
  const subir = () => { const no = noSube(); if (no) setNota(no); else escena.current?.subir(); };
  /** Desde la pausa. Si no se puede, sigue la pausa y se dice por qué. */
  const volverAlMapa = () => { const no = noSube(); if (no) { setNota(no); return; } mirabaConRaton.current = false; cerrarMenu(); escena.current?.subir(); };
@@ -1162,10 +1200,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const tocaCalle = callesObra[obra.hechas.length] ?? null;
  const [finObra, setFinObra] = useState(false);
  /** Una pieza que cuenta para la racha y la obra: al terminar su boceto. */
- const alDejarPieza = useRef<(x: Pintando) => void>(() => {});
- alDejarPieza.current = x => {
+ const alDejarPieza = useRef<(x: Pintando, metros: number) => void>(() => {});
+ alDejarPieza.current = (x, metros) => {
   // La racha, en cualquier calle; la obra, solo en la que toca.
   cambiarRacha(r => sumarPieza(r, { id: x.intento, vale: true }));
+  if (perseguidas.current.limpia(x.intento)) escena.current?.piezaLimpia(metros);
   // La del marcador solo cuenta lo pintado online y con sesión, y la lleva la base. La que ya se cerró en otro aparato no cuenta otra vez.
   if (red && miCuenta.dentro) void (sincro.current?.cerrar(x.intento) ?? Promise.resolve(null)).then(si => { if (si !== false) miCuenta.pieza(); });
   if (!zona || !tocaCalle || esDelMetro(x.sitio.tramo.edificio)) return; // lo del metro no es de la calle de arriba
@@ -1229,7 +1268,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const e = escena.current;
   if (!e || modo !== 'calle') return '';
   const p = e.calleActual.p;
-  return e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO : e.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : alerta ? EN_ALERTA : bici === 'montado' ? `Bájate ${patinete ? 'del patinete' : 'de la bici'} para dibujar.` : !e.enSuelo ? 'Espera a tocar el suelo.'
+  return e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO[e.trepando] : e.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : alerta ? EN_ALERTA : bici === 'montado' ? `Bájate ${patinete ? 'del patinete' : 'de la bici'} para dibujar.` : !e.enSuelo ? EN_EL_AIRE
    : sobreCalzada(e.aqui(), [p[0], p[1]]) ? 'En la carretera no: súbete a la acera.' : e.enVia ? 'En la vía no: súbete al andén.' : null;
  };
  /** Abre el cuaderno o el panel, solo jugando: en el menú inicial no hay. Donde no se puede dibujar no se abre, y se dice por qué. Al cerrarlo se vuelve a la tapa si estaba puesta; si no, al juego. */
@@ -1279,7 +1318,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   ({
    mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa, hoja: otraHoja, dejar: dejarElegida, cuaderno: abrirCuaderno, metro: abrirMetro,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
-   cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else setFase('nada'); },
+   cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else salir(); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
   })[a]();
  };
@@ -1289,14 +1328,15 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   return () => removeEventListener('keydown', f);
  }, []);
  // Los oyentes se ponen una vez: llaman a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ encerrar, alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alPerder, alPatrulla, alBoquilla, alTeclear });
- manejadores.current = { encerrar, alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alPerder, alPatrulla, alBoquilla, alTeclear };
+ const manejadores = useRef({ encerrar, alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear });
+ manejadores.current = { encerrar, alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear };
 
  const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && !menu && !otra && !ficha && !conDialogo(fase) && fase !== 'crear' && fase !== 'mapa';
  const sePuede = !alerta && !vigilada && latas > 0 && (paraPintar === 'nueva' || paraPintar === 'seguir');
  /** Null con el aviso, el Paint o el mapa abiertos, que llevan sus propios botones. */
  const momento: Momento | null = estado.tipo !== 'lista' || conDialogo(fase) || fase === 'mapa' ? null : modo === 'aire' ? 'aire' : fase === 'nada' ? 'calle' : fase;
- const dejar = () => setFase('nada'), salto = valla ? 'Trepar' : bici === 'montado' ? 'Bajar' : 'Saltar';
+ const colgando = escalera === 'cuerda' || escalera === 'iza' || escalera === 'suelta';
+ const dejar = salir, salto = valla || escalera === 'trepa' ? 'Trepar' : escalera === 'sube' || escalera === 'iza' ? 'Subir' : escalera === 'baja' ? 'Bajar' : escalera === 'cuelga' ? 'Colgarse' : escalera === 'suelta' ? 'Soltarse' : escalera === 'cuerda' ? null : bici === 'montado' ? 'Bajar' : 'Saltar';
  /** La pieza elegida, si está a medias: se deja como está. */
  const aMediasElegida = elegido?.tipo === 'pieza' ? laDe(pendientes.lista, elegido.id)?.id ?? null : null;
  const dejarElegida = () => { if (aMediasElegida) { dejarla(aMediasElegida); setElegido(null); setConfirmar(false); } };
@@ -1315,7 +1355,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const enPared: HojaEnPared | null = !x || (cuadernoVacio && !x.boceto && !x.terminada) ? null : {
   nombre: x.terminada ? 'Terminada' : x.hoja !== null ? (x.hoja === CREW && crew ? `Pieza de ${crew.siglas}` : `Hoja ${x.hoja + 1}`) : x.boceto ? 'A medias' : 'Mano alzada',
   cambiar: !x.empezada && opciones().length > 1 ? otraHoja : null, valor: x.boceto ? x.valor : null,
-  dejar: x.boceto && x.empezada ? () => { dejarla(x.intento); setNota('Se queda como está.'); setFase('nada'); } : null,
+  dejar: x.boceto && x.empezada ? () => { dejarla(x.intento); setNota('Se queda como está.'); salir(); } : null,
  };
  /** Lo que se puede hacer ahora. `soloTeclado`: en pantalla táctil ya está en la paleta. */
  const acciones: (Mando & { soloTeclado?: boolean })[] = momento === null ? [] : {
@@ -1339,9 +1379,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    ...((alerta && alerta.segundos === null && !alerta.detenido) || (blanco && !alerta?.detenido) ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: !!alerta || blanco === 'testigo' || blanco === 'ajeno', apagado: latas <= 0 }] : []),
    ...(metro ? [{ tecla: 't', rotulo: 'T', nombre: escena.current?.enLoHondo ? 'Subir al tren' : 'Metro', al: abrirMetro, principal: true, apagado: !!alerta }] : []),
    ...(bici ? [{ tecla: 'b', rotulo: 'B', nombre: `${bici === 'cerca' ? 'Coger' : 'Dejar'} ${patinete ? 'patinete' : 'bici'}`, al: usarBici, principal: bici === 'cerca' }] : []),
-   ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta }]),
-   ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse, inactivo: bici === 'montado' }, ...(AEREA_DESDE_LA_CALLE ? aerea : [{ tecla: 'm', rotulo: 'M', nombre: 'Mapa', al: abrirMapa }])]),
-   { tecla: 'l', rotulo: 'L', nombre: 'Cuaderno', al: abrirCuaderno, apagado: !!alerta },
+   ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta || colgando }]),
+   ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse, inactivo: bici === 'montado' || colgando }, ...(AEREA_DESDE_LA_CALLE ? aerea : [{ tecla: 'm', rotulo: 'M', nombre: 'Mapa', al: abrirMapa }])]),
+   { tecla: 'l', rotulo: 'L', nombre: 'Cuaderno', al: abrirCuaderno, apagado: !!alerta || colgando },
    ...deQuitar(),
   ],
  }[momento]();
@@ -1366,7 +1406,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    {medida && <span className="calle-medida">{medida}</span>}
   </header>
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
-  {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} />}
+  {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} cuelga={colgando} />}
   {estado.tipo === 'cargando' && (carga ?? <p className="calle-mensaje" role="status">Cargando Malasaña…</p>)}
   {estado.tipo === 'lista' && !otra && <Libro tapa={tapa && !ficha} calabozo={presoOnline && (miCuenta.hay || !enLocal) ? `${miCuenta.hay ? 'Online: en' : 'En'} el calabozo hasta las ${horaDeSalida(calabozo.hasta!)}` : null} alTerminar={modo === 'calle' ? terminar : undefined} estado={libro} enCalle={modo === 'calle'} parado={mundoParado({ tapa: menu, abierto: fase === 'cuaderno', enCalle: modo === 'calle', red: !!red })}
    cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas}
@@ -1399,8 +1439,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {enCalle && !alerta && testigo && <AvisoTestigo testigo={testigo} />}
   {salida && <CartelSalida key={salida.n} tipo={salida.tipo} titulo={salida.titulo} aviso={salida.aviso} lineas={salida.lineas} fuera={salida.fuera} />}
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
-  {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alMirar={(dx, dy) => controles.current?.arrastrar(dx, dy)} alSaltar={() => controles.current?.saltar()} salto={salto} sigilo={fase === 'nada' && bici !== 'montado' ? { si: agachado, al: agacharse } : null}
-   crear={fase === 'nada' ? { alGraffiti: empezarACrear, hayGraffiti: sePuede, alSticker: quererPegar, haySticker: aMano && !alerta } : null} />}
+  {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alMirar={(dx, dy) => controles.current?.arrastrar(dx, dy)} alSaltar={() => controles.current?.saltar()} salto={salto} sigilo={fase === 'nada' && bici !== 'montado' && !colgando ? { si: agachado, al: agacharse } : null}
+   crear={fase === 'nada' ? { alGraffiti: empezarACrear, hayGraffiti: sePuede, alSticker: quererPegar, haySticker: aMano && !alerta && !colgando } : null} />}
   {ficha && !otra && <Expediente hacer={prepararFicha} fundido={ficha.fundido} alCerrar={cerrarFicha} />}
   {otra && <OtraPestana alJugar={() => { aJugar.current = true; jugarAqui(); }} />}
   {fase === 'aviso' && <AvisoPrevio alEntender={entendido} alCancelar={() => setFase('nada')} />}

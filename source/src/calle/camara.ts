@@ -1,9 +1,11 @@
 // La cámara de detrás del jugador: dónde va, cuánto se acerca si hay una fachada y dónde ponerse para que quepa.
 import type { Punto } from '../../datos/lib/tipos.ts';
-import { libre, alturaSuelo, cabeCamara, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
+import { AJUSTES } from './ajustes.ts';
+import { aleroBajo, alturaPiso, alturaSuelo, cabeCamara, enTejado, libre, type Mundo, pegadoAPoste, puntosDeAcera, vistaLibre } from './mundo.ts';
+import type { Escalera } from './vertical.ts';
 
-/** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. */
-export type Encuadre = { distancia: number; lado: number; altura: number };
+/** `lado`: metros a la derecha del jugador, que así queda a la izquierda. `altura`: desde sus pies. `fuera`: lo que se aparta además, en metros del mapa y sin depender de hacia dónde se mira. `tras`: una pared a la que no se acerca a menos de esos metros. */
+export type Encuadre = { distancia: number; lado: number; altura: number; fuera?: Punto; tras?: { a: Punto; normal: Punto; metros: number } };
 export const DETRAS: Encuadre = { distancia: 3, lado: 0.5, altura: 1.6 };
 export const DETRAS_VERTICAL: Encuadre = { distancia: 4, lado: 0.2, altura: 1.5 };
 export const encuadrePara = (aspecto: number): Encuadre => (aspecto < 1 ? DETRAS_VERTICAL : DETRAS);
@@ -13,6 +15,7 @@ export const CABECEO = { min: -70 * GRADO, max: 60 * GRADO };
 /** El plano cercano de la cámara de la calle: sus esquinas llegan a unos 0,19 m en una pantalla 21:9. */
 export const CERCA = 0.1;
 const MARGEN = 0.22;                  // de la cámara a una pared
+const HOLGURA = 0.1;                  // y de ese margen al hombro, por fuera de una escalera
 const PASO = 0.1, SOBRE_SUELO = 0.2;
 const ALEJARSE = 4;                   // m/s al volver a su sitio
 const ACERCARSE_S = 0.05;             // lo que tarda en acercarse cuando ve venir una pared
@@ -20,6 +23,8 @@ const ABANICO = 40 * GRADO, CADA = 5 * GRADO; // hasta dónde mira a los lados p
 const ANTES = 12 * GRADO;             // cuánto antes de llegar a la pared está ya la cámara en su sitio
 /** Todo lo que puede tocar la cámara de detrás queda a menos de esto del jugador. */
 export const RADIO_CAMARA = 6;
+/** Lo mismo con un encuadre que se aleja más, como al colgarse: la distancia, el lado y lo que se separa de la fachada. */
+export const radioCamara = (e: Encuadre): number => Math.max(RADIO_CAMARA, e.distancia + Math.abs(e.lado) + 1.5);
 const LADOS = 5;                      // a los lados se prueban 5 sitios
 const POR_CAMBIAR = 0.8;              // cada metro que se aparta de su lado cuenta como 0,8 m menos de distancia
 export const SITIO_DETRAS = 1.5;      // al bajar, al menos esto libre detrás
@@ -30,20 +35,21 @@ type Vec = [number, number, number];
 /** El suelo bajo p: exacto, o (`rapido`) como si todo fuera acera, que es lo más alto que puede estar y se calcula mucho antes. */
 const sueloEn = (m: Mundo, p: Punto, rapido: boolean) => (rapido ? m.terreno.cota(p[0], p[1]) : alturaSuelo(m, p));
 
-/** Hasta dónde se llega desde `de` en la dirección `d` (unitaria), como mucho `max`, sin meterse en una pared ni en el suelo. */
-function recorrido(m: Mundo, de: Vec, d: Vec, max: number, rapido: boolean): number {
+/** Hasta dónde se llega desde `de` en la dirección `d` (unitaria), como mucho `max`, sin meterse en una pared ni en el suelo. `tejado`: la altura de los pies, si pisan uno. */
+function recorrido(m: Mundo, de: Vec, d: Vec, max: number, rapido: boolean, tejado: number | null): number {
  let l = max;
- if (d[1] < 0 && m.terreno.llano) {
+ if (d[1] < 0 && m.terreno.llano && tejado === null) {
   const suelo = sueloEn(m, [de[0], de[2]], rapido) + SOBRE_SUELO;
   l = Math.min(l, Math.max(0, (de[1] - suelo) / -d[1]));
  }
  const cabe = (t: number) => cabeCamara(m, [de[0] + d[0] * t, de[2] + d[2] * t], de[1] + d[1] * t, MARGEN);
  // En cuesta, el suelo de detrás puede subir: se para donde la cámara quedaría a menos de SOBRE_SUELO de él.
- const { cota, llano } = m.terreno, pie = llano ? 0 : sueloEn(m, [de[0], de[2]], rapido) + SOBRE_SUELO - cota(de[0], de[2]);
- const aire = (t: number) => de[1] + d[1] * t - pie - cota(de[0] + d[0] * t, de[2] + d[2] * t);
+ const { cota, llano } = m.terreno, pie = llano || tejado !== null ? 0 : sueloEn(m, [de[0], de[2]], rapido) + SOBRE_SUELO - cota(de[0], de[2]);
+ // En un tejado se mira lo que se pisaría en cada sitio: es plano aunque el terreno no lo sea, y por fuera del borde se puede bajar.
+ const aire = (t: number) => de[1] + d[1] * t - (tejado === null ? pie + cota(de[0] + d[0] * t, de[2] + d[2] * t) : SOBRE_SUELO + alturaPiso(m, [de[0] + d[0] * t, de[2] + d[2] * t], tejado));
  for (let s = PASO; ; s += PASO) {
   let t = Math.min(s, l);
-  if (!llano && aire(t) < 0) {
+  if ((!llano || tejado !== null) && aire(t) < 0) {
    const t0 = Math.max(0, s - PASO), antes = aire(t0);
    l = t = antes <= 0 ? t0 : t0 + ((t - t0) * antes) / (antes - aire(t));
   }
@@ -62,10 +68,19 @@ function recorrido(m: Mundo, de: Vec, d: Vec, max: number, rapido: boolean): num
 export function camaraDetras(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre, maximo = Infinity, rapido = false): { posicion: Vec; distancia: number } {
  const s = Math.sin(rumbo), c = Math.cos(rumbo), signo = Math.sign(e.lado) || 1;
  const cabeza: Vec = [pies[0], Math.min(pies[1] + e.altura, (m.techo?.([pies[0], pies[2]]) ?? Infinity) - MARGEN - 1e-3), pies[2]], derecha: Vec = [-c * signo, 0, s * signo];
- const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado), rapido);
+ const tejado = enTejado(m, [pies[0], pies[2]], pies[1]) ? pies[1] : null;
+ const lado = recorrido(m, cabeza, derecha, Math.abs(e.lado), rapido, tejado);
  const hombro: Vec = [cabeza[0] + derecha[0] * lado, cabeza[1], cabeza[2] + derecha[2] * lado];
+ // Sin mirar el camino: arrimado a una pared, la cabeza ya está dentro del margen y de ahí no saldría.
+ if (e.fuera && cabeCamara(m, [hombro[0] + e.fuera[0], hombro[2] + e.fuera[1]], hombro[1], MARGEN)) { hombro[0] += e.fuera[0]; hombro[2] += e.fuera[1]; }
  const atras: Vec = [-s * Math.cos(cabeceo), -Math.sin(cabeceo), -c * Math.cos(cabeceo)];
- const distancia = recorrido(m, hombro, atras, Math.min(e.distancia, maximo), rapido);
+ let max = Math.min(e.distancia, maximo);
+ if (e.tras) {
+  const { a, normal: n, metros } = e.tras, va = atras[0] * n[0] + atras[2] * n[1], arrima = Math.min(0, (derecha[0] * n[0] + derecha[2] * n[1]) * lado);
+  hombro[0] -= n[0] * arrima; hombro[2] -= n[1] * arrima; // al apartarse a un lado tampoco
+  if (va < -1e-6) max = Math.min(max, Math.max(0, ((hombro[0] - a[0]) * n[0] + (hombro[2] - a[1]) * n[1] - metros) / -va));
+ }
+ const distancia = recorrido(m, hombro, atras, max, rapido, tejado);
  return { posicion: [hombro[0] + atras[0] * distancia, hombro[1] + atras[1] * distancia, hombro[2] + atras[2] * distancia], distancia };
 }
 
@@ -92,6 +107,8 @@ export type Alcance = { posible: number; comoda: number };
 export function alcance(m: Mundo, pies: Vec, rumbo: number, cabeceo: number, e: Encuadre): Alcance {
  const { distancia: posible } = camaraDetras(m, pies, rumbo, cabeceo, e);
  let comoda = posible;
+ // Ya apartada de una fachada lisa, al girar se le acerca poco a poco: preverlo solo la pegaría al cuerpo.
+ if (e.fuera) return { posible, comoda };
  for (let k = Math.ceil((rumbo - ABANICO) / CADA); k * CADA < rumbo + ABANICO; k++) {
   const holgura = (e.distancia * Math.max(0, Math.abs(k * CADA - rumbo) - ANTES)) / (ABANICO - ANTES), tope = comoda - holgura;
   if (tope > 0) comoda = Math.min(comoda, camaraDetras(m, pies, k * CADA, cabeceo, e, tope, true).distancia + holgura);
@@ -145,6 +162,46 @@ export function conSitioDetras(m: Mundo, pose: { p: Punto; rumbo: number }, e: E
    if (vistaLibre(m, p, [p[0] + Math.sin(r), p[1] + Math.cos(r)], DELANTE) >= DELANTE && haySitioDetras(m, p, r, e)) return { p: [p[0], p[1]], rumbo: r };
  }
  return pose;
+}
+
+/**
+ * En un alero, lo que se aparta la cámara de la fachada, hacia la calle: queda siempre a `hombro` metros de ella. Por un alero se va a
+ * menos de 0,4 m de la pared: con la cámara a la derecha, si la pared está a la derecha no puede retroceder y se mete en la cabeza. null fuera de los aleros.
+ */
+export function hombroAlero(m: Mundo, pies: Vec): Punto | null {
+ const p: Punto = [pies[0], pies[2]], x = aleroBajo(m, p, pies[1]);
+ // Muy por encima (cayendo desde el tejado) no cuenta: la cámara daba un tirón al pasar.
+ if (!x || pies[1] - x.alto > AJUSTES.vertical.sobreAlero || x.alto !== alturaPiso(m, p, pies[1])) return null;
+ const { a, normal: n } = x.alero.tramo, falta = AJUSTES.vertical.hombro - (p[0] - a[0]) * n[0] - (p[1] - a[1]) * n[1];
+ return [n[0] * falta, n[1] * falta];
+}
+
+/** Colgado de una fachada: lo mismo que en un alero, y algo más lejos y más abajo, para ver la cuerda y la pared del nivel. */
+export const hombroPared = ({ a, normal: n }: { a: Punto; normal: Punto }, p: Punto): Punto => {
+ const falta = AJUSTES.vertical.hombro - (p[0] - a[0]) * n[0] - (p[1] - a[1]) * n[1];
+ return falta > 0 ? [n[0] * falta, n[1] * falta] : [0, 0];
+};
+/** Subiendo en zigzag, la cámara va por fuera de los rellanos y no vuelve a meterse entre ellos y la pared; null en una vertical, que no los tiene. */
+export function hombroEscalera({ tipo, tramo: { a, normal } }: Escalera, p: Punto): { fuera: Punto; tras: NonNullable<Encuadre['tras']> } | null {
+ if (tipo !== 'zigzag') return null;
+ const metros = AJUSTES.vertical.rellano.fondo + MARGEN, falta = metros + HOLGURA - (p[0] - a[0]) * normal[0] - (p[1] - a[1]) * normal[1];
+ return { fuera: [normal[0] * falta, normal[1] * falta], tras: { a, normal, metros } };
+}
+/** `alto`: los metros de la acera a los pies. Cuanto más arriba, más se abre. */
+export const encuadreColgado = (aspecto: number, alto: number): Encuadre => {
+ const e = encuadrePara(aspecto), { lejos, porMetro, tope } = AJUSTES.vertical.colgado;
+ return { ...e, distancia: e.distancia + lejos + Math.min(tope, Math.max(0, alto) * porMetro), lado: e.lado * 1.6 };
+};
+/** Cuánto baja la vista el que cuelga a `alto` metros de la acera para que se vea el suelo de debajo: lo menos posible, y nada a pie de calle. `fov`, en grados. */
+export function cabeceoColgado(aspecto: number, fov: number, alto: number): number {
+ const { distancia, altura } = encuadreColgado(aspecto, alto), c = AJUSTES.vertical.colgado;
+ const bajo = Math.atan(Math.max(c.alto, c.bajo - c.sube * alto) * Math.tan((fov * GRADO) / 2));
+ // La cámara gira alrededor del que cuelga: al bajar la vista, sube y se arrima a la pared.
+ const seVe = (x: number) => Math.atan2(alto + altura + distancia * Math.sin(x), AJUSTES.vertical.hombro + distancia * Math.cos(x) - c.suelo) <= x + bajo;
+ let no = 0, si = c.cabeceo * GRADO;
+ if (seVe(no)) return 0;
+ for (let k = 0; k < 20; k++) { const medio = (no + si) / 2; if (seVe(medio)) si = medio; else no = medio; }
+ return -si;
 }
 
 /** Hacia dónde girar la cámara de detrás para que `meta` quede en el centro de la pantalla. */

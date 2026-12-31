@@ -49,7 +49,7 @@ export class Proyecciones {
   const van = new Map(l.map(x => [x.id, x]));
   for (const [id, x] of this.puestos) {
    const y = van.get(id);
-   if (y && y.boceto === x.boceto && y.sitio.s === x.sitio.s && y.sitio.tramo.edificio === x.sitio.tramo.edificio && y.sitio.tramo.indice === x.sitio.tramo.indice) continue;
+   if (y && y.boceto === x.boceto && y.sitio.s === x.sitio.s && y.sitio.y === x.sitio.y && y.sitio.tramo.edificio === x.sitio.tramo.edificio && y.sitio.tramo.indice === x.sitio.tramo.indice) continue;
    this.soltar(x.malla);
    this.puestos.delete(id);
    if (this.malos?.id === id) this.fallos(null, []);

@@ -190,3 +190,7 @@ test('escupitajo: vuela, deja mancha y a los 20 s se borra', () => {
  for (let t = 0; t < 21; t += DT) x.avanzar(DT);
  assert.equal(x.raiz.children.length, 0);
 });
+test('público: dos pintadas una encima de otra, en niveles distintos, son dos', () => {
+ const t = tramos(Z.edificios[0], M.terreno)[0], en = (y: number) => obraDe({ tramo: t, s: t.largo / 2, y, ancho: 2, alto: 1.5 });
+ assert.notEqual(en(1.25).id, en(7.65).id);
+});

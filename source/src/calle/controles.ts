@@ -118,6 +118,7 @@ export class Controles {
   // El spray suena y la lata apunta mientras hay un trazo en la pared.
   escena.rocia = () => (this.trazo?.puntos ? this.trazo.grosor : 0);
   this.escena = escena; this.lienzo = lienzo;
+  escena.alDejarDePintar = () => this.guardarTrazo();
   lienzo.addEventListener('pointerdown', this.abajo);
   lienzo.addEventListener('mousedown', this.sinDesplazar);
   lienzo.addEventListener('pointermove', this.mueve);
@@ -134,10 +135,11 @@ export class Controles {
  }
 
  destruir() {
+  this.guardarTrazo();
   this.soltarRaton();
   this.dejarElNorte();
   this.lienzo.removeEventListener('mousedown', this.sinDesplazar);
-  this.escena.alPaso = null;
+  this.escena.alPaso = this.escena.alDejarDePintar = null;
   this.lienzo.removeEventListener('pointerdown', this.abajo);
   this.lienzo.removeEventListener('pointermove', this.mueve);
   this.lienzo.removeEventListener('pointerup', this.arriba);
@@ -256,6 +258,9 @@ export class Controles {
   this.alTrazo?.({ color: t.color, grosor: t.grosor, puntos });
   this.escena.piezas.enCurso(t.id, t.sitio, null);
  }
+
+ /** Se deja de pintar a medio trazo (te cogen, te caes, se cierra la web): lo pintado hasta ahí se guarda como al levantar el dedo. */
+ guardarTrazo() { this.terminarTrazo(); this.soltarTrazo(); }
 
  /** Descarta el trazo a medias. */
  soltarTrazo() {

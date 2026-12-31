@@ -1571,7 +1571,7 @@ async function conCebo(...otros: number[]) {
     j.patrulla.avanzar(0.1, { p: j.p, v: [0, 0], creando: j === a, caido: true });
     j.d.apuntar({ x: j.p[0], y: 0, z: j.p[1], rumbo: 0, gesto: 'pie' }, fotoPolicia(j.patrulla.estado, () => 0));
     j.vistos = j.relevo.unir(j.d.en(), j.patrulla.estado.agentes.map(x => x.poli!), 0.1, () => true);
-    const pide = j.cebo.avanzar(0.1, j.pinta && j.patrulla.libreDelTodo, () => quienMeVe(j.p, j.vistos, () => true, q => j.d.retrasoDe(q), q => j.cebo.vetado(q)));
+    const pide = j.cebo.avanzar(0.1, j.pinta && j.patrulla.libreDelTodo, () => quienMeVe(j.p, j.vistos, () => true, () => 0, q => j.d.retrasoDe(q), q => j.cebo.vetado(q)));
     if (pide) j.d.pedir(pide.quien, pide.poli);
    }
    cada();

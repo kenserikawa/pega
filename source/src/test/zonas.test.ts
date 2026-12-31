@@ -7,12 +7,23 @@ import { idMarca, leerMarca } from '../comun/marcas.ts';
 import { conSitioDetras, encuadrePara, ojoDetras } from '../calle/camara.ts';
 import { crearMundo, libre, pegadoAPoste, poseCruce, puntoDeAcera, RADIO_POSTE, sobreCalzada } from '../calle/mundo.ts';
 import { ALCANCE, enMundo, sitioTocado, type Sitio, tramos } from '../calle/pared.ts';
-import { conParedAMano, paredParaPoster, puestoParaObjeto, puestoParaPegar, distanciaPintar, puestoParaPintar, zonaParaBoceto, zonaParaPintar } from '../calle/zonas.ts';
+import { conParedAMano, paredParaPoster, puestoParaObjeto, puestoParaPegar, distanciaPintar, puestoParaPintar, zonaParaBoceto as bocetoEnNivel, zonaParaPintar as enNivel } from '../calle/zonas.ts';
 import { FAROLA } from '../calle/objetos.ts';
 import { objetoAMano, puntoDe, type SitioObjeto, superficies } from '../calle/superficies.ts';
 import { farola, ZONA_PRUEBA } from './zonaPrueba.ts';
 import { zonaReal } from './zonaReal.ts';
 
+/** Todas las de este fichero son en la calle: con el nivel 0 sale exactamente lo mismo que sin él. */
+const zonaParaPintar: typeof enNivel = (m, desde, piezas, pide, rumbo, fija) => {
+ const r = enNivel(m, desde, piezas, pide, rumbo, fija);
+ assert.deepEqual(enNivel(m, desde, piezas, pide, rumbo, fija, 0), r);
+ return r;
+};
+const zonaParaBoceto: typeof bocetoEnNivel = (m, desde, aMedias, pide, rumbo) => {
+ const r = bocetoEnNivel(m, desde, aMedias, pide, rumbo);
+ assert.deepEqual(bocetoEnNivel(m, desde, aMedias, pide, rumbo, 0), r);
+ return r;
+};
 const ZONA: Zona = {
  version: 1, id: 'prueba', nombre: 'Prueba', origen: [0, 0],
  limite: [[0, 0], [200, 0], [200, 200], [0, 200], [0, 0]],

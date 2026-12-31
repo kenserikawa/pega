@@ -5,6 +5,7 @@
 // camino más corto hasta un sitio lejano, elegido entre 6 bien separados. --cada n: una pared de cada n. --parte k/n reparte el trabajo.
 // --motos: vienen siempre en moto. --bici: quien huye va en bici (y entonces también vienen en moto).
 // --uno: en cuanto se bajan, otro jugador se lleva a uno. --cebo: no viene patrulla; te ve pintar, a unos 20 m, uno de los que perseguían a otro.
+// --calor n: con ese calor (de 0 a 4) desde el aviso hasta el final; no cambia cuánto vienen en moto, que es cosa de --motos.
 // A los --segundos (45) para y cuenta lo hecho («de» dice cuántas eran).
 import type { Punto } from '../datos/lib/tipos.ts';
 import { AJUSTES } from '../src/calle/ajustes.ts';
@@ -23,7 +24,7 @@ const args = process.argv.slice(2), opcion = (n: string, d: string) => { const i
 const Z = zonaReal(), M = crearMundo(Z), RED = crearRed(Z), rutas = new Map<string, ReturnType<typeof rutaHasta>>();
 const rutaDe = (p: Punto) => { const k = p.join(); if (!rutas.has(k)) rutas.set(k, rutaHasta(RED, M, p)); return rutas.get(k)!; };
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const MOTOS = args.includes('--motos'), BICI = args.includes('--bici'), UNO = args.includes('--uno'), CEBO = args.includes('--cebo'), DT = 1 / 30, CELDA = 0.5, LEJOS = 200;
+const MOTOS = args.includes('--motos'), BICI = args.includes('--bici'), UNO = args.includes('--uno'), CEBO = args.includes('--cebo'), CALOR = Number(opcion('--calor', '0')), DT = 1 / 30, CELDA = 0.5, LEJOS = 200;
 
 /** Un punto delante de cada pared en la que cabe la zona, cada 6 m como mucho. */
 export function delante(): Punto[] {
@@ -81,6 +82,7 @@ function recto(a: Punto, b: Punto): boolean {
 export function partida(pies: Punto, azar: number, camino: Punto[] | null, reaccion: number, poli: Punto | null = null): { fin: Suceso | 'nada'; t: number } {
  const x = new Patrulla(M, rutaDe, () => azar, [0, 0]);
  if (MOTOS) x.conMotos = 1;
+ x.calor = CALOR;
  const stamina = new Stamina();
  let j = crearJugador(M, pies, 0), k = 0, meta = 0, mira = 0, avisado = false;
  for (let t = 0; t < 60; t += avisado ? DT : 0) {
@@ -134,5 +136,5 @@ if (import.meta.main ?? process.argv[1]?.endsWith('simular-patrulla.ts')) {
    const { fin } = partida(p, i % 2 ? 0.3 : 0.7, h, reaccion, poli); r[fin] = (r[fin] ?? 0) + 1; if (fin === 'escapas') sale++; });
   if (c.length) { conHuida++; if (sale) conSalida++; }
  }
- console.log(JSON.stringify({ modo: args[0], reaccion, ...(MOTOS && { motos: true }), ...(BICI && { bici: true }), ...(UNO && { uno: true }), ...(CEBO && { cebo: true }), paredes: hechas, de: suyos.length, patios, ...r, ...(args[0] === 'huir' && { conHuida, conSalida }), malos, max: AJUSTES.policia.maximo }));
+ console.log(JSON.stringify({ modo: args[0], reaccion, ...(MOTOS && { motos: true }), ...(BICI && { bici: true }), ...(UNO && { uno: true }), ...(CEBO && { cebo: true }), ...(CALOR && { calor: CALOR }), paredes: hechas, de: suyos.length, patios, ...r, ...(args[0] === 'huir' && { conHuida, conSalida }), malos, max: AJUSTES.policia.maximo }));
 }

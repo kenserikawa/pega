@@ -4,13 +4,13 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { crearJugador } from './fisica.ts';
 import { enBoca, REBORDE } from './metro.ts';
-import { alturaSuelo, moverCuerpo, type Mundo } from './mundo.ts';
+import { alturaSuelo, moverCuerpo, type Mundo, sobreLaCalle } from './mundo.ts';
 import { BOCAS_NOVICIADO, type Noviciado, PUESTOS } from './noviciado.ts';
 import { type Agente, Persecucion } from './persecucion.ts';
 
 const G = AJUSTES.guardia, PASO = 0.05, FUERA = 0.95, BAJA = 1.5, LLEGA = 0.15;
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-type Quien = { p: Punto; caido: boolean };
+type Quien = { p: Punto; y?: number; caido: boolean };
 
 export class Portero {
  agente: Agente;
@@ -89,7 +89,7 @@ export class Portero {
   } else { this.poner(a.p, dt, null); }
   const cerca = va && this.arriba && lejos(this.agente.p, j.p) < 3;
   this.agente.porra = Math.max(0, Math.min(1, this.agente.porra + (cerca ? 5 : -4) * dt));
-  if (!va || j.caido || !this.arriba || lejos(this.agente.p, j.p) >= G.alcance) return null;
+  if (!va || j.caido || !this.arriba || lejos(this.agente.p, j.p) >= G.alcance || sobreLaCalle(this.calle, j.p, j.y)) return null;
   this.caza = new Persecucion(this.calle, j.p, AJUSTES.policia, false);
   this.caza.desde(this.agente);
   this.suelo = [j.p[0], j.p[1]];

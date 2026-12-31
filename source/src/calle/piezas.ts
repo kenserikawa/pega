@@ -3,6 +3,7 @@
 // Pueden ser de mucha gente y estar unas encima de otras: las más cercanas van enteras (cada lienzo son de 3 a 6 MB), las
 // siguientes en pequeño (16 veces menos) y las demás no se dibujan ni gastan memoria.
 import * as THREE from 'three';
+import { AJUSTES } from './ajustes.ts';
 import { esDelMetro } from './noviciado.ts';
 import type { Obra } from './opiniones.ts';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
@@ -42,8 +43,11 @@ export function aZona(sitio: Sitio, p: THREE.Vector3): [number, number] | null {
 /** La pintada de ese sitio, para la gente que la mira. */
 export function obraDe(sitio: Sitio): Obra {
  const { tramo, s } = sitio, mide = medidas(sitio), { centro, normal } = enMundo(tramo, s, 0, 0);
- return { id: lugar(tramo.edificio, tramo.indice, s, mide), p: [centro[0], centro[2]], normal, ancho: mide.ancho, pie: centro[1] };
+ return { id: lugar(sitio), p: [centro[0], centro[2]], normal, ancho: mide.ancho, pie: centro[1] };
 }
+
+/** ¿Está en el nivel de la calle? La gente solo se para a mirar esas. */
+export const aPieDeCalle = (sitio: Sitio): boolean => sitio.y < AJUSTES.vertical.planta;
 
 /** Al revés que aZona: el punto de la pared que está a (x, y) mm del centro de la zona. */
 export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
@@ -149,7 +153,7 @@ function firma(t: Trazo): string {
  if (!f) firmas.set(t, f = `${t.color}|${t.grosor}|${t.puntos.join()}`);
  return f;
 }
-const lugar = (edificio: string, tramo: number, s: number, { ancho, alto }: Medidas) => `${edificio}:${tramo}:${s}:${ancho}x${alto}`;
+const lugar = ({ tramo, s, y, ...mide }: Sitio) => { const { ancho, alto } = medidas(mide); return `${tramo.edificio}:${tramo.indice}:${s}:${y}:${ancho}x${alto}`; };
 const mismoSitio = (p: Pieza, x: Sitio): boolean => {
  const a = medidas(p), b = medidas(x);
  return p.edificio === x.tramo.edificio && p.tramo === x.tramo.indice && p.s === x.s && p.y === x.y && a.ancho === b.ancho && a.alto === b.alto;
@@ -255,7 +259,7 @@ export class Piezas {
    const h = this.hojas.get(id);
    if (d > (h ? SOLTAR : VISTA)) continue;
    // La ventaja es del lugar, no de la pieza: donde hay varias, manda siempre la de encima. A las que ya no se ven no les toca.
-   const donde = lugar(sitio.tramo.edificio, sitio.tramo.indice, sitio.s, medidas(sitio));
+   const donde = lugar(sitio);
    if (h && d <= VISTA) ventaja.set(donde, Math.min(ventaja.get(donde) ?? 1, h.escala === 1 ? YA_ENTERA : YA_PEQUENA));
    van.push({ id, d: id === this.pintada ? -1 : d, orden, donde });
   }
@@ -492,7 +496,7 @@ export class Piezas {
     sitio = t && p.s >= mide.ancho / 2 && p.s <= t.largo - mide.ancho / 2 ? { tramo: t, s: p.s, y: p.y, ...mide } : null;
    }
    sitios.set(id, sitio);
-   if (sitio) { const o = obraDe(sitio); this.obras.set(o.id, o); }
+   if (sitio && aPieDeCalle(sitio)) { const o = obraDe(sitio); this.obras.set(o.id, o); }
   }
   this.sitios = sitios;
   const cupo = cupoNuevo();

@@ -2,6 +2,7 @@
 // El póster se guarda relativo a su tramo (edificio, lado, distancia desde el principio y altura).
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
+import { AJUSTES } from './ajustes.ts';
 import { abierto, areaConSigno } from './formas.ts';
 import { cruzaValla, edificiosAlrededor, edificiosCerca, type Mundo, type Pared3 } from './mundo.ts';
 import type { Rayo } from './superficies.ts';
@@ -24,7 +25,9 @@ const PASO_VISTA = 0.02;          // se mira cada 2 cm a lo largo del tramo (el 
 
 export type Tramo = { edificio: string; indice: number; a: Punto; b: Punto; normal: Punto; largo: number; altura: number;
  /** Con relieve: la acera al pie de la pared no está a 0. */
- terreno?: Terreno };
+ terreno?: Terreno;
+ /** Y el tejado, en la escena: se cuenta desde lo más alto que pisa el edificio, no desde cada punto de la acera. */
+ techo?: number };
 /** `s`, a lo largo del tramo; `y`, sobre la acera en ese punto. */
 export type Sitio = { tramo: Tramo; s: number; y: number } & Partial<Medidas> & ConTam;
 /** Lo que mide la zona donde se pinta, en metros. */
@@ -41,7 +44,7 @@ export function tramos(e: Edificio, terreno: Terreno = LLANO): Tramo[] {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
   if (!l) continue;
   // + 0 convierte el -0 en 0.
-  r.push({ edificio: e.id, indice: i, a, b, normal: [(sg * dz) / l + 0, (-sg * dx) / l + 0], largo: l, altura: e.altura, ...(!suyo.llano && { terreno: suyo }) });
+  r.push({ edificio: e.id, indice: i, a, b, normal: [(sg * dz) / l + 0, (-sg * dx) / l + 0], largo: l, altura: e.altura, ...(!suyo.llano && { terreno: suyo, techo: suyo.base(e) + e.altura }) });
  }
  return r;
 }
@@ -53,6 +56,16 @@ export function tramos(e: Edificio, terreno: Terreno = LLANO): Tramo[] {
 export function alturasPoster(lado: number): [min: number, max: number] {
  const medio = Math.max(lado, LADO) / 2;
  return [ABAJO + medio, ARRIBA - medio];
+}
+
+const tramosDe = new WeakMap<Terreno, WeakMap<Edificio, Tramo[]>>();
+/** Los de siempre de ese edificio, sin volver a hacerlos. */
+export function susTramos(e: Edificio, terreno: Terreno): Tramo[] {
+ let suyos = tramosDe.get(terreno);
+ if (!suyos) tramosDe.set(terreno, suyos = new WeakMap());
+ let r = suyos.get(e);
+ if (!r) suyos.set(e, r = tramos(e, terreno));
+ return r;
 }
 
 /** Corre el centro hasta que el póster quepa entero en el tramo y entre ABAJO y ARRIBA; null si el tramo es demasiado estrecho. */
@@ -77,6 +90,19 @@ export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number): [number,
  while (izq > 0 && s - izq < hasta) { const d = Math.max(0, izq - PASO_VISTA); if (tapado(d)) break; izq = d; }
  while (der < t.largo && der - s < hasta) { const d = Math.min(t.largo, der + PASO_VISTA); if (tapado(d)) break; der = d; }
  return [izq, der];
+}
+
+/** De dónde a dónde ocupan la fachada las escaleras de incendios de ese tramo. */
+export const franjasDe = (m: Mundo, t: Tramo): [number, number][] =>
+ (m.escaleras ?? []).filter(e => e.tramo.edificio === t.edificio && e.tramo.indice === t.indice).map(e => { const medio = AJUSTES.vertical.anchoEscalera[e.tipo] / 2; return [e.s - medio, e.s + medio]; });
+/** Como aLaVista, pero sin el trozo de las escaleras: lo que queda a un lado. Justo delante de una, el lado con más sitio. */
+export function aLaVistaSinEscaleras(m: Mundo, t: Tramo, s: number, hasta: number): [number, number] | null {
+ const franjas = franjasDe(m, t), vista = aLaVista(m, t, s, hasta + Math.max(0, ...franjas.map(([a, b]) => b - a)));
+ if (vista) for (const [izq, der] of franjas) {
+  const alla = s > izq && s < der ? vista[1] - der > izq - vista[0] : izq < s;
+  if (alla) vista[0] = Math.max(vista[0], der); else vista[1] = Math.min(vista[1], izq);
+ }
+ return vista;
 }
 
 /** Dónde da un rayo: a cuántos metros, el punto y hacia dónde mira la cara. */
@@ -120,7 +146,7 @@ export function sitioTocado(m: Mundo, desde: Punto, punto: [number, number, numb
  const s = Math.min(mejor.largo, Math.max(0, (p[0] - mejor.a[0]) * ux + (p[1] - mejor.a[1]) * uz));
  if (mejor.largo < lado + 2 * MARGEN) return 'no-cabe';
  // Se corre hasta quedar entero en lo que se ve de la pared (con el mismo margen que en las esquinas del tramo).
- const vista = aLaVista(m, mejor, s, lado + 2 * MARGEN), hueco = lado / 2 + MARGEN;
+ const vista = aLaVistaSinEscaleras(m, mejor, s, lado + 2 * MARGEN), hueco = lado / 2 + MARGEN;
  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) return 'tapada';
  const c = colocar(mejor, Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, s)), punto[1] - (mejor.terreno ?? m.terreno).cota(p[0], p[1]), lado);
  return c ? { tramo: mejor, ...c, ...conTam(tam) } : 'no-cabe';
@@ -134,6 +160,9 @@ export function tramoDe(edificios: Map<string, Edificio>, edificio: string, indi
 /** La altura de la acera al pie de la pared, a `s` m del principio del tramo. */
 export const pieDe = (t: Tramo, s: number): number =>
  t.terreno ? t.terreno.cota(t.a[0] + ((t.b[0] - t.a[0]) / t.largo) * s, t.a[1] + ((t.b[1] - t.a[1]) / t.largo) * s) : 0;
+
+/** Lo que hay de la acera al tejado a `s` m del principio del tramo: en cuesta, algo más que `altura` donde la acera baja. */
+export const altoDePared = (t: Tramo, s: number): number => (t.techo === undefined ? t.altura : t.techo - pieDe(t, s));
 
 /** El centro del póster en la escena, a `fuera` metros de la pared. */
 export function enMundo(t: Tramo, s: number, y: number, fuera: number): { centro: [number, number, number]; normal: Punto } {

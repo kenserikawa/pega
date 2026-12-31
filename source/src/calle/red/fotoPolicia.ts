@@ -11,7 +11,8 @@ export type Foto = { fase: Fase; secreta: boolean; polis: Quieta<Hace>[]; vehicu
 function hace(a: Agente, detenido: boolean): Hace {
  if (a.tirado) return a.levanta === undefined ? 'tirado' : 'levanta';
  if (a.aturdido) return 'aturdido';
- if (a.trepa !== undefined) return 'trepa';
+ if (a.trepa !== undefined || a.sube?.e.tipo === 'vertical') return 'trepa';
+ if (a.sube) return 'corre'; // en zigzag, por los peldaños
  if (a.moto?.montada) return 'moto';
  if (a.golpe > 0 || (detenido && a.porra > 0.5)) return 'golpea';
  return a.porra > 0.5 ? 'porra' : 'corre';
@@ -19,9 +20,11 @@ function hace(a: Agente, detenido: boolean): Hace {
 
 /** null si no hay nadie. `alto`: la altura del suelo en un punto. */
 export function fotoPolicia(e: EstadoPatrulla, alto: (p: Punto) => number): Foto | null {
- if (!e.coche && !e.motos && !e.agentes.length) return null;
+ // Los demás no ven el helicóptero: el que baja de él aparece al pisar el tejado.
+ const pisan = e.agentes.filter(a => a.cabo === undefined);
+ if (!e.coche && !e.motos && !pisan.length) return null;
  const en = (x: { p: Punto; rumbo: number }) => ({ x: x.p[0], y: alto(x.p), z: x.p[1], rumbo: x.rumbo });
- const polis: Foto['polis'] = e.agentes.flatMap(a => (a.poli === undefined ? [] : [{ ...en(a), y: a.y, id: a.poli, gesto: hace(a, e.fase === 'detenido') }]));
+ const polis: Foto['polis'] = pisan.flatMap(a => (a.poli === undefined ? [] : [{ ...en(a), y: a.y, id: a.poli, gesto: hace(a, e.fase === 'detenido') }]));
  // De camino y al irse no hay agentes: van los dos encima de sus motos.
  if (!e.agentes.length) for (const [k, m] of (e.motos ?? []).entries()) if (e.polis[k] !== undefined) polis.push({ ...en(m), id: e.polis[k], gesto: 'moto' });
  const vehiculos: Foto['vehiculos'] = e.motos ? e.motos.map((m, id) => ({ ...en(m), id, clase: 'moto', gesto: m.sola ? 'sin' : 'con' }))

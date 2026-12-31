@@ -4,7 +4,7 @@ import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { CASILLA, type Recinto } from '../../datos/lib/recintos.ts';
 import { CREWS, type Crew, crewActiva, inicial } from '../comun/crews.ts';
 import { type Clase, esPatinete } from './vehiculos.ts';
-import { AMARILLO, BLANCO, CALZADA, CANTO, NEGRO, PRIVADO, SOMBRA, TINTA } from './paleta.ts';
+import { AMARILLO, AZUL_GRIS, BLANCO, CALZADA, CANTO, NEGRO, PRIVADO, ROJO, SOMBRA, TINTA } from './paleta.ts';
 import { apunto } from './pendientes.ts';
 import { COLOR_SEDE, DIBUJO_SEDE, type TipoSede } from './sedes.ts';
 
@@ -13,7 +13,7 @@ export const ALCANCE = 75;
 const SOBRA = 45;       // m de plano ya pintado alrededor: hasta andarlos no se vuelve a pintar
 const LEJOS = 35;       // más lejos de cualquier eje que esto, no se dice ninguna calle
 const CAMBIO = 3;       // m que otra calle tiene que estar más cerca para cambiar el nombre: en los cruces no baila
-const ROJO = '#d3122c', AZUL = '#1a3fd6';
+const AZUL = '#1a3fd6';
 
 /** Una comisaría o un hospital. */
 export type EnSuSitio = { p: Punto; tipo: TipoSede };
@@ -27,7 +27,9 @@ export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto
 export type OtroJugador = { p: Punto; cuerpo: number };
 /** Una pieza empezada: lo que lleva, de 0 a 1, y los segundos que le quedan. */
 export type AMedias = { p: Punto; valor: number; queda: number };
-export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[]; metros: readonly Punto[]; calles: Calle[] };
+export type Plano = { edificios: Edificio[]; limite: Punto[]; recintos: Recinto[]; monumentos: SitioMonumento[]; metros: readonly Punto[]; calles: Calle[];
+ /** El pie de cada escalera de incendios. */
+ escaleras: readonly Punto[] };
 /** `fuente`: lleva el dibujo de una fuente y no el de un busto. */
 export type SitioMonumento = { p: Punto; fuente: boolean };
 
@@ -219,6 +221,19 @@ function chapaMonumento(g: CanvasRenderingContext2D, q: Punto, fuente: boolean, 
  g.restore();
 }
 
+/** Una escalera de mano: los dos largueros y tres peldaños. Cabe en RADIO_BICI. */
+export const DIBUJO_ESCALERA = 'M-3.5 -8V8M3.5 -8V8M-3.5 -4.5H3.5M-3.5 0H3.5M-3.5 4.5H3.5';
+/** Una escalera de incendios: sin chapa, solo el dibujo en azul grisáceo sobre un filo blanco, para que no compita con lo demás. */
+function marcaEscalera(g: CanvasRenderingContext2D, q: Punto, radio: number, u: number) {
+ const e = (radio * u) / RADIO_BICI, d = new Path2D(DIBUJO_ESCALERA);
+ g.save();
+ g.translate(q[0], q[1]); g.scale(e, e);
+ g.lineCap = g.lineJoin = 'round';
+ g.strokeStyle = BLANCO; g.lineWidth = 4.2; g.stroke(d);
+ g.strokeStyle = AZUL_GRIS; g.lineWidth = 1.9; g.stroke(d);
+ g.restore();
+}
+
 /** El rombo del metro y su banda, centrados en el origen. Caben en RADIO_BICI. */
 export const DIBUJO_METRO = 'M0 -11L11 0L0 11L-11 0Z', BANDA_METRO = 'M-12 -3.2H12V3.2H-12Z', COLOR_METRO = { rombo: ROJO, banda: AZUL };
 function chapaMetro(g: CanvasRenderingContext2D, q: Punto, radio: number, u: number) {
@@ -307,6 +322,7 @@ export class Minimapa {
   g.restore();
 
   const en = (q: Punto): Punto => { const [a, b] = enElMapa(x.p, x.mira, q); return [a * k, b * k]; };
+  for (const p of x.planta ? [] : this.plano.escaleras) { const q = en(p); if (Math.hypot(q[0], q[1]) < R) marcaEscalera(g, q, 8, u); }
   for (const c of x.planta ? [] : this.chapas) if (Math.hypot(c.p[0] - x.p[0], c.p[1] - x.p[1]) < ALCANCE) chapaCrew(g, en(c.p), c.crew, 6.5, u);
   for (const m of x.planta ? [] : this.plano.monumentos) { const q = en(m.p); if (Math.hypot(q[0], q[1]) < R) chapaMonumento(g, q, m.fuente, 9.5, u); }
   for (const p of this.plano.metros) { const q = en(p); if (Math.hypot(q[0], q[1]) < R) chapaMetro(g, q, 9.5, u); }
@@ -439,6 +455,7 @@ export class MapaGrande {
   g.fillStyle = CANTO; g.fillRect(0, 0, pw, ph);
   const escala = (k * u) / this.pintado;
   g.drawImage(this.fondo, ...en([x0, z0]), this.fondo.width * escala, this.fondo.height * escala);
+  for (const p of this.plano.escaleras) marcaEscalera(g, en(p), 11, u);
   for (const c of this.chapas) chapaCrew(g, en(c.p), c.crew, 7, u);
   for (const m of this.plano.monumentos) chapaMonumento(g, en(m.p), m.fuente, 14, u);
   for (const p of this.plano.metros) chapaMetro(g, en(p), 14, u);

@@ -7,8 +7,8 @@ import { esIdCrew, leerMarca, type Marca, type MarcaTrazo } from './marcas.ts';
 import { esNumero, leerPolicia, type PoliciaViaja } from './policia.ts';
 import { leerRuta, type Tramo } from './recorrido.ts';
 
-/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. 4: las crews y sus calles. 5: los gestos de los patinetes. 6: los trazos se contestan antes de guardarlos (`pronto`, «guardado») y pueden ir juntos («marcas»). */
-export const VERSION = 6;
+/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. 4: las crews y sus calles. 5: los gestos de los patinetes. 6: los trazos se contestan antes de guardarlos (`pronto`, «guardado») y pueden ir juntos («marcas»). 7: lo pintado puede estar a más de 10 m. */
+export const VERSION = 7;
 
 /** Lo que puede acompañar a un recorrido. `cada`: cada cuántos segundos se manda. `policia`: la que tiene encima. */
 export type Mas = { cada?: number; policia?: PoliciaViaja };

@@ -1,15 +1,15 @@
 // Qué pared toca: la que se propone para el póster y la zona donde se pinta. Así nadie tiene que adivinar dónde se puede.
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import { medidas, type Pieza } from './graffiti.ts';
+import { seSolapanEnAlto, medidas, type Pieza } from './graffiti.ts';
 import { conSitioDetras, type Encuadre } from './camara.ts';
 import { cabeCamara, clave, cruzaValla, estorbo, libre, type Mundo, pegadoAPoste, puntosDeAcera, RADIO_POSTE, sobreCalzada, vistaLibre } from './mundo.ts';
-import { ALCANCE, aLaVista, enMundo, MARGEN, type Medidas, type Sitio, sitioTocado, type Tramo, tramos } from './pared.ts';
+import { ALCANCE, aLaVistaSinEscaleras, altoDePared, enMundo, franjasDe, MARGEN, type Medidas, type Sitio, sitioTocado, susTramos, type Tramo } from './pared.ts';
 import { puntoDe, type SitioObjeto } from './superficies.ts';
 import { esMuro } from './soportes.ts';
 import type { Tam } from './tamano.ts';
-import type { Terreno } from './terreno.ts';
 import { buscarAndando } from './patrulla.ts';
+import { nivelesDe } from './vertical.ts';
 
 const CADA = 0.25;          // cada cuánto se prueba a lo largo de una pared
 const ALTURA_POSTER = 1.5;  // sobre la acera: a la altura de los ojos, más o menos
@@ -21,15 +21,6 @@ const CELDA_MUNDO = 20;     // la rejilla de mundo.ts
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 type Toque = { t: Tramo; s: number; p: Punto; metros: number };
-
-const tramosDe = new WeakMap<Terreno, WeakMap<Edificio, Tramo[]>>();
-function susTramos(e: Edificio, terreno: Terreno): Tramo[] {
- let suyos = tramosDe.get(terreno);
- if (!suyos) tramosDe.set(terreno, suyos = new WeakMap());
- let r = suyos.get(e);
- if (!r) suyos.set(e, r = tramos(e, terreno));
- return r;
-}
 
 /**
  * Los puntos de pared a 4 m o menos que se tienen delante, sin nada en medio, del más cercano al más lejano. Con `rumbo`,
@@ -127,39 +118,48 @@ export type NoPintar = 'lejos' | 'no-cabe' | 'sin-hueco';
  * La zona donde se pintaría desde aquí (de 2 × 1,5 m a 3 × 1,9 m, lo que dé la pared y la cámara vea entero), o por qué no
  * se puede: sin pared a mano, sin sitio en ella o sin hueco delante para la cámara. `pide` dice a cuántos metros se planta
  * esta para cada tamaño. Con `rumbo`, manda la pared a la que se mira. Si pisaría una pieza, se retoma esa.
- * `fija`: siempre la mínima.
+ * `fija`: siempre la mínima. `nivel`: cuántas plantas por encima de la calle; lo de los demás niveles ni se retoma ni estorba.
  */
-export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (zona: Medidas) => number = () => FRENTE, rumbo?: number, fija = false): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
- const { alto, anchoMax, altoMax, abajo } = AJUSTES.zona, y = abajo + alto / 2;
+export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (zona: Medidas) => number = () => FRENTE, rumbo?: number, fija = false, nivel = 0): { sitio: Sitio; pieza: Pieza | null } | NoPintar {
+ const { alto, anchoMax, altoMax } = AJUSTES.zona, abajo = AJUSTES.zona.abajo + nivel * AJUSTES.vertical.planta, y = abajo + alto / 2;
+ const cabeEn = (t: Tramo, s: number) => !nivel || nivel < nivelesDe(t, s);
  let motivo: NoPintar = 'lejos';
- for (const x of aMano(m, desde, rumbo)) {
+ sitios: for (const x of aMano(m, desde, rumbo)) {
   if (motivo === 'lejos') motivo = 'no-cabe';
   // La base de un monumento es más estrecha que una fachada: vale entera.
   const ancho = esMuro(x.t.edificio) && !fija ? Math.min(AJUSTES.zona.ancho, alCm(x.t.largo - 2 * MARGEN - 0.005)) : AJUSTES.zona.ancho, hueco = ancho / 2 + MARGEN;
-  if (x.t.largo < 2 * hueco || x.t.altura < abajo + alto) continue;
-  const vista = aLaVista(m, x.t, x.s, anchoMax + 2 * MARGEN);
-  if (!vista || vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
+  if (x.t.largo < 2 * hueco || (!nivel && x.t.altura < abajo + alto)) continue;
+  // El trozo de fachada de una escalera de incendios no se pinta: la zona se queda a un lado.
+  const franjas = franjasDe(m, x.t), pisa = (q: number, mide: number) => franjas.some(([a, b]) => q + mide / 2 > a + 1e-9 && q - mide / 2 < b - 1e-9);
+  const vista = aLaVistaSinEscaleras(m, x.t, x.s, anchoMax + 2 * MARGEN);
+  if (!vista) continue;
+  if (vista[1] - vista[0] < 2 * hueco - 1e-9) continue;
   const s = Math.min(vista[1] - hueco, Math.max(vista[0] + hueco, x.s));
+  if (!cabeEn(x.t, s)) continue;
   if (sitioCamara(m, { tramo: x.t, s, y }, FRENTE) === null) { motivo = 'sin-hueco'; continue; }
+  // Una pieza anterior a la escalera que la pisa no se retoma ni quita sitio: lo nuevo va encima.
+  const suyas = piezas.filter(p => p.edificio === x.t.edificio && p.tramo === x.t.indice && seSolapanEnAlto(p, y) && !pisa(p.s, medidas(p).ancho));
   let pieza: Pieza | null = null;
-  for (const p of piezas) {
-   if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice || Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2) continue;
+  for (const p of suyas) {
+   if (Math.abs(p.s - s) >= (ancho + medidas(p).ancho) / 2) continue;
    if (!pieza || Math.abs(p.s - s) <= Math.abs(pieza.s - s)) pieza = p; // en el mismo sitio, la de encima
   }
   if (pieza) return { sitio: { tramo: x.t, s: pieza.s, y: pieza.y, ...medidas(pieza) }, pieza };
   if (fija) return { sitio: { tramo: x.t, s, y, ancho, alto }, pieza: null };
   // La mínima cabe: crece hasta la máxima sin salirse de lo que se ve de la pared ni pisar las piezas de al lado.
   let [izq, der] = vista;
-  for (const p of piezas) {
-   if (p.edificio !== x.t.edificio || p.tramo !== x.t.indice) continue;
+  for (const p of suyas) {
    const medio = medidas(p).ancho / 2 - MARGEN;
    if (p.s < s) izq = Math.max(izq, p.s + medio); else der = Math.min(der, p.s - medio);
   }
-  const suyo = Math.max(ancho, Math.min(anchoMax, alCm(der - izq - 2 * MARGEN))), suAlto = Math.max(alto, Math.min(altoMax, alCm(x.t.altura - abajo)));
+  const suyo = Math.max(ancho, Math.min(anchoMax, alCm(der - izq - 2 * MARGEN)));
   // Y sin que la cámara, para verla entera, tenga que ponerse donde no cabe: si no, encoge hacia la mínima.
   for (let k = 10; ; k--) {
-   const mide = { ancho: alCm(ancho + ((suyo - ancho) * k) / 10), alto: alCm(alto + ((suAlto - alto) * k) / 10) }, medio = mide.ancho / 2 + MARGEN;
-   const sitio: Sitio = { tramo: x.t, s: Math.min(der - medio, Math.max(izq + medio, x.s)), y: abajo + mide.alto / 2, ...mide };
+   const suAncho = alCm(ancho + ((suyo - ancho) * k) / 10), medio = suAncho / 2 + MARGEN, donde = Math.min(der - medio, Math.max(izq + medio, x.s));
+   // En cuesta, correrse a un lado puede dejar el tejado más cerca.
+   if (!cabeEn(x.t, donde)) { if (k) continue; continue sitios; }
+   const suAlto = Math.max(alto, Math.min(altoMax, alCm((nivel ? altoDePared(x.t, donde) : x.t.altura) - abajo)));
+   const mide = { ancho: suAncho, alto: alCm(alto + ((suAlto - alto) * k) / 10) }, sitio: Sitio = { tramo: x.t, s: donde, y: abajo + mide.alto / 2, ...mide };
    if (!k || sitioCamara(m, sitio, pide(mide)) === pide(mide)) return { sitio, pieza: null };
   }
  }
@@ -167,7 +167,7 @@ export function zonaParaPintar(m: Mundo, desde: Punto, piezas: Pieza[], pide: (z
 }
 
 /** Dónde se proyectaría un boceto: 2 × 1,5 m justos, porque va a su tamaño. `aMedias`: las piezas empezadas; si pisaría una, se retoma. Lo demás que haya en la pared se queda debajo. */
-export const zonaParaBoceto = (m: Mundo, desde: Punto, aMedias: Pieza[], pide?: (zona: Medidas) => number, rumbo?: number) => zonaParaPintar(m, desde, aMedias, pide, rumbo, true);
+export const zonaParaBoceto = (m: Mundo, desde: Punto, aMedias: Pieza[], pide?: (zona: Medidas) => number, rumbo?: number, nivel = 0) => zonaParaPintar(m, desde, aMedias, pide, rumbo, true, nivel);
 
 // ---------- la cámara de pintar ----------
 
@@ -212,8 +212,8 @@ export function distanciaPintar(aspecto: number, fov: number, zona: Medidas): nu
 }
 
 /** El primer sitio en que cabe el muñeco, mejor si no es dentro de un banco o un árbol; si ninguno, donde está. */
-function dondeQuepa(m: Mundo, desde: Punto, sitios: Punto[]): Punto {
- const l = sitios.filter(p => libre(m, p) && !cruzaValla(m, desde, p));
+function dondeQuepa(m: Mundo, desde: Punto, sitios: Punto[], y?: number): Punto {
+ const l = sitios.filter(p => libre(m, p, true, y) && !cruzaValla(m, desde, p));
  return l.find(p => !estorbo(m, p, 0.05)) ?? l[0] ?? [desde[0], desde[1]];
 }
 
@@ -223,13 +223,17 @@ export type Puesto = { camara: [number, number, number]; mira: [number, number, 
 /**
  * Desde dónde se pinta: la cámara, mirando al centro de la zona desde su derecha y algo por encima (la mano que pinta no queda detrás
  * del cuerpo); si ahí no cabe, desde la izquierda, y si tampoco, de frente y tan lejos como quepa. El muñeco, a la izquierda si cabe (pinta con la derecha).
+ * `y`: la altura de sus pies, si está colgado: entonces no se sale de su pared.
  */
-export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia: number): Puesto {
+export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia: number, y?: number): Puesto {
  const { centro, normal: n } = enMundo(sitio.tramo, sitio.s, sitio.y, 0);
  const en = (x: number, z: number): Punto => [centro[0] + n[1] * x + n[0] * z, centro[2] - n[0] * x + n[1] * z];
  const borde = medidas(sitio).ancho / 2, l = borde + A_UN_LADO, z = A_UN_PASO;
  const sitios = [en(-l, z), en(-l, 1), en(-borde, z), en(l, z), en(l, 1), en(borde, z), en(0, 0.8)];
- const pies = dondeQuepa(m, desde, sitios);
+ const { a, largo } = sitio.tramo, enS = (p: Punto) => Math.abs((p[0] - a[0]) * n[1] - (p[1] - a[1]) * n[0]), enSuPared = (p: Punto) => enS(p) > MEDIO_CUERPO && enS(p) < largo - MEDIO_CUERPO;
+ // Entre los hierros de una escalera, no: en la calle, solo si no hay otro sitio.
+ const franjas = franjasDe(m, sitio.tramo), entreHierros = (p: Punto) => franjas.some(([de, hasta]) => enS(p) > de - MEDIO_CUERPO && enS(p) < hasta + MEDIO_CUERPO), fuera = sitios.filter(p => !entreHierros(p));
+ const pies = dondeQuepa(m, desde, y === undefined ? [...fuera, ...sitios.filter(entreHierros)] : fuera.filter(enSuPared), y);
  const rumbo = Math.atan2(-n[0], -n[1]), mira: [number, number, number] = [centro[0], centro[1], centro[2]];
  for (const lado of [1, -1]) {
   const [x, y, z] = camaraPintar(distancia, lado), c = en(x, z);

@@ -11,6 +11,7 @@ import { crearMundo } from '../calle/mundo.ts';
 import { colocar, tramos } from '../calle/pared.ts';
 import { zonaParaPintar } from '../calle/zonas.ts';
 import { encajar, superficies } from '../calle/superficies.ts';
+import { LLANO } from '../calle/terreno.ts';
 import { zonaReal } from './zonaReal.ts';
 
 /** Azar con semilla (mulberry32): las pruebas son siempre las mismas. */
@@ -236,6 +237,9 @@ const ZONA: Pick<Zona, 'edificios' | 'pegables'> = {
  ],
 };
 const i = indiceDe(ZONA);
+test('el índice trae siempre su terreno: llano donde no hay cuestas', () => {
+ assert.equal(indiceDe(ZONA).terreno(), LLANO);
+});
 
 test('cada marca está donde su pared o su objeto', () => {
  assert.deepEqual(posicionDe(i, poster), [55, 50]);

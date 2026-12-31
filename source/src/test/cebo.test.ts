@@ -12,7 +12,7 @@ const huye = (quien: number, polis: [number, number, Hace?][], mas: Partial<Poli
  policia: { fase: 'persecucion', secreta: false, polis: polis.map(([id, x, gesto = 'corre']) => ({ id, x, y: 0, z: 0, rumbo: 0, gesto, velocidad: 7 })), vehiculos: [], ...mas },
 });
 const vehiculo = (clase: 'coche' | 'moto') => ({ id: 0, x: 9, y: 0, z: 0, rumbo: 0, gesto: 'sin' as const, velocidad: 0, clase });
-const ve = (v: Visto[], { seVe = SI, retraso = 800, vetado = NO }: { seVe?: (p: Punto) => boolean; retraso?: number; vetado?: (q: number) => boolean } = {}) => quienMeVe(YO, v, seVe, () => retraso, vetado);
+const ve = (v: Visto[], { seVe = SI, retraso = 800, vetado = NO }: { seVe?: (p: Punto) => boolean; retraso?: number; vetado?: (q: number) => boolean } = {}) => quienMeVe(YO, v, seVe, () => 0, () => retraso, vetado);
 
 test('me ve el más cercano de los que persiguen a otro', () => {
  assert.deepEqual(ve([huye(1, [[7, 30], [8, 20]]), huye(2, [[9, 25], [10, 34]])]), { quien: 1, poli: 8 });
@@ -31,6 +31,15 @@ test('no viene si falta cualquiera de las condiciones', () => {
  assert.equal(ve([huye(1, dos)], { vetado: q => q === 1 }), null, 'vetado');
  for (const h of HACE) assert.equal(!!ve([huye(1, [[7, 20, h], [8, 90]])]), h === 'corre' || h === 'porra' || h === 'golpea', h);
  assert.equal(ve([{ ...huye(1, dos), policia: undefined }]), null);
+});
+
+test('a quien está en alto no se le pide: ni subiendo por una escalera ni en una azotea; al de la calle, sí, también en cuesta', () => {
+ const alto = (y0: number, y1: number, suelo = 0) => { const v = huye(1, [[1, 5], [2, 12]]); v.policia!.polis[0].y = y0; v.policia!.polis[1].y = y1; return quienMeVe(YO, [v], SI, () => suelo, () => 800, NO); };
+ assert.deepEqual(alto(4, 0), { quien: 1, poli: 2 }, 'uno sube a 5 m y otro está en la calle a 12');
+ assert.deepEqual(alto(1, 0), { quien: 1, poli: 2 }, 'recién empezada la escalera');
+ assert.equal(alto(16, 4), null, 'los dos en alto');
+ assert.deepEqual(alto(0.15, 0), { quien: 1, poli: 1 }, 'un bordillo no es estar en alto');
+ assert.deepEqual(alto(20, 20, 20), { quien: 1, poli: 1 }, 'cuenta desde el suelo que pisa');
 });
 
 /** Pasan `s` segundos; devuelve cuándo ha pedido. */

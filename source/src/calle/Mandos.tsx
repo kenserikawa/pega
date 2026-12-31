@@ -15,7 +15,7 @@ const PEGATINA = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="tr
 
 const AGACHADO = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="16" cy="6" r="2.5" /><path d="M13 9 7 13l6 2-3 6M7 13l-2 6M13 10l3 4h3" /></svg>;
 
-export function Mandos({ alMover, alMirar, alSaltar, salto, sigilo, crear }: { alMover: (x: number, y: number) => void; alMirar: (dx: number, dy: number) => void; alSaltar: () => void; salto: string; sigilo: Sigilo | null; crear: Crear | null }) {
+export function Mandos({ alMover, alMirar, alSaltar, salto, sigilo, crear }: { alMover: (x: number, y: number) => void; alMirar: (dx: number, dy: number) => void; alSaltar: () => void; salto: string | null; sigilo: Sigilo | null; crear: Crear | null }) {
  const dedo = useRef<number | null>(null);
  const [pomo, setPomo] = useState<[number, number]>([0, 0]);
  const mover = useRef(alMover);
@@ -75,7 +75,7 @@ export function Mandos({ alMover, alMirar, alSaltar, salto, sigilo, crear }: { a
    <button className="calle-boton calle-redondo calle-sticker" type="button" aria-disabled={!crear.haySticker} {...deArrastre(crear.alSticker)}>{PEGATINA}Sticker</button>
   </>}
   {/* Salta al tocar, sin esperar a levantar el dedo; detail 0 es una pulsación con teclado o lector de pantalla. */}
-  <button className="calle-boton calle-saltar" type="button" onPointerDown={alSaltar} onClick={e => { if (e.detail === 0) alSaltar(); }}>{salto}</button>
+  {salto && <button className="calle-boton calle-saltar" type="button" onPointerDown={alSaltar} onClick={e => { if (e.detail === 0) alSaltar(); }}>{salto}</button>}
   </div>
  </div>;
 }

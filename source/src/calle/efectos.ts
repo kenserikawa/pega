@@ -5,8 +5,8 @@ import { AJUSTES } from './ajustes.ts';
 /** Los ficheros de assets/fx, preparados con herramientas/efectos.sh. */
 export const MUESTRAS = ['cuerpo-a', 'cuerpo-b', 'seco', 'esquinazo-a', 'esquinazo-b', 'ohno', 'llamada', 'sirena', 'porra-a', 'porra-b', 'secreta', 'privado'] as const;
 export type Muestra = (typeof MUESTRAS)[number];
-/** `efecto`: un golpe suelto. `voz`: solo una a la vez, la nueva calla a la anterior. `sirena`: de 0 (nada) a 1, en cada fotograma. */
-export type Altavoz = { efecto(m: Muestra, fuerza: number, tono?: number): void; voz(m: Muestra, fuerza?: number): void; callarVoz(): void; sirena(fuerza: number): void };
+/** `efecto`: un golpe suelto. `voz`: solo una a la vez, la nueva calla a la anterior. `sirena` y `rotor`: de 0 (nada) a 1, en cada fotograma. */
+export type Altavoz = { efecto(m: Muestra, fuerza: number, tono?: number): void; voz(m: Muestra, fuerza?: number): void; callarVoz(): void; sirena(fuerza: number): void; rotor(fuerza: number): void; sonar(s: 'radio', fuerza: number, n?: number): void };
 
 const { efectos: E, atropello: A } = AJUSTES;
 const entre = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -14,8 +14,10 @@ const entre = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 /** Lo fuerte que suena un coche al darte a `kmh`: apenas un toque si solo te aparta, y de ahí a todo cuando te mata. */
 export const fuerzaDe = (kmh: number): number =>
  kmh < A.empujon ? E.roce * entre(kmh / A.empujon, 0.3, 1) : E.minimo + (1 - E.minimo) * entre((kmh - A.empujon) / (A.muerte - A.empujon), 0, 1);
-/** Lo que se oye la sirena a `d` metros. */
-export const sirenaA = (d: number): number => Math.max(E.lejos, 1 / (1 + (d / E.mitad) ** 2));
+/** Lo que se oye la sirena a `d` metros: con calor, desde más lejos. */
+export const sirenaA = (d: number, calor = 0): number => Math.max(E.lejos, 1 / (1 + (d / (E.mitad * E.conCalor[calor])) ** 2));
+/** Lo que se oye el rotor a `d` metros. */
+export const rotorA = (d: number): number => 1 / (1 + (d / E.rotor.mitad) ** 2);
 
 export class Efectos {
  private altavoz: () => Altavoz | null;
@@ -27,6 +29,9 @@ export class Efectos {
  private golpes: number[] = [];
  private detenido = Infinity;
  private dados = 0;
+ /** Cuándo vuelve a hablar la radio de la policía, y cuántas veces lo ha hecho. */
+ private hablara = 0;
+ private charlas = 0;
  /** La voz que suena es de quien está llamando: se corta con la llamada. */
  private deLlamada = false;
 
@@ -87,7 +92,18 @@ export class Efectos {
  /** El que paseaba era policía. */
  secreta(): void { this.voz('secreta'); }
  /** En cada fotograma: a cuántos metros viene la patrulla sobre ruedas; null, si no viene o ya se han bajado. */
- sirena(d: number | null): void { this.altavoz()?.sirena(d === null ? 0 : sirenaA(d)); }
+ sirena(d: number | null, calor = 0): void { this.altavoz()?.sirena(d === null ? 0 : sirenaA(d, calor)); }
+ /** En cada fotograma: a cuántos metros está el helicóptero; null, no hay. */
+ rotor(d: number | null): void { this.altavoz()?.rotor(d === null ? 0 : rotorA(d)); }
+ /** En cada fotograma: a cuántos metros está el policía de la patrulla más cercano, si vienen o te persiguen. Con calor se les oye la radio de vez en cuando. */
+ radio(d: number | null, calor: number): void {
+  const R = E.radio;
+  if (d === null || calor < R.desde) return;
+  const fuerza = 1 / (1 + (d / R.mitad) ** 2), t = this.ahora();
+  if (fuerza < R.minimo || t < this.hablara) return;
+  this.hablara = t + R.cada[0] + (R.cada[1] - R.cada[0]) * this.azar();
+  this.altavoz()?.sonar('radio', fuerza, this.charlas++);
+ }
 }
 
 type Rodando = { p: readonly [number, number]; sola?: boolean };
@@ -96,4 +112,15 @@ export function lejosSirena(e: { fase: string; coche: Rodando | null; motos: rea
  if (!e || (e.fase !== 'aviso' && e.fase !== 'persecucion')) return null;
  const van = e.motos ? e.motos.filter(w => !w.sola) : e.fase === 'aviso' && e.coche ? [e.coche] : [];
  return van.length ? Math.min(...van.map(w => Math.hypot(w.p[0] - p[0], w.p[1] - p[1]))) : null;
+}
+/** A cuántos metros de `p` está el policía de la patrulla más cercano, venga o te persiga. null: ninguno, o es un secreta, que no lleva radio. */
+export function lejosRadio(e: { fase: string; secreta: boolean; agentes: readonly Rodando[]; coche: Rodando | null; motos: readonly Rodando[] | null } | undefined, p: readonly [number, number]): number | null {
+ if (!e || e.secreta || (e.fase !== 'aviso' && e.fase !== 'persecucion')) return null;
+ const van = e.agentes.length ? e.agentes : e.motos ?? (e.coche ? [e.coche] : []);
+ return van.length ? Math.min(...van.map(w => Math.hypot(w.p[0] - p[0], w.p[1] - p[1]))) : null;
+}
+/** A cuántos metros de quien está en `p`, con los pies a la altura `y`, vuela el helicóptero. null: no hay. */
+export function lejosRotor(e: { helicoptero: { p: readonly [number, number]; y: number } | null } | undefined, p: readonly [number, number], y: number): number | null {
+ const h = e?.helicoptero;
+ return h ? Math.hypot(h.p[0] - p[0], h.y - y, h.p[1] - p[1]) : null;
 }

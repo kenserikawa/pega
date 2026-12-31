@@ -10,8 +10,8 @@ import { avance, pasoTrepar, type Trepada, vallaDelante } from './trepar.ts';
 
 /** descubre: te ha visto y corre; atrapado: te tiene; echado: a la calle; escapa: has salido; pierde: ya no sabe dónde estás. */
 export type SucesoVigilante = 'descubre' | 'atrapado' | 'echado' | 'escapa' | 'pierde';
-/** El jugador. `recinto`: en cuál está, o el que está trepando. `caido`: en el suelo tras un atropello. */
-type Quien = { p: Punto; v: Punto; recinto: number | null; agachado: boolean; caido: boolean;
+/** El jugador. `y`: la altura de sus pies. `recinto`: en cuál está, o el que está trepando. `caido`: en el suelo tras un atropello. */
+type Quien = { p: Punto; y?: number; v: Punto; recinto: number | null; agachado: boolean; caido: boolean;
  /** Si hace algo malo; sin ponerlo, basta con estar ahí. 'poco': le hace sospechar, nada más. */
  delinque?: boolean | 'poco' };
 /** `recinto`: el suyo, si no es de los del mundo. `ritmo`: a cuánto corre. `salta`: pasa las vallas para seguirte (el del metro, a la vía). */
@@ -122,7 +122,7 @@ export class Vigilante {
   const dentro = j.recinto !== null && j.recinto === this.recinto;
   this.vigilado = Math.max(0, this.vigilado - dt); this.avisado = Math.max(0, this.avisado - dt);
   if (this.fase === 'persigue') {
-   const r = dentro ? this.caza!.avanzar(dt, j.p, j.v) : null;
+   const r = dentro ? this.caza!.avanzar(dt, j.p, j.v, j.y) : null;
    this.agente = this.caza!.agentes[0];
    if (!dentro) { this.dejar(); sucesos.push('escapa'); }
    else if (r === 'atrapado' && j.caido) this.caza!.puestos = null;
@@ -137,12 +137,12 @@ export class Vigilante {
    if (this.detenido! >= AJUSTES.detencion) { this.dejar(); this.vigilado = V.vigilado; sucesos.push('echado'); }
    return;
   }
-  if ((this.mira -= dt) <= 0) { this.mira = MIRAR_S; this.ve = dentro && this.puedeVer(j.p, j.agachado); }
+  if ((this.mira -= dt) <= 0) { this.mira = MIRAR_S; this.ve = dentro && this.puedeVer(j.p, j.agachado, j.y); }
   if (this.sube) { this.trepar(dt); return; }
   const malo = this.avisado > 0 || (j.delinque ?? true), ve = this.ve && dentro && !!malo, tope = malo === 'poco' ? Math.max(POCO, this.nota) : 1;
   this.nota = Math.max(0, Math.min(tope, this.nota + (ve ? dt / this.tarda(lejos(this.agente.p, j.p)) : -dt / OLVIDA_S)));
   if (this.nota >= 1) {
-   this.caza = new Persecucion(this.m, j.p, this.ritmo, this.salta);
+   this.caza = new Persecucion(this.m, j.p, this.ritmo, this.salta, j.y);
    this.caza.desde(this.agente);
    this.vuelta = null;
    this.fase = 'persigue';
@@ -242,8 +242,8 @@ export class Vigilante {
   return (V.deCerca + (V.darseCuenta - V.deCerca) * k) * (this.vigilado > 0 ? 0.5 : 1);
  }
 
- private puedeVer(p: Punto, agachado: boolean): boolean {
+ private puedeVer(p: Punto, agachado: boolean, y?: number): boolean {
   const a = this.agente, d = lejos(a.p, p), max = V.ve * (agachado ? AJUSTES.sigilo.veAgachado : 1);
-  return d < max && (d < 1.5 || Math.abs(corto(hacia(a.p, p) - a.rumbo)) < V.angulo * GRADO) && seVe(this.m, a.p, p, max);
+  return d < max && (d < 1.5 || Math.abs(corto(hacia(a.p, p) - a.rumbo)) < V.angulo * GRADO) && seVe(this.m, a.p, p, max, a.y, y);
  }
 }

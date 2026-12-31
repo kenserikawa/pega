@@ -1,4 +1,7 @@
 // Los valores de la POC de la patrulla, juntos para afinar la dificultad jugando. Metros y segundos, salvo que se diga.
+/** Las veces que la patrulla viene en moto sin calor. */
+const MOTO_SALE = 1 / 3;
+
 export const AJUSTES = {
  /** Si el mapa ampliado para el tiempo. Solo vale jugando en local: en el online el tiempo es de todos y no se para. */
  mapa: { paraElTiempo: true },
@@ -116,17 +119,18 @@ export const AJUSTES = {
   * El sonido: `volumen` general (de 0 a 1) y el `siseo` del spray, que va de `fina` Hz con la boquilla más fina a `ancha` con la más ancha,
   * con esa `fuerza`. El `paso`: el golpe seco de dos latas en la mochila, a `hz`, de `dura` segundos y con esa `fuerza`. Con una o ninguna suena solo la `suela`; con tres, el paso a
   * `lleno.paso` de su fuerza y, debajo, un golpe más grave que lo llena sin subirlo; y al asentarse, uno de `asienta` veces la del paso.
-  * `gestos`: lo que se suben los pasos y lo de la lata, para que se oigan junto al spray y los efectos (la mezcla se mide con herramientas/mezcla.mjs).
+  * `gestos`: lo que se suben los pasos y lo de la lata, para que se oigan junto al spray y los efectos (la mezcla se mide con herramientas/mezcla.mjs). `radio`: lo fuerte que habla la de la policía, por debajo de la sirena.
   */
- sonido: { volumen: 0.5, paso: { hz: 480, dura: 0.026, fuerza: 0.7 }, suela: { hz: 220, dura: 0.032, fuerza: 0.8 }, lleno: { paso: 0.88, hz: 300, dura: 0.045, fuerza: 0.45 }, asienta: 0.8, siseo: { fina: 6200, ancha: 2600, fuerza: 0.36 }, gestos: 3 },
+ sonido: { volumen: 0.5, paso: { hz: 480, dura: 0.026, fuerza: 0.7 }, suela: { hz: 220, dura: 0.032, fuerza: 0.8 }, lleno: { paso: 0.88, hz: 300, dura: 0.045, fuerza: 0.45 }, asienta: 0.8, siseo: { fina: 6200, ancha: 2600, fuerza: 0.36 }, gestos: 3, radio: 0.6 },
  /**
   * Los efectos grabados (assets/fx). `volumen`: el de cada uno, sobre el general; los ficheros vienen igualados, así que aquí se hace la mezcla. Un coche que te tira suena de `minimo` a 1 según lo fuerte
-  * que dé, y si solo te aparta, a `roce`. En bici o patinete suena contra una pared al perder `choca` m/s de golpe. La sirena se oye la mitad a `mitad` metros y nunca menos de `lejos`; da una `vuelta` cada tantos segundos.
+  * que dé, y si solo te aparta, a `roce`. En bici o patinete suena contra una pared al perder `choca` m/s de golpe. La sirena se oye la mitad a `mitad` metros y nunca menos de `lejos`; da una `vuelta` cada tantos segundos. `conCalor`: por cuánto se
+  * multiplican esos `mitad` metros en cada nivel de calor. La `radio` de la policía se oye `desde` ese nivel, `cada` tantos segundos, la mitad a `mitad` metros y nada por debajo de `minimo`.
   * Quien llama a la policía suena `aVeces` (tanto por uno) y no más de una vez cada `cadaLlamada` segundos; el que te echa de un sitio privado, cada `cadaPrivado`.
   */
  efectos: {
   volumen: { 'cuerpo-a': 1, 'cuerpo-b': 1, seco: 0.5, 'esquinazo-a': 0.6, 'esquinazo-b': 0.6, ohno: 0.65, llamada: 0.28, sirena: 0.4, 'porra-a': 0.6, 'porra-b': 0.6, secreta: 0.42, privado: 0.55 },
-  minimo: 0.5, roce: 0.3, choca: 2, mitad: 30, lejos: 0.3, vuelta: 4.001, aVeces: 0.5, cadaLlamada: 90, cadaPrivado: 20,
+  minimo: 0.5, roce: 0.3, choca: 2, mitad: 30, lejos: 0.3, vuelta: 4.001, conCalor: [1, 1, 1.6, 2, 2.5], radio: { desde: 2, cada: [5, 9] as [number, number], mitad: 18, minimo: 0.12 }, rotor: { mitad: 32, volumen: 0.9, hz: 420, palas: 13 }, aVeces: 0.5, cadaLlamada: 90, cadaPrivado: 20,
  },
  /**
   * Las latas que se tiran a la gente y a los policías que te persiguen a pie: llevas `lleva` por persecución, más las que cojas por la calle, hasta las que `caben` en la mochila; llegan a `alcance` metros a `velocidad` m/s,
@@ -181,9 +185,65 @@ export const AJUSTES = {
   * Las motos de la patrulla: vienen dos en vez del coche `sale` de cada una de las veces, y siempre que vayas en bici. Corren a `velocidad`, sin cansarse, y te cogen a `alcance`
   * metros. El policía se baja a menos de `baja` metros de ti si vas a menos de `quieto` m/s, o si hay una reja en medio, y vuelve a por ella si te alejas más de `sube`. Van a `fila` metros una de otra.
   */
- moto: { sale: 1 / 3, velocidad: 7.8, alcance: 1.5, baja: 6, quieto: 4, sube: 20, fila: 3, rodada: { acelera: 6, frena: 11, rueda: 5, gira: 4.5, agarre: 15 } },
+ moto: { sale: MOTO_SALE, velocidad: 7.8, alcance: 1.5, baja: 6, quieto: 4, sube: 20, fila: 3, rodada: { acelera: 6, frena: 11, rueda: 5, gira: 4.5, agarre: 15 } },
  /** Lo que te tienen en el suelo antes de terminar. */
  detencion: 3.2,
+ /**
+  * Jugar en alto, en metros. `planta`: lo que separa un nivel de pintar del siguiente. `caidaMortal`: caer eso o más mata. `cojea`: desde esa caída, sin llegar a la mortal, se cojea `cojera` segundos; las dos, solo si el vuelo empezó en lo alto. `apoyo`: el escalón que los pies suben andando de un tejado a otro.
+  * `aviso`: a cuánto de un borde mortal se marca y suena el aire. `repisa`: un tejado más bajo con menos fondo que eso no para la caída: se pasa de largo. `entreSoplos`: segundos entre dos soplos de aire, como poco. `vistaAlta`: con los pies a más de eso sobre el suelo, la vista cuenta las alturas. `alcanceAlto`: si alguno de los dos está así de alto, un policía solo coge a quien tiene los pies a menos de eso por encima o por debajo de los suyos. `topeY`: lo más alto que se guarda algo pintado.
+  * `sube`: m/s por una escalera; `rapel`: m/s colgado. `borde`: el escalón más alto entre tejados pegados que se trepa. `alero`: lo que sale una cornisa. `hombro`: por un alero, a cuánto de la fachada va la cámara. `anchoEscalera`: la fachada que ocupa una escalera según su tipo, donde no se pinta, no se pega ni se cuelga nadie; la de zigzag, el rellano y un margen a cada lado.
+  * `rellano`: los de una escalera en zigzag, lo que salen de la fachada (`fondo`), lo que miden a lo largo de ella (`ancho`) y su grueso (`canto`). Debajo del primero quedan libres `libre` metros sobre la acera: por eso nunca está a menos de `minimo`.
+  * `busca`: ms de cada fotograma para mirar si de donde se está en lo alto se puede salir.
+  * `escaleras` y `aleros`, elegidos a mano: en qué tramo de qué edificio, en qué `s` (o de `s0` a `s1`), de qué `tipo` es la escalera (de incendios, en zigzag con rellanos, o vertical, de gato; por defecto, vertical hasta tres plantas) y, los aleros, a qué `y` del pie de la pared.
+  */
+ vertical: {
+  planta: 3.2, caidaMortal: 9.6, apoyo: 0.3, aviso: 1, repisa: 2, entreSoplos: 4, vistaAlta: 2.5, alcanceAlto: 1.5, topeY: 150, sube: 1.6, rapel: 2, borde: 2, alero: 0.4, hombro: 1.1, sobreAlero: 1.5, anchoEscalera: { zigzag: 3, vertical: 1.2 },
+  /**
+   * La cámara del que cuelga: se aleja `lejos` metros más que andando y `porMetro` más por cada uno de altura, hasta `tope`, y baja la vista lo justo (`cabeceo` grados como mucho)
+   * para que el suelo a `suelo` metros de la pared salga en la mitad de abajo de la pantalla (0, el centro; 1, el borde): a `bajo` desde la acera, y `sube` más arriba por metro de altura, hasta `alto`.
+   */
+  colgado: { lejos: 1.2, porMetro: 0.25, tope: 3, suelo: 1, bajo: 0.9, sube: 0.025, alto: 0.5, cabeceo: 62 },
+  /** Las rayas de los niveles, junto a la cuerda: a cuánto de ella empiezan, lo que miden, lo que sale la del nivel en que se está más que las otras, su borde oscuro y lo que se separa del suelo la de abajo. En metros. */
+  marcas: { aparte: 0.5, largo: 0.55, grueso: 0.09, fondo: 0.09, mas: 0.25, borde: 0.035, pie: 0.25 },
+  /** Al pintar colgado, lo que se ve de la cuerda donde tapa la zona (tanto por uno): lo justo para verla llegar a la mano, con la pintura debajo. Lo demás se aclara hasta `despeje.queda`. */
+  caboAlPintar: 0.4,
+  rellano: { fondo: 1, ancho: 2.5, canto: 0.14, libre: 2.2, minimo: 2.6 },
+  cojea: 1.6, cojera: 10, busca: 2,
+  escaleras: [
+   { edificio: 'catastro:0050302VK4705A_part3', tramo: 6, s: 16, tipo: 'vertical' }, // 1 · Travesía de la Parada
+   { edificio: 'catastro:0053307VK4705C_part2', tramo: 2, s: 6.5, tipo: 'vertical' }, // 2 · Amaniel
+   { edificio: 'catastro:0353628VK4705C_part1', tramo: 1, s: 13, tipo: 'zigzag' }, // 3 · Marqués de Santa Ana
+   { edificio: 'catastro:0557106VK4705H_part4', tramo: 3, s: 11.5, tipo: 'zigzag' }, // 4 · Manuela Malasaña
+   { edificio: 'catastro:9755106VK3795F_part1', tramo: 4, s: 24.5, tipo: 'zigzag' }, // 5 · Travesía del Conde Duque
+   { edificio: 'catastro:9758501VK3795H_part6', tramo: 0, s: 25, tipo: 'zigzag' }, // 6 · Santa Cruz de Marcenado
+   { edificio: 'catastro:0451716VK4705A_part4', tramo: 1, s: 7, tipo: 'zigzag' }, // 7 · Puebla
+   { edificio: 'catastro:0157402VK4705G_part3', tramo: 2, s: 5, tipo: 'zigzag' }, // 8 · San Bernardo
+  ] as { edificio: string; tramo: number; s: number; tipo: 'zigzag' | 'vertical' }[],
+  aleros: [
+   { edificio: 'catastro:0353631VK4705C_part1', tramo: 1, s0: 0, s1: 11.26, y: 12.8 }, // A · Marqués de Santa Ana
+   { edificio: 'catastro:0353601VK4705C_part1', tramo: 1, s0: 0, s1: 6.16, y: 12.8 }, // B · Marqués de Santa Ana
+   { edificio: 'catastro:0557105VK4705H_part2', tramo: 1, s0: 0, s1: 12.6, y: 19.2 }, // C · Manuela Malasaña
+  ] as { edificio: string; tramo: number; s0: number; s1: number; y: number }[],
+ },
+ /**
+  * El calor, de 0 a `maximo`: baja uno cada `enfria` segundos sin persecución y `limpio` al terminar una pieza de `limpioMetros` pintados o más sin que te vean, una vez entre dos persecuciones. En cada nivel, `espera` multiplica
+  * lo que tarda la siguiente patrulla; `vista` es la del coche; `sinVerte`, la de los policías; `motos`, las veces que vienen en moto; `vigilada`, el radio en metros. El 0 es la patrulla sin calor.
+  */
+ calor: {
+  maximo: 4, enfria: 90, limpio: 2, limpioMetros: 6,
+  niveles: [
+   { espera: 1, vista: 45, sinVerte: 4, motos: MOTO_SALE, vigilada: 60 },
+   { espera: 0.85, vista: 50, sinVerte: 5, motos: MOTO_SALE, vigilada: 70 },
+   { espera: 0.7, vista: 55, sinVerte: 6, motos: 0.37, vigilada: 80 },
+   { espera: 0.55, vista: 60, sinVerte: 7, motos: 0.41, vigilada: 90 },
+   { espera: 0.45, vista: 65, sinVerte: 8, motos: 0.45, vigilada: 100 },
+  ],
+ },
+ /**
+  * El helicóptero del calor 4, en metros: sale a `lejos` y llega en `aviso` segundos, a `alto` sobre tus pies; encima, va a `sigue` m/s hacia lo último que saben de ti y te alumbra hasta a `vista`. Al acabar la persecución se aleja igual que llegó.
+  * Su policía baja por la cuerda a `baja` m/s (despacio: tiene que darte tiempo a bajar en rapel del tejado más alto), a `aparte` de ti como poco y a `cerca` de la escalera como mucho. `busca`: los segundos que hay, antes de anunciar nada, para confirmar que tienes salida; si no, vienen por la calle.
+  */
+ helicoptero: { lejos: 150, alto: 18, sigue: 4, vista: 60, baja: 1.5, aparte: 2, cerca: 8, busca: 1 },
  /** Tras pillarte: segundos sin pintar, a cuántos metros a la redonda, y a qué distancia apareces. */
  vigilada: 45,
  radioVigilada: 60,

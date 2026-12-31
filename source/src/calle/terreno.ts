@@ -87,9 +87,9 @@ export function crearTerreno(r: Relieve | undefined, edificios: Edificio[] = [],
  return t;
 }
 
-const hechos = new WeakMap<Zona, Terreno>();
+const hechos = new WeakMap<object, Terreno>();
 /** El terreno de la zona, calculado una sola vez. */
-export function terrenoDe(z: Zona): Terreno {
+export function terrenoDe(z: Pick<Zona, 'relieve' | 'edificios'>): Terreno {
  let t = hechos.get(z);
  if (!t) { t = crearTerreno(z.relieve, z.edificios); hechos.set(z, t); }
  return t;

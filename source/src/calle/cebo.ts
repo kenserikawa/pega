@@ -7,19 +7,21 @@ import type { Visto } from './red/reproductor.ts';
 /** El policía `poli` de los que persiguen a `quien`. */
 export type Pide = { quien: number; poli: number };
 const { ve: VE, retraso: RETRASO, repite: REPITE, espera: ESPERA, descansa: DESCANSA } = AJUSTES.cebo;
+const EN_ALTO = AJUSTES.vertical.apoyo; // m sobre la calle
 const CORREN: readonly Hace[] = ['corre', 'porra', 'golpea'];
 
 /**
- * El más cercano que te ve pintar y se puede separar: a pie, de uniforme, en condiciones y sin ser el último. `ve`: si se ve ese punto.
+ * El más cercano que te ve pintar y se puede separar: a pie, de uniforme, en condiciones y sin ser el último. A quien está en alto (en una escalera o una azotea) no se le pide: su dueño diría que no.
+ * `ve`: si se ve ese punto. `suelo`: la altura de la calle ahí.
  * `retrasoDe`: cuánto por detrás se ve a cada uno (ms); con más del debido, daría un salto al cambiar de manos.
  */
-export function quienMeVe(yo: Punto, vistos: readonly Visto[], ve: (p: Punto) => boolean, retrasoDe: (quien: number) => number, vetado: (quien: number) => boolean): Pide | null {
+export function quienMeVe(yo: Punto, vistos: readonly Visto[], ve: (p: Punto) => boolean, suelo: (p: Punto) => number, retrasoDe: (quien: number) => number, vetado: (quien: number) => boolean): Pide | null {
  let r: Pide | null = null, cerca: number = VE;
  for (const { quien, policia: x } of vistos) {
   if (x?.fase !== 'persecucion' || x.secreta || x.polis.length < 2 || x.vehiculos.some(v => v.clase === 'moto') || vetado(quien) || retrasoDe(quien) > RETRASO) continue;
   for (const p of x.polis) {
    const d = Math.hypot(p.x - yo[0], p.z - yo[1]);
-   if (d > cerca || !CORREN.includes(p.gesto) || !ve([p.x, p.z])) continue;
+   if (d > cerca || !CORREN.includes(p.gesto) || p.y - suelo([p.x, p.z]) > EN_ALTO || !ve([p.x, p.z])) continue;
    r = { quien, poli: p.id };
    cerca = d;
   }

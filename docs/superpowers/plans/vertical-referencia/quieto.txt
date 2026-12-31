@@ -1,0 +1,1 @@
+{"modo":"quieto","reaccion":1,"paredes":319,"de":319,"patios":150,"atrapado":338,"malos":[],"max":30}

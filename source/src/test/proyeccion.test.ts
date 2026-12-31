@@ -49,6 +49,13 @@ test('proyección: al quitarla se suelta todo, y la misma no se rehace', () => {
  x.poner([]);
  assert.deepEqual([guias.children.length, sueltos], [0, 3]);
 });
+test('proyección: la misma pieza a otro nivel se vuelve a poner a su altura', () => {
+ const { guias, x } = nuevas('g1'), b = [T];
+ x.poner([{ id: 'g1', sitio: SITIO, boceto: b }]);
+ const y = guia(guias).position.y;
+ x.poner([{ id: 'g1', sitio: { ...SITIO, y: SITIO.y + 3.2 }, boceto: b }]);
+ assert.ok(Math.abs(guia(guias).position.y - y - 3.2) < 1e-9);
+});
 test('proyección: lo que se sale se señala por encima de lo pintado, y se quita', () => {
  const { piezas, guias, x } = nuevas('g1');
  x.poner([{ id: 'g1', sitio: SITIO, boceto: [T] }]);

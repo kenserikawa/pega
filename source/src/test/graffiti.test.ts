@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
-import { cambiarGraffiti, conTrazo, leerGraffiti, llena, medidas, simplificarTrazo, sinPieza, SIN_PIEZAS, type Graffiti, type Pieza, type Trazo } from '../calle/graffiti.ts';
+import { cambiarGraffiti, conTrazo, esSitioPieza, leerGraffiti, llena, medidas, seSolapanEnAlto, simplificarTrazo, sinPieza, SIN_PIEZAS, type Graffiti, type Pieza, type Trazo } from '../calle/graffiti.ts';
 
 const CLAVE = 'estrato.v2:/pega/:graffiti';
 function falso(inicial: Record<string, string> = {}): Storage {
@@ -106,4 +106,18 @@ test('graffiti: guardar dos veces seguidas respeta lo que otra pestaña cambió 
  assert.deepEqual(leerGraffiti(a, CLAVE).datos.piezas.map(p => [p.id, p.trazos.length]), [['g1', 2], ['g2', 2]]);
  cambiarGraffiti(a, CLAVE, uno, g => conTrazo(g, SITIO, T)); // sin cambios en medio
  assert.deepEqual(leerGraffiti(a, CLAVE).datos.piezas.map(p => [p.id, p.trazos.length]), [['g1', 3], ['g2', 2]]);
+});
+test('graffiti: vale a cualquier altura hasta 150 m', () => {
+ for (const [y, vale] of [[0, true], [1.25, true], [12, true], [150, true], [150.1, false], [-0.1, false], [NaN, false]] as const) assert.equal(esSitioPieza({ ...SITIO, y }), vale, `${y}`);
+ const alta = { ...P, id: 'g2', y: 12 }, r = leerGraffiti(con([P, alta, { ...P, id: 'g3', y: 150.1 }]), CLAVE);
+ assert.deepEqual([r.datos.piezas, r.descartadas], [[P, alta], 1]);
+});
+test('graffiti: lo guardado antes de pintar en alto se lee idéntico', () => {
+ const texto = JSON.stringify({ version: 1, piezas: [P, { ...SITIO, id: 'g2', y: 1.45, ancho: 3, alto: 1.9, fecha: P.fecha, trazos: [PUNTO] }] });
+ assert.equal(JSON.stringify(leerGraffiti(falso({ [CLAVE]: texto }), CLAVE).datos), texto);
+});
+test('seSolapanEnAlto: una pieza estorba a lo que le queda encima o debajo sin llegar a separarse', () => {
+ const { alto } = AJUSTES.zona;
+ assert.ok(seSolapanEnAlto({ y: 1.25 }, 1.25 + alto - 0.01));
+ assert.ok(!seSolapanEnAlto({ y: 1.25 }, 1.25 + alto));
 });

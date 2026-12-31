@@ -11,11 +11,12 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 const LADOS = [['I', -1], ['D', 1]] as const;
 const paso = new THREE.Quaternion();
 const GROSOR = 0.22; // m del eje del cuerpo al suelo, echado de lado
-// El brazo derecho tal como se modela: hacia dónde va y el eje en que se dobla el codo.
-const ABAJO = new THREE.Vector3(0, -Math.cos(ABIERTOS), Math.sin(ABIERTOS)), BISAGRA = new THREE.Vector3(0, Math.sin(ABIERTOS), Math.cos(ABIERTOS));
-const DESHACER = new THREE.Matrix4().makeBasis(ABAJO, BISAGRA, ABAJO.clone().cross(BISAGRA)).transpose();
+// Cada brazo tal como se modela: hacia dónde va y el eje en que se dobla el codo.
+const deshacer = (s: number) => { const abajo = new THREE.Vector3(0, -Math.cos(ABIERTOS), s * Math.sin(ABIERTOS)), bisagra = new THREE.Vector3(0, s * Math.sin(ABIERTOS), Math.cos(ABIERTOS)); return new THREE.Matrix4().makeBasis(abajo, bisagra, abajo.clone().cross(bisagra)).transpose(); };
+const DESHACER = { I: deshacer(-1), D: deshacer(1) };
 /** El giro (en el mundo) que lleva el hueso modelado a la dirección u, con la bisagra en `eje`. */
-const orientar = (u: THREE.Vector3, eje: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, eje, u.clone().cross(eje)).multiply(DESHACER));
+const orientar = (u: THREE.Vector3, eje: THREE.Vector3, l: 'I' | 'D') => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, eje, u.clone().cross(eje)).multiply(DESHACER[l]));
+const PUNO = 0.045, AGARRE = { sube: 0.5, delante: 0.12, fuera: 0.05 }; // m de la muñeca al centro del puño, y del hombro a donde agarra la cuerda
 
 /** Encadena giros alrededor de unos ejes: girar(q, X, a, Y, b) = X(a) · Y(b). */
 function girar(q: THREE.Quaternion, ...giros: (THREE.Vector3 | number)[]) {
@@ -130,14 +131,30 @@ export class Muneco {
 
  /** Lleva la mano derecha a un punto del mundo; `peso`, de 0 (el brazo de la postura) a 1. Después de poner y colocar. */
  alcanzar(punto: Vec3, peso: number, rumbo: number): void {
-  if (peso <= 0) return;
-  const brazo = this.hueso('brazoD'), ante = this.hueso('anteD'), mano = this.hueso('manoD');
-  brazo.updateWorldMatrix(true, false);
-  const h = brazo.getWorldPosition(new THREE.Vector3()), s = Math.sin(rumbo), c = Math.cos(rumbo);
+  const s = Math.sin(rumbo), c = Math.cos(rumbo);
   // El codo cae hacia abajo, algo a la derecha (−c, s) y atrás.
-  const r = doblar([h.x, h.y, h.z], punto, [-c * 0.55 - s * 0.25, -1, s * 0.55 - c * 0.25]);
+  this.llevarMano('D', punto, peso, [-c * 0.55 - s * 0.25, -1, s * 0.55 - c * 0.25]);
+ }
+
+ /** Levanta la mano izquierda a la cuerda, por encima del hombro y algo hacia la pared, y dice por dónde la agarra. `peso`, como en `alcanzar`. */
+ agarrarCabo(peso: number, rumbo: number): Vec3 {
+  const h = this.hueso('brazoI'), mano = this.hueso('manoI'), s = Math.sin(rumbo), c = Math.cos(rumbo), { sube, delante, fuera } = AGARRE;
+  h.updateWorldMatrix(true, false);
+  const { x, y, z } = h.getWorldPosition(new THREE.Vector3());
+  // El codo, hacia fuera (c, −s) y hacia la pared.
+  this.llevarMano('I', [x + s * delante + c * fuera, y + sube, z + c * delante - s * fuera], peso, [c * 0.9 + s * 0.4, 0, -s * 0.9 + c * 0.4]);
+  mano.updateWorldMatrix(true, false);
+  return new THREE.Vector3(0, -Math.cos(ABIERTOS) * PUNO, -Math.sin(ABIERTOS) * PUNO).applyMatrix4(mano.matrixWorld).toArray();
+ }
+
+ /** Lleva una mano a un punto del mundo, con el codo doblado hacia `haciaDonde`. */
+ private llevarMano(l: 'I' | 'D', punto: Vec3, peso: number, haciaDonde: Vec3): void {
+  if (peso <= 0) return;
+  const brazo = this.hueso('brazo' + l), ante = this.hueso('ante' + l), mano = this.hueso('mano' + l);
+  brazo.updateWorldMatrix(true, false);
+  const h = brazo.getWorldPosition(new THREE.Vector3()), r = doblar([h.x, h.y, h.z], punto, haciaDonde);
   const codo = new THREE.Vector3(...r.codo), eje = new THREE.Vector3(...r.eje);
-  const alto = orientar(codo.clone().sub(h).normalize(), eje), bajo = orientar(new THREE.Vector3(...r.punta).sub(codo).normalize(), eje);
+  const alto = orientar(codo.clone().sub(h).normalize(), eje, l), bajo = orientar(new THREE.Vector3(...r.punta).sub(codo).normalize(), eje, l);
   const tronco = brazo.parent!.getWorldQuaternion(new THREE.Quaternion());
   brazo.quaternion.slerp(tronco.invert().multiply(alto), peso);
   ante.quaternion.slerp(alto.invert().multiply(bajo), peso);

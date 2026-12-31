@@ -2,6 +2,7 @@
 // un programa por clase de material: teniéndolos en la escena al preparar la calle, ninguno se compila a mitad de partida.
 import * as THREE from 'three';
 import { despejable } from './despeje.ts';
+import { LineaBorde } from './dibujoVertical.ts';
 import { dosTonos } from './estilo.ts';
 import { crearMarco } from './marco.ts';
 import { materialPoster } from './posteres.ts';
@@ -28,7 +29,9 @@ export function crearMuestras(): THREE.Group {
  }
  const posteres = new THREE.InstancedMesh(plano, materialPoster(map), 1); // los pósters pegados: si no había ninguno, el primero puede llegar de otro
  posteres.receiveShadow = true;
- g.add(posteres, crearMarco({ ancho: 1, alto: 1 }));
+ const borde = new LineaBorde().malla;
+ borde.visible = true;
+ g.add(posteres, crearMarco({ ancho: 1, alto: 1 }), borde);
  return g;
 }
 

@@ -7,7 +7,9 @@ import { crearMundo } from '../calle/mundo.ts';
 import { Muneco } from '../calle/muneco.ts';
 import { Peaton } from '../calle/peaton.ts';
 import { Policia } from '../calle/policia.ts';
-import { ZONA_PRUEBA as ZONA } from './zonaPrueba.ts';
+import { tramos } from '../calle/pared.ts';
+import { crearEscalera } from '../calle/vertical.ts';
+import { caja4, edificio, ZONA_PRUEBA as ZONA } from './zonaPrueba.ts';
 
 const g = Muneco.crear(new THREE.MeshToonMaterial());
 let r = g.next(); while (!r.done) r = g.next();
@@ -42,6 +44,24 @@ test('policía: el porrazo baja la mano hasta la altura de quien está en el sue
  };
  for (let i = 0; i < 30; i++) alto(0);
  assert.ok(alto(0) > 1.3); assert.ok(alto(1) < 0.9 && alto(1) > 0.05, String(alto(1)));
+});
+test('policía y secreta: por una escalera vertical van agarrados con las dos manos, y por una en zigzag andan; sin la porra', () => {
+ const w = crearMundo({ ...ZONA, edificios: [edificio('alto', caja4(50, 50, 60, 60), 16)] }), t = tramos(w.celdas.values().next().value!.edificios[0], w.terreno).find(x => x.normal[1] < -0.9)!, e = crearEscalera(w, t, 5, 'vertical')!, zigzag = crearEscalera(w, t, 5)!;
+ const a = { ...crearJugador(w, e.pie, 0), porra: 1, golpe: 0, sube: { e, sube: true, t: 5 } }, camara = new THREE.PerspectiveCamera();
+ const policia = new Policia(jugador), secreta = new Peaton(jugador, 3);
+ const pinta: [Policia | Peaton, (sube: boolean) => void][] = [[policia, x => policia.poner({ ...a, sube: x ? a.sube : undefined }, 1 / 60)], [secreta, x => secreta.poner({ ...a, sube: x ? a.sube : undefined }, 1 / 60, camara)]];
+ for (const [q, poner] of pinta) {
+  let arriba = 0;
+  for (let k = 0; k < 20; k++) { a.sube.t = 4 + k / 10; poner(true); q.grupo.updateMatrixWorld(true); if (['manoI', 'manoD'].every(h => sitio(q.muneco.hueso(h)).y > sitio(q.muneco.hueso('brazoI')).y - 0.15)) arriba++; }
+  assert.equal(arriba, 20, q.grupo.name);
+  assert.equal(q.grupo.getObjectByName('porra')!.visible, false, q.grupo.name);
+  a.sube = { ...a.sube, e: zigzag };
+  for (let k = 0; k < 20; k++) { a.sube.t = 4 + k / 10; poner(true); q.grupo.updateMatrixWorld(true); assert.ok(['manoI', 'manoD'].every(h => sitio(q.muneco.hueso(h)).y < sitio(q.muneco.hueso('brazoI')).y), 'las manos, abajo'); }
+  assert.equal(q.grupo.getObjectByName('porra')!.visible, false, q.grupo.name);
+  a.sube = { ...a.sube, e };
+  poner(false);
+  assert.equal(q.grupo.getObjectByName('porra')!.visible, true, q.grupo.name);
+ }
 });
 test('jugador: cae y se queda recogido en el suelo, sin hundirse; al recolocarlo está de pie', () => {
  const huesos = ['pelvis', 'pecho', 'cabeza', 'piernaI', 'piernaD', 'pieI', 'pieD', 'manoI', 'manoD'];
