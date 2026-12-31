@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { CUADERNO_NUEVO } from '../calle/cuaderno.ts';
 import { claveLocal } from '../calle/guardado.ts';
-import { abrir, acabar, cerrar, CERRADO, controlesQuietos, guardarQuieto, leerQuieto, mundoParado, pasarA, porDonde, seSienta } from '../calle/libro.ts';
+import { abrir, acabar, cerrar, CERRADO, controlesQuietos, guardarQuieto, leerQuieto, mundoParado, pasarA, porDonde } from '../calle/libro.ts';
 import { ponerQuieto, sinMovimiento } from '../calle/movimiento.ts';
 import { AEREA_DESDE_LA_CALLE } from '../calle/teclado.ts';
 import { componente } from './componente.ts';
@@ -31,10 +31,8 @@ test('reducir movimiento: se pregunta en un solo sitio, y la clase del juego qui
  }
 });
 
-test('por dónde se abre: siempre por Dibujar, salvo la cuenta, la obra terminada y donde no se puede', () => {
- assert.equal(porDonde('cuaderno', true), 'dibujar');
- assert.equal(porDonde('cuaderno', false), 'obra');
- for (const p of [true, false]) { assert.equal(porDonde('cuenta', p), 'ajustes'); assert.equal(porDonde('obra', p), 'obra'); }
+test('por dónde se abre: a dibujar, a la cuenta o a la obra', () => {
+ assert.deepEqual((['cuaderno', 'cuenta', 'obra'] as const).map(porDonde), ['dibujar', 'ajustes', 'obra']);
 });
 test('abrir, pasar de página y cerrar; con reducir movimiento no hay estados intermedios', () => {
  const a = abrir(CERRADO, 'dibujar', 'tapa', false);
@@ -71,14 +69,6 @@ test('en local, tapa y libro paran el mundo; en la calle compartida, nada lo par
  }
  assert.equal(mundoParado({ tapa: false, abierto: false, enCalle: true, red: false }), false);
 });
-test('sentarse: solo en la calle, al llegar a Dibujar si se puede, y hasta cerrar', () => {
- const x = { abierto: true, enCalle: true, pagina: 'dibujar', puede: true } as const;
- assert.equal(seSienta(false, x), true);
- assert.equal(seSienta(false, { ...x, enCalle: false }), false);
- assert.equal(seSienta(false, { ...x, puede: false }), false);
- for (const pagina of ['obra', 'ajustes'] as const) { assert.equal(seSienta(false, { ...x, pagina }), false); assert.equal(seSienta(true, { ...x, pagina }), true); }
- assert.equal(seSienta(true, { ...x, abierto: false }), false);
-});
 test('guardado: en su propia clave, y si no se entiende manda el sistema', () => {
  const m = new Map<string, string>(), a = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }, clave = claveLocal('/pega/', 'libro');
  assert.equal(clave, 'estrato.v2:/pega/:libro');
@@ -94,7 +84,7 @@ test('volver al mapa: solo desde la pausa; en la calle, M sigue abriendo el plan
 
 const L = await componente('calle/Libro.tsx');
 const cuenta = (perfil: object | null) => ({ hay: true, lista: true, dentro: !!perfil, id: 'i', perfil: perfil && { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: null, ...perfil }, fallo: false, crews: async () => ({}), marcador: async () => [], entrar() {}, salir() {} });
-const props = (mas = {}) => ({ alAbrir() {}, tapa: true, estado: CERRADO, enCalle: false, parado: false, sentado: false, noDibuja: null, cuenta: null, online: false, porEnviar: 0, cuaderno: CUADERNO_NUEVO, crew: null, alCambiar: () => true,
+const props = (mas = {}) => ({ alAbrir() {}, tapa: true, estado: CERRADO, enCalle: false, parado: false, cuenta: null, online: false, porEnviar: 0, cuaderno: { cuaderno: CUADERNO_NUEVO, crew: null, alCambiar: () => true, vista: null, alHoja() {} },
  obra: { numero: 0, calles: ['Luna', 'Pez'], hechas: 1, racha: 0, record: 0, alOtra() {} }, sonido: { si: true, al() {} }, quieto: { si: false, sistema: false, al() {} }, ...mas });
 const libro = (mas = {}) => L.pintar('Libro', props(mas)), inicio = (mas = {}) => libro({ alAbrir: undefined, ...mas }), abierto = (pagina: string, mas = {}) => libro({ estado: { paso: 'abierto', pagina, desde: 'tapa' }, ...mas });
 
@@ -115,10 +105,11 @@ test('en la calle es la pausa: seguir, y volver al mapa; sobre la maqueta no tap
  assert.match(red, />Pasar a local</); assert.match(red, />Seguir online</); assert.doesNotMatch(red, /En pausa/);
  assert.match(css, /^\.calle-libro-cerrado\{[^}]*pointer-events:none/m, 'el hueco alrededor de la tapa deja tocar la maqueta');
 });
-test('las tres páginas, y por qué no se puede dibujar', () => {
- assert.match(abierto('dibujar'), /para dibujar/); assert.equal(abierto('dibujar').match(/aria-label="Páginas"/g)!.length, 1);
- const no = abierto('dibujar', { noDibuja: 'En la carretera no.' });
- assert.match(no, /En la carretera no\./); assert.doesNotMatch(no, /<canvas/);
+test('dibujar es el cuaderno de la escena, sin panel; la obra y los ajustes, un panel de dos páginas', () => {
+ assert.match(abierto('dibujar'), /calle-cuaderno/); assert.doesNotMatch(abierto('dibujar'), /calle-paint-panel/);
+ assert.equal(abierto('obra').match(/role="tab"/g)!.length, 2); assert.doesNotMatch(abierto('obra'), /calle-cuaderno/);
+ assert.doesNotMatch(libro({ estado: { paso: 'cerrandose', pagina: 'dibujar', desde: 'juego' } }), /calle-cuaderno/, 'al cerrar no se queda delante');
+ const p = libro({ enCalle: true }); for (const x of ['Cuaderno', 'Obra', 'Ajustes']) assert.ok(p.includes(`>${x}</button>`), x);
  assert.match(abierto('obra'), /<summary><b>1\/2<\/b><span>Pez<\/span>/); assert.doesNotMatch(abierto('obra'), /Otra obra/);
  assert.match(abierto('obra', { obra: { ...props().obra, hechas: 2 } }), /<\/details><button[^>]*>Otra obra/);
  assert.match(abierto('ajustes', { cuenta: cuenta({ crew: 'zero' }) }), /Sonido[^]*Reducir movimiento[^]*Tu crew/);
@@ -135,7 +126,7 @@ test('la tapa que gira solo sale al abrir y al cerrar', () => {
  for (const [paso, si] of [['abriendose', true], ['abierto', false], ['cerrandose', true]] as const) assert.equal(libro({ estado: { paso, pagina: 'obra', desde: 'tapa' } }).includes('calle-libro-cubierta'), si);
 });
 test('sin crew no se vuelve a la hoja de la crew aunque fuera la que se veía', async () => {
- const C = await componente('calle/Cuaderno.tsx'), h = C.pintar('Cuaderno', { cuaderno: CUADERNO_NUEVO, crew: null, alCambiar: () => true, hoja: { current: 0 } });
+ const C = await componente('calle/Cuaderno.tsx'), h = C.pintar('Cuaderno', { cuaderno: { ...CUADERNO_NUEVO, ultima: 0 }, crew: null, alCambiar: () => true, vista: null, alHoja() {}, alCerrar() {} });
  assert.match(h, /aria-label="Hoja 2, para dibujar"/); assert.doesNotMatch(h, /Pieza de/);
 });
 test('si no se puede guardar «reducir movimiento», se dice en la misma página', () => {

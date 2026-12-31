@@ -1,29 +1,24 @@
-// El menú (sobre la maqueta) y la pausa (en la calle) son la tapa del cuaderno. Solo se abre jugando: un libro de tres páginas (dibujar, la obra y los ajustes).
+// El menú (sobre la maqueta) y la pausa (en la calle) son la tapa del cuaderno. Solo se abre jugando: el de dibujar es de la escena (Cuaderno.tsx); aquí, además, el panel de la obra y los ajustes.
 // Lo que se decide está en libro.ts. Aquí, lo que se ve: el frente es `Tapa` y las reglas `.calle-libro*` de style.css, y se puede vestir sin tocar nada más.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { crewActiva } from '../comun/crews.ts';
 import type { MiCuenta } from '../cuenta/useCuenta.ts';
 import { AJUSTES } from './ajustes.ts';
-import { Cuaderno } from './Cuaderno.tsx';
-import type { Cuaderno as Hojas } from './cuaderno.ts';
-import type { Trazo } from './graffiti.ts';
+import { Cuaderno, type PropsCuaderno, rodear } from './Cuaderno.tsx';
 import { estaAbierto, type EstadoLibro, type Motivo, type Pagina, PAGINAS } from './libro.ts';
 import { Candado, Cuenta } from './Menu.tsx';
 import { sinMovimiento } from './movimiento.ts';
 import { type DatosObra, ObraEnLibro } from './Obra.tsx';
-import { siguienteFoco } from './red/foco.ts';
 
 const NOMBRE: Record<Pagina, string> = { dibujar: 'Dibujar', obra: 'Obra', ajustes: 'Ajustes' };
-const ENFOCABLES = 'button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),summary';
 
 export type PropsLibro = {
  /** El cuaderno cerrado está puesto. */
  tapa: boolean; estado: EstadoLibro; enCalle: boolean; /** Con el juego parado; en la calle compartida, no. */ parado: boolean;
- /** Con el muñeco sentado: el libro se aparta para que se le vea. */ sentado: boolean; /** Por qué no se puede dibujar aquí. */ noDibuja: string | null;
  /** null si esta web no tiene cuentas: entonces hay un solo «Jugar». */ cuenta: MiCuenta | null; online: boolean; /** Lo pintado online que aún no ha salido. */ porEnviar: number;
  /** `online`: null, como se estaba. */ alJugar: (online: boolean | null) => void; /** Abrir el cuaderno; sin él (en el menú inicial), no se puede, y la cuenta va en la propia tapa. */ alAbrir?: (motivo: Motivo) => void; alPagina: (p: Pagina) => void;
  /** Con la hoja de dibujo que se estaba viendo, si se ha visto alguna. */ alCerrar: (hoja: number | null) => void; /** Volver al mapa; sin él, no sale el botón. */ alMapa?: () => void;
- cuaderno: Hojas; crew: string | null; alCambiar: (n: number, trazos: Trazo[]) => boolean; obra: DatosObra;
+ cuaderno: Omit<PropsCuaderno, 'alCerrar'>; obra: DatosObra;
  sonido: { si: boolean; al: () => void }; /** `sistema`: lo pide el sistema, y desde aquí no se quita. `sinGuardar`: no se ha podido guardar. */ quieto: { si: boolean; sistema: boolean; sinGuardar?: boolean; al: (si: boolean) => void };
 };
 
@@ -44,6 +39,8 @@ export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = fals
    {!puede && cuenta.lista && <p id="calle-menu-candado" className="calle-libro-nota" role="status">{aviso ?? (conApodo ? 'Te falta elegir crew para jugar online.' : cuenta.dentro ? 'Te falta el apodo para jugar online.' : 'Inicia sesión para jugar online.')}</p>}
   </>}
   {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuaderno')}>Cuaderno</button>}
+  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('obra')}>Obra</button>}
+  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuenta')}>Ajustes</button>}
   {alMapa && <button className="calle-boton" type="button" onClick={alMapa}>Volver al mapa</button>}
   {cuenta && (!cuenta.lista ? <p className="calle-libro-nota">Cargando tu cuenta…</p>
    : !cuenta.dentro ? <><button className="calle-libro-cuenta" type="button" onClick={cuenta.entrar}>Iniciar sesión con Google</button>{cuenta.fallo && <p className="calle-libro-nota" role="alert">No se ha podido iniciar sesión. Prueba otra vez.</p>}</>
@@ -61,10 +58,8 @@ const Interruptor = ({ nombre, si, fijo = false, nota, al }: { nombre: string; s
 export function Abierto(x: PropsLibro) {
  const { estado: { paso, pagina }, alPagina } = x;
  const raiz = useRef<HTMLDivElement>(null), cuerpo = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
- /** La hoja de dibujo que se ve, aunque se pase a otra página, y cómo guardar lo que esté a medio trazar. */
- const hoja = useRef<number | null>(null), aMedias = useRef(() => {});
  const [vuelta, setVuelta] = useState<{ n: number; atras: boolean } | null>(null);
- const cerrar = () => { aMedias.current(); x.alCerrar(hoja.current); };
+ const cerrar = () => x.alCerrar(null);
  const alCerrarse = useRef(cerrar);
  alCerrarse.current = cerrar;
  const pasar = (p: Pagina) => {
@@ -81,12 +76,9 @@ export function Abierto(x: PropsLibro) {
   for (const [k, v] of [['--x', `${de.left - c.offsetLeft}px`], ['--y', `${de.top - c.offsetTop}px`], ['--sx', `${de.width / ancho}`], ['--sy', `${de.height / alto}`]]) c.style.setProperty(k, v);
  }, [paso]);
  const vivo = estaAbierto(x.estado);
- // Se cierre como se cierre, lo que esté a medio trazar se guarda antes de que el libro empiece a encoger.
- useLayoutEffect(() => { if (!vivo) aMedias.current(); }, [vivo]);
  useEffect(() => {
   if (!vivo) return;
   panel.current?.focus({ preventScroll: true });
-  // En todo el documento: al borrar, el botón con el foco desaparece, y Escape y el tabulador tienen que seguir siendo del cuaderno.
   const tecla = (e: KeyboardEvent) => {
    if (e.key !== 'Escape' && e.key !== 'Tab') return;
    e.stopPropagation();
@@ -95,17 +87,16 @@ export function Abierto(x: PropsLibro) {
   document.addEventListener('keydown', tecla, true);
   return () => document.removeEventListener('keydown', tecla, true);
  }, [vivo]);
- return <div ref={raiz} className={`calle-paint calle-cuaderno calle-libro calle-libro-${paso}${x.sentado ? ' calle-libro-sentado' : ''}`} role="dialog" aria-modal="true" aria-label="Tu cuaderno"
+ return <div ref={raiz} className={`calle-paint calle-libro calle-libro-${paso}`} role="dialog" aria-modal="true" aria-label="La obra y los ajustes"
   style={{ '--abre': `${AJUSTES.libro.abre}ms`, '--pasa': `${AJUSTES.libro.pasa}ms` } as React.CSSProperties}>
   {/* Cerrándose, el libro no responde, pero sigue parando los toques: si no, un segundo clic bajaría a la calle de detrás. */}
   <div className="calle-libro-cuerpo" ref={cuerpo} inert={!vivo}>
    <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
-    <div className="calle-cuaderno-cabeza">
+    <div className="calle-libro-cabeza">
      <div className="calle-libro-pestanas" role="tablist" aria-label="Páginas">{PAGINAS.map(p => <button key={p} type="button" role="tab" aria-selected={p === pagina} onClick={() => pasar(p)}>{NOMBRE[p]}</button>)}</div>
      <button type="button" className="calle-boton" onClick={cerrar}>Cerrar</button>
     </div>
-    {pagina === 'dibujar' ? (x.noDibuja !== null ? <p className="calle-libro-pagina" role="status">{x.noDibuja}</p> : <Cuaderno cuaderno={x.cuaderno} crew={x.crew} alCambiar={x.alCambiar} hoja={hoja} aMedias={aMedias} />)
-     : pagina === 'obra' ? <div className="calle-libro-pagina"><ObraEnLibro {...x.obra} /></div>
+    {pagina === 'obra' ? <div className="calle-libro-pagina"><ObraEnLibro {...x.obra} /></div>
      : <div className="calle-libro-pagina">
       <h2>Ajustes</h2>
       <Interruptor nombre="Sonido" si={x.sonido.si} al={x.sonido.al} />
@@ -117,13 +108,6 @@ export function Abierto(x: PropsLibro) {
    {(paso === 'abriendose' || paso === 'cerrandose') && <div className="calle-libro-cubierta" aria-hidden="true"><b>Paint <i>&amp;</i> Run</b></div>}
   </div>
  </div>;
-}
-
-/** El tabulador da la vuelta dentro de `en`. */
-function rodear(e: KeyboardEvent, en: Element) {
- e.preventDefault();
- const l = [...en.querySelectorAll<HTMLElement>(ENFOCABLES)].filter(b => b.checkVisibility());
- l[siguienteFoco(l.length, l.indexOf(document.activeElement as HTMLElement), e.shiftKey)]?.focus();
 }
 
 export function Libro(x: PropsLibro) {
@@ -139,6 +123,6 @@ export function Libro(x: PropsLibro) {
   {tapa && <div ref={marco} className={`calle-libro-cerrado${enCalle ? ' calle-libro-en-calle' : ''}${cerrado ? '' : ' calle-libro-oculto'}`} role={enCalle ? 'dialog' : 'region'} aria-modal={enCalle || undefined} aria-label={x.parado ? 'Pausa' : 'Menú'}>
    <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado)} alJugar={x.alJugar} alAbrir={x.alAbrir} alMapa={x.alMapa} />
   </div>}
-  {!cerrado && <Abierto {...x} />}
+  {!cerrado && (estado.pagina !== 'dibujar' ? <Abierto {...x} /> : estaAbierto(estado) && <Cuaderno {...x.cuaderno} alCerrar={x.alCerrar} />)}
  </>;
 }

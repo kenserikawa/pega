@@ -64,11 +64,11 @@ test('cuaderno: online, la primera hoja es la de la crew y con ella se pinta si 
  assert.equal(hojaParaPintar(conCrew(elegirHoja(propia, 2), pieza)), 2);
  assert.equal(hojaParaPintar(conCrew(elegirHoja(elegirHoja(propia, 2), CREW), pieza)), CREW, 'se puede volver a la de la crew');
 });
-test('cuaderno: la hoja de la crew se mira y no se dibuja; en local, dice dónde se usa', () => {
- const ver = (c: object, crew: string | null) => C.pintar('Cuaderno', { cuaderno: c, crew, alCambiar: () => true });
+test('cuaderno: la hoja de la crew se mira y no se dibuja; en local no sale', () => {
+ const ver = (c: object, crew: string | null) => C.pintar('Cuaderno', { cuaderno: c, crew, alCambiar: () => true, vista: null, alHoja() {}, alCerrar() {} });
  const online = ver(conCrew(CUADERNO_NUEVO, pieza), 'ZERO'), local = ver(CUADERNO_NUEVO, null);
- assert.match(online, /Pieza de ZERO/); assert.doesNotMatch(online, /Borrar todo|aria-label="Colores"/);
- assert.match(local, /En el online, la pieza de tu crew/); assert.match(local, /Borrar todo/);
+ assert.match(online, /Pieza de ZERO/); assert.doesNotMatch(online, />Borrar<|aria-label="Colores"/);
+ assert.doesNotMatch(local, /[Cc]rew|Pieza de/); assert.match(local, />Borrar</);
  assert.match(ver(elegirHoja(CUADERNO_NUEVO, CREW), null), /aria-label="Hoja 2, para dibujar"/, 'en local no se abre por la de la crew aunque fuera la última');
 });
 
