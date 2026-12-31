@@ -25,7 +25,7 @@ import { lineasSalida } from './salida.ts';
 import { CartelSalida } from './Salida.tsx';
 import type { TipoSede } from './sedes.ts';
 import { LeccionRejas, ObraEnCalle, ObraEnMenu } from './Obra.tsx';
-import { conParedAMano, distanciaPintar, impactoDe, type NoPintar, posterAMano } from './zonas.ts';
+import { conParedAMano, distanciaPintar, impactoDe, libreHasta, type NoPintar, posterAMano } from './zonas.ts';
 import { Cuaderno } from './Cuaderno.tsx';
 import { conCrew, CREW, hojaParaPintar, usables } from './cuaderno.ts';
 import { avisoCalle, marcaDeFirma, textoGanada, textoQueda } from './firmaCrew.ts';
@@ -520,6 +520,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     c.alTocarPegatina = id => manejadores.current.alTocar({ tipo: 'pegatina', id });
     c.alTocarPieza = id => manejadores.current.alTocar({ tipo: 'pieza', id });
     c.alTrazo = t => manejadores.current.alTrazo(t);
+    // Con el dedo: en escritorio la paleta es estrecha y a sus lados se pinta hasta abajo.
+    if (TACTIL) c.libreHasta = x => libreHasta(x, innerHeight, [...document.querySelectorAll('.calle-crear,.calle-joystick')].map(p => p.getBoundingClientRect()));
     c.alBoquilla = n => manejadores.current.alBoquilla(n);
     controles.current = c;
     escena.current = e;
@@ -1341,7 +1343,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    {medida && <span className="calle-medida">{medida}</span>}
   </header>
   {momento === 'aire' && <Brujula aguja={aguja} alNorte={() => controles.current?.alNorte()} />}
-  {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} cuelga={colgando} />}
+  {!TACTIL && momento && <Teclas momento={momento} mandos={acciones} espacio={salto} cuelga={colgando} chorro={!!x?.chorro} />}
   {estado.tipo === 'cargando' && (carga ?? <p className="calle-mensaje" role="status">Cargando Malasaña…</p>)}
   {estado.tipo === 'lista' && menu && !otra && <Menu pausa={modo === 'calle'} parado={modo === 'calle' && AJUSTES.menu.paraElTiempo && !red} cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas} alJugar={jugar} alCerrar={cerrarMenu} alCuaderno={abrirCuaderno}>
    <ObraEnMenu numero={obra.numero} calles={callesObra} hechas={obra.hechas.length} racha={racha.cuenta} record={racha.record} alOtra={() => ponerObra(otraObra(obraActual.current))} />

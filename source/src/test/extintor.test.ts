@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cogerAparato, colgar, chorrear, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger } from '../calle/extintor.ts';
+import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cobrar, cogerAparato, colgar, chorrear, daParaEmpezar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger } from '../calle/extintor.ts';
 
 const aparato: Aparato = { estado: 'suelto', montado: false, metros: 0, en: [1, 2] };
 const con = (a: Partial<Aparato> = {}, resto: Partial<Llevas> = {}): Llevas => ({ ...NADA, ...resto, aparato: { estado: 'cargado', montado: false, metros: 0, en: null, ...a } });
@@ -202,3 +202,9 @@ test('un bote son 40 m justos: el último tramo se queda donde se acaba la pintu
  assert.deepEqual([corto.trozos, corto.queda, corto.acaba], [[[0, 0, 1000, 0]], 0, true]);
 });
 test('sin moverse el puntero no gasta ni añade nada', () => assert.deepEqual(chorrear([5, 5], [5, 5], 0, 1000), { puntos: [], acaba: false }));
+test('un trazo se cobra por adelantado a su grosor: gasta eso como poco, y si es más largo, lo que mide', () => {
+ assert.deepEqual([daParaEmpezar(239), daParaEmpezar(240)], [false, true]);
+ assert.deepEqual(cobrar(100, 240), { gasta: 0, pagado: 140 });
+ assert.deepEqual(cobrar(200, 140), { gasta: 60, pagado: 0 });
+ assert.deepEqual(cobrar(50, 0), { gasta: 50, pagado: 0 });
+});

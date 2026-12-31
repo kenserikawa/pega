@@ -5,7 +5,7 @@ import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import type { Pieza, Trazo } from '../calle/graffiti.ts';
 import { rociar } from '../calle/spray.ts';
 import { enMundo, SEPARACION, tramos, type Sitio } from '../calle/pared.ts';
-import { aPieDeCalle, aZona, lienzoDe as medidaLienzo, Piezas, pintarTrazo, PX, pxDe, trozoDe } from '../calle/piezas.ts';
+import { continua, aPieDeCalle, aZona, lienzoDe as medidaLienzo, Piezas, pintarTrazo, PX, pxDe, trozoDe } from '../calle/piezas.ts';
 
 const CUADRADO: Punto[] = [[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]];
 const E: Edificio = { id: 'e', planta: CUADRADO, plantas: 3, altura: 9.6 };
@@ -620,4 +620,10 @@ test('el borde salpicado del chorro se pinta a su alfa y cabe en el trozo que se
  const z = trozoDe(solo, lienzo)!;
  assert.ok(z[2] >= 512 + 610 * PX && z[1] <= 384 - 310 * PX, z.join());
  assert.ok(trozoDe(solo, lienzo, { ...solo, salpicado: { alfa: 0.5, motas: [] } })![2] >= 512 + 610 * PX);
+});
+test('continua: solo un chorro del mismo color que empieza donde acabó el anterior', () => {
+ const a: Trazo = { color: '#e0245e', grosor: 240, puntos: [0, 0, 500, 20] }, b: Trazo = { ...a, puntos: [500, 20, 900, 0] };
+ assert.equal(continua(a, b), true);
+ assert.equal(continua(a, { ...b, puntos: [500.4, 19.7, 900, 0] }), true, 'el que se está pintando aún no está redondeado');
+ for (const [x, y] of [[undefined, b], [a, { ...b, color: '#000000' }], [a, { ...b, puntos: [503, 20, 900, 0] }], [{ ...a, grosor: 110 }, { ...b, grosor: 110 }]] as const) assert.equal(continua(x, y), false);
 });

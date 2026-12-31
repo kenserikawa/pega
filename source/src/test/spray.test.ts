@@ -142,3 +142,13 @@ test('el chorro es determinista, y lo ya pintado no cambia al seguir el trazo', 
  for (const [x, y] of a.slice(i)) assert.ok(Math.hypot(x, y - 300) < 240, `${x}, ${y}`);
  assert.deepStrictEqual(luego.chorretones.slice(0, antes.chorretones.length).map(c => [c[0], c[1], c[3]]), antes.chorretones.map(c => [c[0], c[1], c[3]]));
 });
+test('extintor: el que sigue a otro empieza algo más adelante y sin la vuelta de su principio; lo demás, igual', () => {
+ const t = con(EXTINTOR), a = rociar(t), b = rociar(t, true), corre = b.linea[0] - a.linea[0];
+ assert.ok(Math.abs(corre - EXTINTOR / 2) < 1, String(corre));
+ assert.deepStrictEqual([b.motas, b.chorretones, b.pasadas, b.linea.slice(-2)], [a.motas, a.chorretones, a.pasadas, a.linea.slice(-2)]);
+ assert.ok(b.salpicado!.motas.length < a.salpicado!.motas.length);
+ // Más corto que ese salto, queda su último punto; y uno solo no cambia.
+ assert.deepEqual(rociar(con(EXTINTOR, [0, 0, 10, 0]), true).linea, [10, 0]);
+ assert.deepEqual(rociar(con(EXTINTOR, [0, 0]), true).linea, [0, 0]);
+});
+test('las latas no siguen a nadie', () => { for (const b of AJUSTES.boquillas) assert.deepStrictEqual(rociar(con(b.grosor), true), rociar(con(b.grosor))); });

@@ -39,6 +39,12 @@ export function cambiarForma(m: THREE.Mesh, g: THREE.BufferGeometry): void {
  for (const x of m.children) if (x.name === 'reflejo') (x as THREE.Mesh).geometry = g;
 }
 
+/** Coloca algo que cuelga del puño izquierdo (va en el hueso manoI): de pie y agarrado a `alto` m de su base. Los brazos se modelan abiertos. */
+export function enLaManoI(m: THREE.Object3D, alto: number): void {
+ m.rotation.set(ABIERTOS, 0, 0);
+ m.position.set(0, -Math.cos(ABIERTOS) * (PUNO + alto), -Math.sin(ABIERTOS) * (PUNO + alto));
+}
+
 export class Muneco {
  readonly grupo = new THREE.Group();
  private malla: THREE.SkinnedMesh;

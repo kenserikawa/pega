@@ -27,9 +27,10 @@ export function accionDe(tecla: string, momento: Momento): Accion | null {
  return TECLAS[momento][k] ?? null;
 }
 
-/** Las teclas que se dibujan encendidas: las pulsadas y las que hacen lo mismo que ellas. Andando, ← y → giran la cámara: no son A y D. */
-export function encendidas(pulsadas: Iterable<string>, momento: Momento): Set<string> {
+/** Las teclas que se dibujan encendidas: las pulsadas y las que hacen lo mismo que ellas. Andando, ← y → giran la cámara: no son A y D. Con el `chorro` del extintor las letras mueven la vista y las flechas, el pincel. */
+export function encendidas(pulsadas: Iterable<string>, momento: Momento, chorro = false): Set<string> {
  const r = new Set<string>();
+ if (chorro) return new Set(pulsadas);
  for (const k of pulsadas) {
   r.add(k);
   if (k === 'ArrowUp') r.add('w');

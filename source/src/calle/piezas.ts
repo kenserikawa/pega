@@ -64,6 +64,12 @@ export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
  return new THREE.Vector3(centro[0] + (normal[1] * x) / 1000, centro[1] + y / 1000, centro[2] - (normal[0] * x) / 1000);
 }
 
+/** ¿Es `t` un chorro cortado que sigue al anterior? Mismo color y empieza donde aquel acabó (el que se está pintando, aún sin redondear). */
+export const continua = (antes: Trazo | null | undefined, t: Trazo): boolean => {
+ const g = AJUSTES.extintor.grosor;
+ return !!antes && t.grosor === g && antes.grosor === g && antes.color === t.color && Math.abs(antes.puntos.at(-2)! - t.puntos[0]) <= 1 && Math.abs(antes.puntos.at(-1)! - t.puntos[1]) <= 1;
+};
+
 const juntar = (a: Trozo, b: Trozo): Trozo => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 
 /**
@@ -450,7 +456,7 @@ export class Piezas {
   // Los que han llegado mientras tanto, si van detrás, también: así están ya en su sitio cuando se enseñe.
   if (t.trazos.length < p.trazos.length && t.trazos.every((x, i) => firma(x) === firma(p.trazos[i]))) t.trazos = p.trazos;
   for (let van = 0; t.hechos < t.trazos.length;) {
-   const x = t.trazos[t.hechos], spray = t.espera?.trazo === x ? t.espera.spray : rociar(x), suyo = coste(spray);
+   const x = t.trazos[t.hechos], spray = t.espera?.trazo === x ? t.espera.spray : rociar(x, continua(t.trazos[t.hechos - 1], x)), suyo = coste(spray);
    if (van && van + suyo > tope) { t.espera = { trazo: x, spray }; return false; }
    van += suyo;
    t.espera = undefined;
@@ -474,7 +480,7 @@ export class Piezas {
 
  /** Lo que se ve = lo terminado (`base`) y, encima, el trazo en curso. */
  private componer(h: Hoja, t: Trazo | null, mas: Trozo | null = null) {
-  const c = this.ctx(h.lienzo), spray = t && rociar(t), antes = h.curso, px = pxDe(medidas(h.sitio));
+  const c = this.ctx(h.lienzo), spray = t && rociar(t, continua(this.lista.get(h.id)?.p.trazos.at(-1), t)), antes = h.curso, px = pxDe(medidas(h.sitio));
   h.trazo = t; h.curso = spray;
   // Solo donde el trazo ha cambiado: lo demás ya está pintado.
   let z = spray ? trozoDe(spray, h.lienzo, antes ?? undefined, 1, px) : antes && trozoDe(antes, h.lienzo, undefined, 1, px);
@@ -563,7 +569,7 @@ export class Piezas {
   for (let i = desde; i < trazos.length; i++) {
    const t = trazos[i], ya = seVeian?.has(van[i]) || (!!h.base && i === trazos.length - 1);
    if (!ya && (faltan || lleno(cupo))) { faltan = true; continue; }
-   const spray = h.espera?.trazo === t ? h.espera.spray : rociar(t), cuesta = coste(spray);
+   const spray = h.espera?.trazo === t ? h.espera.spray : rociar(t, continua(trazos[i - 1], t)), cuesta = coste(spray);
    if (!ya && lleno(cupo, cuesta)) { h.espera = { trazo: t, spray }; faltan = true; continue; }
    h.espera = undefined;
    cupo.van += cuesta;

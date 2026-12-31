@@ -46,7 +46,7 @@ import { BocasMetro, dibujarRotulosMetro, huecoDe } from './bocas.ts';
 import { aleroBajo, alrededor, alturaPiso, alturaSuelo, apartar, type Mundo, crearMundo, cruzaValla, hondoEn, libre, moverCuerpo, ponerObstaculos, puntosDeAcera, recintoEn, salidaDe, sitioDePie, sobreCalzada, sobreLaCalle } from './mundo.ts';
 import { conDetalle, distanciaATrozo, FACHADAS_AIRE, Marcas, OBJETOS_AIRE, type Umbral, type Variante } from './marcas.ts';
 import { TIEMPOS, TIEMPOS_PEGATINA } from './pegado.ts';
-import { type Foto, Muneco } from './muneco.ts';
+import { enLaManoI, type Foto, Muneco } from './muneco.ts';
 import { Animador, mezclarPoses, poseBici, poseColgado, poseDibujo, posePintarColgado, poseEncogido, poseLata, poseLevantarse, posePatinete, poseSubida, poseSubir, type Pose as PoseMuneco, poseReposo, poseTrepar } from './poses.ts';
 import { Lata } from './lata.ts';
 import { enMochila, Mochila } from './mochila.ts';
@@ -54,7 +54,7 @@ import { Puesto } from './atuendo.ts';
 import { alLlegar, DibujoLatas, LatasCalle, type LataSuelta } from './latasCalle.ts';
 import { Fijas, sitiosExtintor, sitiosValvula, type Puesto as SitioCosa } from './cosasCalle.ts';
 import { alDetenerte, avanzarLabor, cabe, coger, cogerAparato, colgar, dejar, equipar, gastar, hacer, huecoParaLatas, type Labor, labor, type Llevas, loLlevas, NADA, paso as pasoCargado, puedeCogerOtro, recoger } from './extintor.ts';
-import { formaBote, formaExtintor, formaValvula } from './extintorForma.ts';
+import { formaBote, formaExtintor, formaValvula, MANETA } from './extintorForma.ts';
 import { DibujoPizza, Pizza } from './pizza.ts';
 import { kmh } from './velocimetro.ts';
 import { type Efectos, lejosRadio, lejosSirena } from './efectos.ts';
@@ -297,8 +297,8 @@ export class Escena {
  private mano: Vec3 | null = null;
  /** La línea del borde de un tejado; se hace la primera vez que hace falta. */
  private borde: LineaBorde | null = null;
- /** `vista`: con el extintor, adónde mira la cámara de su pieza, que no cabe entera, y `meta`, adónde va. */
- private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean; vista?: Vista; meta?: Vista } | null = null;
+ /** `vista`: con el extintor, adónde mira la cámara de su pieza, que no cabe entera, y `meta`, adónde va; `base`, el puesto con el que se empezó y adónde miraba. */
+ private creacion: { sitio: Sitio; puesto: Puesto; de: Punto; t: number; s: number; entra: boolean; vista?: Vista; meta?: Vista; base?: { puesto: Puesto; vista: Vista } } | null = null;
  private marco: THREE.Mesh | null = null;
  private pincel: THREE.Mesh | null = null;
  /** La lata con la que pinta, que sale de la mochila, y el color y la boquilla elegidos. */
@@ -892,10 +892,10 @@ export class Escena {
   this.libreta = new THREE.Mesh(formaLibreta(), Object.assign(f.cosas.clone(), { transparent: true }));
   this.libreta.name = 'libreta'; this.libreta.castShadow = true; this.libreta.visible = false;
   this.muneco.llevar('pelvis', this.libreta);
-  // El extintor, colgado a la izquierda de la cadera, por debajo de la mochila.
-  this.aCuestas = new THREE.Mesh(formaExtintor(false).translate(-0.1, -0.42, -0.21), Object.assign(f.cosas.clone(), { transparent: true }));
-  this.aCuestas.name = 'extintor'; this.aCuestas.castShadow = true; this.aCuestas.visible = loLlevas(this.llevas);
+  this.aCuestas = new THREE.Mesh(formaExtintor(false), Object.assign(f.cosas.clone(), { transparent: true }));
+  this.aCuestas.name = 'extintor'; this.aCuestas.castShadow = true;
   this.muneco.llevar('pelvis', this.aCuestas);
+  this.ponerACuestas();
   this.puesto = new Puesto(this.muneco, f, Object.assign(f.cosas.clone(), { transparent: true }), true);
   this.puesto.poner(this.aspecto);
   this.dibujoLatas = new DibujoLatas(f.cosas);
@@ -1794,7 +1794,7 @@ export class Escena {
   this.giro = null;
   const de: Punto = [c.p[0], c.p[1]], vista = impacto === null ? undefined : vistaInicial(sitio, de, impacto), puesto = this.puestoPara(sitio, de, vista);
   const metros = Math.hypot(puesto.pies[0] - de[0], puesto.pies[1] - de[1]);
-  this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true, vista, meta: vista };
+  this.creacion = { sitio, puesto, de, t: 0, s: sinMovimiento() ? 0 : Math.max(ms, (metros / 4) * 1000) / 1000, entra: true, vista, meta: vista, base: vista && { puesto, vista } };
   this.ponerMarco(sitio);
   if (vista) this.cambiarLlevas(equipar(this.llevas), null); else this.lata?.sacar(this.pinta.color, this.pinta.grosor, sinMovimiento());
   this.prepararPatrulla();
@@ -1804,12 +1804,12 @@ export class Escena {
  /** Corre el encuadre del extintor: a la derecha y arriba, de −1 a 1. Con «reducir movimiento», sin suavizar. Devuelve si se ha movido. */
  moverEncuadre(dx: number, dy: number, dt: number): boolean {
   const c = this.creacion;
-  if (!c?.vista || !c.meta || !c.entra || c.t < 1) return false;
+  if (!c?.vista || !c.meta || !c.base || !c.entra || c.t < 1) return false;
   const paso = AJUSTES.extintor.sube * dt, { u, v } = c.vista;
   const m = c.meta = { u: correrEncuadre(c.meta.u, c.sitio, dx * paso), v: subirEncuadre(c.meta.v, c.sitio, dy * paso) };
   const a = sinMovimiento() ? m : { u: hacia(u, m.u, ENCUADRE_S, dt), v: hacia(v, m.v, ENCUADRE_S, dt) };
   if (a.u === u && a.v === v) return false;
-  c.puesto = llevarEncuadre(this.paraPintar(), c.sitio, c.puesto, c.vista, a);
+  c.puesto = llevarEncuadre(this.paraPintar(), c.sitio, c.base.puesto, c.base.vista, a);
   c.vista = a;
   return true;
  }
@@ -2341,9 +2341,18 @@ export class Escena {
  /** Nada entre manos: ni montado, ni trepando, ni pintando o pegando, ni caído. */
  private get manosLibres(): boolean { return !this.bici && !this.trepa && !this.paso && !this.creacion && !this.pegado && !this.pegada && !this.atropello && !this.caida && !this.reaparicion; }
 
+ /** El extintor: colgado a la izquierda de la cadera, por debajo de la mochila, o en la mano izquierda mientras se pinta (la derecha apunta). */
+ private ponerACuestas() {
+  const m = this.aCuestas, mano = this.llevas.aparato?.estado === 'equipado';
+  if (!m) return;
+  m.visible = loLlevas(this.llevas);
+  this.muneco!.hueso(mano ? 'manoI' : 'pelvis').add(m);
+  if (mano) enLaManoI(m, MANETA); else { m.position.set(-0.1, -0.42, -0.21); m.rotation.set(0, 0, 0); }
+ }
+
  private cambiarLlevas(l: Llevas, x: Labor | null = this.labor): void {
   this.llevas = l; this.labor = x;
-  if (this.aCuestas) this.aCuestas.visible = loLlevas(l);
+  this.ponerACuestas();
   this.alLlevas?.(l, x);
  }
 
@@ -3356,7 +3365,7 @@ export class Escena {
   else if (this.modo === 'calle') {
    // Al girar el móvil mientras se pinta, la zona tiene que seguir cabiendo entera; el muñeco no se mueve.
    const c = this.creacion;
-   if (c) c.puesto = { ...this.puestoPara(c.sitio, c.de, c.vista), pies: c.puesto.pies };
+   if (c) { c.puesto = { ...this.puestoPara(c.sitio, c.de, c.vista), pies: c.puesto.pies }; if (c.vista) c.base = { puesto: c.puesto, vista: c.vista }; }
    this.colocarCamaraCalle();
    this.despertar();
   }

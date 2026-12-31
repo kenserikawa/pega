@@ -67,6 +67,8 @@ test('deZona es la vuelta de aZona, en las cuatro paredes', () => {
 test('teclado: C agacha en la calle y en ningún otro momento', () => assert.deepEqual((['calle', 'aire', 'apuntar', 'crear'] as const).map(m => accionDe('c', m)), ['agacharse', null, null, null]));
 
 test('un solo ratón: su nombre dice lo que se está haciendo con él', () => {
+ assert.equal([...encendidas(['ArrowUp', 'w'], 'crear', true)].join(), 'ArrowUp,w');
+ assert.equal([...encendidas(['ArrowUp'], 'crear', true)].join(), 'ArrowUp', 'con el extintor las flechas llevan el pincel, no la vista');
  const di = (momento: Parameters<typeof nombreRaton>[1], ...k: string[]) => nombreRaton(new Set(k), momento);
  assert.deepEqual([di('aire'), di('aire', 'clic'), di('aire', 'central'), di('aire', 'acerca'), di('aire', 'aleja')], ['Girar', 'Girar', 'Mover', 'Acercar', 'Alejar']);
  assert.deepEqual([di('calle', 'central'), di('calle', 'acerca'), di('apuntar', 'clic')], ['Mirar', 'Mirar', 'Elegir sitio']); // ahí la rueda y su botón no hacen nada

@@ -99,4 +99,8 @@ export function chorrear(de: readonly [number, number], a: readonly [number, num
  }
  return { puntos, acaba: queda - llega < NADA_MM };
 }
+/** Todo trazo gasta como poco su grosor, aunque sea un toque: se cobra al empezar, y lo que anda sale primero de ahí. */
+export const daParaEmpezar = (queda: number): boolean => queda >= E.grosor;
+/** Tras andar `mm` con `pagado` por adelantado: lo que gasta ahora y lo que le queda pagado. */
+export const cobrar = (mm: number, pagado: number): { gasta: number; pagado: number } => ({ gasta: Math.max(0, mm - pagado), pagado: Math.max(0, pagado - mm) });
 export const alcanza = (y: number): boolean => y <= E.alcance;

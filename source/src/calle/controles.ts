@@ -12,7 +12,7 @@ import { Mirada } from './mirada.ts';
 import { llegadaA } from './metro.ts';
 import { bajadaHacia } from './mundo.ts';
 import { Corte } from '../comun/marcas.ts';
-import { chorrear } from './extintor.ts';
+import { chorrear, cobrar, daParaEmpezar } from './extintor.ts';
 import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
 import { ALCANCE, enMundo, type Golpe, paredEnRayo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
 import { aZona, deZona } from './piezas.ts';
@@ -100,10 +100,14 @@ export class Controles {
  private sinSeguir = 0; // s
  /** Si la vista previa sigue ya al ratón: entonces la cámara no debe girarse sola. */
  get siguiendo(): boolean { return this.cursor !== null; }
- private trazo: { puntero: number; id: string; sitio: Sitio; color: string; grosor: number; puntos: number[] | null; corte?: Corte; chorro?: Chorro; llevado: number } | null = null;
+ private trazo: { puntero: number; id: string; sitio: Sitio; color: string; grosor: number; puntos: number[] | null; corte?: Corte; chorro?: Chorro; llevado: number; pagado: number } | null = null;
  /** Dónde está el puntero que pinta. Con el extintor, aunque no se mueva, el encuadre se mueve debajo. */
  private pintaEn: [number, number] = [0, 0];
  private pincelPuesto = false; // el del teclado, en el centro del encuadre
+ private pincelVisto = false;
+ private tiraElPincel = false; // el encuadre se mueve porque el pincel ha llegado al borde
+ /** Hasta qué altura (px de la ventana) se ve la pared en esa columna: lo demás lo tapan la paleta y los mandos. */
+ libreHasta: ((x: number) => number) | null = null;
  /** El ratón se ha capturado (true) o soltado (false). */
  alCapturar: ((si: boolean) => void) | null = null;
  private punteros = new Map<number, Puntero>();
@@ -169,7 +173,8 @@ export class Controles {
  private empezarTrazo(e: PointerEvent) {
   if (this.trazo) return; // el segundo dedo no pinta
   const { id, sitio, color, grosor, chorro } = this.modoCrear!;
-  this.trazo = { puntero: e.pointerId, id, sitio, color, grosor, puntos: null, chorro, llevado: 0 };
+  this.trazo = { puntero: e.pointerId, id, sitio, color, grosor, puntos: null, chorro, llevado: 0, pagado: 0 };
+  this.pincelVisto = false;
   this.escena.ponerPincel(null);
   this.pintarHasta(e.clientX, e.clientY);
  }
@@ -178,6 +183,7 @@ export class Controles {
  private llevarPincel(p: THREE.Vector3) {
   [this.pincel.x, this.pincel.y] = aZona(this.modoCrear!.sitio, p)!;
   this.pincelPuesto = true;
+  this.pincelVisto = false;
   this.escena.ponerPincel(null);
  }
 
@@ -229,14 +235,17 @@ export class Controles {
  private chorrearEn(t: NonNullable<Controles['trazo']>, c: Chorro, punto: [number, number]) {
   if (!t.puntos) {
    if (!c.admite()) { this.trazo = null; return; }
-   if (c.queda() <= 0) { this.trazo = null; c.agota(); return; }
-   t.puntos = [...punto]; t.llevado = 0;
+   if (!daParaEmpezar(c.queda())) { this.trazo = null; c.agota(); return; }
+   t.puntos = [...punto]; t.llevado = 0; t.pagado = t.grosor;
+   c.gasta(t.grosor);
    return;
   }
-  const { puntos, acaba } = chorrear(t.puntos.slice(-2) as [number, number], punto, t.llevado, c.queda());
+  const { puntos, acaba } = chorrear(t.puntos.slice(-2) as [number, number], punto, t.llevado, t.pagado + c.queda());
   for (const x of puntos) {
    t.puntos!.push(...x.p); t.llevado += x.mm;
-   c.gasta(x.mm);
+   const { gasta, pagado } = cobrar(x.mm, t.pagado);
+   t.pagado = pagado;
+   if (gasta) c.gasta(gasta);
    if (!x.corta) continue;
    this.terminarTrazo();
    if (this.trazo !== t) return;
@@ -259,10 +268,25 @@ export class Controles {
  private correrEncuadre(dt: number, pincel: boolean): boolean {
   const r = this.lienzo.getBoundingClientRect(), [x, y] = this.entrada.empuje, t = this.trazo;
   let en: [number, number] | null = null;
-  if (t?.puntos && t.puntero !== TECLADO) en = [(this.pintaEn[0] - r.left) / r.width, (this.pintaEn[1] - r.top) / r.height];
+  if (t?.puntos && t.puntero !== TECLADO) en = [(this.pintaEn[0] - r.left) / r.width, (this.pintaEn[1] - r.top) / (Math.min(r.top + r.height, this.libreHasta?.(this.pintaEn[0]) ?? Infinity) - r.top)];
   else if (pincel) { const p = deZona(this.modoCrear!.sitio, this.pincel.x, this.pincel.y).project(this.escena.camara); en = [(p.x + 1) / 2, (1 - p.y) / 2]; }
   const [bx, by] = en && !x && !y ? enElBorde(...en) : [0, 0];
-  return this.escena.moverEncuadre(x || bx, y || by, dt);
+  const conTeclado = t?.puntero === TECLADO, empuja = !!(x || y);
+  if (empuja || bx || by) this.tiraElPincel = !empuja && pincel;
+  const [x0, y0] = this.escena.centroEncuadre();
+  if (!this.escena.moverEncuadre(x || bx, y || by, dt)) return false;
+  // El pincel va con la vista, salvo si es él quien tira de ella; si está pintando se queda, y el trazo siguiente sale del centro.
+  if (conTeclado) { if (empuja) this.pincelPuesto = false; } else if (!this.tiraElPincel) this.correrPincel(x0, y0);
+  return true;
+ }
+
+ /** Lleva el pincel lo que se ha movido el encuadre desde (x0, y0). */
+ private correrPincel(x0: number, y0: number) {
+  const q = this.pincel, { sitio, grosor } = this.modoCrear!, [x1, y1] = this.escena.centroEncuadre(), mide = medidas(sitio);
+  if (!this.pincelPuesto || (x1 === x0 && y1 === y0)) return;
+  q.x = Math.max(1 - mide.ancho * 500, Math.min(mide.ancho * 500 - 1, q.x + x1 - x0));
+  q.y = Math.max(1 - mide.alto * 500, Math.min(mide.alto * 500 - 1, q.y + y1 - y0));
+  if (this.pincelVisto) this.escena.ponerPincel(deZona(sitio, q.x, q.y), grosor);
  }
 
  private empezarEn(t: NonNullable<Controles['trazo']>, puntos: number[]) {
@@ -274,17 +298,18 @@ export class Controles {
  private avanzarPincel(dt: number): boolean {
   const q = this.pincel, { id, sitio, color, grosor, chorro } = this.modoCrear!, conTeclado = this.trazo?.puntero === TECLADO;
   if (this.trazo && !conTeclado) return false; // se está pintando con el ratón o el dedo
-  if (chorro && !this.pincelPuesto) { [q.x, q.y] = this.escena.centroEncuadre(); this.pincelPuesto = true; }
+  if (chorro && !this.pincelPuesto && !conTeclado) { [q.x, q.y] = this.escena.centroEncuadre(); this.pincelPuesto = true; }
   const movido = q.avanzar(dt, medidas(sitio)), empieza = this.toqueEspacio && !conTeclado;
   this.toqueEspacio = false;
   if (movido || empieza || conTeclado) {
    const p = deZona(sitio, q.x, q.y);
-   if (empieza) this.trazo = { puntero: TECLADO, id, sitio, color, grosor, puntos: null, chorro, llevado: 0 };
+   if (empieza) this.trazo = { puntero: TECLADO, id, sitio, color, grosor, puntos: null, chorro, llevado: 0, pagado: 0 };
    if (this.trazo && (movido || empieza)) this.pintarEn(p); else this.escena.apuntarMano([p.x, p.y, p.z]);
    this.escena.ponerPincel(p, grosor);
+   this.pincelVisto = true;
   }
   if (this.trazo && !q.pinta) { this.terminarTrazo(); this.trazo = null; }
-  return movido || conTeclado;
+  return movido;
  }
 
  /** Lo pintado hasta aquí es un trazo: se entrega (para guardarlo) antes de quitar el provisional, y así no parpadea. */
@@ -306,7 +331,7 @@ export class Controles {
   this.trazo = null;
   this.toqueEspacio = false;
   this.pincel = new Pincel();
-  this.pincelPuesto = false;
+  this.pincelPuesto = this.pincelVisto = false;
   if (t?.puntos) this.escena.piezas.enCurso(t.id, t.sitio, null);
  }
 

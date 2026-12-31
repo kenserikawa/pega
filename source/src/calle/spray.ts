@@ -26,6 +26,8 @@ const BAJA = 0.3;                 // lo que baja un chorretón por cada mm que s
 const SALPICA_BORDE = 1 / 3;      // de cada tirada y cada lado, cuántas veces cae una mancha en el borde del chorro
 const ALFA_BORDE = 0.45;          // lo que tapan esas manchas
 
+const SALTO = 1;                  // el chorro que sigue a otro empieza a estos radios de donde acabó: con menos se nota el disco, con más se estrecha
+
 /** La boquilla de un trazo: la de grosor más parecido (los guardados con otros grosores también valen). */
 export const boquillaDe = (grosor: number): Boquilla => AJUSTES.boquillas.reduce((a, b) => (Math.abs(b.grosor - grosor) < Math.abs(a.grosor - grosor) ? b : a));
 
@@ -78,7 +80,22 @@ function tirada(semilla: number, k: number) {
  return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-export function rociar(t: Trazo): Spray {
+/** El recorrido sin sus primeros `mm`; si es más corto, solo su último punto. */
+function sinPrincipio(l: number[], mm: number): number[] {
+ let i = 0;
+ for (; i + 3 < l.length; i += 2) {
+  const [x, y, a, b] = l.slice(i, i + 4), tramo = Math.hypot(a - x, b - y);
+  if (tramo > mm) return [x + ((a - x) * mm) / tramo, y + ((b - y) * mm) / tramo, ...l.slice(i + 2)];
+  mm -= tramo;
+ }
+ return l.slice(-2);
+}
+
+/**
+ * `sigue`: es un chorro cortado que continúa el anterior. Los dos acaban en redondo y sus bordes flojos, pisados, harían un disco más denso
+ * en la unión: por eso empieza algo más adelante y no salpica la vuelta de su principio.
+ */
+export function rociar(t: Trazo, sigue = false): Spray {
  const b = perfil(t.grosor), linea = suavizar(t.puntos), radio = t.grosor / 2;
  const alfa = 1 - (1 - CUBRE) ** (1 / b.pasadas);
  const pasadas = Array.from({ length: b.pasadas }, (_, i) => ({ ancho: t.grosor * (1 + b.difuso * (0.5 - i / (b.pasadas - 1))), alfa }));
@@ -115,7 +132,7 @@ export function rociar(t: Trazo): Spray {
   if (b.sucio) { mancha(az, x, y, -uy, ux); mancha(az, x, y, uy, -ux); }
  };
  const [ix, iy] = rumbo(0);
- if (b.sucio) punta(-2, linea[0], linea[1], -ix, -iy);
+ if (b.sucio && !sigue) punta(-2, linea[0], linea[1], -ix, -iy);
  paso(0, linea[0], linea[1], [ix, iy]);
  let hecho = 0, k = 1;
  for (let i = 0; i + 3 < linea.length; i += 2) {
@@ -130,5 +147,5 @@ export function rociar(t: Trazo): Spray {
  }
  // Los chorretones van bajando mientras se sigue pintando.
  const chorretones = brotes.map(c => [c.x, c.y, Math.min(c.largo, (hecho - c.d) * BAJA) + radio * 0.5, c.ancho] as Spray['chorretones'][number]);
- return { linea, pasadas, motas, chorretones, ...(b.sucio && { salpicado: { alfa: ALFA_BORDE, motas: sucias } }) };
+ return { linea: sigue && b.sucio ? sinPrincipio(linea, radio * SALTO) : linea, pasadas, motas, chorretones, ...(b.sucio && { salpicado: { alfa: ALFA_BORDE, motas: sucias } }) };
 }

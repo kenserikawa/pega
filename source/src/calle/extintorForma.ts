@@ -17,6 +17,8 @@ export function formaBote(): THREE.BufferGeometry {
  return unirColor([[cil(0.045, 0.2, 0), AMARILLO], [cil(0.045, 0.022, 0.2, 0.02), NEGRO], [cil(0.018, 0.018, 0.222), NEGRO]]);
 }
 
+/** A qué altura se agarra el extintor. */
+export const MANETA = 0.48;
 /** El extintor: r 7 cm y medio metro, con la maneta arriba y la manguera por un lado. `calle`: el que está por el suelo; si no, el tuyo, rojo. */
 export function formaExtintor(calle: boolean): THREE.BufferGeometry {
  const cuerpo = calle ? AMARILLO : ROJO_EXTINTOR;
