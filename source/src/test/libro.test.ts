@@ -94,13 +94,13 @@ test('volver al mapa: solo desde la pausa; en la calle, M sigue abriendo el plan
 
 const L = await componente('calle/Libro.tsx');
 const cuenta = (perfil: object | null) => ({ hay: true, lista: true, dentro: !!perfil, id: 'i', perfil: perfil && { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: null, ...perfil }, fallo: false, crews: async () => ({}), marcador: async () => [], entrar() {}, salir() {} });
-const props = (mas = {}) => ({ tapa: true, estado: CERRADO, enCalle: false, parado: false, sentado: false, noDibuja: null, cuenta: null, online: false, porEnviar: 0, cuaderno: CUADERNO_NUEVO, crew: null, alCambiar: () => true,
+const props = (mas = {}) => ({ alAbrir() {}, tapa: true, estado: CERRADO, enCalle: false, parado: false, sentado: false, noDibuja: null, cuenta: null, online: false, porEnviar: 0, cuaderno: CUADERNO_NUEVO, crew: null, alCambiar: () => true,
  obra: { numero: 0, calles: ['Luna', 'Pez'], hechas: 1, racha: 0, record: 0, alOtra() {} }, sonido: { si: true, al() {} }, quieto: { si: false, sistema: false, al() {} }, ...mas });
-const libro = (mas = {}) => L.pintar('Libro', props(mas)), abierto = (pagina: string, mas = {}) => libro({ estado: { paso: 'abierto', pagina, desde: 'tapa' }, ...mas });
+const libro = (mas = {}) => L.pintar('Libro', props(mas)), inicio = (mas = {}) => libro({ alAbrir: undefined, ...mas }), abierto = (pagina: string, mas = {}) => libro({ estado: { paso: 'abierto', pagina, desde: 'tapa' }, ...mas });
 
 test('la tapa ofrece lo mismo que el menú de antes, con cuentas y sin ellas', () => {
  const sin = libro();
- assert.match(sin, />Jugar</); assert.match(sin, />Cuaderno</); assert.doesNotMatch(sin, /online|sesión/);
+ assert.match(sin, />Jugar</); assert.doesNotMatch(sin, /online|sesión/);
  for (const r of ['./privacy/', './service/']) assert.ok(sin.includes(`href="${r}"`));
  const fuera = libro({ cuenta: cuenta(null) });
  for (const x of ['Jugar en local', 'Jugar online', 'Inicia sesión para jugar online.', 'Iniciar sesión con Google']) assert.ok(fuera.includes(x), x);
@@ -123,6 +123,13 @@ test('las tres páginas, y por qué no se puede dibujar', () => {
  assert.match(abierto('obra', { obra: { ...props().obra, hechas: 2 } }), /<\/details><button[^>]*>Otra obra/);
  assert.match(abierto('ajustes', { cuenta: cuenta({ crew: 'zero' }) }), /Sonido[^]*Reducir movimiento[^]*Tu crew/);
  assert.match(abierto('ajustes', { quieto: { si: false, sistema: true, al() {} } }), /disabled=""[^>]*checked=""[^]*Lo pide tu sistema/);
+});
+test('en el menú inicial no hay cuaderno: ni botón ni tapa que se abra, y la cuenta está en la propia tapa', () => {
+ for (const c of [null, cuenta(null), cuenta({ apodo: null }), cuenta({}), cuenta({ crew: 'zero' })]) assert.doesNotMatch(inicio({ cuenta: c }), />Cuaderno<|calle-libro-abrible/);
+ assert.match(inicio({ cuenta: cuenta({ apodo: null }) }), /id="calle-apodo"/);
+ assert.match(inicio({ cuenta: cuenta({ crew: 'zero' }) }), /Tu crew[^]*Marcador[^]*Aspecto/);
+ const pausa = libro({ enCalle: true, cuenta: cuenta({ crew: 'zero' }) });
+ assert.match(pausa, />Cuaderno</); assert.match(pausa, /calle-libro-abrible/); assert.doesNotMatch(pausa, /Marcador/);
 });
 test('la tapa que gira solo sale al abrir y al cerrar', () => {
  for (const [paso, si] of [['abriendose', true], ['abierto', false], ['cerrandose', true]] as const) assert.equal(libro({ estado: { paso, pagina: 'obra', desde: 'tapa' } }).includes('calle-libro-cubierta'), si);

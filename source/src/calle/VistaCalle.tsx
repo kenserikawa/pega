@@ -1147,19 +1147,19 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  useEffect(() => { if (viaje && fase === 'mapa' && alerta) { cerrarMapa(); setNota(NO_VIAJA.alerta); } }, [viaje, fase, alerta]);
  // Lo mismo si el tren cierra las puertas mientras se elige.
  useEffect(() => { if (viaje && !metro && fase === 'mapa' && escena.current?.enLoHondo) { cerrarMapa(); setNota('Se te ha ido el tren.'); } }, [viaje, metro, fase]);
- /** Por qué no se puede dibujar aquí, o null. Sobre la maqueta, siempre se puede; en la calle, donde uno se podría sentar. Vacío: ahora mismo no, y no hay nada que contar. */
+ /** Por qué no se puede dibujar aquí, o null: solo donde uno se podría sentar. Vacío: ahora mismo no, y no hay nada que contar. */
  const noDibujar = (): string | null => {
   const e = escena.current;
-  if (!e || modo !== 'calle') return null;
+  if (!e || modo !== 'calle') return '';
   const p = e.calleActual.p;
   return e.volando || e.pegando ? '' : e.atropellado ? EN_EL_SUELO : e.trepando ? TREPANDO : e.perseguido ? (e.bajoTierra ? TE_SIGUE_GUARDIA : TE_SIGUEN) : alerta ? EN_ALERTA : bici === 'montado' ? `Bájate ${patinete ? 'del patinete' : 'de la bici'} para dibujar.` : !e.enSuelo ? 'Espera a tocar el suelo.'
    : sobreCalzada(e.aqui(), [p[0], p[1]]) ? 'En la carretera no: súbete a la acera.' : e.enVia ? 'En la vía no: súbete al andén.' : null;
  };
  const verPagina = (pagina: Pagina, no: string | null) => { setNoDibuja(no); setSentado(s => seSienta(s, { abierto: true, enCalle: modo === 'calle', pagina, puede: no === null })); };
- /** Abre el libro. Al cerrarlo se vuelve a la tapa si estaba puesta; si no, al juego. */
+ /** Abre el libro, solo jugando: en el menú inicial no hay cuaderno. Al cerrarlo se vuelve a la tapa si estaba puesta; si no, al juego. */
  const abrirLibro = (motivo: Motivo) => {
   const e = escena.current;
-  if (!e || e.volando || e.pegando || fase !== 'nada') return;
+  if (!e || modo !== 'calle' || e.volando || e.pegando || fase !== 'nada') return;
   const no = noDibujar(), pagina = porDonde(motivo, no === null);
   if (!menu) mirabaConRaton.current = motivo !== 'obra' && capturado;
   setElegido(null); setConfirmar(false);
@@ -1246,7 +1246,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  };
  /** Lo que se puede hacer ahora. `soloTeclado`: en pantalla táctil ya está en la paleta. */
  const acciones: (Mando & { soloTeclado?: boolean })[] = momento === null ? [] : {
-  aire: () => [{ tecla: 'm', rotulo: 'M', nombre: 'Bajar a la calle', al: bajar }, { tecla: 'l', rotulo: 'L', nombre: 'Cuaderno', al: abrirCuaderno, soloTeclado: true }],
+  aire: () => [{ tecla: 'm', rotulo: 'M', nombre: 'Bajar a la calle', al: bajar }],
   apuntar: () => [
    { tecla: 'e', rotulo: 'E', nombre: 'Pegar aquí', al: pegarAqui, principal: true, inactivo: !apuntado || apuntado.flecha !== null },
    { tecla: 't', rotulo: 'T', nombre: `Tamaño: ${nombreTamano(tam)}`, al: otroTamano },
@@ -1297,7 +1297,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {estado.tipo === 'cargando' && (carga ?? <p className="calle-mensaje" role="status">Cargando Malasaña…</p>)}
   {estado.tipo === 'lista' && !otra && <Libro tapa={tapa} estado={libro} enCalle={modo === 'calle'} parado={mundoParado({ tapa: menu, abierto: fase === 'cuaderno', enCalle: modo === 'calle', red: !!red })} sentado={sentado} noDibuja={noDibuja}
    cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas}
-   alJugar={alJugar} alAbrir={abrirLibro} alPagina={alPagina} alCerrar={cerrarCuaderno} alMapa={modo === 'calle' && AJUSTES.libro.mapaDesdeLaPausa ? volverAlMapa : undefined}
+   alJugar={alJugar} alAbrir={modo === 'calle' ? abrirLibro : undefined} alPagina={alPagina} alCerrar={cerrarCuaderno} alMapa={modo === 'calle' && AJUSTES.libro.mapaDesdeLaPausa ? volverAlMapa : undefined}
    cuaderno={cuaderno} crew={crew?.siglas ?? null} alCambiar={dibujar}
    obra={{ numero: obra.numero, calles: callesObra, hechas: obra.hechas.length, racha: racha.cuenta, record: racha.record, alOtra: () => ponerObra(otraObra(obraActual.current)) }}
    sonido={{ si: !silencio, al: alSilencio }} quieto={{ si: quieto, sistema: loPideElSistema(), sinGuardar, al: alQuieto }} />}

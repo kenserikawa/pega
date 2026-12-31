@@ -1,4 +1,4 @@
-// El cuaderno: cerrado es el menú, sobre la maqueta y en la pausa; abierto, un libro de tres páginas (dibujar, la obra y los ajustes).
+// El menú (sobre la maqueta) y la pausa (en la calle) son la tapa del cuaderno. Solo se abre jugando: un libro de tres páginas (dibujar, la obra y los ajustes).
 // Lo que se decide está en libro.ts. Aquí, lo que se ve: el frente es `Tapa` y las reglas `.calle-libro*` de style.css, y se puede vestir sin tocar nada más.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { crewActiva } from '../comun/crews.ts';
@@ -21,19 +21,19 @@ export type PropsLibro = {
  tapa: boolean; estado: EstadoLibro; enCalle: boolean; /** Con el juego parado; en la calle compartida, no. */ parado: boolean;
  /** Con el muñeco sentado: el libro se aparta para que se le vea. */ sentado: boolean; /** Por qué no se puede dibujar aquí. */ noDibuja: string | null;
  /** null si esta web no tiene cuentas: entonces hay un solo «Jugar». */ cuenta: MiCuenta | null; online: boolean; /** Lo pintado online que aún no ha salido. */ porEnviar: number;
- /** `online`: null, como se estaba. */ alJugar: (online: boolean | null) => void; alAbrir: (motivo: Motivo) => void; alPagina: (p: Pagina) => void;
+ /** `online`: null, como se estaba. */ alJugar: (online: boolean | null) => void; /** Abrir el cuaderno; sin él (en el menú inicial), no se puede, y la cuenta va en la propia tapa. */ alAbrir?: (motivo: Motivo) => void; alPagina: (p: Pagina) => void;
  /** Con la hoja de dibujo que se estaba viendo, si se ha visto alguna. */ alCerrar: (hoja: number | null) => void; /** Volver al mapa; sin él, no sale el botón. */ alMapa?: () => void;
  cuaderno: Hojas; crew: string | null; alCambiar: (n: number, trazos: Trazo[]) => boolean; obra: DatosObra;
  sonido: { si: boolean; al: () => void }; /** `sistema`: lo pide el sistema, y desde aquí no se quita. `sinGuardar`: no se ha podido guardar. */ quieto: { si: boolean; sistema: boolean; sinGuardar?: boolean; al: (si: boolean) => void };
 };
 
-/** El frente del cuaderno cerrado. Tocarlo fuera de un botón lo abre. */
-export function Tapa({ enCalle, parado, cuenta, online, oculta = false, alJugar, alAbrir, alMapa }: Pick<PropsLibro, 'enCalle' | 'parado' | 'cuenta' | 'online' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
- const jugar = useRef<HTMLButtonElement>(null);
+/** El frente. En la pausa, tocarlo fuera de un botón abre el cuaderno; en el menú inicial, no. */
+export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = false, alJugar, alAbrir, alMapa }: Pick<PropsLibro, 'enCalle' | 'parado' | 'cuenta' | 'online' | 'porEnviar' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
+ const jugar = useRef<HTMLButtonElement>(null), [aviso, setAviso] = useState<string | null>(null);
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
  const perfil = cuenta?.dentro ? cuenta.perfil : null, conApodo = !!perfil?.apodo, crew = crewActiva(perfil?.crew), puede = conApodo && !!perfil!.crew;
- const quiereOnline = () => (puede ? alJugar(true) : cuenta?.dentro ? alAbrir('cuenta') : cuenta?.entrar());
- return <div className="calle-libro-tapa" inert={oculta} onClick={e => { if (!(e.target as Element).closest('button,a')) alAbrir('cuaderno'); }}>
+ const quiereOnline = () => (puede ? alJugar(true) : !cuenta?.dentro ? cuenta?.entrar() : alAbrir ? alAbrir('cuenta') : setAviso(conApodo ? 'Elige tu crew para entrar.' : 'Elige un apodo para entrar.'));
+ return <div className={`calle-libro-tapa${alAbrir ? ' calle-libro-abrible' : ''}`} inert={oculta} onClick={e => { if (alAbrir && !(e.target as Element).closest('button,a')) alAbrir('cuaderno'); }}>
   <h1>Paint <i>&amp;</i> Run</h1>
   {parado && <p className="calle-libro-pausa">En pausa</p>}
   {!cuenta ? <button ref={jugar} className="calle-boton calle-libro-jugar" type="button" onClick={() => alJugar(null)}>{enCalle ? 'Seguir' : 'Jugar'}</button> : <>
@@ -41,12 +41,13 @@ export function Tapa({ enCalle, parado, cuenta, online, oculta = false, alJugar,
    <button ref={online ? jugar : undefined} className={`calle-boton${online ? ' calle-libro-jugar' : ''}`} type="button" onClick={quiereOnline} aria-describedby={puede ? undefined : 'calle-menu-candado'}>
     {enCalle ? (online ? 'Seguir online' : 'Pasar a online') : 'Jugar online'}{!puede && <Candado />}
    </button>
-   {!puede && cuenta.lista && <p id="calle-menu-candado" className="calle-libro-nota">{conApodo ? 'Te falta elegir crew para jugar online.' : cuenta.dentro ? 'Te falta el apodo para jugar online.' : 'Inicia sesión para jugar online.'}</p>}
+   {!puede && cuenta.lista && <p id="calle-menu-candado" className="calle-libro-nota" role="status">{aviso ?? (conApodo ? 'Te falta elegir crew para jugar online.' : cuenta.dentro ? 'Te falta el apodo para jugar online.' : 'Inicia sesión para jugar online.')}</p>}
   </>}
-  <button className="calle-boton" type="button" onClick={() => alAbrir('cuaderno')}>Cuaderno</button>
+  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuaderno')}>Cuaderno</button>}
   {alMapa && <button className="calle-boton" type="button" onClick={alMapa}>Volver al mapa</button>}
   {cuenta && (!cuenta.lista ? <p className="calle-libro-nota">Cargando tu cuenta…</p>
    : !cuenta.dentro ? <><button className="calle-libro-cuenta" type="button" onClick={cuenta.entrar}>Iniciar sesión con Google</button>{cuenta.fallo && <p className="calle-libro-nota" role="alert">No se ha podido iniciar sesión. Prueba otra vez.</p>}</>
+   : !alAbrir ? <div className="calle-libro-pagina"><Cuenta cuenta={cuenta} porEnviar={porEnviar} alEntrar={() => alJugar(true)} /></div>
    : <button className="calle-libro-cuenta" type="button" aria-label="Tu cuenta" onClick={() => alAbrir('cuenta')}>{!perfil ? 'Tu cuenta' : !conApodo ? 'Elige tu apodo' : <>{perfil.apodo} · {crew ? crew.siglas : 'elige tu crew'}</>}</button>)}
   <p className="calle-libro-pie"><a href="./privacy/">Privacidad</a> · <a href="./service/">Condiciones del servicio</a></p>
  </div>;
@@ -136,7 +137,7 @@ export function Libro(x: PropsLibro) {
  }, [modal, cerrado]);
  return <>
   {tapa && <div ref={marco} className={`calle-libro-cerrado${enCalle ? ' calle-libro-en-calle' : ''}${cerrado ? '' : ' calle-libro-oculto'}`} role={enCalle ? 'dialog' : 'region'} aria-modal={enCalle || undefined} aria-label={x.parado ? 'Pausa' : 'Menú'}>
-   <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} oculta={estaAbierto(estado)} alJugar={x.alJugar} alAbrir={x.alAbrir} alMapa={x.alMapa} />
+   <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado)} alJugar={x.alJugar} alAbrir={x.alAbrir} alMapa={x.alMapa} />
   </div>}
   {!cerrado && <Abierto {...x} />}
  </>;

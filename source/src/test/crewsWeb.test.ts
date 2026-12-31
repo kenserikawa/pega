@@ -34,7 +34,7 @@ test('perfil: cuánta gente hay en cada una; lo que no se entienda se salta', as
 const M = await componente('calle/Menu.tsx'), C = await componente('calle/Cuaderno.tsx'), L = await componente('calle/Libro.tsx');
 let pedidas = 0;
 const cuenta = (perfil: object | null) => ({ hay: true, lista: true, dentro: !!perfil, id: 'i', perfil: perfil && { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: null, ...perfil }, fallo: false, crews: async () => { pedidas++; return {}; }, marcador: async () => [], entrar() {}, salir() {} });
-const tapa = (c: object | null) => L.pintar('Tapa', { enCalle: false, parado: false, cuenta: c, online: false }), suya = (c: object) => M.pintar('Cuenta', { cuenta: c, porEnviar: 0, alEntrar() {} });
+const tapa = (c: object | null) => L.pintar('Tapa', { enCalle: true, parado: false, cuenta: c, online: false, porEnviar: 0, alAbrir() {} }), suya = (c: object) => M.pintar('Cuenta', { cuenta: c, porEnviar: 0, alEntrar() {} });
 test('menú: sin crew se pide elegirla, con las cinco y su significado, y no se puede entrar', () => {
  const h = suya(cuenta({}));
  assert.match(h, /Elige tu crew/);

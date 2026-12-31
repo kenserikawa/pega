@@ -349,7 +349,10 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 /* El cuaderno: cerrado es el menú y la pausa; abierto, un libro. Todo su aspecto está en este bloque: la lógica no depende de nada de aquí. */
 .calle-libro-cerrado{--ancho:min(40vw,340px);position:absolute;inset:0;z-index:9;pointer-events:none;color:#16151c}
 .calle-libro-en-calle{z-index:14;pointer-events:auto;background:rgba(31,63,174,.2)}
-.calle-libro-tapa{position:absolute;right:28px;bottom:44px;box-sizing:border-box;width:var(--ancho);max-height:calc(100% - 140px);overflow:auto;display:flex;flex-direction:column;gap:12px;padding:24px 20px 16px 46px;background:linear-gradient(90deg,#16151c 0 24px,#fcfcfa 24px 27px,#d3122c 27px);border:3px solid #16151c;border-radius:4px 10px 10px 4px;box-shadow:4px 4px 0 #fcfcfa,6px 6px 0 #16151c,10px 10px 0 #a00d21,12px 12px 0 #16151c;cursor:pointer;pointer-events:auto}
+.calle-libro-tapa{position:absolute;right:28px;bottom:44px;box-sizing:border-box;width:var(--ancho);max-height:calc(100% - 140px);overflow:auto;display:flex;flex-direction:column;gap:12px;padding:24px 20px 16px 46px;background:linear-gradient(90deg,#16151c 0 24px,#fcfcfa 24px 27px,#d3122c 27px);border:3px solid #16151c;border-radius:4px 10px 10px 4px;box-shadow:4px 4px 0 #fcfcfa,6px 6px 0 #16151c,10px 10px 0 #a00d21,12px 12px 0 #16151c;pointer-events:auto}
+.calle-libro-abrible{cursor:pointer}
+.calle-libro-tapa .calle-libro-pagina{flex:none;padding:0 12px 12px;background:#fcfcfa;border:3px solid #16151c}
+.calle-libro-tapa .calle-libro-pagina :is(.calle-menu-cuenta,.calle-menu-apodo){border-top:0}
 /* Abierto, la tapa sigue en su sitio sin verse: de ahí sale el libro y ahí vuelve. */
 .calle-libro-oculto .calle-libro-tapa{opacity:0;pointer-events:none}
 .calle-libro-tapa h1,.calle-libro-cubierta b{margin:0;padding:8px 10px;align-self:flex-start;background:#fcfcfa;border:3px solid #16151c;font:800 26px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.02em;text-transform:uppercase;color:#d3122c}

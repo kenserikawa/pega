@@ -24,7 +24,8 @@ test('cuaderno: cuatro hojas, la de la crew cerrada, y dice qué le falta a la q
  assert.match(con({ trazos: [], cambiada: 0 }, { trazos: [{ ...LISTA.trazos[0], puntos: [0, 0, 100, 0] }], cambiada: 1 }), /Le falta trazo\./);
  assert.match(con({ trazos: [], cambiada: 0 }, LISTA), /Lista para pintar\./);
 });
-test('cuaderno: L lo abre en la calle y sobre la maqueta; el menú, también, si se puede', () => {
- assert.deepEqual((['calle', 'crear', 'aire', 'apuntar'] as const).map(m => accionDe('l', m)), ['cuaderno', null, 'cuaderno', null]);
- for (const enCalle of [false, true]) assert.match(L.pintar('Tapa', { enCalle, parado: false, cuenta: null, online: false }), /<button[^>]*>Cuaderno/);
+test('cuaderno: L lo abre en la calle, y la pausa también; en el menú inicial, no', () => {
+ assert.deepEqual((['calle', 'crear', 'aire', 'apuntar'] as const).map(m => accionDe('l', m)), ['cuaderno', null, null, null]);
+ const tapa = (mas: object) => L.pintar('Tapa', { parado: false, cuenta: null, online: false, porEnviar: 0, ...mas });
+ assert.match(tapa({ enCalle: true, alAbrir() {} }), /<button[^>]*>Cuaderno/); assert.doesNotMatch(tapa({ enCalle: false }), /Cuaderno/);
 });
