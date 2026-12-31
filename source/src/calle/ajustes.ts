@@ -191,6 +191,10 @@ export const AJUSTES = {
   * `lata`: entre cuántos metros queda la que te espera al salir de comisaría. El `rotulo`, en metros, con el centro a `y`.
   */
  sedes: { lejos: 60, latas: { comisaria: 0, hospital: 1 }, cojera: 10, lata: [3, 8] as [number, number], rotulo: { ancho: 2.4, alto: 0.5, y: 3.2 } },
+ /** El calabozo (calabozo.ts): con cuántas `detenciones` en el día, que es el de Madrid, no se vuelve a la calle hasta medianoche. */
+ calabozo: { detenciones: 3 },
+ /** La ficha que se comparte (expediente.ts). `multa`: en euros, siempre la misma. */
+ expediente: { multa: 600 },
  maxTrazos: 300,
  /**
   * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,

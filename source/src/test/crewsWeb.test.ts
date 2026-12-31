@@ -31,6 +31,20 @@ test('perfil: cuánta gente hay en cada una; lo que no se entienda se salta', as
  assert.deepEqual(await base([{ crew: 'zero', gente: 3 }, { crew: 'nada', gente: 9 }, { crew: 'asco', gente: 'x' }]).p.crews(), { zero: 3 });
 });
 
+test('perfil: las detenciones y el calabozo vienen en la misma lectura', async () => {
+ const { pedidas, p } = base([{ apodo: 'ana', detenciones_dia: '2026-12-31', detenciones: 3, castigado_hasta: '2026-12-31T23:00:00+00:00' }]);
+ assert.deepEqual((await p.leer())!.calabozo, { dia: '2026-12-31', detenciones: 3, hasta: Date.parse('2027-01-01T00:00:00+01:00') });
+ assert.equal(pedidas.length, 1);
+ assert.match(pedidas[0].ruta, /^perfiles\?select=.*detenciones_dia,detenciones,castigado_hasta$/);
+ for (const mal of [{}, { detenciones_dia: null, detenciones: 0, castigado_hasta: null }, { detenciones_dia: 7, detenciones: -1, castigado_hasta: 'x' }])
+  assert.deepEqual((await base([{ apodo: 'ana', ...mal }]).p.leer())!.calabozo, { dia: null, detenciones: 0, hasta: null });
+});
+test('perfil: al perder la racha se dice si ha sido una detención, en la misma llamada', async () => {
+ const { pedidas, p } = base(null);
+ await p.perdida(true); await p.perdida(false);
+ assert.deepEqual(pedidas, [true, false].map(detenido => ({ method: 'POST', ruta: 'rpc/racha_perdida', cuerpo: { detenido } })));
+});
+
 const M = await componente('calle/Menu.tsx'), C = await componente('calle/Cuaderno.tsx');
 let pedidas = 0;
 const cuenta = (perfil: object | null) => ({ hay: true, lista: true, dentro: !!perfil, id: 'i', perfil: perfil && { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: null, ...perfil }, fallo: false, crews: async () => { pedidas++; return {}; }, marcador: async () => [], entrar() {}, salir() {} });

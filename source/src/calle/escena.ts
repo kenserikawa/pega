@@ -80,6 +80,7 @@ import { crearMuestras, soltarMuestras } from './muestras.ts';
 import { sitiosCarteles } from './rotulos.ts';
 import { Proyecciones } from './proyeccion.ts';
 import { dibujarRotulos, RotulosSedes } from './rotulosSedes.ts';
+import { retratar } from './retrato.ts';
 import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede } from './sedes.ts';
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
@@ -103,7 +104,9 @@ import { Escaparates, REFLEJO } from './reflejos.ts';
 import { Flota, siluetaDe } from './turismo.ts';
 
 /** A dónde te llevan y cuántas latas has perdido. `fuera`: ya se está en la puerta, así que no hay salto que tapar. */
-export type Salida = { tipo: TipoSede; latas: number; fuera?: boolean };
+export type Salida = { tipo: TipoSede; latas: number; fuera?: boolean; causa: Causa; contada?: boolean };
+/** Quién te ha sacado de la calle: solo la policía, con los vigilantes y los guardias, cuenta como detención. */
+export type Causa = 'policia' | 'coche';
 /** Lo que pasa en un atropello: te tira, ya estás en pie (y cojo), o has muerto y vas a reaparecer. */
 export type SucesoAtropello = 'cae' | 'cojo' | 'muerto';
 /** Tirado por un coche: `t`, segundos en esta fase. Tras parar, `foto` y `de` son cómo y dónde quedó el cuerpo, y `a`, dónde se pone en pie. */
@@ -730,7 +733,7 @@ export class Escena {
   const { p } = this.jugador;
   this.prepararPatrulla().retomar({ vigilada: { p: [p[0], p[1]], cuenta: AJUSTES.vigilada }, espera: null });
   this.alVigilada?.([p[0], p[1]], AJUSTES.vigilada);
-  this.llevarASede([p[0], p[1]], p);
+  this.llevarASede([p[0], p[1]], p, 'policia');
  }
  /** Han avisado al guardia de dentro. */
  alGuardia: ((que: 'avisado') => void) | null = null;
@@ -1465,7 +1468,7 @@ export class Escena {
    if (a.muere) {
     if (!a.acabado && a.t >= CAIDA.muerto && (a.trapo.quieto || a.t >= CAIDA.muertoMaximo)) {
      a.acabado = true;
-     this.llevarASede(enPie(p), p, 'hospital');
+     this.llevarASede(enPie(p), p, 'coche', 'hospital');
      this.alAtropello?.('muerto', a.kmh);
     }
    } else if (a.t >= CAIDA.minimo && (a.trapo.quieto || a.t >= CAIDA.maximo)) {
@@ -1539,14 +1542,14 @@ export class Escena {
  }
 
  /** A la comisaría o al hospital: las latas se pierden ya, y al fundirse la pantalla se sale por la puerta. `tipo`: si no lo decide el azar. */
- private llevarASede(desde: Punto, coche: Punto, tipo = this.sedeDePrueba ?? undefined): void {
+ private llevarASede(desde: Punto, coche: Punto, causa: Causa, tipo = this.sedeDePrueba ?? undefined): void {
   const m = this.mundo(), sede = sortearSede(desde, Math.random, tipo), puerta = puertaDe(m, sede), antes = this.latas;
   this.latas = AJUSTES.sedes.latas[sede.tipo];
   this.castigado = true;
   this.alLatas?.(this.latas);
   // Sin puerta donde salir, cerca de donde te cogieron, como cuando te echa el vigilante.
   this.reaparicion = { g: pasosReaparicion(m, coche, desde), t: 0, p: puerta?.sale ?? null, puerta, sede: true };
-  this.alPerder?.({ tipo: sede.tipo, latas: Math.max(0, antes - this.latas) });
+  this.alPerder?.({ tipo: sede.tipo, latas: Math.max(0, antes - this.latas), causa });
  }
 
  private salirPor(x: Puerta): void {
@@ -2226,7 +2229,7 @@ export class Escena {
   if (secreto && e.agentes[0]) this.ponerPeaton(secreto, e.agentes[0], dt);
   if (sucesos.includes('atrapado')) { this.dejarloLosVigilantes(); this.tumbar(e.puestos); }
   if (e.detenido !== null) this.encoger(e.detenido, e.agentes);
-  if (sucesos.includes('pillado')) this.llevarASede([p[0], p[1]], e.coche?.p ?? p);
+  if (sucesos.includes('pillado')) this.llevarASede([p[0], p[1]], e.coche?.p ?? p, 'policia');
   if (sucesos.includes('escapas') && !this.perseguido) this.fx?.esquinazo();
   this.alPatrulla?.(e, sucesos);
   return !!this.creacion || e.fase !== 'calma' || !!e.coche || !!e.motos || !!e.vigilada || !!this.reaparicion;
@@ -2513,6 +2516,7 @@ export class Escena {
   * el vuelo espera a que lo esté (se hace en segundo plano): así ni el vuelo ni el aterrizaje se atascan.
   */
  bajarA(pedida: Pose, ms = 2500) {
+  if (this.cerrada?.()) return;
   const x = this.pendiente;
   if (x && x.estado !== 'libre') {
    // Recargar no libra: se baje donde se baje, se sale por la puerta de la comisaría o del hospital.
@@ -2533,6 +2537,8 @@ export class Escena {
  /** Lo que hay que devolverle al jugador en cuanto baje a la calle, tras recargar. */
  private pendiente: Partida | null = null;
  private suPuerta: Puerta | null = null;
+ /** Se recargó con la policía, un vigilante o un guardia detrás. */
+ private huia = false;
 
  /** Cómo está el jugador, para seguir igual si se recarga; null mientras vuela o si aún no ha bajado. */
  get situacion(): Situacion | null {
@@ -2553,6 +2559,7 @@ export class Escena {
  retomar(x: Partida): void {
   const abajo = x.abajo && !!this.noviciado?.piezas.some(q => enPlanta(q.planta, x.p));
   this.pendiente = { ...x, abajo };
+  this.huia = x.estado === 'cogido';
   this.ultimaCalle = { p: x.p, rumbo: x.rumbo };
   this.castigado = x.castigado;
   this.alLatas?.(this.latas = x.latas);
@@ -2572,7 +2579,8 @@ export class Escena {
    this.castigado = true;
    this.alLatas?.(this.latas);
    this.mochila?.llenar(this.latas);
-   this.alPerder?.({ tipo, latas: antes - this.latas, fuera: true });
+   // Solo si se recargó huyendo: lo demás ya se había dicho antes de recargar.
+   this.alPerder?.({ tipo, latas: antes - this.latas, fuera: true, causa: this.huia || tipo === 'comisaria' ? 'policia' : 'coche', contada: !this.huia });
    return;
   }
   if (x.abajo) {
@@ -2595,6 +2603,26 @@ export class Escena {
   if (this.enMetro) this.chivatazo = { t: 1, p: x.llamando };
   else this.prepararPatrulla().llamar(salidaDe(this.mundo(), x.llamando) ?? x.llamando);
  }
+
+ /** Si no se puede bajar a la calle (el calabozo). Quien contesta ya lo dice en pantalla. */
+ cerrada: (() => boolean) | null = null;
+ /** A la vista aérea, sin vuelo. `suelta`: quien te siguiera te deja. */
+ dejarLaCalle(suelta = false) {
+  this.bajada = null;
+  if (this.modo !== 'calle') return;
+  if (suelta) { this.patrulla?.abandonar(); this.dejarloLosVigilantes(); this.trepada = null; }
+  this.subir(0);
+ }
+
+ private retratos: { aspecto: string; lienzo: HTMLCanvasElement } | null = null;
+ /** El retrato del jugador para el expediente: uno mientras no cambie lo que lleva. null si el muñeco aún no está hecho. */
+ get retrato(): HTMLCanvasElement | null {
+  if (!this.muneco || this.destruida || this.renderer.getContext().isContextLost()) return null;
+  if (this.retratos?.aspecto !== this.aspecto) this.retratos = { aspecto: this.aspecto, lienzo: medido('retrato', () => retratar(this.renderer, this.muneco!, this.materiales.muneco, this.aspecto)) };
+  return this.retratos.lienzo;
+ }
+ /** Te han cogido o ha muerto, y todavía no ha salido por la puerta. */
+ get porSalir(): boolean { return !!this.reaparicion || !!this.atropello?.muere; }
 
  /** Sube volando a la vista aérea. */
  subir(ms = 1500) {

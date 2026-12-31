@@ -86,14 +86,17 @@ function Cuenta({ cuenta, porEnviar, alEntrar }: { cuenta: MiCuenta; porEnviar: 
 /**
  * `pausa`: se ha abierto en la calle. `parado`: con el juego parado; en la calle compartida, no. `children`: lo que se cuenta debajo de los botones (la obra).
  * `cuenta`: null si esta web no tiene cuentas; entonces hay un solo «Jugar». `online`: si se está jugando online. `alJugar(online)`: null, como se estaba.
+ * `calabozo`: la nota de que hoy no se puede jugar; los botones salen apagados, pero avisan igual a `alJugar`. `alTerminar`: acaba la partida, solo en la pausa.
  * `porEnviar`: lo pintado online que aún no ha salido. `alCuaderno`: abre el cuaderno de bocetos; sin él, no sale el botón.
  */
-export function Menu({ pausa, parado, cuenta, online, porEnviar = 0, alJugar, alCerrar, alCuaderno, children }: { porEnviar?: number; pausa: boolean; parado: boolean; cuenta: MiCuenta | null; online: boolean; alJugar: (online: boolean | null) => void; alCerrar: () => void; alCuaderno?: () => void; children?: React.ReactNode }) {
+export function Menu({ pausa, parado, cuenta, online, porEnviar = 0, alJugar, alCerrar, alCuaderno, calabozo = null, alTerminar, children }: { calabozo?: string | null; alTerminar?: () => void; porEnviar?: number; pausa: boolean; parado: boolean; cuenta: MiCuenta | null; online: boolean; alJugar: (online: boolean | null) => void; alCerrar: () => void; alCuaderno?: () => void; children?: React.ReactNode }) {
  const jugar = useRef<HTMLButtonElement>(null);
  const [aviso, setAviso] = useState<string | null>(null);
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
  const conApodo = !!cuenta?.dentro && !!cuenta.perfil?.apodo, puede = conApodo && !!cuenta!.perfil!.crew;
+ const apagado = calabozo ? { 'aria-disabled': true, 'aria-describedby': 'calle-menu-calabozo' } : {};
  const quiereOnline = () => {
+  if (calabozo) return alJugar(null);
   if (puede) return alJugar(true);
   if (!cuenta?.dentro) return cuenta?.entrar();
   setAviso(conApodo ? 'Elige tu crew para entrar.' : 'Elige un apodo para entrar.');
@@ -105,15 +108,17 @@ export function Menu({ pausa, parado, cuenta, online, porEnviar = 0, alJugar, al
    </button>
    <h1>Paint <i>&amp;</i> Run</h1>
    {parado && <p className="calle-menu-pausa">En pausa</p>}
-   {!cuenta ? <button ref={jugar} className="calle-boton calle-menu-jugar" type="button" onClick={() => alJugar(null)}>{pausa ? 'Seguir' : 'Jugar'}</button> : <>
-    <button ref={online ? undefined : jugar} className={`calle-boton${online ? '' : ' calle-menu-jugar'}`} type="button" onClick={() => alJugar(false)}>{pausa ? (online ? 'Pasar a local' : 'Seguir en local') : 'Jugar en local'}</button>
-    <button ref={online ? jugar : undefined} className={`calle-boton${online ? ' calle-menu-jugar' : ''}`} type="button" onClick={quiereOnline} aria-describedby={puede ? undefined : 'calle-menu-candado'}>
+   {!cuenta ? <button ref={jugar} className="calle-boton calle-menu-jugar" type="button" onClick={() => alJugar(null)} {...apagado}>{pausa ? 'Seguir' : 'Jugar'}</button> : <>
+    <button ref={online ? undefined : jugar} className={`calle-boton${online ? '' : ' calle-menu-jugar'}`} type="button" onClick={() => alJugar(calabozo ? null : false)} {...apagado}>{pausa ? (online ? 'Pasar a local' : 'Seguir en local') : 'Jugar en local'}</button>
+    <button ref={online ? jugar : undefined} className={`calle-boton${online ? ' calle-menu-jugar' : ''}`} type="button" onClick={quiereOnline} aria-describedby={puede ? undefined : 'calle-menu-candado'} {...apagado}>
      {pausa ? (online ? 'Seguir online' : 'Pasar a online') : 'Jugar online'}{!puede && <Candado />}
     </button>
     {!puede && cuenta.lista && <p id="calle-menu-candado" className="calle-menu-nota">{aviso ?? (conApodo ? 'Te falta elegir crew para jugar online.' : cuenta.dentro ? 'Te falta el apodo para jugar online.' : 'Inicia sesión para jugar online.')}</p>}
    </>}
+   {calabozo && <p id="calle-menu-calabozo" className="calle-menu-nota calle-menu-calabozo">{calabozo}</p>}
    {alCuaderno && <button className="calle-boton" type="button" onClick={alCuaderno}>Cuaderno</button>}
-   {cuenta && <Cuenta cuenta={cuenta} porEnviar={porEnviar} alEntrar={() => alJugar(true)} />}
+   {pausa && alTerminar && <button className="calle-boton" type="button" onClick={alTerminar}>Terminar la partida</button>}
+   {cuenta && <Cuenta cuenta={cuenta} porEnviar={porEnviar} alEntrar={() => { if (!calabozo) alJugar(true); }} />}
    {children}
    <p className="calle-menu-nota"><a className="calle-menu-enlace" href="./privacy/">Privacidad</a> · <a className="calle-menu-enlace" href="./service/">Condiciones del servicio</a></p>
   </div>

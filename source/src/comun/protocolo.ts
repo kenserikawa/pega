@@ -81,7 +81,7 @@ export const JUNTAS = { trazos: 50, letras: 60_000 };
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
 const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, BITS_128 = /^[\w-]{22}$/;
 const RITMOS = [0, 0.5, 2, 4, 10];
-const MOTIVOS = ['clave', 'version', 'lleno', 'prisa', 'cuenta', 'invitado', 'crew'] as const;
+const MOTIVOS = ['clave', 'version', 'lleno', 'prisa', 'cuenta', 'invitado', 'crew', 'calabozo'] as const;
 export type Motivo = typeof MOTIVOS[number];
 const MAX_TOKEN = 8192;
 

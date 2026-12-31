@@ -1653,3 +1653,16 @@ test('lo pintado con la misma cuenta en otro aparato se reconoce, y entonces es 
  assert.deepEqual(casa.red.misTrazos(id).map(t => t.id), [mio.id]); assert.equal(casa.red.todaMia(id), false);
  assert.ok((await casa.almacen.mias()).has(idEnCalle(A, mio.id)), 'y sigue siéndolo al recargar');
 });
+
+test('en el calabozo no se insiste; al día siguiente, tras salir de la calle, se vuelve a entrar sin recargar', async () => {
+ const n = await new Navegador(new Servidor(new RelojFalso(), { clave: 'abc' }), { clave: 'abc' }).entra();
+ n.enchufes[0].llega('{"t":"fuera","motivo":"calabozo"}');
+ await n.pasa(200_000);
+ n.conexion.encender();
+ await n.pasa(200_000);
+ assert.deepEqual([n.v.estado, n.enchufes.length], ['en-calabozo', 1]);
+ n.conexion.apagar();
+ n.conexion.encender();
+ await n.pasa(1000);
+ assert.deepEqual([n.v.estado, n.enchufes.length], ['conectada', 2]);
+});
