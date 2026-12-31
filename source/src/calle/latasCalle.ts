@@ -126,7 +126,8 @@ export class DibujoLatas {
   this.malla.frustumCulled = false; // están repartidas: se dibujan solo las que se ven
   this.malla.count = 0; this.malla.visible = false;
  }
- poner(latas: LataSuelta[]): void {
+ poner(latas: readonly LataSuelta[]): void {
+  if (!latas.length && !this.malla.count && !this.malla.visible) return; // ya no había ninguna
   const tamano = this.c.tamano;
   escala.setScalar(tamano); centro.makeTranslation(0, -this.alto / 2, 0);
   latas.forEach((l, i) => {

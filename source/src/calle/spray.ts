@@ -23,10 +23,7 @@ const TROZO = 12;                 // mm entre dos puntos del recorrido redondead
 const PASO = 10;                  // mm de recorrido por cada tirada de motas
 const ESQUINA = Math.cos((55 * Math.PI) / 180); // giros más cerrados se quedan en pico
 const BAJA = 0.3;                 // lo que baja un chorretón por cada mm que se sigue pintando
-const SALPICA_BORDE = 1 / 3;      // de cada tirada y cada lado, cuántas veces cae una mancha en el borde del chorro
-const ALFA_BORDE = 0.45;          // lo que tapan esas manchas
-
-const SALTO = 1;                  // el chorro que sigue a otro empieza a estos radios de donde acabó: con menos se nota el disco, con más se estrecha
+const { grosor: GROSOR, chorro: CHORRO } = AJUSTES.extintor;
 
 /** La boquilla de un trazo: la de grosor más parecido (los guardados con otros grosores también valen). */
 export const boquillaDe = (grosor: number): Boquilla => AJUSTES.boquillas.reduce((a, b) => (Math.abs(b.grosor - grosor) < Math.abs(a.grosor - grosor) ? b : a));
@@ -38,10 +35,10 @@ export const boquillaDe = (grosor: number): Boquilla => AJUSTES.boquillas.reduce
  */
 function perfil(grosor: number) {
  const b = boquillaDe(grosor);
- if (grosor < AJUSTES.extintor.grosor) return { ...b, largo: (u: number) => 60 + 190 * u ** 1.5, ancho: (u: number) => 10 + 6 * u, sucio: 0 };
+ if (grosor < GROSOR) return { ...b, largo: (u: number) => 60 + 190 * u ** 1.5, ancho: (u: number) => 10 + 6 * u, sucio: 0 };
  return {
-  ...b, motas: b.motas * 2, salpica: 2.5 * (0.9 + b.salpica) - 0.9, chorreo: 1000 / 350, sucio: 0.4,
-  largo: (u: number) => 150 + 450 * u - grosor / 4, ancho: (u: number) => 12 + 18 * u,
+  ...b, motas: b.motas * CHORRO.motas, salpica: CHORRO.salpica * (0.9 + b.salpica) - 0.9, chorreo: CHORRO.chorreo, sucio: CHORRO.sucio,
+  largo: (u: number) => CHORRO.largo[0] + CHORRO.largo[1] * u - grosor / 4, ancho: (u: number) => CHORRO.ancho[0] + CHORRO.ancho[1] * u,
  };
 }
 
@@ -106,7 +103,7 @@ export function rociar(t: Trazo, sigue = false): Spray {
  const sucias: Spray['motas'] = [];
  const borde = Math.max(...pasadas.map(p => p.ancho)) / 2;
  const mancha = (az: () => number, x: number, y: number, ux: number, uy: number) => {
-  if (az() >= SALPICA_BORDE) return;
+  if (az() >= CHORRO.borde) return;
   // Corrida también a lo largo, para que no se note cada cuánto caen.
   const d = borde + radio * b.sucio * (2 * az() - 1), a = PASO * (2 * az() - 1);
   sucias.push([x + ux * d - uy * a, y + uy * d + ux * a, 3 + 7 * az() ** 2]);
@@ -147,5 +144,5 @@ export function rociar(t: Trazo, sigue = false): Spray {
  }
  // Los chorretones van bajando mientras se sigue pintando.
  const chorretones = brotes.map(c => [c.x, c.y, Math.min(c.largo, (hecho - c.d) * BAJA) + radio * 0.5, c.ancho] as Spray['chorretones'][number]);
- return { linea: sigue && b.sucio ? sinPrincipio(linea, radio * SALTO) : linea, pasadas, motas, chorretones, ...(b.sucio && { salpicado: { alfa: ALFA_BORDE, motas: sucias } }) };
+ return { linea: sigue && b.sucio ? sinPrincipio(linea, radio * CHORRO.salto) : linea, pasadas, motas, chorretones, ...(b.sucio && { salpicado: { alfa: CHORRO.alfa, motas: sucias } }) };
 }

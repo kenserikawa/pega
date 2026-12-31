@@ -50,7 +50,8 @@ import { encuadreObjeto, encuadrePara, encuadrePared } from './camara.ts';
 import { OPINIONES } from './opiniones.ts';
 import { marcasDePrueba, pegatinasDePrueba } from './prueba.ts';
 import { Velocimetro } from './Velocimetro.tsx';
-import { avance, espacios, type Labor, labor as laborDe, type Llevas, loLlevas, metrosDe, NADA, type NoPinta, paraPintar as conChorro, queda, seTermina } from './extintor.ts';
+import { avance, espacios, type Labor, labor as laborDe, type Llevas, loLlevas, NADA, paraPintar as conChorro, queda, seTermina } from './extintor.ts';
+import { noPinta, noRueda, sinChorro as porQueNoSale, yaMontado } from './avisosExtintor.ts';
 import { accionDe, AEREA_DESDE_LA_CALLE, type Momento } from './teclado.ts';
 import { type Mando, Teclas } from './Teclas.tsx';
 import { esFalloDeWebgl } from './webgl.ts';
@@ -144,12 +145,7 @@ function useGraffiti() {
  return { graffiti: estado.datos, descartadas: estado.descartadas, graffitiActual: actual, cambiar };
 }
 
-const NO_PINTAR: Record<NoPintar | 'alto', string> = {
- lejos: 'Acércate a una pared.',
- 'no-cabe': 'Esta pared es demasiado estrecha.', 'sin-hueco': 'Aquí no hay sitio para pintar.',
- alto: 'Ahí no llega el chorro.',
-};
-const SIN_CHORRO: Record<NoPinta, string> = { 'sin-valvula': 'Le falta la válvula.', vacio: 'El extintor está vacío. Cárgalo con un bote (R).' }, PARED_LLENA = 'Esta pared ya no admite más.', SIN_PINTURA = 'Se acabó la pintura.';
+const PARED_LLENA = 'Esta pared ya no admite más.', SIN_PINTURA = 'Se acabó la pintura.';
 /** Lo que se está pintando. `boceto`: el que se repasa, hasta terminarlo. `hoja`: la elegida (null, a mano alzada o una retomada). `empezada`: ya no se cambia de hoja. `desde`: dónde se estaba al empezar. `chorro`: con el extintor. */
 type Pintando = { sitio: Sitio; id: string; intento: string; boceto: Trazo[] | null; hoja: number | null; valor: number; empezada: boolean; terminada: boolean; /** Con el extintor, los metros que ya tenía la pieza. */ metros: number; desde: { p: [number, number]; rumbo: number }; chorro: boolean };
 /** El sitio de una pieza, como se guarda y se comparte. */
@@ -468,7 +464,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     setLabor(y => (!v ? null : y?.que === x!.que && y.falta === falta ? y : { que: x!.que, falta: falta! }));
     barraLabor.current?.style.setProperty('--queda', String(v?.hecho ?? 0));
     if (!a || !antes || !loLlevas(l) || antes.estado === 'suelto') return;
-    if (a.montado && !antes.montado) notaUnaVez('extintor-montado', 'Extintor de pintura montado. Cárgalo con un bote (R).');
+    if (a.montado && !antes.montado) notaUnaVez('extintor-montado', yaMontado(TACTIL));
     if (a.metros > antes.metros) notaUnaVez('extintor-cargado', `Cargado: ${Math.round(a.metros)} m de chorro.`);
    };
    e.alExtintor = setConExtintor;
@@ -478,7 +474,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
     else if (que === 'bote') notaUnaVez('bote', 'Un bote de pintura: son 40 m de chorro.');
     else if (!tiene.aparato?.montado) notaUnaVez('extintor', 'Un extintor vacío. Pesa: ni sprint ni bici. Le falta una válvula.');
    };
-   e.alNoRodar = () => setNota('Con el extintor a cuestas no se monta. Déjalo en el suelo (G).');
+   e.alNoRodar = () => setNota(noRueda(TACTIL));
    e.alSonido = (s, fuerza, n) => sonidos.current?.sonar(s, fuerza, n);
    e.fx = new Efectos(() => sonidos.current);
    e.alSpray = g => sonidos.current?.rociar(g);
@@ -915,7 +911,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const lasPiezas = () => (red ? red.piezas() : graffitiActual.current.piezas);
  /** El id de una pieza nueva en ese sitio; null si ahí no se puede. */
  const idNuevo = (sitio: Sitio) => (red ? red.idDe(marcasDeTrazo(idMarca('g'), sitioDePieza(sitio), UN_PUNTO)[0]) : nuevoId('g'));
- const metrosDeLaPieza = (id: string) => metrosDe(lasPiezas().find(p => p.id === id) ?? { trazos: [] });
+ const metrosDeLaPieza = (id: string) => metrosDePieza(lasPiezas().find(p => p.id === id) ?? { trazos: [] });
  const dondePintar = (hoja = hojaDe(), desde: Pintando['desde'] = aqui()) => {
   const e = escena.current!, cuelga = e.colgado;
   if (queImpide(e, true) === 'niveles') return 'no-cabe';
@@ -940,7 +936,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (noSePuede(true)) return;
   if (alerta) { setNota(EN_ALERTA); return; }
   const suyo = escena.current?.llevas, chorro = !!suyo && loLlevas(suyo), puede = chorro && conChorro(suyo);
-  if (typeof puede === 'string') { setNota(SIN_CHORRO[puede]); return; }
+  if (typeof puede === 'string') { setNota(porQueNoSale(puede, TACTIL)); return; }
   if (chorro && escena.current?.colgado) { setNota(TREPANDO.cuerda); return; }
   if (!chorro && !escena.current?.latas) { setNota(SIN_LATAS); return; }
   if (vigilada) { setNota(`Zona vigilada: ${vigilada} s. Aléjate o espera.`); return; }
@@ -948,13 +944,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   // Al llegar a la calle compartida lo pintado tarda un momento: sin él, se empezaría otra encima de la que está a medias.
   if (red && pendientesActual.current.lista.some(p => Math.hypot(p.p[0] - desde.p[0], p.p[1] - desde.p[1]) < 6 && !red.sabeDe(p.id) && !lasPiezas().some(y => suyas(p).includes(y.id)))) { setNota('Espera un momento: todavía se está cargando lo pintado aquí.'); return; }
   const hoja = hojaDe(), q = dondePintar(hoja, desde);
-  if (typeof q === 'string') { setNota(NO_PINTAR[q]); return; }
+  if (typeof q === 'string') { setNota(noPinta(q, chorro)); return; }
   // En una de todos siempre cabe: se va lo más antiguo.
   if (!red && q.que === 'mano' && q.pieza && llena(q.pieza)) { setNota(chorro ? PARED_LLENA : 'Esta pieza ya está llena.'); return; }
   const suya = q.que === 'retomar' ? laDe(pendientesActual.current.lista, q.pieza!.id) : undefined, visto = suya && loQueSeVe(suya, lasPiezas(), enSuPared);
   // Si otro ha pintado encima, se sigue en una capa nueva: en la suya quedaría por debajo.
   const id = suya ? (visto?.tapada && cabeOtraCapa(suya) && idNuevo(q.sitio)) || suyas(suya).findLast(i => lasPiezas().some(p => p.id === i))! : q.pieza?.id ?? idNuevo(q.sitio);
-  if (!id) { setNota(NO_PINTAR['sin-hueco']); return; }
+  if (!id) { setNota(noPinta('sin-hueco', false)); return; }
   if (!conAviso(empezarACrear)) return;
   controles.current?.soltarRaton();
   setElegido(null);
@@ -981,7 +977,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const otra = siguienteQue(l, x.hoja, h => { const q = dondePintar(h, x.desde); return typeof q === 'string' || (h !== null && q.que !== 'boceto') || (!red && q.pieza && llena(q.pieza)) ? null : q; });
   if (!otra) { setNota('Aquí no se puede cambiar.'); return; }
   const { cual: hoja, q } = otra, id = q.pieza?.id ?? idNuevo(q.sitio);
-  if (!id) { setNota(NO_PINTAR['sin-hueco']); return; }
+  if (!id) { setNota(noPinta('sin-hueco', false)); return; }
   const igual = q.sitio.s === x.sitio.s && q.sitio.y === x.sitio.y && medidas(q.sitio).ancho === medidas(x.sitio).ancho && medidas(q.sitio).alto === medidas(x.sitio).alto;
   pintando.current = { ...x, sitio: q.sitio, id, intento: id, hoja, boceto: hoja === null ? null : cuadernoActual.current.hojas[hoja].trazos };
   if (hoja !== null) elegir(hoja); // a mano alzada, solo esta vez

@@ -321,7 +321,6 @@ export function puestoParaPintar(m: Mundo, sitio: Sitio, desde: Punto, distancia
 // ---------- el encuadre del extintor ----------
 // Su pieza no cabe en la pantalla: la cámara se queda al pie de la pared, a la altura de los ojos, y mira a un trozo que se mueve por ella.
 
-const OJOS = 1.6; // m sobre la acera
 /** Adónde mira: `u`, metros a la derecha del centro de la pieza, y `v`, a qué altura sobre la acera. */
 export type Vista = { u: number; v: number };
 
@@ -360,20 +359,19 @@ const mirando = (sitio: Sitio, { u, v }: Vista): [number, number, number] => {
 /** Desde dónde se pinta con el extintor: como con la lata ante una zona del tamaño del encuadre y a la altura de los ojos, pero mirando a `vista`. */
 export function puestoConChorro(m: Mundo, sitio: Sitio, desde: Punto, distancia: number, vista: Vista): Puesto {
  const { a, b, largo } = sitio.tramo, p = mirando(sitio, vista), s = ((p[0] - a[0]) * (b[0] - a[0]) + (p[2] - a[1]) * (b[1] - a[1])) / largo;
- return { ...puestoParaPintar(m, { tramo: sitio.tramo, s, y: OJOS, ...encuadreDe(medidas(sitio)) }, desde, distancia), mira: p };
+ return { ...puestoParaPintar(m, { tramo: sitio.tramo, s, y: AJUSTES.extintor.ojos, ...encuadreDe(medidas(sitio)) }, desde, distancia), mira: p };
 }
-const ANDA = 0.1; // m: cada cuánto se mira si la cámara cabe al ir de lado
 /**
  * El puesto para mirar a `a`, a partir de `base`, el que se calculó para `desde`: arriba y abajo solo se mira; a los lados la cámara va con
  * el encuadre hasta donde quepa. Siempre desde la base, para que al volver quede donde estaba aunque haya chocado.
  */
 export function llevarEncuadre(m: Mundo, sitio: Sitio, base: Puesto, desde: Vista, a: Vista): Puesto {
- const n = sitio.tramo.normal, du = a.u - desde.u, [x, y, z] = base.camara;
+ const { anda } = AJUSTES.extintor, n = sitio.tramo.normal, du = a.u - desde.u, [x, y, z] = base.camara;
  const en = (d: number): [number, number, number] => [x + n[1] * d, y, z - n[0] * d], cabe = (d: number) => { const c = en(d); return cabeCamara(m, [c[0], c[2]], y, 0.2); };
- const veces = Math.ceil(Math.abs(du) / ANDA);
+ const veces = Math.ceil(Math.abs(du) / anda);
  let bien = 0;
  for (let k = 1; k <= veces; k++) {
-  let mal = k === veces ? du : Math.sign(du) * k * ANDA;
+  let mal = k === veces ? du : Math.sign(du) * k * anda;
   if (cabe(mal)) { bien = mal; continue; }
   // Choca: justo hasta ahí, para que la cámara parada no dé saltos.
   for (let i = 0; i < 8; i++) { const medio = (bien + mal) / 2; if (cabe(medio)) bien = medio; else mal = medio; }

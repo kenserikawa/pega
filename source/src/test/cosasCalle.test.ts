@@ -106,6 +106,16 @@ test('Fijas: vuelve a los `vuelve` segundos y solo si no se ve', () => {
  assert.equal(x.avanzar(DT, [0, 0], true, nada), 0);
 });
 
+test('Fijas: las cercanas son las visibles a menos de esos metros; sin ninguna, siempre la misma lista', () => {
+ const [a, b] = [{ p: [0, 0] as [number, number], rumbo: 0 }, { p: [10, 0] as [number, number], rumbo: 0 }], f = new Fijas([a, b], 180);
+ assert.deepEqual(f.cercanas([0, 0], 5), [a]);
+ assert.deepEqual(f.cercanas([5, 0], 6), f.visibles);
+ assert.deepEqual(f.cercanas([0, 0], 10), [a], 'a 10 m justos, no');
+ assert.equal(f.cercanas([50, 0], 5), f.cercanas([90, 0], 5));
+ f.avanzar(0.1, [0, 0], true, () => false);
+ assert.deepEqual(f.cercanas([0, 0], 5), [], 'cogida');
+});
+
 test('Fijas: la que no cabía se queda, y no se vuelve a coger hasta alejarse', () => {
  const x = new Fijas(DOS, 180);
  assert.equal(x.avanzar(DT, [0, 0], true, nada), 0);

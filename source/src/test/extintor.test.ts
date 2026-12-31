@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cobrar, cogerAparato, colgar, chorrear, daParaEmpezar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, metrosDe, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger, seTermina } from '../calle/extintor.ts';
+import { alcanza, alDetenerte, type Aparato, avance, avanzarLabor, cabe, coger, cobrar, cogerAparato, colgar, chorrear, daParaEmpezar, dejar, equipar, espacios, gastar, hacer, huecoParaLatas, labor, largo, type Llevas, loLlevas, NADA, paraPintar, paso, puedeCogerOtro, queda, recoger, seTermina } from '../calle/extintor.ts';
+import { metrosDePieza as metrosDe } from '../calle/obra.ts';
 
 const aparato: Aparato = { estado: 'suelto', montado: false, metros: 0, en: [1, 2] };
 const con = (a: Partial<Aparato> = {}, resto: Partial<Llevas> = {}): Llevas => ({ ...NADA, ...resto, aparato: { estado: 'cargado', montado: false, metros: 0, en: null, ...a } });
@@ -124,6 +125,25 @@ test('gastar no deja residuo: de 80 m, 400 gastos de 10 cm son 40 m justos, y ya
   assert.equal(seco.aparato?.metros, 0);
   assert.equal(paraPintar(seco), 'vacio');
  }
+});
+
+test('un resto que no da ni para un toque (menos de 24 cm) se va: queda vacío, y caben los dos botes', () => {
+ const l = con({ montado: true, metros: 40 }, { botes: 2 });
+ assert.equal(gastar(l, 39_760).aparato?.metros, 0.24, 'con 24 cm justos aún se da un toque');
+ assert.equal(paraPintar(gastar(l, 39_760)), true);
+ const r = gastar(l, 39_900);
+ assert.equal(r.aparato?.metros, 0);
+ assert.equal(paraPintar(r), 'vacio');
+ const lleno = hacer(hacer(r, 'recargar'), 'recargar');
+ assert.deepEqual([lleno.aparato?.metros, lleno.botes], [80, 0]);
+});
+
+test('si te cogen con él donde no hay acera cerca, se pierde, y se puede coger otro; el que ya estaba en la calle no', () => {
+ const r = alDetenerte(con({ montado: true, metros: 38 }, { valvulas: 1, botes: 1 }), null);
+ assert.deepEqual(r, NADA);
+ assert.equal(puedeCogerOtro(r), true);
+ assert.deepEqual(alDetenerte({ valvulas: 1, botes: 0, aparato }, null), { valvulas: 0, botes: 0, aparato });
+ assert.equal(alDetenerte(NADA, null), NADA);
 });
 
 test('si te cogen se pierden válvulas y botes, y el aparato se queda allí con lo que tenía', () => {

@@ -118,7 +118,7 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @media (max-height:480px){.calle:not(.calle-escritorio) .calle-llevas{left:calc(max(16px,env(safe-area-inset-left)) + 132px);bottom:calc(98px + env(safe-area-inset-bottom))}}
 @media (orientation:portrait) and (max-width:599px){.calle-con-mandos .calle-llevas{bottom:calc(178px + env(safe-area-inset-bottom))}}
 .calle .calle-labor{max-width:200px}
-@media (orientation:portrait){.calle.calle-con-mandos .calle-pista.calle-labor{left:max(16px,env(safe-area-inset-left));right:auto;bottom:calc(210px + env(safe-area-inset-bottom));width:190px;margin:0}}
+@media (orientation:portrait){.calle.calle-con-mandos .calle-pista.calle-labor{box-sizing:border-box;left:max(16px,env(safe-area-inset-left));right:auto;bottom:calc(210px + env(safe-area-inset-bottom));width:min(174px,100vw - 186px);margin:0}}
 .calle-labor i{display:block;box-sizing:border-box;height:14px;margin-top:6px;overflow:hidden;border:2px solid #16151c;border-radius:8px;background:rgba(255,255,255,.9)}
 .calle-labor i::after{content:"";display:block;height:100%;background:#ffd23f;transform:scaleX(var(--queda,0));transform-origin:left}
 

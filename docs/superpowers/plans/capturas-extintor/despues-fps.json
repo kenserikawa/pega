@@ -129,5 +129,23 @@
   {"que": "andando", "fps": 37.7, "p95": 35.1, "max": 40, "largas": 1, "gpu": 24.4},
   {"que": "andando  extintor-antes", "fps": 60, "p95": 17.5, "max": 19, "largas": 0, "gpu": 11.7},
   {"que": "andando", "fps": 60, "p95": 18.2, "max": 24, "largas": 0, "gpu": 11.8}
+ ],
+ "arranque": [
+  {"que": "ext ya", "carga": [1.08, 1.11], "fps": 60.1, "p95": 19.6, "max": 37},
+  {"que": "lata ya", "carga": [1.02, 1.24], "fps": 60, "p95": 17.9, "max": 22},
+  {"que": "ext espera", "carga": [1.38, 0.95], "fps": 59.1, "p95": 20.2, "max": 30},
+  {"que": "lata espera", "carga": [0.87, 1.03], "fps": 60, "p95": 18.4, "max": 24},
+  {"que": "ext ya", "carga": [0.94, 0.91], "fps": 60, "p95": 19.3, "max": 30},
+  {"que": "lata ya", "carga": [0.84, 0.84], "fps": 60, "p95": 18.5, "max": 21},
+  {"que": "ext espera", "carga": [0.77, 0.79], "fps": 60, "p95": 18.6, "max": 30},
+  {"que": "lata espera", "carga": [0.79, 1.02], "fps": 60, "p95": 18.9, "max": 24},
+  {"que": "ext ya", "carga": [0.94, 0.92], "fps": 60, "p95": 19.1, "max": 34},
+  {"que": "lata ya", "carga": [0.85, 1.28], "fps": 60, "p95": 18.1, "max": 21},
+  {"que": "ext espera", "carga": [1.18, 0.98], "fps": 60, "p95": 19.3, "max": 36},
+  {"que": "lata espera", "carga": [0.9, 0.84], "fps": 60, "p95": 18.1, "max": 23},
+  {"que": "ext ya", "carga": [0.77, 0.55], "fps": 60, "p95": 19.3, "max": 29},
+  {"que": "lata ya", "carga": [0.51, 0.72], "fps": 60, "p95": 18.5, "max": 22},
+  {"que": "ext espera", "carga": [0.66, 0.72], "fps": 59.9, "p95": 19, "max": 34},
+  {"que": "lata espera", "carga": [0.67, 0.83], "fps": 60, "p95": 18, "max": 23}
  ]
 }

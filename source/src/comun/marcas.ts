@@ -6,8 +6,8 @@ import { esMedida, esSitioPieza, esTrazo, simplificarTrazo, type Trazo } from '.
 import type { Medidas } from '../calle/pared.ts';
 import type { ConTam } from '../calle/tamano.ts';
 
-/** Por hora: `pegar` y `trazos`, que es para parar abusos y no a quien pinta sin parar (25 por minuto). `trazoLargo`, en mm: rellenar de lado a lado la zona más grande con la boquilla ancha son unos 50 m. */
-export const LIMITES = { pegar: 10, trazos: 1500, firmas: 5, trazoBytes: 8192, trazoLargo: 60_000, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
+/** Por hora: `pegar` y `trazos`, que es para parar abusos y no a quien pinta sin parar (25 por minuto). `trazoLargo`, en mm: rellenar de lado a lado la zona más grande con la boquilla ancha son unos 50 m. `chorroLargo`, el del extintor, que salpica mucho más por metro: el juego lo corta cada `trozo` metros, y aquí se deja medio más de margen. */
+export const LIMITES = { pegar: 10, trazos: 1500, firmas: 5, trazoBytes: 8192, trazoLargo: 60_000, chorroLargo: 1500 * AJUSTES.extintor.trozo, firmaBytes: 40_960, firmaLado: 256, porPieza: 300, porObjeto: MAX_POR_OBJETO, solapados: 10 };
 /** Lo más grande que hace el juego, para lo compartido. Si en AJUSTES bajase, dejaría de valer lo ya guardado en el servidor. */
 const GROSOR_MAX = Math.max(...AJUSTES.boquillas.map(b => b.grosor));
 const REDONDEO = 0.001; // m: las medidas se guardan al centímetro, pero la cuenta puede dejar un pico
@@ -46,8 +46,7 @@ function cabeEnPieza({ ancho, alto, grosor, puntos }: Medidas & Trazo): boolean 
   if (Math.abs(puntos[i]) > x || Math.abs(puntos[i + 1]) > y) return false;
   if (i) largo += tramo(puntos, i);
  }
- // El chorro salpica mucho más por metro y el juego lo corta cada `trozo` metros: con medio trozo de margen.
- return largo <= (grosor === AJUSTES.extintor.grosor ? 1500 * AJUSTES.extintor.trozo : LIMITES.trazoLargo);
+ return largo <= (grosor === AJUSTES.extintor.grosor ? LIMITES.chorroLargo : LIMITES.trazoLargo);
 }
 /** Lo que hay del punto anterior al que empieza en `i`. */
 const tramo = (p: number[], i: number) => Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);

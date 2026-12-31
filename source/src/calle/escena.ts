@@ -126,6 +126,8 @@ const INMUNE_S = 1.5;                       // recién levantado, otro golpe sol
 export type Pose = { p: Punto; rumbo: number; y?: number };
 /** Lo del extintor que hay por la calle: `extintores`, null hasta que se sabe dónde van. */
 type Cosas = { valvulas: Fijas; botes: LatasCalle; extintores: Fijas | null; dibujoValvulas: DibujoLatas; dibujoBotes: DibujoLatas; dibujoExtintores: DibujoLatas };
+/** Lo que se puede hacer con el extintor, en una palabra: para avisar solo al cambiar. */
+const claveExtintor = (x: { dejar: boolean; labora: string | null }) => `${x.dejar}${x.labora}`, SIN_EXTINTOR = claveExtintor({ dejar: false, labora: null });
 const DE_VALVULA = -1e6, DE_BOTE = -2e6, DE_EXTINTOR = -3e6, EL_TUYO = -4e6; // sus números para el visor
 /** Una cosa de la calle, de pie en su sitio. */
 const dePie = (m: Mundo, { p, rumbo }: SitioCosa, id: number): LataSuelta => ({ id, p, y: alturaSuelo(m, p), rumbo, cae: false, tumbada: false, suelta: true, v: [0, 0], vy: 0, botes: 0, giro: 0 });
@@ -138,7 +140,6 @@ const PEGAR_MS = TIEMPOS.cola + TIEMPOS.papel + TIEMPOS.alisado;
 const POLICIA = -1, MOTO = -20, VIGILANTE = -50; // los números de quien no es de la gente, para chocar: POLICIA − k y VIGILANTE − k
 const TOMA_IMPULSO = 0.12;   // s que el brazo va hacia atrás antes de soltar la lata que se tira
 const TRANSLUCIDO = 0.1;    // lo que se ve del muñeco mientras pinta, por delante de la pared
-const ENCUADRE_S = 0.08;     // lo que tarda la cámara en alcanzar al encuadre del extintor
 const LISTO = 0.6;           // m del centro de la zona a la mano mientras no se pinta
 const VISTA_OBJETOS = 150;
 const VIGILANTE_LEJOS = 160;  // m a los que su ronda se queda parada
@@ -1704,11 +1705,11 @@ export class Escena {
   const m = this.mundo(), sede = sortearSede(desde, Math.random, tipo, radio), puerta = puertaDe(m, sede), antes = this.latas;
   this.latas = AJUSTES.sedes.latas[sede.tipo];
   this.castigado = true;
-  // El aparato se queda donde te cogieron; si era en lo alto o dentro de algo, en la acera de al lado: si no, no se podría recoger.
+  // El aparato se queda donde te cogieron; si era en lo alto o dentro de algo, en la acera de al lado: si no, no se podría recoger. Sin acera cerca, se pierde.
   if (this.llevas !== NADA) {
-   const cae: Punto = !loLlevas(this.llevas) || libre(m, desde) ? desde : puntosDeAcera(m, desde, 40).next().value ?? desde;
+   const cae: Punto | null = !loLlevas(this.llevas) || libre(m, desde) ? desde : puntosDeAcera(m, desde, 40).next().value ?? null;
    this.lejosDelSuyo = this.lejosDelSuyo && !loLlevas(this.llevas);
-   this.cambiarLlevas(alDetenerte(this.llevas, [cae[0], cae[1]]), null);
+   this.cambiarLlevas(alDetenerte(this.llevas, cae && [cae[0], cae[1]]), null);
   }
   this.alLatas?.(this.latas);
   // Sin puerta donde salir, cerca de donde te cogieron, como cuando te echa el vigilante.
@@ -1807,9 +1808,9 @@ export class Escena {
  moverEncuadre(dx: number, dy: number, dt: number): boolean {
   const c = this.creacion;
   if (!c?.vista || !c.meta || !c.base || !c.entra || c.t < 1) return false;
-  const paso = AJUSTES.extintor.sube * dt, { u, v } = c.vista;
+  const { sube, alcanza } = AJUSTES.extintor, paso = sube * dt, { u, v } = c.vista;
   const m = c.meta = { u: correrEncuadre(c.meta.u, c.sitio, dx * paso), v: subirEncuadre(c.meta.v, c.sitio, dy * paso) };
-  const a = sinMovimiento() ? m : { u: hacia(u, m.u, ENCUADRE_S, dt), v: hacia(v, m.v, ENCUADRE_S, dt) };
+  const a = sinMovimiento() ? m : { u: hacia(u, m.u, alcanza, dt), v: hacia(v, m.v, alcanza, dt) };
   if (a.u === u && a.v === v) return false;
   c.puesto = llevarEncuadre(this.paraPintar(), c.sitio, c.base.puesto, c.base.vista, a);
   c.vista = a;
@@ -2355,7 +2356,7 @@ export class Escena {
   if (!m) return;
   m.visible = loLlevas(this.llevas);
   this.muneco!.hueso(mano ? 'manoI' : 'pelvis').add(m);
-  if (mano) enLaManoI(m, MANETA); else { m.position.set(-0.1, -0.42, -0.21); m.rotation.set(0, 0, 0); }
+  if (mano) enLaManoI(m, MANETA); else { m.position.set(...AJUSTES.extintor.cadera); m.rotation.set(0, 0, 0); }
  }
 
  private cambiarLlevas(l: Llevas, x: Labor | null = this.labor): void {
@@ -2393,22 +2394,26 @@ export class Escena {
   const noCabe = coge && !cabeBote && x.botes.latas.some(l => lejos(l.p) <= alcance);
   if (noCabe && !this.noCabeBote) this.alCogerCosa?.('bote', false);
   this.noCabeBote = noCabe;
-  const r = recoger(this.llevas, p, this.lejosDelSuyo, coge);
-  this.lejosDelSuyo = r.lejos;
-  if (r.l !== this.llevas) alCoger('extintor', r.l);
+  if (this.llevas.aparato) {
+   const r = recoger(this.llevas, p, this.lejosDelSuyo, coge);
+   this.lejosDelSuyo = r.lejos;
+   if (r.l !== this.llevas) alCoger('extintor', r.l);
+  }
   const k = x.extintores?.avanzar(dt, p, coge && puedeCogerOtro(this.llevas, this.lejosDelSuyo), seVeria) ?? null;
   if (k !== null) alCoger('extintor', cogerAparato(this.llevas, { estado: 'suelto', montado: false, metros: 0, en: null }));
   // Los sitios que se le dieron a cada `Fijas` son ya cosas de pie (dePie).
-  const seVen = (l: LataSuelta[], de: number) => l.filter(q => lejos(q.p) < seVa && this.visor.ve(m, de - q.id, q, dt)), a = this.llevas.aparato;
-  x.dibujoValvulas.poner(seVen(x.valvulas.visibles as LataSuelta[], DE_VALVULA));
+  const seVen = (l: readonly LataSuelta[], de: number) => (l.length ? l.filter(q => lejos(q.p) < seVa && this.visor.ve(m, de - q.id, q, dt)) : l), en = this.llevas.aparato?.en;
+  x.dibujoValvulas.poner(seVen(x.valvulas.cercanas(p, seVa) as readonly LataSuelta[], DE_VALVULA));
   x.dibujoBotes.poner(seVen(x.botes.latas, DE_BOTE));
-  x.dibujoExtintores.poner([...seVen((x.extintores?.visibles ?? []) as LataSuelta[], DE_EXTINTOR), ...(a?.en ? seVen([dePie(m, { p: a.en, rumbo: 0 }, 0)], EL_TUYO) : [])]);
+  const sueltos = seVen((x.extintores?.cercanas(p, seVa) ?? []) as readonly LataSuelta[], DE_EXTINTOR);
+  x.dibujoExtintores.poner(en ? [...sueltos, ...seVen([dePie(m, { p: en, rumbo: 0 }, 0)], EL_TUYO)] : sueltos);
  }
 
  /** Dónde quedaría si se deja ahora: a su lado o, si no cabe, a sus pies. En un tejado o en el metro, en ninguna parte: ahí no se podría recoger. */
  private get dondeDejarlo(): Punto | null {
+  if (!loLlevas(this.llevas)) return null;
   const m = this.mundo(), j = this.jugador, yo: Punto = [j.p[0], j.p[1]];
-  if (!loLlevas(this.llevas) || this.modo !== 'calle' || this.volando || j.estado !== 'suelo' || !this.manosLibres || this.abajo || this.enAlto) return null;
+  if (this.modo !== 'calle' || this.volando || j.estado !== 'suelo' || !this.manosLibres || this.abajo || this.enAlto) return null;
   return [alLado(m, yo, j.rumbo, 0.4), yo].find(q => libre(m, q) && !cruzaValla(m, yo, q)) ?? null;
  }
 
@@ -2441,7 +2446,8 @@ export class Escena {
 
  /** Avisa al cambiar lo que se puede hacer con él. */
  private decirExtintor(): void {
-  const x = { dejar: !!this.dondeDejarlo, labora: this.labor ? 'cancelar' as const : labor(this.llevas) && this.enSuelo && !this.noLabora ? 'empezar' as const : null }, clave = `${x.dejar}${x.labora}`;
+  if (!this.labor && this.extintorDicho === SIN_EXTINTOR && !loLlevas(this.llevas)) return;
+  const x = { dejar: !!this.dondeDejarlo, labora: this.labor ? 'cancelar' as const : labor(this.llevas) && this.enSuelo && !this.noLabora ? 'empezar' as const : null }, clave = claveExtintor(x);
   if (clave !== this.extintorDicho) { this.extintorDicho = clave; this.alExtintor?.(x); }
  }
 
@@ -2743,13 +2749,13 @@ export class Escena {
 
  /** Coge la bici que tiene a mano o se baja de la que lleva. */
  usarBici(): void {
-  if (loLlevas(this.llevas)) { this.alNoRodar?.(); return; }
   if (this.modo !== 'calle' || this.volando || this.abajo || this.trepa || this.paso || this.atropello || this.caida || this.creacion || this.pegando || this.reaparicion) return;
   const m = this.mundo(), j = this.jugador, de: Punto = [j.p[0], j.p[1]];
   // En marcha, primero frena; al ir casi parado se baja (pedalear).
   if (this.bici) { this.bici.baja = true; this.despertar(); return; }
   const cual = biciCerca(this.bicis, j.p);
   if (cual === null || j.estado !== 'suelo' || this.enAlto || cruzaValla(m, j.p, this.bicis[cual].p)) return;
+  if (loLlevas(this.llevas)) { this.alNoRodar?.(); return; }
   const b = this.bicis[cual];
   this.ponerAgachado(false);
   // Se sube mirando hacia el lado de la calle al que mira la cámara.
@@ -3526,6 +3532,7 @@ export class Escena {
   this.mochila?.dispose();
   this.dibujoLatas?.dispose();
   if (this.cosas) for (const d of [this.cosas.dibujoValvulas, this.cosas.dibujoBotes, this.cosas.dibujoExtintores]) d.dispose();
+  this.aCuestas?.geometry.dispose();
   (this.aCuestas?.material as THREE.Material | undefined)?.dispose();
   this.dibujoPizza?.dispose();
   this.borde?.dispose();

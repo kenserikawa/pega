@@ -1,7 +1,6 @@
 // El extintor de pintura: lo que llevas de él (válvulas y botes en la mochila, el aparato colgado), montarlo, cargarlo y gastarlo. Nada cambia lo que recibe.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
-import type { Pieza } from './graffiti.ts';
 
 const { extintor: E, latas: { caben: CABEN }, latasCalle: { alcance: ALCANCE } } = AJUSTES;
 
@@ -27,8 +26,8 @@ export const cogerAparato = (l: Llevas, a: Aparato): Llevas => (loLlevas(l) ? l 
 /** Uno vacío de la calle solo se coge si no se pierde nada: sin aparato, o con el tuyo en el suelo, también sin montar, y ya `lejos` de donde lo dejaste (si no, al soltarlo se cogería el de al lado). */
 export const puedeCogerOtro = ({ aparato: a }: Llevas, lejos = true): boolean => !a || (lejos && a.estado === 'suelto' && !a.montado);
 export const dejar = (l: Llevas, p: Punto): Llevas => (loLlevas(l) ? poner(l, l.aparato!, 'suelto', p) : l);
-/** Te cogen o te matan en `p`: válvulas y botes se pierden, como las latas, y el aparato se queda allí. */
-export const alDetenerte = (l: Llevas, p: Punto): Llevas => (l === NADA ? l : { ...dejar(l, p), valvulas: 0, botes: 0 });
+/** Te cogen o te matan en `p`: válvulas y botes se pierden, como las latas, y el aparato se queda allí. null: donde no se podría recoger; se pierde también, para que se pueda coger otro. */
+export const alDetenerte = (l: Llevas, p: Punto | null): Llevas => (l === NADA ? l : { ...(p ? dejar(l, p) : loLlevas(l) ? NADA : l), valvulas: 0, botes: 0 });
 /** Un fotograma en `p` con el tuyo en la calle: se recoge al pasar por encima, si `coge` y ya te habías alejado (`lejos`) desde que lo dejaste. */
 export const recoger = (l: Llevas, p: Punto, lejos: boolean, coge: boolean): { l: Llevas; lejos: boolean } => {
  const a = l.aparato;
@@ -38,8 +37,9 @@ export const recoger = (l: Llevas, p: Punto, lejos: boolean, coge: boolean): { l
 };
 export const equipar = (l: Llevas): Llevas => (l.aparato?.estado === 'cargado' ? poner(l, l.aparato, 'equipado') : l);
 export const colgar = (l: Llevas): Llevas => (l.aparato?.estado === 'equipado' ? poner(l, l.aparato, 'cargado') : l);
+const LIGERO = { sprint: true, factor: 1 }, CON_PESO = { sprint: false, factor: E.paso };
 /** Lo que pesa: sin sprint y a `factor` del paso. */
-export const paso = (l: Llevas): { sprint: boolean; factor: number } => (loLlevas(l) ? { sprint: false, factor: E.paso } : { sprint: true, factor: 1 });
+export const paso = (l: Llevas): Readonly<{ sprint: boolean; factor: number }> => (loLlevas(l) ? CON_PESO : LIGERO);
 
 export type NoPinta = 'sin-valvula' | 'vacio';
 /** Solo se pregunta llevándolo: sin él a cuestas, nunca es `true`. */
@@ -75,13 +75,14 @@ export const largo = (puntos: number[]): number => {
  for (let i = 2; i + 1 < puntos.length; i += 2) mm += Math.hypot(puntos[i] - puntos[i - 2], puntos[i + 1] - puntos[i - 1]);
  return mm;
 };
-/** Los metros de chorro que hay en una pieza. */
-export const metrosDe = (p: Pick<Pieza, 'trazos'>): number => p.trazos.reduce((mm, t) => mm + largo(t.puntos), 0) / 1000;
 /** La pared pasa a terminada: con los metros de antes y de después de una vez pintando. Sale de lo guardado, así que solo ocurre una vez. */
 export const seTermina = (antes: number, despues: number): boolean => antes < E.terminada && despues >= E.terminada;
-/** Redondeado a la décima de milímetro: sumando trozos no queda un resto que impida cargar otro bote o que parezca pintura. */
-export const gastar = (l: Llevas, mm: number): Llevas =>
- l.aparato && l.aparato.metros > 0 && mm > 0 ? { ...l, aparato: { ...l.aparato, metros: Math.max(0, Math.round((l.aparato.metros - mm / 1000) * 1e4) / 1e4) } } : l;
+/** Redondeado a la décima de milímetro. Un resto que no da ni para un toque (ver `daParaEmpezar`) se va: impediría cargar el segundo bote y parecería que aún se puede pintar. */
+export const gastar = (l: Llevas, mm: number): Llevas => {
+ if (!l.aparato || l.aparato.metros <= 0 || mm <= 0) return l;
+ const metros = Math.round((l.aparato.metros - mm / 1000) * 1e4) / 1e4;
+ return { ...l, aparato: { ...l.aparato, metros: metros < E.grosor / 1000 ? 0 : metros } };
+};
 /** Los mm de trazo que aún da. */
 export const queda = (l: Llevas): number => (l.aparato?.metros ?? 0) * 1000;
 

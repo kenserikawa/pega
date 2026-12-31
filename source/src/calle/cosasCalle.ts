@@ -7,9 +7,8 @@ import { libre, type Mundo, puntosDeAcera, recintoEn } from './mundo.ts';
 import { fachadasACalle } from './trazos.ts';
 
 const { extintor: E, latasCalle: { alcance: ALCANCE } } = AJUSTES;
-const DEL_PORTON = 0.8, DEL_PORTAL = 0.6; // m delante de la fachada
-const CERCA = 30;                         // m del medio de la calle hasta los que se busca un portal o, si no, acera
-const MARGEN = 1.5;                       // m más allá de su borde hasta los que un sitio es de la calle
+const { porton: DEL_PORTON, portal: DEL_PORTAL, cerca: CERCA, margen: MARGEN } = E.sale;
+const NINGUNA: readonly Puesto[] = [];
 
 /** Un sitio de la calle; `rumbo`, hacia donde mira lo que hay en él. */
 export type Puesto = { p: Punto; rumbo: number };
@@ -105,6 +104,13 @@ export class Fijas {
 
  /** La `i` no cabía: se queda donde estaba. */
  devolver(i: number): void { this.falta[i] = null; this.devueltas.add(i); }
+
+ /** Las que están a menos de `r` metros de `yo`. Se piden en cada fotograma: si no hay, es siempre la misma lista. */
+ cercanas(yo: Punto, r: number): readonly Puesto[] {
+  let l: Puesto[] | null = null;
+  for (let i = 0; i < this.sitios.length; i++) if (this.falta[i] === null && lejos(this.sitios[i].p, yo) < r) (l ??= []).push(this.sitios[i]);
+  return l ?? NINGUNA;
+ }
 
  get visibles(): Puesto[] { return this.sitios.filter((_, i) => this.falta[i] === null); }
 }
