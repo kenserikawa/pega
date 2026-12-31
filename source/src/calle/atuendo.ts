@@ -85,7 +85,9 @@ const FORMAS: Record<Parte, (Colgado | Colgado[] | null)[]> = {
   null,
   null,
   // calzoncillos de tela clara (crema: el blanco es la piel) sembrados de corazones rojos: cinco alrededor de cada muslo, a dos alturas (el ángulo, desde fuera hacia delante)
-  [-1, 1].map((s): Colgado => ({ hueso: s < 0 ? 'musloI' : 'musloD', piezas: () => CORAZONES.map(([grados, y]): Piezas[number] => { const a = (s < 0 ? 180 - grados : grados) * Math.PI / 180; return [corazon(0.058).rotateY(a).translate(Math.sin(a) * 0.092, y, Math.cos(a) * 0.092), CORAL]; }) })),
+  [...[-1, 1].map((s): Colgado => ({ hueso: s < 0 ? 'musloI' : 'musloD', piezas: () => CORAZONES.map(([grados, y]): Piezas[number] => { const a = (s < 0 ? 180 - grados : grados) * Math.PI / 180; return [corazon(0.058).rotateY(a).translate(Math.sin(a) * 0.092, y, Math.cos(a) * 0.092), CORAL]; }) })),
+   // y uno más detrás, en medio
+   { hueso: 'pelvis', piezas: () => [[corazon(0.058).rotateY(-Math.PI / 2).translate(-0.128, 0.03, 0), CORAL]] }],
  ],
  cadena: [
   null,

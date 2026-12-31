@@ -41,9 +41,9 @@ test('la ropa no añade malla: torso y piernas son colores sobre la de todos, co
  }
  const calzones = ropaDe({ torso: 0, piernas: 3 })!;
  assert.equal(calzones.abajo, COLORES[1], 'claros: crema, que el blanco es la piel'); assert.ok(calzones.pernera <= 0.3, 'cortos');
- assert.deepEqual(formasDe('piernas', 3).map(f => f.hueso), ['musloI', 'musloD']);
+ assert.deepEqual(formasDe('piernas', 3).map(f => f.hueso), ['musloI', 'musloD', 'pelvis']);
  const corazones = formasDe('piernas', 3).flatMap(f => f.piezas());
- assert.equal(corazones.length, 10, 'sembrados de corazones'); assert.ok(corazones.every(([, color]) => color === COLORES[3]), 'rojos');
+ assert.equal(corazones.length, 11, 'sembrados de corazones, y uno detrás en medio'); assert.ok(corazones.every(([, color]) => color === COLORES[3]), 'rojos');
 });
 
 const jugador = crear(), f = figurasDe(jugador);
