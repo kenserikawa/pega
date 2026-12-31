@@ -59,12 +59,12 @@ const aLaVista = (b: HTMLButtonElement | null) => {
 
 export function Armario({ puesto, logros, comprados = SIN_COMPRAR, ponerAspecto, fallo = false }: Omit<PropsArmario, 'retrato'>) {
  const lleva = leerAspecto(puesto) ?? SIN_ASPECTO;
- const poner = (parte: Parte, n: number) => { if (lleva[parte] !== n && tiene(parte, n, logros, comprados)) ponerAspecto(escribirAspecto({ ...lleva, [parte]: n })); };
+ // Tocar lo que lleva se lo quita (aunque no lo haya ganado); tocar otra cosa ganada, se la pone.
+ const poner = (parte: Parte, n: number) => { if (lleva[parte] === n) ponerAspecto(escribirAspecto({ ...lleva, [parte]: 0 })); else if (tiene(parte, n, logros, comprados)) ponerAspecto(escribirAspecto({ ...lleva, [parte]: n })); };
  return <section className="calle-armario" aria-label="Lo que te puedes poner">
   {PARTES.map(parte => <div key={parte} className="calle-armario-parte" role="group" aria-label={PARTE[parte]}>
    <h3>{PARTE[parte]}</h3>
    <div className="calle-armario-fila">
-    <button type="button" className="calle-armario-cosa" aria-pressed={lleva[parte] === 0} onClick={() => poner(parte, 0)}><b>Nada</b></button>
     {SKINS[parte].map((s, i) => {
      const si = tiene(parte, i + 1, logros, comprados);
      // Lo bloqueado no se apaga del todo: se puede leer y enfocar, pero tocarlo no cambia nada.

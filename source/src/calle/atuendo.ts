@@ -31,10 +31,10 @@ const collar = (r: number, color: string): Piezas => CUELLO.slice(1).flatMap((b,
  const a = CUELLO[i], otro = (p: V3): V3 => [p[0], p[1], -p[2]];
  return [[cordon(a, b, r), color], [cordon(otro(a), otro(b), r), color]];
 });
-/** Un corazón plano de `m` metros, mirando a +z. */
+/** Un corazón plano de `m` metros, mirando a +z. Con seis puntas: van muchos. */
 function corazon(m: number): THREE.BufferGeometry {
  const f = new THREE.Shape();
- const [primero, ...resto] = [[0, -0.5], [0.5, 0.05], [0.5, 0.3], [0.3, 0.5], [0.12, 0.5], [0, 0.35], [-0.12, 0.5], [-0.3, 0.5], [-0.5, 0.3], [-0.5, 0.05]];
+ const [primero, ...resto] = [[0, -0.5], [0.5, 0.12], [0.27, 0.5], [0, 0.3], [-0.27, 0.5], [-0.5, 0.12]];
  f.moveTo(primero[0] * m, primero[1] * m);
  for (const [x, y] of resto) f.lineTo(x * m, y * m);
  return new THREE.ShapeGeometry(f);
@@ -43,6 +43,7 @@ function corazon(m: number): THREE.BufferGeometry {
 // Desde el hueso de la cabeza (a 1,47 m): el cráneo es una bola de 10 cm con el centro en (0,01, 0,18), y mira a +x.
 // Desde el del pecho (a 1,2 m): los hombros quedan a 0,185 de alto y ±0,165 de lado, y la mochila, detrás, de −0,095 a −0,245.
 // Y del de un muslo (a 0,9 m y a ±0,09 de lado): a 10 cm por debajo, la pierna tiene unos 7 cm de radio.
+const CORAZONES: [number, number][] = [[90, -0.055], [15, -0.13], [-55, -0.055], [-115, -0.13], [150, -0.13]];
 const FORMAS: Record<Parte, (Colgado | Colgado[] | null)[]> = {
  gorro: [
   null,
@@ -83,8 +84,8 @@ const FORMAS: Record<Parte, (Colgado | Colgado[] | null)[]> = {
   null,
   null,
   null,
-  // cuatro corazones pegados a los muslos: uno delante y otro por fuera, en cada pierna
-  [-1, 1].map((s): Colgado => ({ hueso: s < 0 ? 'musloI' : 'musloD', piezas: () => [[corazon(0.05).rotateY(Math.PI / 2).translate(0.074, -0.1, 0), BLANCO], [corazon(0.05).rotateY(s < 0 ? Math.PI : 0).translate(0, -0.1, s * 0.075), BLANCO]] })),
+  // calzoncillos de tela clara (crema: el blanco es la piel) sembrados de corazones rojos: cinco alrededor de cada muslo, a dos alturas (el ángulo, desde fuera hacia delante)
+  [-1, 1].map((s): Colgado => ({ hueso: s < 0 ? 'musloI' : 'musloD', piezas: () => CORAZONES.map(([grados, y]): Piezas[number] => { const a = (s < 0 ? 180 - grados : grados) * Math.PI / 180; return [corazon(0.058).rotateY(a).translate(Math.sin(a) * 0.092, y, Math.cos(a) * 0.092), CORAL]; }) })),
  ],
  cadena: [
   null,
@@ -109,7 +110,7 @@ export function formasDe(parte: Parte, n: number): Colgado[] {
 
 // La ropa no añade malla: son colores sobre la de todos (colorDeAtuendo), como la gente de la calle. La piel sigue blanca.
 const TORSOS: ({ arriba: string; manga: number; largo?: number } | null)[] = [null, { arriba: NEGRO, manga: 1 }, { arriba: MENTA, manga: 1 }, { arriba: VERDE, manga: 1, largo: 0.9 }];
-const PIERNAS: ({ abajo: string; pernera: number } | null)[] = [null, { abajo: AZUL, pernera: 1 }, { abajo: MENTA, pernera: 1 }, { abajo: CORAL, pernera: 0.22 }];
+const PIERNAS: ({ abajo: string; pernera: number } | null)[] = [null, { abajo: AZUL, pernera: 1 }, { abajo: MENTA, pernera: 1 }, { abajo: CREMA, pernera: 0.3 }];
 /** Cómo va vestido con ese torso y esas piernas; null si no lleva ropa. */
 export function ropaDe(a: Pick<Aspecto, 'torso' | 'piernas'>): Atuendo | null {
  const t = TORSOS[a.torso] ?? null, p = PIERNAS[a.piernas] ?? null;

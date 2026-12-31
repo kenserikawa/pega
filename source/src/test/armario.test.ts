@@ -23,13 +23,13 @@ test('lo bloqueado sale con el candado y lo que falta, y tocarlo no llama a pone
  assert.match(h, /<button[^>]*aria-disabled="true"[^>]*><b>Chistera<\/b><small><i>fresh<\/i><svg[^>]*>.*?<\/svg><span>Racha 4 de 10<\/span><\/small><\/button>/);
  assert.match(h, /<b>Pasamontañas<\/b><small><i>king<\/i><svg[^>]*>.*?<\/svg><span>Obras 0 de 1<\/span>/);
  const { pedidos, botones: bs } = armario({ ...SIN_LOGROS, racha: 4 });
- assert.equal(bs.length, 24 + PARTES.length, 'las 24 y un «Nada» por parte');
+ assert.equal(bs.length, 24, 'las 24, sin botón de «Nada»');
  for (const b of bs.filter(x => x.props['aria-disabled'])) b.props.onClick();
  assert.equal(bs.filter(x => x.props['aria-disabled']).length, 24, 'sin nada hecho, todo está bloqueado');
  assert.deepEqual(pedidos, []);
 });
 
-test('lo ganado se pone, parte por parte, y «Nada» lo quita', () => {
+test('lo ganado se pone, parte por parte, y tocar lo puesto lo quita', () => {
  const { pedidos, botones: bs } = armario({ piezas: 1, racha: 1, obras: 0 });
  const gorra = boton(bs, /^Gorratoy$/);
  assert.equal(gorra.props['aria-disabled'], undefined); assert.equal(gorra.props['aria-pressed'], false);
@@ -40,8 +40,8 @@ test('lo ganado se pone, parte por parte, y «Nada» lo quita', () => {
  const puesto = armario({ piezas: 1, racha: 1, obras: 0 }, '1001000');
  assert.equal(boton(puesto.botones, /^Gorratoy$/).props['aria-pressed'], true);
  boton(puesto.botones, /^Gorratoy$/).props.onClick();
- assert.deepEqual(puesto.pedidos, [], 'lo que ya lleva no se vuelve a pedir');
- puesto.botones.filter(b => texto(b) === 'Nada')[0].props.onClick();
+ assert.deepEqual(puesto.pedidos, ['0001000'], 'tocar lo que lleva se lo quita');
+ assert.doesNotMatch(A.pintar('Armario', { puesto: '1001000', logros: SIN_LOGROS, ponerAspecto() {} }), />Nada</);
  boton(puesto.botones, /^Bolsillos a los ladostoy$/).props.onClick();
  assert.deepEqual(puesto.pedidos, ['0001000', '1001001']);
 });
@@ -54,7 +54,7 @@ test('una skin de cada rareza, con su nombre; y lo que se lleva de antes sin hab
  const { pedidos, botones: bs } = armario(SIN_LOGROS, '300');
  const chistera = boton(bs, /^Chistera/);
  assert.equal(chistera.props['aria-pressed'], true); assert.equal(chistera.props['aria-disabled'], true);
- bs.filter(b => texto(b) === 'Nada')[0].props.onClick();
+ chistera.props.onClick();
  assert.deepEqual(pedidos, ['']);
 });
 

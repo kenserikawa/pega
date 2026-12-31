@@ -145,7 +145,7 @@ export function Ropa(x: Pick<PropsLibro, 'armario' | 'obra' | 'cuenta'> & { alCe
    <div className="calle-ropa-cuerpo">
     {x.armario.retrato && <div className="calle-ropa-figura"><Retrato de={x.armario.retrato} puesto={x.armario.puesto} /><p className="calle-armario-nota">Arrastra para girar</p></div>}
     <div className="calle-ropa-lista">
-     <p className="calle-armario-nota">Las skins se ganan jugando y no cambian cómo se juega.</p>
+     <p className="calle-armario-nota">Toca algo para ponértelo y otra vez para quitártelo. Las skins se ganan jugando y no cambian cómo se juega.</p>
      <Armario {...x.armario} logros={logros({ piezas: x.obra.piezas, record: x.obra.record, cuenta: x.cuenta?.perfil?.record, obras: obrasCerradas(x.obra) })} />
     </div>
    </div>
