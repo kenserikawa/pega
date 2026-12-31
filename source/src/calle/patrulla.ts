@@ -3,10 +3,11 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { angulo } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import { efectos } from './calor.ts';
-import { alturaSuelo, libre, type Mundo, recintoEn, salidaDe, sobreCalzada, sobreLaCalle } from './mundo.ts';
+import { alturaPiso, alturaSuelo, libre, type Mundo, recintoEn, salidaDe, sobreCalzada, sobreLaCalle } from './mundo.ts';
 import type { Jugador } from './fisica.ts';
+import { cualCorta, debeSalir, dondeBaja, haySalida, type Helicoptero, llamar, pasoHelicoptero, retirar } from './helicoptero.ts';
 import { type Agente, Persecucion, seVe } from './persecucion.ts';
-import { escalerasA } from './vertical.ts';
+import { enEscalera, type Escalera, escalerasA, pasosArriba } from './vertical.ts';
 
 /** El recorrido del coche. `cruce`: a cuántos metros del principio para. `lentos`: qué tramos son de calle peatonal. */
 export type Ruta = { puntos: Punto[]; largo: number; cruce: number; lentos?: boolean[] };
@@ -128,6 +129,8 @@ export type EstadoPatrulla = {
  vigilada: Vigilada | null;
  /** Las motos, si vienen en ellas: van en ellas sus dos policías, o están aparcadas (`sola`). Con motos, `coche` es solo por dónde van, y es null mientras te persiguen. */
  motos: { p: Punto; rumbo: number; velocidad: number; sola: boolean }[] | null;
+ /** El helicóptero, si han venido en él: uno de los dos baja y el otro se queda alumbrando. `te`: el foco te da. `corta`: hay una escalera que corta, o que va a cortar. `apunta`: a dónde, o null si ya se va. Con él no hay ni `coche` ni `motos`. */
+ helicoptero: { p: Punto; y: number; fase: Helicoptero['fase']; te: boolean; corta: boolean; apunta: { p: Punto; y: number } | null } | null;
  /** Quien te persigue es un transeúnte que era policía. */
  secreta: boolean;
  /** Los números de los policías de esta salida, vayan a pie o en su vehículo. */
@@ -138,8 +141,8 @@ export type EstadoPatrulla = {
  quedan: number;
 };
 export type Suceso = 'aviso' | 'bajan' | 'escapas' | 'atrapado' | 'pillado';
-/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello o cayendo para matarse (mientras tanto no lo detienen) y si va en bici. `cuelga`: colgado de una cuerda, dónde está el cuerpo; `p` e `y` son entonces los de donde está atada; `ata`: ya con los pies a mano desde la calle, dónde lo está. */
-type Quien = { p: Punto; y?: number; v: Punto; creando: boolean; caido?: boolean; bici?: boolean; cuelga?: { p: Punto; y: number } | null; ata?: { p: Punto; y: number } | null };
+/** El jugador: dónde está, la altura de sus pies, a qué velocidad va, si está pintando y si está en el suelo tras un atropello o cayendo para matarse (mientras tanto no lo detienen) y si va en bici. `cuelga`: colgado de una cuerda, dónde está el cuerpo; `p` e `y` son entonces los de donde está atada; `ata`: ya con los pies a mano desde la calle, dónde lo está. `subio`: la última escalera por la que ha subido, si sigue arriba. */
+type Quien = { p: Punto; y?: number; v: Punto; creando: boolean; caido?: boolean; bici?: boolean; cuelga?: { p: Punto; y: number } | null; ata?: { p: Punto; y: number } | null; subio?: Escalera | null };
 
 const PASO = 0.05, SALTO_MAX = 0.1; // un fotograma largo (pestaña dormida, móvil ahogado) cuenta como 0,1 s
 const ANDANDO_MAX = 150; // m a pie del coche a donde pintabas, como mucho
@@ -147,6 +150,7 @@ const FUERA = 45;        // m a los que se va el prestado que no tiene coche al 
 const BUSCA_S = 3;       // s que se busca como mucho el camino al coche
 const AL_COCHE_S = 60;   // s que tarda como mucho en llegar a él
 const TURNOS = 8;        // de búsqueda por fotograma: en los 4 s del aviso, unas 10.000 celdas a 30 por segundo
+const FOCO = 30;     // m por delante a los que apunta el foco cuando viene
 const ANTES = 3;     // m antes de entrar en una peatonal ya va despacio
 const SITIO = 45;    // m que necesita el coche para llegar en marcha durante el aviso, y para irse sin esfumarse a la vista
 const BLOQUEO = { bajan: 2.5, pasa: 12, aLaVista: 40 }; // s y m: detenido por otro coche, los policías se bajan ahí o, al final, se abre paso
@@ -206,6 +210,13 @@ export class Patrulla {
  numero: () => number = () => crypto.getRandomValues(new Uint32Array(1))[0];
  /** Metros libres delante del coche; lo pone quien lleva el tráfico. */
  hueco: ((p: Punto, rumbo: number) => number) | null = null;
+ private heli: Helicoptero | null = null;
+ /** Buscando si quien está en alto tiene por dónde bajar que no sea una escalera: sin eso no sale el helicóptero. `t`: los segundos que lleva; `hay`: lo que ha salido. */
+ private salida: { g: Generator<void, boolean> | null; t: number; hay: boolean | null } | null = null;
+ /** Toca que salgan hacia ahí y aún se está mirando si en helicóptero: no se ha anunciado nada, pero ya vienen. `llamada`: los ha llamado alguien. */
+ private porSalir: { p: Punto; y?: number; llamada: boolean } | null = null;
+ /** El que persigue ha bajado del helicóptero: al acabar no tiene coche al que volver. */
+ private deHeli = false;
  /** El coche: su ruta (ida o vuelta), por qué metro va, dónde para (null: se va), lo que aún espera en el extremo y si se va marcha atrás. */
  private coche: { r: Ruta; d: number; velocidad: number; parada: number | null; quieto: number; atras: boolean } | null = null;
 
@@ -223,11 +234,12 @@ export class Patrulla {
    coche: c && !fuera ? { ...pose(c.r, c.d), velocidad: c.velocidad } : null,
    motos: !this.enMotos ? null : fuera ? this.caza!.agentes.flatMap(a => (a.moto ? [{ p: a.moto.p, rumbo: a.moto.rumbo, velocidad: a.moto.montada ? Math.hypot(a.v[0], a.v[1]) : 0, sola: !a.moto.montada }] : [])) : c && this.enFila(c).map(x => ({ ...x, velocidad: c.velocidad, sola: false })),
    agentes: this.caza?.agentes ?? [],
-   cerca: corren ? corren.cerca(this.jugador) : null,
+   cerca: corren ? (corren.agentes.length ? corren.cerca(this.jugador) : this.heli && lejos(this.heli.p, this.jugador)) : null,
    perdido: corren ? Math.min(1, corren.sinVerte / corren.seRinden) : 0,
    detenido: this.fase === 'detenido' ? AJUSTES.detencion - this.cuenta : null,
    puestos: this.caza?.puestos ?? [],
    vigilada: this.vigilada && { ...this.vigilada },
+   helicoptero: this.heli && { p: this.heli.p, y: this.heli.y, fase: this.heli.fase, te: !!this.caza?.alumbrado, corta: !!this.heli.corta, apunta: this.apunta },
    secreta: this.deCalle && !!this.caza,
    polis: this.polis,
    radio: this.conEl.vigilada,
@@ -249,7 +261,7 @@ export class Patrulla {
  }
 
  /** No viene nadie, ni te persigue, ni se está yendo. */
- get libreDelTodo(): boolean { return this.fase === 'calma' && !this.caza && !this.coche; }
+ get libreDelTodo(): boolean { return this.fase === 'calma' && !this.caza && !this.coche && !this.heli && !this.porSalir; }
 
  /** Otro jugador se lleva al policía `poli`. `latas`: a quiénes les va a dar una. null: no se le da, porque es el último, porque no está para correr o porque le va una lata. */
  ceder(poli: number, latas: readonly (number | null)[] = []): Agente | null {
@@ -303,7 +315,7 @@ export class Patrulla {
 
  /** Un transeúnte ha llamado: la patrulla sale ya hacia `p`, donde te vio, con los pies a la altura `y`. Devuelve si va a ir. */
  llamar(p: Punto, y?: number): boolean {
-  if (this.fase !== 'calma' || this.vetado(p)) return false;
+  if (this.fase !== 'calma' || this.porSalir || this.vetado(p)) return false;
   this.llamada = { p: [p[0], p[1]], y };
   return true;
  }
@@ -327,6 +339,8 @@ export class Patrulla {
 
  /** El jugador ha muerto: lo dejan y vuelven al coche. */
  abandonar(): void {
+  this.quitarHelicoptero();
+  if (this.porSalir) { this.porSalir = null; this.calmar(); }
   if (this.fase === 'calma') return;
   const c = this.coche;
   // Si aún venían de camino, siguen de largo.
@@ -349,14 +363,118 @@ export class Patrulla {
 
  private sorteo([min, max]: [number, number]): number { return min + (max - min) * this.azar(); }
 
+ // ---------- el helicóptero ----------
+
+ /** Te vas de la calle, o se quita la escena: ni helicóptero ni escalera cortada. Si venía o te perseguía con él, lo dejan. */
+ sinHelicoptero(): void { if (this.porSalir || (this.heli && this.alerta)) this.abandonar(); else this.quitarHelicoptero(); }
+ /** De golpe, sin que se le vea irse: te han cogido o has muerto. */
+ private quitarHelicoptero(): void { this.heli = retirar(this.heli); this.salida = null; this.caza?.sinHelicoptero(); }
+ /** Sigue alejándose aunque lo demás esté parado (la vista aérea). Devuelve si sigue yéndose. */
+ alejarHelicoptero(dt: number): boolean {
+  if (this.heli?.fase === 'se-va') this.heli = pasoHelicoptero(this.heli, this.jugador, 0, dt, false).h;
+  return this.heli?.fase === 'se-va';
+ }
+ private despedirHelicoptero() {
+  this.heli = this.heli && pasoHelicoptero(this.heli, this.jugador, 0, 0, false).h;
+  this.salida = null;
+  this.caza?.sinHelicoptero();
+ }
+ /** Adónde apunta el foco: a lo último que saben de ti; de camino, por delante de él. */
+ private get apunta(): { p: Punto; y: number } | null {
+  const h = this.heli;
+  if (!h || h.fase === 'se-va' || !this.caza) return null;
+  const { p, y = alturaSuelo(this.m, p) } = this.caza.sabido, d = lejos(h.p, p), k = d > FOCO ? FOCO / d : 1;
+  if (k === 1) return { p, y };
+  const q: Punto = [h.p[0] + (p[0] - h.p[0]) * k, h.p[1] + (p[1] - h.p[1]) * k];
+  return { p: q, y: alturaPiso(this.m, q, Infinity) };
+ }
+ /** El tejado del que tiene que poder bajarse: el que pisa, o al que da su escalera. null: en la calle, o cayendo a ella. */
+ private suTejado(j: Quien): { p: Punto; y: number } | null {
+  if (j.y === undefined || !sobreLaCalle(this.m, j.p, j.y)) return null;
+  const e = enEscalera(this.m, j.p, j.y), y = alturaPiso(this.m, j.p, j.y);
+  return e ? { p: e.arriba, y: e.yArriba } : sobreLaCalle(this.m, j.p, y) ? { p: j.p, y } : null;
+ }
+ /** Otro trozo de la búsqueda de salida desde donde está. */
+ private buscarSalida(dt: number, j: Quien) {
+  const s = this.salida!;
+  if (s.hay !== null) return;
+  if (!s.g) {
+   const en = this.suTejado(j);
+   if (!en) { s.hay = false; return; }
+   s.g = pasosArriba(this.m, en.p, en.y, true);
+  }
+  s.t += dt;
+  for (let k = 0; k < TURNOS; k++) { const r = s.g.next(); if (r.done) { s.hay = r.value; return; } }
+  if (s.t >= AJUSTES.helicoptero.busca) s.hay = false;
+ }
+ /** Toca que salgan. Con calor 4 y en un tejado, primero se mira si pueden venir en helicóptero, y hasta saberlo no se anuncia nada. */
+ private queSalgan(q: NonNullable<Patrulla['porSalir']>, dt: number, j: Quien, sucesos: Suceso[]) {
+  this.porSalir = q;
+  if (this.calor === AJUSTES.calor.maximo) {
+   const en = j.caido || j.y === undefined || enEscalera(this.m, j.p, j.y) ? null : this.suTejado(j);
+   if (debeSalir(this.calor, !!en, !!en && haySalida(this.m, en.p, en.y))) this.salida = { g: null, t: 0, hay: null };
+  }
+  this.decidir(dt, j, sucesos);
+ }
+ /** Otro trozo de la búsqueda y, en cuanto se sabe, salen: en helicóptero o por la calle, con su aviso entero. */
+ private decidir(dt: number, j: Quien, sucesos: Suceso[]) {
+  if (this.salida) { this.buscarSalida(dt, j); if (this.salida.hay === null) return; }
+  const { p, y, llamada } = this.porSalir!, en = this.salida?.hay && !j.caido ? this.suTejado(j) : null;
+  this.porSalir = this.salida = null;
+  if (!this.salir(p, y)) { if (!llamada) this.calmar(); return; }
+  if (debeSalir(this.corren, !!en, true)) {
+   this.heli = llamar(this.m, en!.p, en!.y, j.subio ?? null);
+   this.bajada(en!, j);
+   this.coche = this.aPie = null;
+   this.enMotos = false;
+   this.cuenta = this.heli.cuenta;
+  }
+  sucesos.push('aviso');
+ }
+ /** Dónde bajará el suyo, junto a la escalera que toca cortar. null: no hay escalera, o ningún sitio; entonces tampoco se corta. */
+ private bajada(en: { p: Punto; y: number }, j: Quien): Punto | null {
+  const corta = cualCorta(this.m, en.p, en.y, j.subio ?? null), p = corta && dondeBaja(this.m, corta, j.p);
+  this.heli!.corta = p && corta;
+  return p;
+ }
+ /** Viene. Si al llegar ya no estás en alto, o donde estás no tienes salida, se da la vuelta y vienen por la calle, con otro aviso entero. */
+ private llegar(dt: number, j: Quien, sucesos: Suceso[]) {
+  const en = this.suTejado(j), caza = this.caza!;
+  if (en && this.heli!.cuenta <= AJUSTES.helicoptero.busca) { this.salida ??= { g: null, t: 0, hay: null }; this.buscarSalida(dt, j); }
+  if (!en || this.salida?.hay === false || (this.heli!.cuenta <= dt && !this.salida?.hay)) {
+   this.despedirHelicoptero();
+   if (this.salir(j.p, j.y, true)) sucesos.push('aviso'); else this.calmar();
+   return;
+  }
+  // Vuela a donde bajará el suyo, para que la cuerda caiga a plomo.
+  const p = this.bajada(en, j), r = pasoHelicoptero(this.heli!, p ?? en.p, en.y, dt, true), h = this.heli = r.h!;
+  this.cuenta = h.cuenta;
+  caza.foco = { p: h.p, y: h.y };
+  caza.mirar(j.p, dt, caza.alumbrar(dt, j.p, j.y, j.cuelga), j.y);
+  if (h.fase !== 'encima') return;
+  caza.descolgar(p && { e: h.corta!, p, de: h.y, poli: this.polis[0] });
+  this.salida = null;
+  this.deHeli = true;
+  this.fase = 'persecucion';
+  sucesos.push('bajan');
+ }
+ /** Encima: va hacia ti mientras alguno te vea. Si no, o mientras baja el suyo por la cuerda, se queda donde está, alumbrando el último sitio: doblar una esquina sirve. */
+ private sobrevolar(dt: number) {
+  const caza = this.caza!, { p, y } = caza.sabido, espera = caza.sinVerte > 0 || caza.agentes.some(a => a.cabo !== undefined);
+  const h = this.heli = pasoHelicoptero(this.heli!, espera ? this.heli!.p : p, y ?? 0, dt, true).h!;
+  caza.foco = { p: h.p, y: h.y };
+ }
+
  private paso(dt: number, j: Quien, sucesos: Suceso[]) {
   const c = this.coche;
+  this.alejarHelicoptero(dt);
   if (this.vigilada && (this.vigilada.cuenta -= dt) <= 1e-9) this.vigilada = null;
   if (this.fase === 'persecucion') {
+   if (this.heli?.fase === 'encima') this.sobrevolar(dt);
    const r = this.caza!.avanzar(dt, j.p, j.v, j.y, j.cuelga, j.ata);
    if (r === 'atrapado' && j.caido) { this.caza!.puestos = null; return; }
-   if (r === 'atrapado') { this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; const en = this.caza!.cogidoEn?.p ?? j.p; this.suelo = [en[0], en[1]]; sucesos.push('atrapado'); }
-   else if (r) { this.calmar(); sucesos.push('escapas'); }
+   if (r === 'atrapado') { this.quitarHelicoptero(); this.fase = 'detenido'; this.cuenta = AJUSTES.detencion; const en = this.caza!.cogidoEn?.p ?? j.p; this.suelo = [en[0], en[1]]; sucesos.push('atrapado'); }
+   else if (r) { this.despedirHelicoptero(); this.calmar(); sucesos.push('escapas'); }
    return;
   }
   if (this.fase === 'detenido') {
@@ -371,6 +489,7 @@ export class Patrulla {
    return;
   }
   if (this.fase === 'aviso') {
+   if (this.heli?.fase === 'viene') { this.llegar(dt, j, sucesos); return; }
    this.cuenta = Math.max(0, this.cuenta - dt);
    this.mover(c!, dt);
    this.buscarCamino(TURNOS);
@@ -388,7 +507,7 @@ export class Patrulla {
    return;
   }
   // Te hayan pillado o no, los policías vuelven al coche, el coche se va y hasta entonces no viene otro.
-  if (this.prestado) { this.despedir(dt, j.p); return; }
+  if (this.prestado || this.deHeli) { this.despedir(dt, j.p); return; }
   if (this.deCalle) {
    // El secreta sale de donde se haya colado, y se le pasa el golpe, antes de volver a ser uno más.
    const a = this.caza?.agentes[0] ?? null;
@@ -397,23 +516,25 @@ export class Patrulla {
   }
   if (this.caza) { if (this.caza.volver(dt)) { this.caza = null; if (c) { c.parada = null; this.darLaVuelta(c); } } }
   else if (c) { this.mover(c, dt); if (c.atras ? c.d <= 0 : c.d >= c.r.largo) { this.coche = null; this.enMotos = false; this.polis = []; } }
-  if (c || this.esperandoPrestado) return;
-  if (this.llamada) { const { p, y } = this.llamada; this.llamada = null; if (this.salir(p, y)) sucesos.push('aviso'); return; }
+  if (c || this.heli || this.esperandoPrestado) return;
+  if (this.porSalir) { this.decidir(dt, j, sucesos); return; }
+  if (this.llamada) { const { p, y } = this.llamada; this.llamada = null; this.queSalgan({ p, y, llamada: true }, dt, j, sucesos); return; }
   if (!j.creando) return;
   this.espera -= dt;
-  if (this.espera <= 0) { if (this.salir(j.p, j.y)) sucesos.push('aviso'); else this.calmar(); }
+  if (this.espera <= 0) this.queSalgan({ p: [j.p[0], j.p[1]], y: j.y, llamada: false }, dt, j, sucesos);
  }
 
- /** El prestado te ha dejado: busca por dónde irse, se va y se quita. */
+ /** El prestado, o el que bajó del helicóptero, te ha dejado: busca por dónde irse, se va y se quita. */
  private despedir(dt: number, jugador: Punto) {
-  const caza = this.caza!, q = this.seVa ??= { t: 0, g: null, alCoche: !!this.casa, anda: false, coche: null }, a = caza.agentes[0];
-  const acaba = () => { this.caza = this.seVa = null; this.prestado = false; this.polis = []; };
+  const caza = this.caza!, suCasa = this.prestado ? this.casa : null, q = this.seVa ??= { t: 0, g: null, alCoche: !!suCasa, anda: false, coche: null }, a = caza.agentes[0];
+  const acaba = () => { this.caza = this.seVa = null; this.prestado = this.deHeli = false; this.polis = []; };
+  if (!a) { acaba(); return; }
   // El coche se ha ido sin él: a otra parte, con su tiempo entero.
-  if (q.anda && q.alCoche && (!this.casa || lejos(this.casa, q.coche!) > CELDA)) Object.assign(q, { t: 0, g: null, alCoche: false, anda: false });
+  if (q.anda && q.alCoche && (!suCasa || lejos(suCasa, q.coche!) > CELDA)) Object.assign(q, { t: 0, g: null, alCoche: false, anda: false });
   if (!q.anda) {
    if (!caza.parar(dt)) return;
    q.t += dt;
-   const de = a.p, casa = this.casa, trepa = recintoEn(this.m, de) !== null, pasa = (p: Punto) => libre(this.m, p, !trepa);
+   const de = a.p, casa = suCasa, trepa = recintoEn(this.m, de) !== null, pasa = (p: Punto) => libre(this.m, p, !trepa);
    if (q.alCoche && (!casa || q.t > BUSCA_S)) { q.alCoche = false; q.g = null; }
    q.g ??= q.alCoche ? buscarAndando(this.m, de, AJUSTES.cebo.casa, p => lejos(p, casa!) < CELDA, p => Math.max(0, lejos(p, casa!) - CELDA), pasa)
     : buscarAndando(this.m, de, 3 * FUERA, p => lejos(p, jugador) >= FUERA, p => Math.max(0, FUERA - lejos(p, jugador)), pasa);
@@ -477,8 +598,8 @@ export class Patrulla {
  /** ¿Ve el coche, parado en `coche`, a quien está en p con los pies a la altura `y`? */
  private veDesde(coche: Punto, p: Punto, y?: number): boolean { return ve(this.m, coche, p, y === undefined ? y : alturaSuelo(this.m, coche), y, this.conEl.vista); }
 
- /** Sale de modo que, al acabar la cuenta, esté parado cerca de `p`, donde los pies están a la altura `y`. Si la ruta se queda corta, espera en el extremo. false si no puede llegar. */
- private salir(p: Punto, y?: number): boolean {
+ /** Sale de modo que, al acabar la cuenta, esté parado cerca de `p`, donde los pies están a la altura `y`. Si la ruta se queda corta, espera en el extremo. false si no puede llegar. `otra`: la misma salida, que ya no viene en helicóptero. */
+ private salir(p: Punto, y?: number, otra = false): boolean {
   // A quien está en un tejado se llega por el pie de su escalera.
   const esc = y !== undefined && sobreLaCalle(this.m, p, y) ? escalerasA(this.m, p, y)[0] : undefined, sitio = esc?.pie ?? p, ySitio = esc?.yPie ?? y;
   const ruta = this.rutaDe(sitio);
@@ -492,7 +613,7 @@ export class Patrulla {
   this.enMotos = this.enBici || (this.conMotos > 0 && this.azar() < this.conMotos);
   this.polis = [this.numero(), this.numero()];
   this.fase = 'aviso';
-  this.corren = this.calor;
+  if (!otra) this.corren = this.calor;
   this.cuenta = AJUSTES.aviso;
   this.bloqueado = 0;
   this.caza = new Persecucion(this.m, p, undefined, undefined, y);

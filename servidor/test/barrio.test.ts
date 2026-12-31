@@ -1498,7 +1498,7 @@ test('el tamaño de pósters y pegatinas llega a los demás, y sigue ahí con el
 
 test('con cuentas: se entra con el token y no con la clave, y el autor es la cuenta', async () => {
  const m = new Mundo('abc');
- const quien: Record<string, Entrada> = { ana: { si: true, autor: 'u:ana', aspecto: '120', crew: '' }, berta: { si: true, autor: 'u:berta', aspecto: '', crew: '' }, fuera: { si: false, motivo: 'invitado' } };
+ const quien: Record<string, Entrada> = { ana: { si: true, autor: 'u:ana', apodo: 'ana', aspecto: '120', crew: '' }, berta: { si: true, autor: 'u:berta', apodo: 'berta', aspecto: '', crew: '' }, fuera: { si: false, motivo: 'invitado' } };
  const pedidos: string[] = [];
  m.barrio = new Barrio(m.base, ZONA, { clave: 'abc', ahora: () => m.ahora, conexiones: () => m.conexiones,
   cuentas: async token => { pedidos.push(token); if (token === 'caida') throw new Error('sin red'); return quien[token] ?? { si: false, motivo: 'cuenta' }; } });
@@ -1536,10 +1536,10 @@ test('con cuentas: se entra con el token y no con la clave, y el autor es la cue
  assert.equal(ana.cuadro(A).posters.length, 0);
 });
 
-test('con cuentas: los demás reciben el recorrido con lo que lleva puesto', async () => {
+test('con cuentas: los demás reciben el recorrido con su nombre y lo que lleva puesto', async () => {
  const m = new Mundo();
  m.barrio = new Barrio(m.base, ZONA, { clave: null, ahora: () => m.ahora, conexiones: () => m.conexiones,
-  cuentas: async token => ({ si: true, autor: 'u:' + token, aspecto: token === 'ana' ? '120' : '', crew: '' }) });
+  cuentas: async token => ({ si: true, autor: 'u:' + token, apodo: token, aspecto: token === 'ana' ? '120' : '', crew: '' }) });
  const entra = async (token: string) => {
   const c = m.cliente();
   m.conexiones.push(c);
@@ -1549,13 +1549,14 @@ test('con cuentas: los demás reciben el recorrido con lo que lleva puesto', asy
  };
  const ana = await entra('ana'), berta = await entra('berta');
  const tramo = por(20);
- await ana.manda({ t: 'ruta', tramo, aspecto: '555' } as DelNavegador); // lo que diga el navegador no cuenta
+ await ana.manda({ t: 'ruta', tramo, aspecto: '555', apodo: 'otra' } as DelNavegador); // lo que diga el navegador no cuenta
  await berta.manda({ t: 'ruta', tramo });
  const deAna = berta.mensajes.filter(x => x.t === 'ruta'), deBerta = ana.mensajes.filter(x => x.t === 'ruta');
- assert.ok(deAna.length > 0 && deAna.every(x => x.aspecto === '120'));
- assert.ok(deBerta.length > 0 && deBerta.every(x => !('aspecto' in x)));
+ assert.ok(deAna.length > 0 && deAna.every(x => x.aspecto === '120' && x.apodo === 'ana'));
+ assert.ok(deBerta.length > 0 && deBerta.every(x => !('aspecto' in x) && x.apodo === 'berta'));
  // tras dormirse el objeto sigue llevándolo: va en la ficha
  m.despertar();
  await ana.manda({ t: 'ruta', tramo });
- assert.equal(berta.mensajes.filter(x => x.t === 'ruta').at(-1)?.aspecto, '120');
+ const ultima = berta.mensajes.filter(x => x.t === 'ruta').at(-1);
+ assert.deepEqual([ultima?.aspecto, ultima?.apodo], ['120', 'ana']);
 });

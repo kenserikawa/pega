@@ -142,7 +142,7 @@ function escena(nivel: number) {
   llevas: { valvulas: 0, botes: 0, aparato: null },
   zona: Z, mundoHecho: M, patrulla: x, calor: { version: 1, nivel, frio: 30 }, conMotos: null, calleActual: { p: PARED, rumbo: 0, cabeceo: 0 }, jugador: crearJugador(M, PARED, 0), cuerda: null, creacion: null, abajo: false, bici: null,
   latas: 3, castigado: false, ayuda: { rellena: true }, coche: null, motos: [], policias: [], secreta: null, vigilantes: [], porteros: [], guardia: null, caida: 0, alCalor: (c: { nivel: number }) => niveles.push(c.nivel),
-  abrirsePaso: nada, llevarASede: (...q: unknown[]) => sede.push(q[3]),
+  abrirsePaso: nada, llevarASede: (...q: unknown[]) => sede.push(q[4]),
  });
  return { e, x, niveles, sede, pasa: (...s: Suceso[]) => { cola.push(s); e.avanzarPatrulla(DT); } };
 }
@@ -208,4 +208,37 @@ test('si en la primera estabas en alto, la segunda corre con calor 2', () => {
  a.hasta(() => a.x.estado.fase === 'calma', [-251.8, -326.5]);
  a.hasta(() => a.x.estado.fase === 'persecucion');
  assert.equal(a.x.nivel, 2);
+});
+
+test('escena: recuerda la escalera por la que subiste mientras sigas en alto, y se la dice a la patrulla', () => {
+ const { e, x } = escena(4), esc = { arriba: [0, 0], yArriba: 40 }, dichas: unknown[] = [], antes = x.avanzar;
+ x.avanzar = ((dt: number, j: { p: Punto; subio?: unknown }) => { dichas.push(j.subio); return antes.call(x, dt, j as never); }) as typeof x.avanzar;
+ const suelo = e.jugador.y;
+ e.subio = esc; e.jugador = { ...e.jugador, y: suelo + 12 };
+ e.avanzarPatrulla(DT);
+ e.jugador = { ...e.jugador, y: suelo };
+ e.avanzarPatrulla(DT);
+ assert.deepEqual([dichas[0] === esc, dichas[1]], [true, null]);
+});
+
+test('escena: dibuja el helicóptero que haya; en la vista aérea se acaba yendo y no pide más fotogramas', () => {
+ const { e, x } = escena(4), puesto: unknown[] = [];
+ const h = { p: [0, 0] as Punto, y: 40, fase: 'se-va' as const, cuenta: 1, corta: null };
+ (globalThis as { matchMedia?: unknown }).matchMedia ??= () => ({ matches: false });
+ e.helicoptero = { grupo: { visible: true }, poner(q: unknown) { this.grupo.visible = !!q; puesto.push(q); } };
+ e.alejando = null;
+ Object.assign(x, { heli: h });
+ assert.equal(e.avanzarPatrulla(DT), true, 'mientras se le ve, otro fotograma');
+ let n = 0;
+ for (let t = 0; e.alejarHelicoptero(t) && n < 100; t += 50) n++;
+ assert.ok(n > 10 && n < 30, `${n}`);
+ assert.deepEqual([puesto.at(-1), e.helicoptero.grupo.visible, e.alejarHelicoptero(9e3)], [null, false, false]);
+});
+
+test('escena: mientras se mira si vienen en helicóptero, sin nada a la vista, sigue pidiendo fotogramas', () => {
+ const { e, x } = escena(4);
+ e.creacion = null;
+ assert.equal(e.avanzarPatrulla(DT), false);
+ Object.assign(x, { porSalir: { p: PARED, llamada: true } });
+ assert.equal(e.avanzarPatrulla(DT), true);
 });

@@ -10,6 +10,8 @@ export const AJUSTES = {
   * semáforos, gente y sonido parados); como con el mapa, en una partida con más gente no debe pararlo.
   */
  menu: { cruce: 1071, paraElTiempo: true },
+ /** El panel de la obra y los ajustes: lo que tarda en abrirse o cerrarse y en pasar de página (ms); y si desde la pausa se puede volver al mapa. */
+ libro: { abre: 350, pasa: 250, mapaDesdeLaPausa: true },
  /**
   * La obra: el objetivo en local. Una pieza en cada calle de una lista, en orden; la primera obra tiene `primera` calles y las siguientes, `calles`.
   * Una pieza cuenta si lleva `metros` de trazo como poco y su pared está a `cerca` m o menos del borde de la calle que toca.
@@ -21,8 +23,8 @@ export const AJUSTES = {
   * Una hoja vale con `metros` de trazo, si ocupa `ocupa` de los cuadraditos y no pasa de `trazos` ni de `bytes`.
   */
  boceto: { celda: 30, columnas: 67, filas: 50, margen: 2, perdon: 0.1, resta: 0.5, termina: 0.8, metros: 4, ocupa: 0.05, trazos: 120, bytes: 24_576 },
- /** El cuaderno: cuántas hojas (la primera, reservada para la pieza de la crew) y si para el tiempo mientras se dibuja (solo en local). */
- cuaderno: { hojas: 4, paraElTiempo: true },
+ /** El cuaderno: cuántas hojas (la primera, reservada para la pieza de la crew), lo que tarda en pasarse una (s) y si para el tiempo mientras se dibuja (solo en local). */
+ cuaderno: { hojas: 4, pasa: 0.6, paraElTiempo: true },
  /** Las piezas a medias: a los `caduca` segundos de juego sin tocarlas las limpian (algo más del doble de cruzar el barrio en bici); en los últimos `avisa` parpadean. `tope`: a la vez. `seVe`: a cuántos metros se ve su boceto. */
  pendientes: { caduca: 600, avisa: 120, tope: 20, seVe: 12 },
  /** Lo que se pinta en una pared: `ancho` × `alto` como poco y, donde la pared da para más, hasta `anchoMax` × `altoMax`; `abajo`, del suelo a su borde inferior. */
@@ -128,7 +130,7 @@ export const AJUSTES = {
   */
  efectos: {
   volumen: { 'cuerpo-a': 1, 'cuerpo-b': 1, seco: 0.5, 'esquinazo-a': 0.6, 'esquinazo-b': 0.6, ohno: 0.65, llamada: 0.28, sirena: 0.4, 'porra-a': 0.6, 'porra-b': 0.6, secreta: 0.42, privado: 0.55 },
-  minimo: 0.5, roce: 0.3, choca: 2, mitad: 30, lejos: 0.3, vuelta: 4.001, conCalor: [1, 1, 1.6, 2, 2.5], radio: { desde: 2, cada: [5, 9] as [number, number], mitad: 18, minimo: 0.12 }, aVeces: 0.5, cadaLlamada: 90, cadaPrivado: 20,
+  minimo: 0.5, roce: 0.3, choca: 2, mitad: 30, lejos: 0.3, vuelta: 4.001, conCalor: [1, 1, 1.6, 2, 2.5], radio: { desde: 2, cada: [5, 9] as [number, number], mitad: 18, minimo: 0.12 }, rotor: { mitad: 32, volumen: 0.9, hz: 420, palas: 13 }, aVeces: 0.5, cadaLlamada: 90, cadaPrivado: 20,
  },
  /**
   * Las latas que se tiran a la gente y a los policías que te persiguen a pie: llevas `lleva` por persecución, más las que cojas por la calle, hasta las que `caben` en la mochila; llegan a `alcance` metros a `velocidad` m/s,
@@ -201,8 +203,10 @@ export const AJUSTES = {
    * para que el suelo a `suelo` metros de la pared salga en la mitad de abajo de la pantalla (0, el centro; 1, el borde): a `bajo` desde la acera, y `sube` más arriba por metro de altura, hasta `alto`.
    */
   colgado: { lejos: 1.2, porMetro: 0.25, tope: 3, suelo: 1, bajo: 0.9, sube: 0.025, alto: 0.5, cabeceo: 62 },
-  /** Las rayas de los niveles, junto a la cuerda: a cuánto de ella empiezan, lo que miden, lo que sale la del nivel en que se está más que las otras y su borde oscuro. En metros. */
-  marcas: { aparte: 0.5, largo: 0.55, grueso: 0.09, fondo: 0.09, mas: 0.25, borde: 0.035 },
+  /** Las rayas de los niveles, junto a la cuerda: a cuánto de ella empiezan, lo que miden, lo que sale la del nivel en que se está más que las otras, su borde oscuro y lo que se separa del suelo la de abajo. En metros. */
+  marcas: { aparte: 0.5, largo: 0.55, grueso: 0.09, fondo: 0.09, mas: 0.25, borde: 0.035, pie: 0.25 },
+  /** Al pintar colgado, lo que se ve de la cuerda donde tapa la zona (tanto por uno): lo justo para verla llegar a la mano, con la pintura debajo. Lo demás se aclara hasta `despeje.queda`. */
+  caboAlPintar: 0.4,
   rellano: { fondo: 1, ancho: 2.5, canto: 0.14, libre: 2.2, minimo: 2.6 },
   cojea: 1.6, cojera: 10, busca: 2,
   escaleras: [
@@ -236,6 +240,11 @@ export const AJUSTES = {
   ],
  },
  /**
+  * El helicóptero del calor 4, en metros: sale a `lejos` y llega en `aviso` segundos, a `alto` sobre tus pies; encima, va a `sigue` m/s hacia lo último que saben de ti y te alumbra hasta a `vista`. Al acabar la persecución se aleja igual que llegó.
+  * Su policía baja por la cuerda a `baja` m/s (despacio: tiene que darte tiempo a bajar en rapel del tejado más alto), a `aparte` de ti como poco y a `cerca` de la escalera como mucho. `busca`: los segundos que hay, antes de anunciar nada, para confirmar que tienes salida; si no, vienen por la calle.
+  */
+ helicoptero: { lejos: 150, alto: 18, sigue: 4, vista: 60, baja: 1.5, aparte: 2, cerca: 8, busca: 1 },
+ /**
   * El extintor de pintura (extintor.ts). Montarle la válvula son `montaje` segundos quieto y `recarga`, cargarle un bote, que da `bote` metros de trazo; en él caben `botes`. La válvula y el bote ocupan en la mochila sus `espacios` (el extintor, ninguno: va colgado).
   * El chorro llega a `alcance` metros de alto; la pieza, de `altoMin` a `altoMax` de alto y hasta `anchoMax` de ancho, con un chorro de `grosor` mm, y el trazo se corta cada `trozo` metros. Llevándolo se anda a `paso` veces el paso; el que se deja en el suelo se vuelve a coger solo tras alejarse `rearmar` metros.
   * La cámara encuadra `encuadre` y sube o baja a `sube` m/s, también sola al pintar a menos de `borde` de la pantalla de su filo; `pixeles`, el tope de cada hoja. Con `terminada` metros de trazo la pieza se da por terminada; los testigos te ven a `ve` veces la distancia.
@@ -266,6 +275,10 @@ export const AJUSTES = {
   * `lata`: entre cuántos metros queda la que te espera al salir de comisaría. El `rotulo`, en metros, con el centro a `y`.
   */
  sedes: { lejos: 60, latas: { comisaria: 0, hospital: 1 }, cojera: 10, lata: [3, 8] as [number, number], rotulo: { ancho: 2.4, alto: 0.5, y: 3.2 } },
+ /** El calabozo (calabozo.ts): con cuántas `detenciones` en el día, que es el de Madrid, no se vuelve a la calle hasta medianoche. */
+ calabozo: { detenciones: 3 },
+ /** La ficha que se comparte (expediente.ts). `multa`: en euros, siempre la misma. */
+ expediente: { multa: 600 },
  maxTrazos: 300,
  /**
   * La vida de la calle (árboles y mobiliario): los árboles se dibujan hasta `vista` metros de donde se hizo; hasta `sombra`, con todo su detalle,

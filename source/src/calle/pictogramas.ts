@@ -71,11 +71,14 @@ const DIBUJOS: Record<TipoLocal, (g: Lapiz) => void> = {
  peluqueria(g) { g.moveTo(27, 44); g.arc(22, 44, 5, 0, 2 * Math.PI); g.moveTo(47, 44); g.arc(42, 44, 5, 0, 2 * Math.PI); g.moveTo(25, 40); g.lineTo(42, 13); g.moveTo(39, 40); g.lineTo(22, 13); },
 };
 
-/** La textura entera, recién dibujada. Solo en el navegador. */
-export function dibujarPictogramas(): HTMLCanvasElement {
+/**
+ * La textura entera, recién dibujada, en píxeles. Solo en el navegador. No se da el lienzo: la textura se sube a la tarjeta más tarde
+ * y en el móvil puede haberse vaciado para entonces; como multiplica el color de árboles y muebles, saldrían todos negros.
+ */
+export function dibujarPictogramas(): ImageData {
  const { columnas, filas, celda: lado } = ATLAS_PICTOS, lienzo = document.createElement('canvas');
  lienzo.width = columnas * lado; lienzo.height = filas * lado;
- const g = lienzo.getContext('2d')!;
+ const g = lienzo.getContext('2d', { willReadFrequently: true })!; // en memoria, no en la tarjeta
  g.fillStyle = BLANCO;
  g.fillRect(0, 0, lienzo.width, lienzo.height);
  g.strokeStyle = TINTA; g.lineCap = 'round'; g.lineJoin = 'round';
@@ -95,5 +98,5 @@ export function dibujarPictogramas(): HTMLCanvasElement {
  const x0 = (RAYAS % columnas) * lado, y0 = Math.floor(RAYAS / columnas) * lado, raya = lado / N_RAYAS;
  g.fillStyle = CANTO;
  for (let i = 1; i < N_RAYAS; i += 2) g.fillRect(x0 + i * raya, y0 + MARGEN_RAYAS, raya, lado - 2 * MARGEN_RAYAS);
- return lienzo;
+ return g.getImageData(0, 0, lienzo.width, lienzo.height);
 }

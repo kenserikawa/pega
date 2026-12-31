@@ -7,6 +7,7 @@ import { type Bici, type Clase, esPatinete, medidasDe } from './bici.ts';
 import { Puesto } from './atuendo.ts';
 import { COMPLEMENTOS, figurasDe } from './figuras.ts';
 import type { Muneco } from './muneco.ts';
+import type { Nombre } from './nombres.ts';
 import { CANTO, TINTA } from './paleta.ts';
 import { Animador, mezclarPoses, poseBici, poseColgado, poseEscalera, poseEscalones, posePatinete, poseTrepar } from './poses.ts';
 import type { Visto } from './red/reproductor.ts';
@@ -16,6 +17,7 @@ const { lejos: LEJOS, maximo: MAXIMO } = AJUSTES.ajenos;
 const MOCHILA = COMPLEMENTOS.findIndex(c => c.nombre === 'mochila');
 const TREPAR_S = 1.6, PEDALADA_M = 6;        // lo que se tarda en saltar una reja, y los metros de cada vuelta de pedales
 const EN_ZIGZAG = 0.8;                       // m/s por el suelo desde los que quien sube va por unos peldaños, y no por una vertical
+const CORONILLA = 0.29, SOBRE = 0.08, SIGUE = 8; // m del hueso de la cabeza a lo más alto, y de ahí al nombre; y lo deprisa que la sigue (1/s)
 const BRAZO = { delante: 0.5, alto: 1.35 };  // m: por donde anda la mano de quien pinta o pega
 
 /** A quién se dibuja: los más cercanos, de cerca a lejos. */
@@ -37,6 +39,11 @@ class Ajeno {
  private fundido: THREE.MeshToonMaterial | null = null;
  private vestido = true;
  private antes: Visto | null = null;
+ /** Del hueso de la cabeza a lo más alto, con lo que lleve encima (m). */
+ private copa = CORONILLA;
+ /** De los pies al nombre (m): sigue a la cabeza sin botar con cada paso. null: aún no se sabe. */
+ private alto: number | null = null;
+ private opaco = 1;
  /** Segundos con el gesto de ahora. */
  private t = 0;
  private pedal = 0;
@@ -67,12 +74,16 @@ class Ajeno {
   this.animador = new Animador();
   this.antes = null;
   this.t = this.pedal = 0;
-  this.balanceo = null;
+  this.balanceo = this.alto = null;
  }
 
  poner(v: Visto, dt: number): void {
   const { antes, muneco } = this, clase = claseDe(v), bici = clase !== null;
-  if (this.puesto.poner(v.aspecto ?? '')) this.vestido = true; // lo nuevo sale en la capa de siempre
+  if (this.puesto.poner(v.aspecto ?? '')) {
+   this.vestido = true; // lo nuevo sale en la capa de siempre
+   this.copa = CORONILLA;
+   for (const m of this.puesto.mallas) if (m.parent === muneco.hueso('cabeza')) { m.geometry.computeBoundingBox(); this.copa = Math.max(this.copa, m.geometry.boundingBox!.max.y); }
+  }
   this.t = antes?.gesto === v.gesto ? this.t + dt : 0;
   const vy = antes && dt > 0 ? (v.y - antes.y) / dt : 0;
   this.antes = v;
@@ -83,10 +94,24 @@ class Ajeno {
   muneco.poner(clase ? (esPatinete(clase) ? posePatinete(giro) : poseBici(this.pedal, 0, giro)) : v.gesto === 'trepa' ? poseTrepar(pose, Math.min(1, this.t / TREPAR_S)) : v.gesto === 'escalera' ? mezclarPoses(poseEscalera(pose, v.y, Math.min(1, this.t / 0.3)), poseEscalones(pose, v.y, Math.min(1, this.t / 0.3)), Math.min(1, v.velocidad / EN_ZIGZAG)) : v.gesto === 'colgado' ? poseColgado(pose, v.y, Math.min(1, this.t / 0.3)) : pose);
   muneco.colocar([v.x, v.y, v.z], v.rumbo, v.gesto === 'suelo' ? 1 : 0);
   if (this.balanceo) muneco.grupo.rotation.x = this.balanceo.ladeo;
+  this.seguirCabeza(v, dt);
   this.spray.visible = v.gesto === 'pinta';
   if (v.gesto !== 'pinta' && v.gesto !== 'pega') return;
   const s = Math.sin(v.rumbo), c = Math.cos(v.rumbo), lado = 0.28 * Math.sin(this.t * 2.3), alto = BRAZO.alto + 0.18 * Math.sin(this.t * 1.7);
   muneco.alcanzar([v.x + s * BRAZO.delante - c * lado, v.y + alto, v.z + c * BRAZO.delante + s * lado], Math.min(1, this.t / 0.3), v.rumbo);
+ }
+
+ private seguirCabeza(v: Visto, dt: number): void {
+  const cabeza = this.muneco.hueso('cabeza');
+  cabeza.updateWorldMatrix(true, false);
+  const meta = cabeza.matrixWorld.elements[13] - v.y + this.copa + SOBRE;
+  this.alto = this.alto === null ? meta : this.alto + (meta - this.alto) * Math.min(1, SIGUE * dt);
+ }
+
+ /** Su nombre y dónde va; null si no se le ve o no se sabe. */
+ get nombre(): Nombre | null {
+  const v = this.antes;
+  return v?.apodo && this.alto !== null && this.muneco.grupo.visible && this.opaco > 0 ? { quien: v.quien, apodo: v.apodo, p: [v.x, v.y + this.alto, v.z], opaco: this.opaco } : null;
  }
 
  /** La que lleva, para dibujarla con las demás bicis. */
@@ -97,6 +122,7 @@ class Ajeno {
 
  /** Pegado a la cámara se desvanece, con lo que lleva. Entero, lleva el material de todos. */
  opacidad(o: number): void {
+  this.opaco = o;
   if (o < 1) this.fundido ??= this.material.clone();
   this.muneco.vestir(o < 1 ? this.fundido! : this.material);
   this.muneco.opacidad(o);
@@ -157,6 +183,7 @@ export class Ajenos {
 
  get munecos(): Muneco[] { return [...this.puestos.values()].map(x => x.muneco); }
  get bicis(): Bici[] { return [...this.puestos.values()].flatMap(x => x.bici ?? []); }
+ get nombres(): Nombre[] { return [...this.puestos.values()].flatMap(x => x.nombre ?? []); }
  esconder(): void { for (const x of this.munecos) x.grupo.visible = false; }
  dispose(): void { for (const x of [...this.puestos.values(), ...this.libres]) x.dispose(); this.material.dispose(); }
 }

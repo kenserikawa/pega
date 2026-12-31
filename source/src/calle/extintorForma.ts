@@ -1,7 +1,7 @@
 // La forma de la válvula, el bote de pintura y el extintor: de pie, con el culo en el origen. Por la calle, en amarillo y negro, como todo lo que se coge.
 import * as THREE from 'three';
 import { unirColor } from './figuras.ts';
-import { AMARILLO, NEGRO, ROJO_EXTINTOR } from './paleta.ts';
+import { AMARILLO, NEGRO, ROJO } from './paleta.ts';
 
 /** Un cilindro (o tronco de cono, hasta `r2`) desde la altura `y`. */
 const cil = (r: number, h: number, y: number, r2 = r, lados = 12) => new THREE.CylinderGeometry(r2, r, h, lados).translate(0, y + h / 2, 0);
@@ -21,7 +21,7 @@ export function formaBote(): THREE.BufferGeometry {
 export const MANETA = 0.48;
 /** El extintor: r 7 cm y medio metro, con la maneta arriba y la manguera por un lado. `calle`: el que está por el suelo; si no, el tuyo, rojo. */
 export function formaExtintor(calle: boolean): THREE.BufferGeometry {
- const cuerpo = calle ? AMARILLO : ROJO_EXTINTOR;
+ const cuerpo = calle ? AMARILLO : ROJO;
  return unirColor([
   [cil(0.07, 0.39, 0), cuerpo], [cil(0.07, 0.045, 0.39, 0.025), cuerpo],
   [cil(0.022, 0.035, 0.435), NEGRO],

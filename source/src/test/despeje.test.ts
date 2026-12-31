@@ -65,6 +65,23 @@ test('despejable: el corte entra en el sombreador de cada material, sin tocar lo
  for (const k of ['edificio', 'suelo', 'calzada', 'peatonal', 'privado', 'cebra', 'muneco'] as const) assert.equal(m[k].onBeforeCompile, nada, k);
 });
 
+test('despejable: cada material se aclara hasta lo suyo, con el mismo programa que los demás', () => {
+ const sombreador = (m: THREE.Material, de: { vertexShader: string; fragmentShader: string } = THREE.ShaderLib.basic) => { const s = { vertexShader: de.vertexShader, fragmentShader: de.fragmentShader, uniforms: {} as Record<string, THREE.IUniform> }; m.onBeforeCompile(s as never, null as never); return s; };
+ const poste = despejable(new THREE.MeshBasicMaterial()), cabo = despejable(new THREE.MeshBasicMaterial(), 0.4), a = sombreador(poste), b = sombreador(cabo);
+ assert.deepEqual([a.uniforms.corteQueda.value, b.uniforms.corteQueda.value], [D.queda, 0.4]);
+ // Three.js elige programa por el texto del sombreador y por esta clave: con una distinta habría que compilar otro.
+ assert.deepEqual([b.vertexShader, b.fragmentShader, cabo.customProgramCacheKey()], [a.vertexShader, a.fragmentShader, poste.customProgramCacheKey()]);
+ assert.match(a.fragmentShader, /uniform float [^;]*corteQueda/);
+ assert.match(a.fragmentShader, /corteFuerza \* \( 1\. - corteQueda \)/);
+ // Lo demás del corte es de todos: se mueve de una vez.
+ for (const k of ['corteFuerza', 'corteCentro', 'corteNormal', 'corteMedio']) assert.equal(a.uniforms[k], b.uniforms[k], k);
+ // Y la misma cuenta, aquí.
+ assert.equal(despejeEn([0, 1.25, 2], CAMARA, C, 1, 0.4), 0.4);
+ assert.ok(Math.abs(despejeEn([0, 1.25, 2], CAMARA, C, 0.5, 0.4) - 0.7) < 1e-9);
+ assert.equal(despejeEn([0, 3, 2], CAMARA, C, 1, 0.4), 1);
+ poste.dispose(); cabo.dispose();
+});
+
 test('despejar: solo mientras se pinta se dibujan como transparentes, sin recompilar; los que se tiran se olvidan', () => {
  const a = despejable(new THREE.MeshToonMaterial()), v = a.version;
  // Lo que mira Three.js para elegir programa (WebGLPrograms, «opaque»): no puede cambiar al pintar.

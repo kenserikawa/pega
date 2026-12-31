@@ -9,7 +9,7 @@ import { formaBote, formaExtintor, formaValvula } from '../calle/extintorForma.t
 import { alLlegar, DibujoLatas, LatasCalle } from '../calle/latasCalle.ts';
 import { crearMundo, libre, puntoDeAcera, recintoEn } from '../calle/mundo.ts';
 import { MUROS } from '../calle/soportes.ts';
-import { AMARILLO, NEGRO, ROJO_EXTINTOR } from '../calle/paleta.ts';
+import { AMARILLO, NEGRO, ROJO } from '../calle/paleta.ts';
 import { RECINTOS, VALLAS } from '../calle/recintosMalasana.ts';
 import { distanciaASegmento } from '../../datos/lib/plano.ts';
 import { zonaReal } from './zonaReal.ts';
@@ -145,5 +145,5 @@ test('formas: su tamaño, con el culo en el origen, pocos polígonos y sus color
  assert.ok(Math.abs(medidas(bote).caja.max.x - 0.045) < 1e-3);
  assert.ok(Math.abs(medidas(calle).caja.max.z - 0.07) < 1e-3);
  for (const g of [valvula, bote, calle]) assert.deepEqual(colores(g), [NEGRO, AMARILLO].sort());
- assert.deepEqual(colores(mano), [NEGRO, ROJO_EXTINTOR].sort());
+ assert.deepEqual(colores(mano), [NEGRO, ROJO].sort());
 });

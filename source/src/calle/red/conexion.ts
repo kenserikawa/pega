@@ -1,11 +1,11 @@
 // La conexión con el servidor: se abre, se presenta y, si se corta, vuelve a intentarlo cada vez más tarde. No sabe de marcas.
 import { type DelNavegador, type DelServidor, leerDelServidor } from '../../comun/protocolo.ts';
 
-/** `rechazada`: por la clave. `vieja`: la página habla otra versión que el servidor. `sin-cuenta`: la sesión no vale. `no-invitada`: la cuenta aún no puede entrar. `sin-crew`: no ha elegido, o la suya ya no está. */
-export type EstadoRed = 'apagada' | 'conectando' | 'conectada' | 'sin-conexion' | 'rechazada' | 'vieja' | 'sin-cuenta' | 'no-invitada' | 'sin-crew';
+/** `rechazada`: por la clave. `vieja`: la página habla otra versión que el servidor. `sin-cuenta`: la sesión no vale. `no-invitada`: la cuenta aún no puede entrar. `sin-crew`: no ha elegido, o la suya ya no está. `en-calabozo`: hoy ya no puede (calabozo.ts). */
+export type EstadoRed = 'apagada' | 'conectando' | 'conectada' | 'sin-conexion' | 'rechazada' | 'vieja' | 'sin-cuenta' | 'no-invitada' | 'sin-crew' | 'en-calabozo';
 /** Con los que ya no se reintenta: hasta recargar, o hasta entrar con otra cuenta, no va a cambiar. */
-const FINALES: EstadoRed[] = ['rechazada', 'vieja', 'sin-cuenta', 'no-invitada', 'sin-crew'];
-const POR_MOTIVO: Partial<Record<string, EstadoRed>> = { clave: 'rechazada', version: 'vieja', cuenta: 'sin-cuenta', invitado: 'no-invitada', crew: 'sin-crew' };
+const FINALES: EstadoRed[] = ['rechazada', 'vieja', 'sin-cuenta', 'no-invitada', 'sin-crew', 'en-calabozo'];
+const POR_MOTIVO: Partial<Record<string, EstadoRed>> = { clave: 'rechazada', version: 'vieja', cuenta: 'sin-cuenta', invitado: 'no-invitada', crew: 'sin-crew', calabozo: 'en-calabozo' };
 export interface Reloj { ahora(): number; poner(f: () => void, ms: number): unknown; quitar(id: unknown): void }
 export const RELOJ: Reloj = { ahora: () => Date.now(), poner: (f, ms) => setTimeout(f, ms), quitar: id => clearTimeout(id as number) };
 
@@ -52,9 +52,9 @@ export class Conexion {
   if (this.estado === 'apagada') this.abrirCuandoToque();
  }
 
- /** Lo rechazado se queda rechazado: hasta recargar no va a cambiar. */
+ /** Lo rechazado se queda rechazado: hasta recargar no va a cambiar. Del calabozo, en cambio, se sale a medianoche. */
  apagar(): void {
-  if (FINALES.includes(this.estado)) return;
+  if (FINALES.includes(this.estado) && this.estado !== 'en-calabozo') return;
   this.soltar();
   this.cambiar('apagada');
  }

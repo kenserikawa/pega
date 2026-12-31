@@ -8,8 +8,8 @@ import { avance, pasoTrepar, suave, type Trepada, vallaDelante } from './trepar.
 import { bordeDelante, darMediaVuelta, enEscalera, type Escalada, type Escalera, escalerasA, pasoBorde, pasoSubida, posturaSubida, type Subida } from './vertical.ts';
 
 /** `porra`: de 0 (abajo) a 1 (en alto, a punto de alcanzarte). `golpe`: de 0 (en alto) a 1 (abajo del todo). */
-/** `poli`: su número al azar, que lo distingue también en los demás navegadores; el vigilante no lleva. `aturdido`: segundos que le quedan sin poder correr ni ver, tras darle una lata. `tirado`: está en el suelo, inconsciente, mientras le dure `aturdido`; `empujon`, la velocidad del golpe, y `levanta`, de 0 a 1, lo que lleva de ponerse en pie. `trepa`: de 0 a 1, lo que lleva de pasar una reja; sin él, no está en ninguna. `moto`: la suya, dónde está y si va en ella. `sube`: la escalera de incendios en la que está; mientras tanto, ni ve ni coge. */
-export type Agente = Jugador & { porra: number; golpe: number; poli?: number; aturdido?: number; tirado?: boolean; empujon?: Punto; levanta?: number; trepa?: number; moto?: { p: Punto; rumbo: number; montada: boolean }; sube?: Subida };
+/** `poli`: su número al azar, que lo distingue también en los demás navegadores; el vigilante no lleva. `aturdido`: segundos que le quedan sin poder correr ni ver, tras darle una lata. `tirado`: está en el suelo, inconsciente, mientras le dure `aturdido`; `empujon`, la velocidad del golpe, y `levanta`, de 0 a 1, lo que lleva de ponerse en pie. `trepa`: de 0 a 1, lo que lleva de pasar una reja; sin él, no está en ninguna. `moto`: la suya, dónde está y si va en ella. `sube`: la escalera de incendios en la que está; mientras tanto, ni ve ni coge. `cabo`: baja del helicóptero por una cuerda hasta esa altura; tampoco. */
+export type Agente = Jugador & { porra: number; golpe: number; poli?: number; aturdido?: number; tirado?: boolean; empujon?: Punto; levanta?: number; trepa?: number; moto?: { p: Punto; rumbo: number; montada: boolean }; sube?: Subida; cabo?: number };
 const GOLPE_S = 0.75;      // un porrazo de cada uno; van alternos
 const AL_LADO = 0.8;       // m de quien está en el suelo
 
@@ -75,6 +75,11 @@ export class Persecucion {
  private baja = false;
  /** Ha estado en lo alto y aún no ha pisado la calle. */
  private deAlto = false;
+ /** Desde dónde alumbra el helicóptero, si lo hay: a quien alcanza su foco lo ven todos. */
+ foco: { p: Punto; y: number } | null = null;
+ /** Si el foco te da, y lo que falta para volver a mirarlo. */
+ alumbrado = false;
+ private miraFoco = 0;
 
  /** `ritmo`: cómo corren y cuándo se rinden. `trepan`: si pasan al otro lado de las rejas. `y`: la altura de los pies de quien pintaba. */
  constructor(m: Mundo, pintaba: Punto, ritmo: typeof AJUSTES.policia = AJUSTES.policia, trepan = true, y?: number) { this.m = m; this.ritmo = ritmo; this.seRinden = ritmo.sinVerte; this.trepan = trepan; this.pintaba = [pintaba[0], pintaba[1]]; this.yPintaba = y; this.rastro = [this.pintaba]; this.alturas = [y]; }
@@ -84,6 +89,17 @@ export class Persecucion {
  get enAlto(): boolean { return this.dos.some(x => x.por); }
  /** Segundos seguidos sin que te vea ninguno. */
  get sinVerte(): number { return this.yendo ? 0 : this.oculto - this.descuento; }
+ /** Lo último que saben de dónde estás. */
+ get sabido(): { p: Punto; y?: number } { return { p: this.rastro[this.saben], y: this.alturas[this.saben] }; }
+ /** ¿Te da el foco? Un tejado más alto que la línea entre el helicóptero y tú lo tapa. `cuelga`: como en `avanzar`. */
+ alumbrar(dt: number, p: Punto, y?: number, cuelga?: { p: Punto; y: number } | null): boolean {
+  const { foco } = this;
+  if (!foco) return (this.alumbrado = false);
+  if ((this.miraFoco -= dt) > 0) return this.alumbrado;
+  this.miraFoco = MIRAR_S;
+  const en = cuelga ?? { p, y: y ?? alturaSuelo(this.m, p) };
+  return (this.alumbrado = seVe(this.m, foco.p, en.p, AJUSTES.helicoptero.vista, foco.y, en.y));
+ }
  cerca(p: Punto): number { return Math.min(...this.dos.map(x => lejos(x.a.p, p))); }
 
  /** Apunta por dónde va el jugador; `visto`, si alguien lo está viendo; `y`, la altura de sus pies. */
@@ -118,6 +134,22 @@ export class Persecucion {
   this.t = this.oculto = this.descuento = 0;
  }
 
+ /** Han llegado en helicóptero. Uno baja por una cuerda desde la altura `de` hasta `p`, en el tejado, junto a la escalera `e`; el otro no sale de él. null: no baja nadie. */
+ descolgar(x: { e: Escalera; p: Punto; de: number; poli?: number } | null): void {
+  const j = this.rastro[this.saben];
+  // Como si hubiera subido por ella: por ahí te sigue si bajas y por ahí se va.
+  this.dos = x ? [{ a: { ...crearJugador(this.m, x.p, Math.atan2(j[0] - x.p[0], j[1] - x.p[1])), y: x.de, porra: 0, golpe: 0, poli: x.poli, cabo: alturaPiso(this.m, x.p, x.e.yArriba) }, camino: [x.e.pie], por: { e: x.e, n: 1 }, ve: false, mira: 0, meta: j, yMeta: this.alturas[this.saben], atasco: 0, rodeo: 0, lado: 1 }] : [];
+  this.yendo = false;
+  this.t = this.oculto = this.descuento = 0;
+ }
+ /** Ya no hay helicóptero, ni foco; y quien aún bajaba por su cuerda se va con él. */
+ sinHelicoptero(): void { this.foco = null; this.alumbrado = false; this.dos = this.dos.filter(x => x.a.cabo === undefined); }
+ private bajarDelCabo(x: Interno, dt: number) {
+  const { cabo, y } = x.a, queda = Math.max(cabo!, y - AJUSTES.helicoptero.baja * dt);
+  x.a = { ...x.a, y: queda, v: [0, 0], cabo: queda > cabo! ? cabo : undefined };
+  if (queda <= cabo!) x.mira = 0;
+ }
+
  /** Uno solo, a pie desde donde está: tarda un instante en arrancar. */
  desde(j: Jugador, poli?: number): void {
   this.dos = [{ a: { ...j, porra: 0, golpe: 0, poli }, camino: [j.p], ve: true, mira: 0, meta: this.rastro[0], yMeta: this.alturas[0], atasco: 0, rodeo: 0, lado: 1 }];
@@ -135,7 +167,8 @@ export class Persecucion {
  parar(dt: number): boolean {
   let listo = true;
   for (const x of this.dos) {
-   if (x.trepada) { this.trepar(x, dt); listo = false; }
+   if (x.a.cabo !== undefined) { this.bajarDelCabo(x, dt); listo = false; }
+   else if (x.trepada) { this.trepar(x, dt); listo = false; }
    else if (x.por && !x.a.aturdido) { this.aLaEscalera(x, dt); listo = false; }
    else if (x.a.aturdido) { this.fueraDeSi(x, -1, dt); listo = false; }
    else { x.a.porra = Math.max(0, x.a.porra - 4 * dt); x.a.golpe = Math.max(0, x.a.golpe - 4 * dt); this.correr(x, -1, null, 0, dt); }
@@ -182,15 +215,15 @@ export class Persecucion {
   for (const x of this.dos) if ((x.mira -= dt) <= 0) {
    x.mira = MIRAR_S;
    // Aturdido no te sigue, pero si te tiene delante sabe que sigues ahí: para que te pierdan hay que quitarse de su vista.
-   x.delante = !x.a.sube && (this.alcanza(x.a, p, vista, y) || (!!cuelga && this.alcanza(x.a, cuelga.p, vista, cuelga.y)));
+   x.delante = !x.a.sube && x.a.cabo === undefined && (this.alcanza(x.a, p, vista, y) || (!!cuelga && this.alcanza(x.a, cuelga.p, vista, cuelga.y)));
    x.ve = !x.a.aturdido && x.delante;
    if (!x.ve) x.meta = this.porElRastro(x);
   }
   if (y !== this.yAntes) { this.baja = y !== undefined && this.yAntes !== undefined && y < this.yAntes; this.yAntes = y; }
-  const visto = this.dos.some(x => x.ve || (x.a.aturdido && x.delante));
+  const visto = this.alumbrar(dt, p, y, cuelga) || this.dos.some(x => x.ve || (x.a.aturdido && x.delante));
   this.mirar(p, dt, visto, y);
-  // Subiendo no miran: lo que tardan en llegar arriba no cuenta para perderte, si sigues en alto.
-  if (!visto && this.dos.some(x => x.a.sube?.sube) && this.alta(p, y)) this.descuento += dt;
+  // Subiendo, o bajando del helicóptero, no miran: lo que tardan en llegar arriba no cuenta para perderte, si sigues en alto.
+  if (!visto && this.dos.some(x => x.a.sube?.sube || x.a.cabo !== undefined) && this.alta(p, y)) this.descuento += dt;
   // Si dejas lo alto con alguno en la escalera, para perderte se cuenta desde que pisas la calle.
   if (this.alta(p, y)) this.deAlto = true;
   else if (this.deAlto) {
@@ -206,6 +239,7 @@ export class Persecucion {
   // Aguantan un rato a tope y luego aflojan poco a poco.
   const k = Math.min(1, Math.max(0, (this.t - aguante) / 3)), rapidez = velocidad + (cansado - velocidad) * k;
   this.dos.forEach((x, i) => {
+   if (x.a.cabo !== undefined) { this.bajarDelCabo(x, dt); return; }
    if (x.a.aturdido) { this.fueraDeSi(x, i, dt); return; }
    const d = lejos(x.a.p, p);
    if (x.ve) { x.meta = this.atajo(x, i, p, v, d, y); x.yMeta = y; }
@@ -213,7 +247,7 @@ export class Persecucion {
    const sube = x.ve && d < 3.5 && !x.trepada && !x.a.moto?.montada ? 1 : 0;
    x.a.porra += Math.max(-4 * dt, Math.min(5 * dt, sube - x.a.porra));
   });
-  for (const q of ata ? [{ p, y }, ata] : [{ p, y }]) if (this.dos.some(x => !x.a.aturdido && !x.trepada && !x.a.sube && lejos(x.a.p, q.p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && this.aSuAltura(x.a, q.p, q.y) && (x.por || !cruzaValla(this.m, x.a.p, q.p)))) { this.puestos = this.repartir(q.p, q.y); this.cogidoEn = q; return 'atrapado'; }
+  for (const q of ata ? [{ p, y }, ata] : [{ p, y }]) if (this.dos.some(x => !x.a.aturdido && !x.trepada && !x.a.sube && x.a.cabo === undefined && lejos(x.a.p, q.p) < (x.a.moto?.montada ? AJUSTES.moto.alcance : alcance) && this.aSuAltura(x.a, q.p, q.y) && (x.por || !cruzaValla(this.m, x.a.p, q.p)))) { this.puestos = this.repartir(q.p, q.y); this.cogidoEn = q; return 'atrapado'; }
   return this.sinVerte >= this.seRinden || this.t >= maximo ? 'perdido' : null;
  }
 
@@ -264,6 +298,7 @@ export class Persecucion {
  /** De vuelta al coche por donde vinieron. Devuelve true cuando ya no queda nadie en la calle. */
  volver(dt: number): boolean {
   for (const x of this.dos) {
+   if (x.a.cabo !== undefined) { this.bajarDelCabo(x, dt); continue; }
    if (x.trepada) { this.trepar(x, dt); continue; }
    if (x.a.aturdido) { this.fueraDeSi(x, -1, dt); continue; }
    if (x.por) { this.aLaEscalera(x, dt); continue; }

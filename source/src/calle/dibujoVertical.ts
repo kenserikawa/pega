@@ -1,9 +1,11 @@
-// Lo que se dibuja para jugar en alto: el borde peligroso de un tejado, señalado con una línea amarilla de borde oscuro, las escaleras de incendios y los aleros.
+// Lo que se dibuja para jugar en alto: el borde peligroso de un tejado, señalado con una línea amarilla de borde oscuro, las escaleras de incendios, los aleros y el helicóptero que viene con calor 4.
 import * as THREE from 'three';
 import { AJUSTES } from './ajustes.ts';
 import { despejable, ORDEN_DESPEJE } from './despeje.ts';
+import { dosTonos } from './estilo.ts';
+import { unirColor } from './figuras.ts';
 import { altoAlero, type Mundo } from './mundo.ts';
-import { AMARILLO, CANTO, NEGRO, SOMBRA_MESA, TINTA } from './paleta.ts';
+import { AMARILLO, CANTO, CRISTAL, NEGRO, ROJO, SOMBRA_MESA, TINTA } from './paleta.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 import type { Tramo } from './pared.ts';
 import { alturasRellano, type Borde, EN_ESCALERA, enTramo, type Escalera, type MarcaNivel } from './vertical.ts';
@@ -299,21 +301,23 @@ const ARRIBA = new THREE.Vector3(0, 1, 0);
 /** La cuerda y la argolla a la que se ata, en amarillo con el borde oscuro. La argolla sola dice que ahí se puede colgar. */
 export class Cabo {
  readonly grupo = new THREE.Group();
- private claro = despejable(new THREE.MeshBasicMaterial({ color: AMARILLO }));
+ private claro = despejable(new THREE.MeshBasicMaterial({ color: AMARILLO }), AJUSTES.vertical.caboAlPintar);
  // Por detrás de lo amarillo y más gordo: solo asoma alrededor.
- private oscuro = despejable(new THREE.MeshBasicMaterial({ color: NEGRO, side: THREE.BackSide }));
+ private oscuro = despejable(new THREE.MeshBasicMaterial({ color: NEGRO, side: THREE.BackSide }), AJUSTES.vertical.caboAlPintar);
  private argolla = new THREE.Group();
  private cuerda = new THREE.Group();
  private cola = new THREE.Group();
 
  constructor() {
-  const mallas = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => [new THREE.Mesh(b, this.oscuro), new THREE.Mesh(a, this.claro)];
+  const mallas = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => [new THREE.Mesh(a, this.claro), new THREE.Mesh(b, this.oscuro)];
   const { radio, borde } = CABO, tubo = (r: number) => new THREE.CylinderGeometry(r, r, 1, 7, 1, true).translate(0, 0.5, 0), fino = tubo(radio), gordo = tubo(radio + borde);
   this.cuerda.add(...mallas(fino, gordo)); this.cola.add(...mallas(fino, gordo));
   this.argolla.add(...mallas(new THREE.TorusGeometry(GANCHO.radio, GANCHO.grueso, 6, 18), new THREE.TorusGeometry(GANCHO.radio, GANCHO.grueso + GANCHO.borde, 6, 18)));
   this.grupo.name = 'cabo';
   this.grupo.add(this.argolla, this.cuerda, this.cola);
   this.grupo.traverse(o => { o.layers.set(CAPA_TRAZOS); o.renderOrder = ORDEN_DESPEJE; });
+  // Lo oscuro, siempre después de lo amarillo: al aclararse no se le suma y no tapa el doble. A igual orden, Three.js los cambiaría según la mano.
+  this.grupo.traverse(o => { if (o instanceof THREE.Mesh && o.material === this.oscuro) o.renderOrder += 0.1; });
   this.grupo.visible = false;
  }
 
@@ -336,4 +340,97 @@ export class Cabo {
  }
 
  dispose(): void { this.grupo.removeFromParent(); this.grupo.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.claro.dispose(); this.oscuro.dispose(); }
+}
+
+/** El rotor, sobre el suelo de la cabina, y a qué vueltas gira (rad/s). El disco del foco en el suelo, y de dónde sale. */
+const ROTOR = { alto: 2.35, largo: 4.6, gira: 21 }, FOCO = { radio: 2.6, lados: 20, sobre: 0.06, morro: 1.6 };
+
+/** El cuerpo, mirando a +x, con los patines a la altura 0. */
+function cuerpoHelicoptero(): THREE.BufferGeometry {
+ const caja = (x: number, y: number, z: number, en: [number, number, number]) => new THREE.BoxGeometry(x, y, z).translate(...en);
+ return unirColor([
+  [new THREE.SphereGeometry(1, 12, 8).scale(1.75, 0.95, 0.95).translate(0, 1.25, 0), '#ffffff'],
+  [new THREE.SphereGeometry(1, 8, 6, Math.PI * 0.72, Math.PI * 0.56, Math.PI * 0.22, Math.PI * 0.34).scale(1.8, 1, 1).translate(0.03, 1.25, 0), CRISTAL],
+  [new THREE.CylinderGeometry(0.34, 0.13, 3.6, 7, 1, true).rotateZ(Math.PI / 2).translate(-3.1, 1.5, 0), TINTA],
+  [caja(0.6, 1.3, 0.1, [-4.8, 1.95, 0]), TINTA],
+  [caja(0.08, 1, 0.08, [-4.8, 1.6, 0.12]), NEGRO],
+  [caja(0.24, 0.5, 0.24, [0, 2.2, 0]), NEGRO],
+  ...[-0.8, 0.8].flatMap((z): [THREE.BufferGeometry, string][] => [[caja(2.6, 0.09, 0.09, [0.1, 0.05, z]), NEGRO], ...[-0.6, 0.8].map((x): [THREE.BufferGeometry, string] => [caja(0.07, 0.55, 0.07, [x, 0.3, z * 0.9]), NEGRO])]),
+  [caja(0.3, 0.26, 0.3, [FOCO.morro, 0.42, 0]), NEGRO],
+ ]);
+}
+
+/** La luz: un cono de la punta (0, 1, 0) a un círculo de radio 1 en el suelo, con su mancha y su aro. El cono se ve por dentro y por fuera; la mancha, solo desde arriba: en cuesta la cámara puede quedar por debajo. El alfa va en el color. */
+function luz(): THREE.BufferGeometry {
+ const p: number[] = [], c: number[] = [], n = FOCO.lados;
+ const v = (x: number, y: number, z: number, a: number) => { p.push(x, y, z); c.push(1, 1, 1, a); };
+ for (let k = 0; k < n; k++) {
+  const [a, b] = [k, k + 1].map(q => (q / n) * 2 * Math.PI), [xa, za, xb, zb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)], d = 0.9;
+  v(0, 1, 0, 0.45); v(xb, 0, zb, 0.03); v(xa, 0, za, 0.03);
+  v(0, 1, 0, 0.45); v(xa, 0, za, 0.03); v(xb, 0, zb, 0.03);
+  v(0, 0, 0, 0.3); v(xb * d, 0, zb * d, 0.3); v(xa * d, 0, za * d, 0.3);
+  v(xa * d, 0, za * d, 0.95); v(xb * d, 0, zb * d, 0.95); v(xb, 0, zb, 0.95);
+  v(xa * d, 0, za * d, 0.95); v(xb, 0, zb, 0.95); v(xa, 0, za, 0.95);
+ }
+ const g = new THREE.BufferGeometry();
+ g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+ g.setAttribute('color', new THREE.Float32BufferAttribute(c, 4));
+ return g;
+}
+
+/** El helicóptero del calor 4, con su foco (rojo si te da, azul si te busca) y la cuerda por la que baja el policía. */
+export class DibujoHelicoptero {
+ readonly grupo = new THREE.Group();
+ private cuerpo = new THREE.Group();
+ private rotor: THREE.Mesh;
+ private foco = new THREE.Mesh(luz(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false }));
+ private cuerda = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 5, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: NEGRO }));
+ private material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: dosTonos(), fog: false });
+ private antes: readonly [number, number] | null = null;
+
+ constructor() {
+  const palas = unirColor([0, Math.PI / 2].map((g): [THREE.BufferGeometry, string] => [new THREE.BoxGeometry(2 * ROTOR.largo, 0.05, 0.26).rotateY(g), NEGRO]));
+  this.rotor = new THREE.Mesh(palas, this.material);
+  this.rotor.position.y = ROTOR.alto;
+  this.cuerpo.rotation.order = 'YXZ';
+  this.cuerpo.add(new THREE.Mesh(cuerpoHelicoptero(), this.material), this.rotor);
+  this.foco.layers.set(CAPA_TRAZOS); this.cuerda.layers.set(CAPA_TRAZOS);
+  this.foco.matrixAutoUpdate = false;
+  this.foco.frustumCulled = false; // su matriz va torcida
+  this.grupo.name = 'helicoptero';
+  this.grupo.add(this.cuerpo, this.foco, this.cuerda);
+  this.grupo.visible = false;
+ }
+
+ /** En cada fotograma: dónde está (null, no hay), a dónde apunta y, si alguien baja por la cuerda, hasta dónde llega. `gira`: las palas dan vueltas. */
+ poner(h: { p: readonly [number, number]; y: number; te: boolean; apunta: { p: readonly [number, number]; y: number } | null } | null, baja: { p: readonly [number, number]; y: number } | null, dt: number, gira: boolean): void {
+  this.grupo.visible = !!h;
+  if (!h) { this.antes = null; return; }
+  const { cuerpo, antes, foco, cuerda } = this, [x, z] = h.p, dx = antes ? x - antes[0] : 0, dz = antes ? z - antes[1] : 0, anda = Math.hypot(dx, dz);
+  cuerpo.position.set(x, h.y, z);
+  // Mira hacia donde va, o hacia donde alumbra; de golpe, solo al aparecer o con «reducir movimiento».
+  const hacia = h.apunta && (!antes || anda < 0.01) ? [h.apunta.p[0] - x, h.apunta.p[1] - z] : [dx, dz];
+  if (Math.hypot(hacia[0], hacia[1]) > (antes && anda >= 0.01 ? 0 : 0.5)) {
+   const meta = Math.atan2(-hacia[1], hacia[0]), falta = Math.atan2(Math.sin(meta - cuerpo.rotation.y), Math.cos(meta - cuerpo.rotation.y));
+   cuerpo.rotation.y += antes && gira ? falta * (1 - Math.exp(-dt / 0.35)) : falta;
+  }
+  if (gira) this.rotor.rotation.y = (this.rotor.rotation.y + ROTOR.gira * dt) % (2 * Math.PI);
+  this.antes = [x, z];
+  foco.visible = !!h.apunta;
+  if (h.apunta) {
+   const [a, b] = h.apunta.p, y = h.apunta.y + FOCO.sobre, g = cuerpo.rotation.y, r = FOCO.radio;
+   foco.material.color.set(h.te ? ROJO : TINTA);
+   foco.matrix.set(r, x + Math.cos(g) * FOCO.morro - a, 0, a, 0, h.y + 0.4 - y, 0, y, 0, z - Math.sin(g) * FOCO.morro - b, r, b, 0, 0, 0, 1);
+   foco.matrixWorldNeedsUpdate = true;
+  }
+  cuerda.visible = !!baja;
+  if (baja) {
+   const v = new THREE.Vector3(x - baja.p[0], h.y + 0.1 - baja.y, z - baja.p[1]), l = v.length();
+   cuerda.position.set(baja.p[0], baja.y, baja.p[1]);
+   cuerda.quaternion.setFromUnitVectors(ARRIBA, v.divideScalar(l));
+   cuerda.scale.y = l;
+  }
+ }
+
+ dispose(): void { this.grupo.removeFromParent(); this.grupo.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); }
 }
