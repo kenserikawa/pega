@@ -132,9 +132,9 @@ export function poseCorrer(fase: number, v: number): Pose {
 /**
  * Cómo anda alguien: `zancada`, el largo de su paso respecto al normal; `brazos`, `codo` y `abre`, el vaivén de los brazos y cómo los lleva (grados);
  * `hombros` y `cadera`, lo que giran al andar (grados); `rebote`, lo que sube y baja (m); `tronco`, lo que se inclina (grados) y `nuca`, la cabeza
- * (negativo, mirando al suelo). `manos`: sueltas, en los bolsillos, a la espalda, mirando el móvil (en la izquierda) o cargando una bolsa (en la izquierda).
+ * (negativo, mirando al suelo). `manos`: sueltas, en los bolsillos, a la espalda, mirando el móvil (en la izquierda), cargando una bolsa (en la izquierda) o empujando un carro.
  */
-export type Andar = { zancada: number; brazos: number; codo: number; abre: number; hombros: number; cadera: number; rebote: number; tronco: number; nuca: number; manos: 'sueltas' | 'bolsillos' | 'espalda' | 'movil' | 'bolsa' };
+export type Andar = { zancada: number; brazos: number; codo: number; abre: number; hombros: number; cadera: number; rebote: number; tronco: number; nuca: number; manos: 'sueltas' | 'bolsillos' | 'espalda' | 'movil' | 'bolsa' | 'carro' };
 /** Entre qué velocidades (m/s, a la medida del cuerpo) se anda con paso de paseo; por debajo, el mismo paso más despacio. */
 const PASEO = { min: 0.7, max: 2.3 };
 
@@ -170,6 +170,7 @@ function manos(p: Pose, a: Andar, c: number): Pose {
  if (a.manos === 'bolsillos') for (const l of LADOS) { const w = l === 'D' ? c : -c; p[`brazo${l}`] = (-7 + 3 * w) * G; p[`codo${l}`] = 32 * G; p[`abre${l}`] = 3 * G; p[`gira${l}`] = 0.5; }
  if (a.manos === 'espalda') for (const l of LADOS) { const w = l === 'D' ? c : -c; p[`brazo${l}`] = (-30 + 2 * w) * G; p[`codo${l}`] = 50 * G; p[`abre${l}`] = -7 * G; }
  if (a.manos === 'movil') { p.brazoI = (36 + 2 * c) * G; p.codoI = 104 * G; p.abreI = -3 * G; p.palmaI = -0.3; p.brazoD *= 0.6; p.torso *= 0.5; }
+ if (a.manos === 'carro') for (const l of LADOS) { const w = l === 'D' ? c : -c; p[`brazo${l}`] = (22 + 1.5 * w) * G; p[`codo${l}`] = 62 * G; p[`abre${l}`] = 2 * G; p[`gira${l}`] = 0; }
  if (a.manos === 'bolsa') { p.brazoI = -3 * c * G; p.codoI = 5 * G; p.abreI = 9 * G; p.ladeo += 2.5 * G; p.brazoD *= 1.15; p.abreD += 4 * G; }
  return p;
 }
@@ -545,6 +546,22 @@ export function poseOpina(p: Pose, que: Opinion, t: number, dura: number): Pose 
   o.cabeza = p.cabeza + 24 * G * niega * Math.sin(2 * Math.PI * 1.4 * (t - 1.4));
   for (const l of LADOS) { o[`brazo${l}`] = -14 * G * Math.abs(x); o[`codo${l}`] = (18 + 16 * Math.abs(x)) * G; o[`abre${l}`] = 11 * G; }
  }
+ return mezclar(p, o, k);
+}
+
+// ---------- la gente con un papel ----------
+
+/** Con la cámara en la cara, a los `t` segundos de los `dura`: la sube con las dos manos, dobla un poco las rodillas y la baja. */
+export function poseFoto(p: Pose, t: number, dura: number): Pose {
+ const k = suave(entre(Math.min(t / 0.4, (dura - t) / 0.4))), o: Pose = { ...p, cadera: p.cadera - 0.02, tronco: p.tronco + 3 * G, nuca: 2 * G, torso: 0 };
+ for (const l of LADOS) { o[`brazo${l}`] = 62 * G; o[`codo${l}`] = 112 * G; o[`abre${l}`] = 4 * G; o[`palma${l}`] = 0; o[`gira${l}`] = 0; }
+ return mezclar(p, o, k);
+}
+/** Frotando la pared con el cepillo, a los `t` segundos: de arriba abajo con las dos manos. */
+export function poseFrota(p: Pose, t: number): Pose {
+ const k = suave(entre(t / 0.4)), w = Math.sin(VUELTA * 1.1 * t), o: Pose = { ...p, tronco: (8 - 5 * w) * G, torso: 6 * w * G, nuca: 4 * G };
+ o.brazoD = (72 + 20 * w) * G; o.codoD = (30 - 12 * w) * G; o.abreD = 5 * G; o.palmaD = 0; o.giraD = 0;
+ o.brazoI = (58 + 20 * w) * G; o.codoI = (52 - 12 * w) * G; o.abreI = -6 * G; o.palmaI = 0; o.giraI = 0;
  return mezclar(p, o, k);
 }
 

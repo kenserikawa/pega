@@ -84,3 +84,23 @@ export class Marca {
  /** Las formas son de todos (soltarSignos): aquí no hay nada suyo que soltar. */
  dispose(): void { this.grupo.removeFromParent(); }
 }
+
+/** El flash de una cámara de fotos: una estrella blanca de ocho puntas, de frente a quien mira, que dura un instante. */
+export class Destello {
+ readonly malla = new THREE.Group();
+ private giro = new THREE.Quaternion();
+ constructor() {
+  const estrella = (e: number) => new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 16 }, (_, k) => { const a = (k * Math.PI) / 8, r = (k % 2 ? 0.09 : k % 4 ? 0.2 : 0.34) + e; return new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)); })));
+  for (const [e, color] of [[0.025, NEGRO], [0, '#ffffff']] as const) {
+   const m = new THREE.Mesh(estrella(e), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+   m.position.z = e ? 0 : 0.004; m.layers.set(CAPA_TRAZOS); this.malla.add(m);
+  }
+  this.malla.position.set(0.26, 0.2, 0);
+  this.malla.visible = false;
+ }
+ poner(si: boolean, camara: THREE.Camera): void {
+  this.malla.visible = si;
+  if (si && this.malla.parent) this.malla.quaternion.copy(this.malla.parent.getWorldQuaternion(this.giro).invert()).multiply(camara.quaternion);
+ }
+ dispose(): void { for (const m of this.malla.children as THREE.Mesh[]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
+}

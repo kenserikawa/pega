@@ -90,6 +90,20 @@ export const AJUSTES = {
   * la `olfatea` un rato y su dueño espera. Corre como mucho a `corre` m/s. `zancada`, en metros.
   */
  perros: { deCada: 6.5, maximo: 3, correa: 1.3, lado: 0.6, cada: [9, 20] as [number, number], olfatea: [2, 4] as [number, number], pared: 1.25, corre: 3, zancada: 0.7 },
+ /**
+  * El carrito de bebé: uno de cada `deCada`, de uno en uno y solo donde en `hueco` metros a la redonda no hay calzada. Va a `delante` metros de quien lo empuja. Si chocas con él a la carrera o montado, vuelca en
+  * `vuelca` segundos, suelta `latas` latas y `botes` botes de pintura (una vez) y su dueño lo levanta en `levanta`.
+  */
+ carrito: { deCada: 12, hueco: 1.2, delante: 0.85, vuelca: 0.35, levanta: 1.2, latas: 2, botes: 1 },
+ /**
+  * El barrendero: el primero sale a los `primera` segundos y los siguientes, `cada` tantos desde que se va el anterior. Anda a `andar` m/s, ve tus piezas a `cerca` metros, avisa y tarda en borrarlas `limpia` segundos,
+  * y nunca antes de `avisa` desde el aviso. Hasta `porPasada` cada vez. En la calle compartida pasa, pero no borra.
+  */
+ barrendero: { primera: [150, 300] as [number, number], cada: [360, 600] as [number, number], andar: 0.8, cerca: 8, avisa: 12, limpia: 6, porPasada: 2 },
+ /**
+  * El turista: uno de cada `deCada`, de uno en uno. Fotografía tus piezas terminadas (con `metros` de trazo o más): apunta, salta el flash a los `flash` segundos y se va a los `dura`. Con `famosa` fotos la pieza es famosa.
+  */
+ turista: { deCada: 9, metros: 5, flash: 1.1, destello: 0.18, dura: 2.2, famosa: 5 },
  /** Los demás jugadores: hasta cuántos se dibujan y a cuántos metros. */
  ajenos: { maximo: 12, lejos: 150 },
  /**

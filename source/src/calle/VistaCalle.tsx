@@ -41,9 +41,11 @@ import { conCrew, CREW, hojaParaPintar, usables } from './cuaderno.ts';
 import { avisoCalle, marcaDeFirma, textoGanada, textoQueda } from './firmaCrew.ts';
 import { quePintar, siguienteQue, trasTrazo } from './intento.ts';
 import { calleEn } from './minimapa.ts';
+import { obraDe } from './piezas.ts';
 import { esDelMetro } from './noviciado.ts';
 import { alPintar, alRetomar, cabeOtraCapa, cerrar, cerrarDeOtra, conPendiente, conTrazos, dondeVa, type EnCalle, laDe, pasar, type Pendiente } from './pendientes.ts';
 import { deFrente, loQueSeVe, suyas } from './pisado.ts';
+import { conFoto, esFamosa, fotosDe, type Pintado, sePuedeBarrer, terminadas } from './tuyas.ts';
 import { useBocetos } from './useBocetos.ts';
 import { conTam, nombreTamano, siguienteTamano, type Tam } from './tamano.ts';
 import { type Blanco, cambiarTamano, metrosA, proponer, type Propuesta } from './apuntar.ts';
@@ -582,6 +584,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.suerteTestigo = SUERTE_TESTIGO;
    e.opinionFija = OPINION;
    e.alCalor = c => { guardarCalor(almacenLocal(), claveCalor, c); };
+   e.alFoto = id => manejadores.current.alFoto(id);
+   e.alBarrendero = (que, id) => manejadores.current.alBarrendero(que, id);
    e.alTestigo = (t, s) => manejadores.current.alTestigo(t, s);
    e.alPatrulla = (x, s) => manejadores.current.alPatrulla(x, s);
    if (MEDIR) e.alDibujar = medidor(setMedida);
@@ -682,6 +686,32 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   ponerPiezas();
   setElegido(e => (e && ids.has(e.id) ? null : e));
   setNota(l[0].calle ? `Han limpiado tu pieza de ${l[0].calle}.` : 'Han limpiado una de tus piezas a medias.');
+ };
+ // La gente que tiene algo que hacer con tus piezas: los turistas y el barrendero. Solo en local.
+ const pintado = (): Pintado => ({ piezas: graffitiActual.current.piezas, amedias: new Set(pendientesActual.current.lista.flatMap(suyas)), pintando: pintando.current?.id ?? null });
+ useEffect(() => {
+  const e = escena.current;
+  if (estado.tipo !== 'lista' || !e) return;
+  const x = pintado(), fotos = red ? [] : terminadas(x);
+  e.deTuyas = { fotos, borrables: fotos.filter(id => sePuedeBarrer(id, !red, x)), famosas: red ? [] : x.piezas.filter(esFamosa).map(p => p.id) };
+  e.pedirDibujo();
+ }, [estado.tipo, red, graffiti, idsPendientes, fase, vueltaPintar]);
+ const calleDe = (id: string) => { const p = escena.current?.piezas.sitioDe(id); return p && zona ? calleEn(zona.calles, obraDe(p).p) : null; };
+ const alFoto = (id: string) => {
+  const antes = graffitiActual.current.piezas.find(p => p.id === id), calle = calleDe(id);
+  if (red || !antes) return;
+  cambiar(g => conFoto(g, id));
+  if (fotosDe(antes) + 1 === AJUSTES.turista.famosa) setNota(`¡Pieza famosa! ${AJUSTES.turista.famosa} fotos a la tuya${calle ? ` de ${calle}` : ''}: ya sale en el mapa.`);
+  else notaUnaVez('foto', 'Un turista le ha hecho una foto a tu pieza.');
+ };
+ const alBarrendero = (que: 'va' | 'borra', id: string) => {
+  if (!sePuedeBarrer(id, !red, pintado())) return;
+  const calle = calleDe(id);
+  if (que === 'va') { setNota(`El barrendero va a limpiar tu pieza${calle ? ` de ${calle}` : ''}.`); return; }
+  cambiar(g => sinPieza(g, id));
+  ponerPiezas();
+  setElegido(e => (e?.id === id ? null : e));
+  setNota(calle ? `Han limpiado tu pieza de ${calle}.` : 'Han limpiado una de tus piezas.');
  };
  const limpiarActual = useRef(limpiar), mirarCuenta = useRef(0);
  limpiarActual.current = limpiar;
@@ -1434,8 +1464,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   return () => removeEventListener('keydown', f);
  }, []);
  // Los oyentes se ponen una vez: llaman a los manejadores de este render a través de la referencia.
- const manejadores = useRef({ encerrar, alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear, alSoltarChorro });
- manejadores.current = { encerrar, alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear, alSoltarChorro };
+ const manejadores = useRef({ encerrar, alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear, alSoltarChorro, alFoto, alBarrendero });
+ manejadores.current = { encerrar, alTocar, alTrazo, alTestigo, alSigilo, alAtropello, alMalaCaida, alPerder, alPatrulla, alBoquilla, alTeclear, alSoltarChorro, alFoto, alBarrendero };
 
  const enCalle = estado.tipo === 'lista' && modo === 'calle', mandos = TACTIL && enCalle && !menu && !otra && !ficha && !conDialogo(fase) && fase !== 'crear' && fase !== 'mapa';
  const sePuede = !alerta && !vigilada && (loLlevas(llevas) ? conChorro(llevas) === true : latas > 0) && (paraPintar === 'nueva' || paraPintar === 'seguir');

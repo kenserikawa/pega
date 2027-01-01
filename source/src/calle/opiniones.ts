@@ -30,6 +30,11 @@ export function* puestos(o: Obra, desde: Punto): Generator<Punto> {
  for (const l of LADOS) for (const s of [lado, -lado]) for (const f of FONDOS) yield junto(o, s * (o.ancho / 2 + l), f);
 }
 
+/** Delante de la obra, para fotografiarla entera. */
+export function* deFrente(o: Obra, desde: Punto): Generator<Punto> { for (const f of [2.6, 2.2, 3, 1.8, 1.4]) for (const u of [0, 0.5, -0.5]) yield junto(o, u, f); yield* puestos(o, desde); }
+/** Al pie de la pared, a mano de la obra. */
+export function* alPie(o: Obra): Generator<Punto> { for (const f of [0.95, 0.8, 1.15]) for (const u of [0, 0.5, -0.5, 1, -1]) yield junto(o, u, f); }
+
 /** Adónde escupe quien está en `a`: a la pared, junto al borde de la obra, o al suelo entre él y ella. */
 export function blanco(o: Obra, a: Punto, aLaPared: boolean, cota: (p: Punto) => number): Blanco {
  const u = (a[0] - o.p[0]) * o.normal[1] - (a[1] - o.p[1]) * o.normal[0], s = u >= 0 ? 1 : -1;
