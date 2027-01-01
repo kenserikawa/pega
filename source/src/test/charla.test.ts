@@ -6,6 +6,7 @@ import { AJUSTES } from '../calle/ajustes.ts';
 import { azar } from '../calle/casas.ts';
 import { crearJugador } from '../calle/fisica.ts';
 import { crearMundo } from '../calle/mundo.ts';
+import { Cuentos, DE_OFICIO, HISTORIAS, LARGO, SE_CALLA, TE_HA_VISTO } from '../calle/charlas.ts';
 import { DE_AMEDIAS, FRASES } from '../calle/opiniones.ts';
 import { accionDe } from '../calle/teclado.ts';
 import { type Jugando, Transeuntes } from '../calle/transeuntes.ts';
@@ -31,16 +32,16 @@ test('hablar: a quien tienes delante y cerca, con la H', () => {
 });
 test('hablar: paseando contesta sin más, mirándote te riñe sin escupir y opinando repite lo suyo; luego sigue', () => {
  const x = gente(1), d = x.hablar(0)!;
- assert.ok(FRASES.normal.includes(d.frase));
+ assert.ok(HISTORIAS.some(h => h[0] === d.frase));
  x.avanzar(DT, j());
- assert.equal(x.gente[0].gesto?.cual, 'normal');
+ assert.equal(x.gente[0].gesto?.cual, 'piensa');
  pasar(x, 1, j());
  assert.ok(Math.hypot(...x.gente[0].v) < 0.05, 'se para a contestarte');
  pasar(x, 4, j());
  assert.ok(!x.gente[0].dicho && !x.gente[0].gesto && Math.hypot(...x.gente[0].v) > 0.3);
  const y = gente(1);
  while (y.gente[0].animo !== 'visto') y.avanzar(DT, j({ delinque: true }));
- assert.ok(FRASES.mal.includes(y.hablar(0)!.frase));
+ assert.ok(TE_HA_VISTO.includes(y.hablar(0)!.frase));
  y.avanzar(DT, j());
  assert.equal(y.gente[0].gesto?.cual, 'senala');
  const o = { id: 'obra', p: [YO[0], YO[1] - 4] as Punto, normal: [0, 1] as Punto, ancho: 2, pie: 0 }, z = gente(1);
@@ -88,4 +89,18 @@ test('a medias: la comentan al pasar, sin pararse, y una vez cada cual', () => {
   if (veces) { dicen++; assert.ok(DE_AMEDIAS.includes([...frases][0])); }
  }
  assert.ok(dicen > 8 && dicen < 32, `${dicen} de 40`);
+});
+test('historias: cada vez que le hablas sigue la suya; al acabarla, se calla; y cada cual, una distinta', () => {
+ const x = gente(3), cuenta = (id: number) => [1, 2, 3].map(() => x.hablar(id)!.frase), suyas = [0, 1, 2].map(cuenta);
+ for (const s of suyas) assert.ok(HISTORIAS.some(h => h.join() === s.join()), s.join(' / '));
+ assert.equal(new Set(suyas.map(s => s[0])).size, 3);
+ assert.ok(SE_CALLA.includes(x.hablar(0)!.frase));
+ const c = new Cuentos(azar(4)), todas = HISTORIAS.map(() => c.empezar().historia[0]);
+ assert.equal(new Set(todas).size, HISTORIAS.length, 'ninguna se repite hasta contarlas todas');
+ for (const rol of ['perro', 'carrito', 'barrendero', 'turista'] as const) assert.equal(c.empezar(rol).historia, DE_OFICIO[rol]);
+});
+test('historias: frases cortas y sin repetir', () => {
+ const f = [...HISTORIAS.flat(), ...Object.values(DE_OFICIO).flat(), ...SE_CALLA, ...TE_HA_VISTO];
+ assert.equal(new Set(f).size, f.length);
+ for (const x of f) assert.ok(x.length <= LARGO && /[.?!]$/.test(x), `${x.length}: ${x}`);
 });

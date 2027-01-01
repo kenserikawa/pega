@@ -5,6 +5,7 @@ import { crearJugador, type Jugador } from './fisica.ts';
 import { alturaSuelo, anchoCalle, libre, moverCuerpo, type Mundo, pegadoAPoste, puntosDeAcera, sitioDePie, sobreCalzada, sobreLaCalle, estorbo } from './mundo.ts';
 import { alPie, type Blanco, blanco, DE_AMEDIAS, deFrente, type Dicho, type Obra, type Opinion, puestos, Repertorio } from './opiniones.ts';
 import { buscarAndando } from './patrulla.ts';
+import { Cuentos, type Hilo } from './charlas.ts';
 import { nuevoPerro, pasoPerro, type Perro } from './perro.ts';
 import { seVe } from './persecucion.ts';
 import { ESCUPE_S } from './poses.ts';
@@ -70,7 +71,7 @@ export function blancoDe(p: Punto, rumbo: number, gente: readonly Transeunte[], 
   .sort((a, b) => grado(a) - grado(b) || lejos(a.p, p) - lejos(b.p, p)).find(a => ve(a.p)) ?? null;
 }
 
-type Interno = { a: Transeunte; paso: number; rumbo: number; piensa: number; t: number; ve: boolean; mira: number; visita: Visita | null; vistas: Set<string>; dura: number; /** Las que lleva borradas el barrendero. */ borradas: number; /** Le acaban de chillar que hay alguien pintando. */ avisado?: boolean; /** Lo que te contesta; se corta si cambia de ánimo. */ charla?: { t: number; dura: number; animo: Animo; dicho: Dicho | null; gesto: Emote | Opinion | 'nada' }; /** Ya ha decidido si te aplaude en este baile. */ bailado?: boolean; /** Lo que va a hacer tras verte, si ya lo ha decidido. */ decidido?: ReturnType<typeof decidir> };
+type Interno = { a: Transeunte; paso: number; rumbo: number; piensa: number; t: number; ve: boolean; mira: number; visita: Visita | null; vistas: Set<string>; dura: number; /** Lo que te está contando. */ hilo?: Hilo; /** Las que lleva borradas el barrendero. */ borradas: number; /** Le acaban de chillar que hay alguien pintando. */ avisado?: boolean; /** Lo que te contesta; se corta si cambia de ánimo. */ charla?: { t: number; dura: number; animo: Animo; dicho: Dicho | null; gesto: Emote | Opinion | 'nada' }; /** Ya ha decidido si te aplaude en este baile. */ bailado?: boolean; /** Lo que va a hacer tras verte, si ya lo ha decidido. */ decidido?: ReturnType<typeof decidir> };
 /** `vuelve`: lo que será después. `busca`: el camino, mientras se calcula; `camino`: lo que queda por andar. */
 type Visita = { obra: Obra; vuelve: 'pasea' | 'pasa'; puesto: Punto | null; busca: ReturnType<typeof buscarAndando> | null; camino: Punto[]; escupido: boolean; /** La pieza tuya a la que va el turista o el barrendero. */ pieza?: string; /** Segundos desde que va. */ lleva: number };
 
@@ -94,6 +95,7 @@ export class Transeuntes {
  private repertorio: Repertorio;
  /** El azar de quién lleva qué; null, nadie lleva nada. */
  private roles: (() => number) | null;
+ private cuentos?: Cuentos;
  /** Segundos que faltan para que pueda salir otro barrendero. */
  faltaBarrendero = 0;
 
@@ -151,14 +153,17 @@ export class Transeuntes {
   }
   return r;
  }
- /** Le hablas: contesta con una frase y un gesto según lo que esté haciendo. Devuelve lo que dice, o null si no está para eso. */
+ /** Le hablas: contesta con un gesto y con la frase que toca de su historia (`charlas.ts`) o, si te ha visto pintando, con una de las de pensárselo. Devuelve lo que dice, o null si no está para eso. */
  hablar(id: number): Dicho | null {
   const x = this.busca(id), a = x?.a;
   if (!x || !a || a.animo === 'caido' || a.animo === 'confuso' || a.animo === 'llama') return null;
   // Opinando, repite lo suyo.
   if (a.animo === 'opina' && a.dicho) { a.dicho = { ...a.dicho, t: 0 }; x.t = 0; return a.dicho; }
-  const mal = a.animo === 'visto', dicho = this.repertorio.sortear(mal ? 'mal' : 'normal');
-  this.charlar(x, mal ? 'senala' : 'normal', dicho, mal ? H.dura : P.dura);
+  const mal = a.animo === 'visto', cuentos = this.cuentos ??= new Cuentos(this.roles ?? this.azar);
+  // Al callarse del todo, se encoge de hombros; contando, piensa.
+  const hilo = mal ? null : x.hilo ??= cuentos.empezar(a.rol), cuenta = !!hilo && hilo.va < hilo.historia.length;
+  const dicho: Dicho = { que: mal ? 'mal' : 'normal', frase: hilo ? cuentos.sigue(hilo) : cuentos.teHaVisto(), t: 0 };
+  this.charlar(x, mal ? 'senala' : cuenta ? 'piensa' : 'normal', dicho, mal ? H.dura : P.dura);
   return dicho;
  }
  private charlar(x: Interno, gesto: Emote | Opinion | 'nada', dicho: Dicho | null, dura: number) { x.charla = { t: 0, dura, animo: x.a.animo, dicho, gesto }; x.a.dicho = dicho; x.a.gesto = { cual: gesto, t: 0 }; }
