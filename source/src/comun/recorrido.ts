@@ -1,7 +1,8 @@
 // El recorrido de un jugador, tal como viaja: seis enteros por muestra. Lo comprueban igual el servidor y los navegadores.
 // Sin DOM ni Three.js.
+import { EMOTES } from '../calle/emotes.ts';
 
-export const GESTOS = ['pie', 'agachado', 'aire', 'trepa', 'pinta', 'pega', 'bici', 'suelo', 'banana', 'pina', 'escalera', 'colgado'] as const; // banana y pina, los patinetes. Los nuevos, siempre al final
+export const GESTOS = ['pie', 'agachado', 'aire', 'trepa', 'pinta', 'pega', 'bici', 'suelo', 'banana', 'pina', 'escalera', 'colgado', ...EMOTES] as const; // banana y pina, los patinetes; detrás, los ocho de la rueda. Los nuevos, siempre al final
 export type Gesto = typeof GESTOS[number];
 /** `t`: ms del reloj de quien la manda. En metros y radianes. El gesto dura hasta la muestra siguiente. */
 export type Muestra = { t: number; x: number; y: number; z: number; rumbo: number; gesto: Gesto };

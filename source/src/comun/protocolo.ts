@@ -1,17 +1,18 @@
 // Lo que se dicen el navegador y el servidor, en JSON. Cada lado comprueba lo que le llega: lo que no se entiende es null.
 import { esObjeto, propia } from '../calle/guardado.ts';
 import type { ConN, Cuadro, Novedad } from './cuadros.ts';
+import { esMira } from '../calle/emotes.ts';
 import { esApodo } from './apodo.ts';
 import { leerAspecto } from './aspecto.ts';
 import { esIdCrew, leerMarca, type Marca, type MarcaTrazo } from './marcas.ts';
 import { esNumero, leerPolicia, type PoliciaViaja } from './policia.ts';
 import { leerRuta, type Tramo } from './recorrido.ts';
 
-/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. 4: las crews y sus calles. 5: los gestos de los patinetes. 6: los trazos se contestan antes de guardarlos (`pronto`, «guardado») y pueden ir juntos («marcas»). 7: lo pintado puede estar a más de 10 m. 8: las piezas altas del extintor, con su chorro. */
-export const VERSION = 8;
+/** 2: pósters y pegatinas llevan su tamaño; un servidor de la 1 lo quitaría sin decir nada. 3: el «hola» lleva el token de la cuenta. 4: las crews y sus calles. 5: los gestos de los patinetes. 6: los trazos se contestan antes de guardarlos (`pronto`, «guardado») y pueden ir juntos («marcas»). 7: lo pintado puede estar a más de 10 m. 8: las piezas altas del extintor, con su chorro. 9: la rueda de gestos y a dónde señalas. */
+export const VERSION = 9;
 
-/** Lo que puede acompañar a un recorrido. `cada`: cada cuántos segundos se manda. `policia`: la que tiene encima. */
-export type Mas = { cada?: number; policia?: PoliciaViaja };
+/** Lo que puede acompañar a un recorrido. `cada`: cada cuántos segundos se manda. `policia`: la que tiene encima. `mira`: a dónde señalas, si estás señalando: [giro desde tu rumbo, alto de tu cámara], en milirradianes. */
+export type Mas = { cada?: number; policia?: PoliciaViaja; mira?: [number, number] };
 
 export type DelNavegador =
  /** `secreto`: 128 bits en base64url. `token`: el de la cuenta, o vacío; con él sobran el secreto y la clave. */
@@ -91,10 +92,12 @@ const esCuadro = (x: unknown): x is string => esTexto(x) && CUADRO.test(x);
 const esCuenta = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
 
 /** Lo que no se entienda se quita: el recorrido vale sin ello. */
-function leerMas({ cada, policia }: Record<string, unknown>): Mas {
+function leerMas({ cada, policia, mira }: Record<string, unknown>): Mas {
  const r: Mas = {};
  if (cada !== 0 && RITMOS.includes(cada as number)) r.cada = cada as number;
  if (leerPolicia(policia)) r.policia = policia as PoliciaViaja;
+ // Si no cuadra se tira, y el recorrido vale sin ella.
+ if (esMira(mira)) r.mira = [mira[0], mira[1]];
  return r;
 }
 
