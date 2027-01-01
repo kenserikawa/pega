@@ -8,7 +8,7 @@ import { type DelNavegador, type DelServidor, leerDelServidor, VERSION } from '.
 import { GESTOS } from '../../source/src/comun/recorrido.ts';
 import { indiceDe } from '../../source/src/comun/sitio.ts';
 import { caja4, edificio, farola } from '../../source/src/test/zonaPrueba.ts';
-import { Barrio, type Conexion, type Ficha, type Sql } from '../src/barrio.ts';
+import { Barrio, type Conexion, type Ficha, hash, type Sql } from '../src/barrio.ts';
 import { type AjustesModeracion, deModeracion, moderacion, olvidar } from '../src/moderacion.ts';
 
 const ORIGEN = 'https://kenserikawa.github.io', A = '0,0', HORA = 3_600_000;
@@ -311,14 +311,48 @@ test('cada acción queda apuntada con su motivo, y se olvida a los 90 días', as
 });
 
 test('buscar a quien no está: en los perfiles, con el token del dueño y sin nada más que su partida', async () => {
- const m = new Mundo(), fila = { apodo: 'berta', racha: 1, record: 9, crew: 'asco', castigado_hasta: null, creado: '2026-12-30T10:00:00Z' }, s = supabase([{ ...fila, id: 'secreto' }]);
+ const m = new Mundo(), fila = { apodo: 'berta', racha: 1, record: 9, crew: 'asco', castigado_hasta: null, creado: '2026-12-30T10:00:00Z' }, s = supabase([{ ...fila, id: 'id-de-berta' }]);
  const r = await pide(m, 'yo', { q: '?apodo=ber', s });
- assert.deepEqual(await r.json(), { perfiles: [fila] });
- assert.equal(s.pedidas[0].url, `${ENV.SUPABASE_URL}/rest/v1/perfiles?apodo=ilike.*ber*&select=apodo,racha,record,crew,castigado_hasta,creado&limit=10`);
+ assert.deepEqual(await r.json(), { perfiles: [{ ...fila, autor: await hash('u:id-de-berta') }] }, 'con qué firma, y no el id de su cuenta');
+ assert.equal(s.pedidas[0].url, `${ENV.SUPABASE_URL}/rest/v1/perfiles?apodo=ilike.*ber*&select=apodo,racha,record,crew,castigado_hasta,creado,id&limit=10`);
  assert.equal(s.pedidas[0].headers?.authorization, 'Bearer yo');
  for (const malo of ['', 'a b', 'a*', 'a)&select=id', 'x'.repeat(17)]) assert.equal((await pide(m, 'yo', { q: '?apodo=' + encodeURIComponent(malo), s })).status, 400, malo);
  assert.equal(s.pedidas.length, 1);
  assert.equal((await pide(m, 'yo', { q: '?apodo=ber', s: supabase(null) })).status, 503);
+});
+
+test('de quien ya se ha ido se ve todo lo pintado, también lo que está en el cuadro hecho, y se le quita', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), pieza = idMarca('g');
+ for (let i = 0; i < 61; i++) { m.ahora += 1000; await marca(ana, trazo(pieza)); }
+ const autor = ana.ficha.autor!;
+ m.conexiones = [];
+ m.barrio.alCerrar(ana);
+ m.despertar();
+ for (const quien of [autor, autor.slice(0, 8)]) {
+  const x = await (await pide(m, 'yo', { q: '?autor=' + quien })).json();
+  assert.deepEqual(x.pintadas.map((q: Pintada) => [q.de, q.trazos]), [[pieza, 61]]);
+ }
+ assert.equal((await accion(m, { accion: 'quitar', autor, de: pieza, cuadro: A })).status, 200);
+ assert.deepEqual((await (await pide(m, 'yo', { q: '?autor=' + autor })).json()).pintadas, []);
+});
+
+test('se veta a quien no está, aunque no haya pintado nunca; expulsarle no tiene sentido', async () => {
+ const m = new Mundo(), autor = await hash('u:ana');
+ assert.equal((await accion(m, { accion: 'expulsar', autor })).status, 404);
+ assert.equal((await accion(m, { accion: 'vetar', autor })).status, 200);
+ assert.equal((await m.entra('ana')).cerrada, true);
+});
+
+test('un veto se levanta antes de tiempo, y queda apuntado', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), autor = ana.ficha.autor!;
+ assert.equal((await accion(m, { accion: 'levantar', autor })).status, 404, 'no tenía');
+ await accion(m, { accion: 'vetar', autor });
+ assert.equal((await accion(m, { accion: 'levantar', autor, motivo: 'me equivoqué' })).status, 200);
+ const vuelve = await m.entra('ana');
+ assert.equal(vuelve.cerrada, false);
+ const x = await (await pide(m, 'yo', { q: '?autor=' + autor })).json();
+ assert.equal(x.vetado, 0);
+ assert.deepEqual(x.historial.map((h: { que: string; motivo: string }) => [h.que, h.motivo]), [['levantar el veto', 'me equivoqué'], ['vetar 24 h', '']]);
 });
 
 test('lo que llega de la calle no es de moderación', async () => {

@@ -1,6 +1,6 @@
 // La ventana al directo, para la página /moderacion/ de la web: quién está conectado, lo que ha pintado, y echar, vetar o quitar. Solo para
 // el dueño (dueno.ts). Al revés que los gastos, esta sí pregunta al objeto de la zona: por eso lo de hace un momento se aprovecha.
-import type { Barrio, Conectado } from './barrio.ts';
+import { type Barrio, type Conectado, hash } from './barrio.ts';
 import { type Quien, soloDueno } from './dueno.ts';
 import type { Ajustes } from './puerta.ts';
 
@@ -41,8 +41,11 @@ export async function moderacion(peticion: Request, env: AjustesModeracion, { zo
  const apodo = searchParams.get('apodo'), autor = searchParams.get('autor');
  if (apodo !== null) {
   if (!APODO.test(apodo)) return d.decir(400, 'Un apodo solo lleva letras, números y _');
-  try { return dar({ perfiles: (await perfiles(`apodo=ilike.*${apodo}*&select=${PERFIL.join()}&limit=10`)).map(f => Object.fromEntries(PERFIL.map(k => [k, f[k] ?? null]))) }); }
-  catch { return d.decir(503, 'Supabase no contesta'); }
+  try {
+   const filas = await perfiles(`apodo=ilike.*${apodo}*&select=${PERFIL.join()},id&limit=10`);
+   // el id de su cuenta no sale de aquí: lo que hace falta para ver lo suyo o vetarle es con qué firma (cuenta.ts)
+   return dar({ perfiles: await Promise.all(filas.map(async f => ({ ...Object.fromEntries(PERFIL.map(k => [k, f[k] ?? null])), autor: await hash('u:' + f.id) }))) });
+  } catch { return d.decir(503, 'Supabase no contesta'); }
  }
  try {
   if (peticion.method === 'POST') {

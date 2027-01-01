@@ -110,7 +110,8 @@ function buscar() {
    const x = await pedir('?apodo=' + encodeURIComponent(apodo));
    if (!x) return;
    const ficha = p => el('li', '', el('div', 'que', el('b', '', p.apodo), ' · no está conectado', el('div', 'suave',
-    [`Crew ${crew(p.crew)}`, `racha ${num(p.racha ?? 0)}`, `récord ${num(p.record ?? 0)}`, Date.parse(p.castigado_hasta) > Date.now() ? `en el calabozo hasta el ${fecha(p.castigado_hasta)}` : 'sin calabozo', `alta el ${fecha(p.creado)}`].join(' · '))));
+    [`Crew ${crew(p.crew)}`, `racha ${num(p.racha ?? 0)}`, `récord ${num(p.record ?? 0)}`, Date.parse(p.castigado_hasta) > Date.now() ? `en el calabozo hasta el ${fecha(p.castigado_hasta)}` : 'sin calabozo', `alta el ${fecha(p.creado)}`].join(' · '))),
+    el('div', 'acciones', boton('Ver pintadas', 'ver ' + p.autor, () => verPintadas(p)), boton('Vetar', 'vetar ' + p.autor, () => echar(p, 'vetar'), 'grave')));
    sale = x.perfiles.length ? [el('ul', 'pintadas caja', ...x.perfiles.map(ficha))] : [nota('Tampoco hay ningún perfil con ese apodo. Si debería haberlo, comprueba que tu cuenta está en «administradores» (README, «Moderación»).')];
   } catch (e) { sale = [nota(`No se ha podido buscar (${e.message}).`)]; }
   if (esta === busqueda) $('perfiles').replaceChildren(...sale);
@@ -133,11 +134,19 @@ function seguro({ que, aviso, si, plazo = false }) {
 
 async function echar(c, accion) {
  const r = await seguro(accion === 'vetar'
-  ? { que: `¿Vetar a ${c.apodo}?`, aviso: 'Sale de la calle compartida y no puede volver hasta que pase el plazo. Lo que ha pintado se queda, y puede seguir jugando en local.', si: 'Vetar', plazo: true }
+  ? { que: `¿Vetar a ${c.apodo}?`, aviso: 'No puede entrar en la calle compartida hasta que pase el plazo; si está dentro, sale. Lo que ha pintado se queda, y puede seguir jugando en local.', si: 'Vetar', plazo: true }
   : { que: `¿Expulsar a ${c.apodo}?`, aviso: 'Sale de la calle compartida, pero puede volver al recargar. Lo que ha pintado se queda, y puede seguir jugando en local.', si: 'Expulsar' });
  if (!r) return;
  try { if (!await pedir('', { accion, autor: c.autor, ...r })) return; } catch (e) { $('estado').textContent = `No se ha podido ${accion} a ${c.apodo} (${e.message}).`; return; }
  await cargar();
+ if (accion === 'vetar' || mirado === c.autor) await verPintadas(c); // ahí se ve el veto
+}
+
+async function levantar(c) {
+ const r = await seguro({ que: `¿Levantar el veto a ${c.apodo}?`, aviso: 'Podrá volver a la calle compartida en cuanto recargue.', si: 'Levantar' });
+ if (!r) return;
+ try { if (!await pedir('', { accion: 'levantar', autor: c.autor, ...r })) return; } catch (e) { $('estado').textContent = `No se ha podido levantar (${e.message}).`; }
+ await verPintadas(c);
 }
 
 /** PNG o WebP: el servidor no guarda otra cosa. */
@@ -162,9 +171,9 @@ async function verPintadas(c) {
     boton('Quitar', `quitar ${p.de}`, () => quitar(c, p), 'grave'));
   };
   sale = [
-   ...(x.vetado ? [nota(`Con veto hasta el ${fecha(x.vetado)}.`)] : []),
+   ...(x.vetado ? [el('div', 'nota acciones', el('span', 'que', `Con veto hasta el ${fecha(x.vetado)}.`), boton('Levantar el veto', 'levantar ' + c.autor, () => levantar(c)))] : []),
    x.pintadas.length ? el('ul', 'pintadas caja', ...x.pintadas.map(fila)) : nota('No se ha encontrado nada suyo.'),
-   el('p', 'suave', 'Sus últimas 50 marcas. De los graffitis, los de la zona donde está y los más recientes de las demás: los antiguos de otras zonas pueden faltar.'),
+   el('p', 'suave', 'Sus últimas 50 marcas. Los graffitis se buscan en los 12 cuadros con cambios más recientes en los que ha pintado.'),
    ...(x.historial.length ? [el('h2', '', 'Lo que se ha hecho con esta cuenta'), el('ul', '', ...x.historial.map(h => el('li', '', `${fecha(h.cuando)}: ${h.que}${h.motivo ? ` (${h.motivo})` : ''}`)))] : []),
   ];
  } catch (e) { sale = [nota(`No se han podido cargar (${e.message}).`)]; }

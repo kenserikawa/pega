@@ -29,7 +29,7 @@ const barrio = new Barrio({
  transaccion: f => { db.exec('BEGIN'); try { const r = f(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } },
 }, indice, {
  clave: null, ahora, conexiones: () => conexiones, calleDe: p => calleEn(zona.calles, p), reloj: { poner: (f, ms) => setTimeout(f, ms), quitar: id => clearTimeout(id as NodeJS.Timeout) },
- cuentas: async t => ({ si: true, autor: 'demo:' + t, apodo: t, aspecto: '', crew: PERFILES[t].crew }),
+ cuentas: async t => ({ si: true, autor: 'u:' + t, apodo: t, aspecto: '', crew: PERFILES[t].crew }),
 });
 
 class Jugador implements Conexion {
@@ -91,7 +91,7 @@ await gente();
 /** Los perfiles, como los daría Supabase. */
 const traer = async (url: string) => {
  const q = new URL(url).searchParams.get('apodo')!, busca = /^ilike\.\*(.*)\*$/.exec(q)?.[1].toLowerCase(), lista = /^in\.\((.*)\)$/.exec(q)?.[1].split(',');
- return { ok: true, json: async () => Object.entries(PERFILES).filter(([a]) => (busca !== undefined ? a.toLowerCase().includes(busca) : lista!.includes(a))).map(([apodo, p]) => ({ apodo, ...p, castigado_hasta: null, creado: '2026-12-29T18:30:00Z' })) };
+ return { ok: true, json: async () => Object.entries(PERFILES).filter(([a]) => (busca !== undefined ? a.toLowerCase().includes(busca) : lista!.includes(a))).map(([apodo, p]) => ({ apodo, id: apodo, ...p, castigado_hasta: null, creado: '2026-12-29T18:30:00Z' })) };
 };
 const ENV = { SUPABASE_URL: 'https://demo.invalid', SUPABASE_CLAVE: 'demo', MODERACION_DUENO: 'demo' };
 const web = (fichero: string) => readFileSync(new URL(`moderacion/${fichero}`, RAIZ), 'utf8');

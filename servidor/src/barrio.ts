@@ -45,7 +45,7 @@ export type Conectado = { id: string; autor: string; apodo: string; crew: string
 /** Algo que se puede quitar: un póster, una pegatina o un graffiti entero. `de`: con lo que se quita. `cuando`: null si ya no se guarda. `trazos`: los suyos en ese graffiti. */
 export type Pintada = { tipo: Marca['tipo']; de: string; cuadro: string; cuando: number | null; calle: string | null; firma?: string; trazos?: number; color?: string; sitio: { en: string; tramo?: number; s?: number; y: number; ancho?: number; alto?: number } };
 export type Pintadas = { vetado: number; pintadas: Pintada[]; /** En base64; null si ya no está. */ firmas: Record<string, string | null>; historial: { cuando: number; que: string; motivo: string }[] };
-type Accion = { que: 'expulsar' | 'vetar' | 'quitar'; id: string | null; autor: string; motivo: string; horas: number; de: string; cuadro: string };
+type Accion = { que: 'expulsar' | 'vetar' | 'levantar' | 'quitar'; id: string | null; autor: string; motivo: string; horas: number; de: string; cuadro: string };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
 type Opciones = { clave: string | null; ahora: () => number; conexiones: () => Conexion[];
@@ -97,14 +97,14 @@ const MIN_CELDAS = AJUSTES.boceto.ocupa * AJUSTES.boceto.columnas * AJUSTES.boce
 const AHORRO = 10;                    // segundos entre un envío de trazos y otro, con el cupo casi gastado
 const REINTENTO = 60;                  // segundos, si no se ha podido guardar
 const HORA = 3_600_000, DIA = 24 * HORA;
-/** De la moderación: las pintadas que se enseñan, las horas que puede durar un veto, los días que se guarda lo hecho, y lo que se ve de un autor. */
-const MAX_PINTADAS = 50, VETOS = [1, 24, 168], RECUERDO = 90, CORTO = 8;
+/** De la moderación: las pintadas que se enseñan, los cuadros en los que se buscan sus graffitis, las horas que puede durar un veto, los días que se guarda lo hecho, y lo que se ve de un autor. */
+const MAX_PINTADAS = 50, MAX_ABRIR = 12, VETOS = [1, 24, 168], RECUERDO = 90, CORTO = 8;
 const MODERADOR = 'moderacion';
 
 /** Lo que pide quien modera, o null si no se entiende. */
 function leerAccion(x: unknown): Accion | null {
  const { accion, id, autor, motivo = '', horas = 24, de, cuadro } = (x ?? {}) as Record<string, unknown>;
- if (accion !== 'expulsar' && accion !== 'vetar' && accion !== 'quitar') return null;
+ if (accion !== 'expulsar' && accion !== 'vetar' && accion !== 'levantar' && accion !== 'quitar') return null;
  const esa = typeof id === 'string' && /^[0-9a-f]{16}$/.test(id) ? id : null, suyo = typeof autor === 'string' && /^[0-9a-f]{8,64}$/.test(autor) ? autor : '';
  if (!(esa || suyo) || typeof motivo !== 'string' || motivo.length > 200 || !VETOS.includes(horas as number)) return null;
  const r = { que: accion, id: esa, autor: suyo, motivo, horas: horas as number, de: '', cuadro: '' } as const;
@@ -157,7 +157,7 @@ const enElSitio = (a: MarcaTrazo, b: MarcaTrazo) =>
 const mismoSitio = (a: MarcaTrazo, b: MarcaTrazo) =>
  a.edificio === b.edificio && a.tramo === b.tramo && a.s === b.s && a.y === b.y && a.ancho === b.ancho && a.alto === b.alto;
 
-async function hash(texto: string): Promise<string> {
+export async function hash(texto: string): Promise<string> {
  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)));
  return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
 }
@@ -765,8 +765,9 @@ export class Barrio {
   }) };
  }
 
- /** El autor que empieza así, conectado o no; null si no hay ninguno, o si hay varios. */
+ /** El autor que empieza así, conectado o no; null si no hay ninguno, o si hay varios. El entero vale aunque no haya hecho nunca nada. */
  private deQuienEs(corto: string): string | null {
+  if (corto.length === 64) return corto;
   const dentro = new Set(this.dentro().map(c => c.ficha.autor!).filter(a => a.startsWith(corto)));
   // 'g' va detrás de todo lo hexadecimal
   const suyos = dentro.size ? [...dentro] : this.sql.exec('SELECT autor FROM autores WHERE autor >= ? AND autor < ? LIMIT 2', corto, corto + 'g').map(f => String(f.autor));
@@ -774,8 +775,8 @@ export class Barrio {
  }
 
  /**
-  * Lo último de uno. Pósters y pegatinas, de sus filas. Los graffitis no tienen fila propia: salen de lo que aún no está en los cuadros hechos
-  * y de los cuadros que tiene delante o que ya están en memoria; leerlos todos serían megas.
+  * Lo último de uno, esté o no. Pósters y pegatinas, de sus filas. Los graffitis no tienen fila propia: salen de lo que aún no está en los cuadros
+  * hechos y de los últimos cuadros en los que sale. Cuáles son lo busca la base, sin traerlos: abrirlos todos serían megas.
   */
  pintadas(corto: string): Pintadas | null {
   const autor = /^[0-9a-f]{8,64}$/.test(corto) ? this.deQuienEs(corto) : null;
@@ -792,11 +793,13 @@ export class Barrio {
    const fechas = new Map(a.lote.map(x => [x.marca.id, x.fecha]));
    for (const x of a.deQuien.values()) if (x.autor === autor && x.marca.tipo === 'trazo') sumar(k, x.marca, x.n, fechas.get(x.marca.id) ?? null);
   };
-  const delante = new Set(this.dentro().filter(c => c.ficha.autor === autor).flatMap(c => c.ficha.cuadros)), vistos = new Set<string>();
-  for (const k of new Set([...this.abiertos.keys(), ...delante])) {
-   const a = this.abiertos.get(k) ?? (delante.has(k) ? this.abrir(k) : null); // abrir uno puede soltar otro
-   if (!a) continue;
-   deAbierto(k, a);
+  const vistos = new Set<string>();
+  // antes de abrir ninguno más, que puede soltar otro
+  for (const [k, a] of this.abiertos) { deAbierto(k, a); vistos.add(k); }
+  for (const f of this.sql.exec('SELECT cuadro, MAX(hasta) AS h FROM cuadros WHERE instr(datos, ?) > 0 GROUP BY cuadro ORDER BY h DESC LIMIT ?', autor, MAX_ABRIR)) {
+   const k = String(f.cuadro);
+   if (vistos.has(k)) continue;
+   deAbierto(k, this.abrir(k));
    vistos.add(k);
   }
   for (const f of this.sql.exec('SELECT cuadro, datos FROM lotes')) {
@@ -821,12 +824,14 @@ export class Barrio {
   return { vetado: vetado > this.opciones.ahora() ? vetado : 0, pintadas, firmas, historial };
  }
 
- /** Echa, veta o quita. Si la base falla, lanza, y no se ha echado a nadie. */
+ /** Echa, veta, levanta un veto o quita. Si la base falla, lanza, y no se ha echado a nadie. */
  moderar(x: unknown): { hecho: true; estado?: undefined } | { error: string; estado: number } {
   const p = leerAccion(x);
   if (!p) return { error: 'No se entiende', estado: 400 };
   const esa = p.id ? this.dentro().find(c => c.ficha.id === p.id) : undefined, autor = p.id ? esa?.ficha.autor : this.deQuienEs(p.autor);
-  if (!autor) return { error: 'Ya no está', estado: 404 };
+  const suyas = p.que === 'expulsar' && esa ? [esa] : this.dentro().filter(c => c.ficha.autor === autor);
+  if (!autor || (p.que === 'expulsar' && !suyas.length)) return { error: 'Ya no está', estado: 404 };
+  if (p.que === 'levantar' && this.vetado(autor) <= this.opciones.ahora()) return { error: 'No tiene ningún veto', estado: 404 };
   if (p.que === 'quitar') {
    const { reparto, duenas } = this.quitar(autor, 'm', p.de, p.cuadro, MODERADOR);
    if (!reparto) return { error: 'Esa pintada ya no está', estado: 404 };
@@ -835,10 +840,11 @@ export class Barrio {
   this.escribir(null, () => {
    const ahora = this.opciones.ahora();
    if (p.que === 'vetar') this.sql.exec('INSERT INTO autores (autor, cupo, vetado) VALUES (?, ?, ?) ON CONFLICT (autor) DO UPDATE SET vetado = excluded.vetado', autor, JSON.stringify(this.cupo(autor)), ahora + p.horas * HORA);
+   if (p.que === 'levantar') this.sql.exec('UPDATE autores SET vetado = 0 WHERE autor = ?', autor);
    const [ultima] = this.sql.exec('SELECT n FROM moderacion ORDER BY n DESC LIMIT 1');
-   this.sql.exec('INSERT INTO moderacion (n, cuando, que, autor, motivo) VALUES (?, ?, ?, ?, ?)', Number(ultima?.n ?? 0) + 1, ahora, p.que === 'vetar' ? `vetar ${p.horas} h` : p.que, autor, p.motivo);
+   this.sql.exec('INSERT INTO moderacion (n, cuando, que, autor, motivo) VALUES (?, ?, ?, ?, ?)', Number(ultima?.n ?? 0) + 1, ahora, p.que === 'vetar' ? `vetar ${p.horas} h` : p.que === 'levantar' ? 'levantar el veto' : p.que, autor, p.motivo);
   });
-  if (p.que !== 'quitar') for (const c of p.que === 'expulsar' && esa ? [esa] : this.dentro().filter(y => y.ficha.autor === autor)) this.echar(c, 'moderado');
+  if (p.que === 'expulsar' || p.que === 'vetar') for (const c of suyas) this.echar(c, 'moderado');
   this.contarFilas();
   return { hecho: true };
  }
