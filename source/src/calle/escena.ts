@@ -101,8 +101,14 @@ import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import { Nombres } from './nombres.ts';
-import type { Obra, Opinion } from './opiniones.ts';
+import type { Dicho, Obra, Opinion } from './opiniones.ts';
 import { type Cuerpo, toparse } from './toparse.ts';
+import { Bichos } from './bichos.ts';
+import { crearBalcon, PIES } from './balcon.ts';
+import { DibujoCarros } from './carros.ts';
+import { balconDelVecino, DelBalcon } from './vecino.ts';
+import type { ObraTuya } from './tuyas.ts';
+import { Gatos } from './gatos.ts';
 import { blancoDe, type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
 import { atlasDeLienzo } from './atlas.ts';
 import { Pegatinas } from './pegatinas.ts';
@@ -142,7 +148,7 @@ export type Pose = { p: Punto; rumbo: number; y?: number };
 type Cosas = { valvulas: Fijas; botes: LatasCalle; extintores: Fijas | null; dibujoValvulas: DibujoLatas; dibujoBotes: DibujoLatas; dibujoExtintores: DibujoLatas };
 /** Lo que se puede hacer con el extintor, en una palabra: para avisar solo al cambiar. */
 const claveExtintor = (x: { dejar: boolean; labora: string | null }) => `${x.dejar}${x.labora}`, SIN_EXTINTOR = claveExtintor({ dejar: false, labora: null });
-const DE_VALVULA = -1e6, DE_BOTE = -2e6, DE_EXTINTOR = -3e6, EL_TUYO = -4e6; // sus números para el visor
+const DE_VALVULA = -1e6, DE_BOTE = -2e6, DE_EXTINTOR = -3e6, EL_TUYO = -4e6, DE_GATO = -5e6, VECINO = -6e6, CARRO = -1e5; // sus números para el visor
 /** Una cosa de la calle, de pie en su sitio. */
 const dePie = (m: Mundo, { p, rumbo }: SitioCosa, id: number): LataSuelta => ({ id, p, y: alturaSuelo(m, p), rumbo, cae: false, tumbada: false, suelta: true, v: [0, 0], vy: 0, botes: 0, giro: 0 });
 /** Lo que se puede hacer con la tecla de trepar, además de con una reja. */
@@ -340,6 +346,23 @@ export class Escena {
  /** Las latas que hay por la calle para coger, y las que se le han caído. */
  private latasCalle: LatasCalle | null = null;
  private dibujoLatas: DibujoLatas | null = null;
+ /** Los gatos de la calle, y el dibujo de los gatos y de los perros de la gente. */
+ private gatos: Gatos | null = null;
+ private bichos: Bichos | null = null;
+ /** El vecino del balcón: quién es, su figura, su balcón y el reloj de sus gestos. null, no hay; sin definir, falta buscarlo. */
+ private delBalcon: { v: DelBalcon; figura: Peaton; obra: THREE.Mesh; t: number; chilla: number } | null | undefined;
+ /** Hay o no alguien delante con quien hablar. */
+ alCharla: ((hay: boolean) => void) | null = null;
+ private conAlguien = { hay: false, mira: 0 };
+ /** El vecino te ha chillado, o ha llamado. */
+ alVecino: ((que: 'grita' | 'llama') => void) | null = null;
+ /** El carrito de bebé y el carro del barrendero. */
+ private carros: DibujoCarros | null = null;
+ /** Ids de tus piezas: las terminadas que puede fotografiar un turista, las que puede borrar el barrendero y las famosas. En la calle compartida, ninguna. */
+ deTuyas: { fotos: readonly string[]; borrables: readonly string[]; famosas: readonly string[] } = { fotos: [], borrables: [], famosas: [] };
+ /** Un turista le ha hecho una foto a la pieza; el barrendero va a por ella o ha terminado de borrarla. */
+ alFoto: ((pieza: string) => void) | null = null;
+ alBarrendero: ((que: 'va' | 'borra', pieza: string) => void) | null = null;
  private sobra = false;
  /** Ha cogido una lata de la calle: cuántas lleva ya, y si no cabía y se ha caído una. */
  alCogerLata: ((latas: number, cae: boolean) => void) | null = null;
@@ -950,6 +973,8 @@ export class Escena {
   this.puesto.poner(this.aspecto);
   this.dibujoLatas = new DibujoLatas(f.cosas);
   this.escena.add(this.dibujoLatas.malla);
+  this.escena.add((this.bichos = new Bichos()).malla);
+  this.escena.add((this.carros = new DibujoCarros(f)).grupo);
   this.dibujoPizza = new DibujoPizza(f.cosas);
   this.escena.add(this.dibujoPizza.grupo);
   this.muneco.grupo.visible = false;
@@ -1152,7 +1177,7 @@ export class Escena {
   // Tres ensayos en tareas separadas (sombra, color y normales), con el muñeco y los objetos y trazos de cerca a la vista.
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
-  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.rotulosSedes ? [this.rotulosSedes.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []), ...(this.dibujoPizza ? [this.dibujoPizza.grupo] : []),
+  const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.rotulosSedes ? [this.rotulosSedes.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []), ...(this.bichos ? [this.bichos.malla] : []), ...(this.carros?.todas ?? []), ...(this.dibujoPizza ? [this.dibujoPizza.grupo] : []),
    ...[this.coche, this.policias[0], this.motos[0], this.dibujoBicis, ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
   this.materiales.blanco.color.copy(this.blanco);
@@ -1380,6 +1405,7 @@ export class Escena {
   this.fx?.radio(lejosRadio(e, this.jugador.p), nivel);
   this.fx?.rotor(lejosRotor(e, this.jugador.p, this.jugador.y));
   this.ponerCalor(pasoCalor(this.calor, dt, !!this.patrulla?.tePersigue)); // también bajo tierra
+  this.avanzarBichos(dt, hondo);
   this.avanzarReaparicion(dt);
   if (!hondo) this.ponerAjenos(dt);
   this.ponerBicis();
@@ -1564,7 +1590,9 @@ export class Escena {
 
  /** Todo el que ocupa sitio alrededor: la gente, los policías a pie, sus motos y los vigilantes. */
  private cuerpos(): Cuerpo[] {
-  const r: Cuerpo[] = [...(this.transeuntes?.gente ?? [])], e = this.patrulla?.estado;
+  const gente = this.transeuntes?.gente ?? [], r: Cuerpo[] = [...gente], e = this.patrulla?.estado;
+  // El del barrendero pesa: te para. El carrito, volcado, ya no estorba.
+  for (const { id, carro, rol } of gente) if (carro) r.push({ id: CARRO - id, p: carro.p, animo: carro.cae ? 'caido' : 'pasea', firme: rol === 'barrendero' });
   if (this.abajo && this.guardia && this.guardia.v.fase !== 'reduce') r.push({ id: GUARDIA, p: this.guardia.v.agente.p, animo: 'confuso', firme: true });
   this.porteros.forEach(({ v }, k) => { if (!v.teSigue && v.arriba !== this.abajo) r.push({ id: PORTERO - k, p: v.agente.p, animo: 'confuso', firme: true }); });
   if (this.enMetro) return r;
@@ -1607,7 +1635,9 @@ export class Escena {
   if (!firme) this.jugador = { ...j, p: moverCuerpo(this.aqui(), j.p, [r.p[0] - j.p[0], r.p[1] - j.p[1]], j.y), v: r.v };
   const aparta = (d: Punto) => { if (!firme) this.jugador = { ...this.jugador, p: moverCuerpo(this.aqui(), this.jugador.p, d, this.jugador.y) }; };
   const rapido = Math.hypot(j.v[0], j.v[1]), T = AJUSTES.topar;
-  for (const { id, que, n, hondo } of r.topadas) {
+  for (const { id, que: golpe, n, hondo } of r.topadas) {
+   const que = golpe === 'caido' && id >= 0 ? x!.comoQueda(id, golpe) : golpe;
+   if (id <= CARRO) { if (que === 'empuja') aparta([-n[0] * hondo / 2, -n[1] * hondo / 2]); else this.volcarCarro(CARRO - id); continue; }
    if (que === 'empuja') {
     const parte = firme ? hondo : hondo / 2;
     if (id === MOTO || id <= PORTERO) aparta([-n[0] * parte, -n[1] * parte]); else this.apartarA(id, [n[0] * parte, n[1] * parte]);
@@ -1617,6 +1647,18 @@ export class Escena {
    if (id < 0) { if (this.patrulla!.tumbar(POLICIA - id, va)) this.golpeado('caido', 'bici', false, true); continue; }
    this.golpeado(que, this.bici ? 'bici' : 'cuerpo', x!.golpear(id, que, va, que === 'caido' ? T.inconsciente : T.confunde));
   }
+ }
+
+ /** Te has llevado por delante un carrito: vuelca en la acera y suelta lo que llevaba, que se puede coger. */
+ private volcarCarro(id: number): void {
+  const r = this.transeuntes!.volcar(id), { latas, botes } = AJUSTES.carrito;
+  if (!r) return;
+  if (r.suelta) {
+   const va = Math.atan2(this.jugador.v[0], this.jugador.v[1]);
+   (this.latasCalle ??= this.nuevasLatasCalle()).esparcir(r.p, va, latas, 0.6, sinMovimiento());
+   this.cosas?.botes.esparcir(r.p, va, botes, 0.6, sinMovimiento());
+  }
+  this.golpeado('confuso', this.bici ? 'bici' : 'cuerpo', r.olvida);
  }
 
  /** Le has dado a alguien: quien lo vea reacciona como si te viera pintar. */
@@ -1977,6 +2019,7 @@ export class Escena {
   */
  private hacerFiguras(cerca: Punto): boolean {
   if (this.hacerAgentes()) return true;
+  if (this.muneco && this.delBalcon === undefined) { this.hacerVecino(); return true; }
   // Los coches también: uno de cada silueta, que no se verá, para que sus programas no se compilen al cruzarse con el primero.
   if (this.conTrafico && !this.flota) {
    this.escena.add((this.flota = new Flota(this.grafico.terreno, AJUSTES.trafico.coches + 2, this.hondo)).grupo);
@@ -2019,7 +2062,7 @@ export class Escena {
  private avanzarGente(dt: number): boolean {
   const p = this.calleActual.p, abajo = this.enMetro;
   if (!this.muneco) return false;
-  const x = this.transeuntes ??= new Transeuntes(this.conGente());
+  const x = this.transeuntes ??= new Transeuntes(this.conGente(), Math.random, null, Math.random);
   x.suerte = this.suerteTestigo;
   x.opinion = this.opinionFija;
   const libre = abajo ? null : this.patrulla?.soltar();
@@ -2037,10 +2080,14 @@ export class Escena {
   if (this.obra && !pintando && !obras.some(o => o.id === this.obra!.id)) this.obra = null; // borrada
   // Con el extintor en las manos el delito se ve desde más lejos.
   const alcance = this.llevas.aparato?.estado === 'equipado' ? AJUSTES.gente.ve * AJUSTES.extintor.ve : undefined;
-  const sucesos = x.avanzar(dt, { p, y: this.altura, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, espera: !abajo && this.cebo.esperando, obra: this.obra, pintando, obras, alcance });
+  // Solo hace falta saber dónde están tus piezas si hay alguien a quien le importen.
+  const suyas = (rol: 'turista' | 'barrendero', ids: readonly string[]): ObraTuya[] => (!abajo && ids.length && x.gente.some(a => a.rol === rol) ? ids.flatMap(id => { const s = this.piezas.sitioDe(id); if (!s || !aPieDeCalle(s)) return []; const o = obraDe(s); return Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < AJUSTES.gente.lejos ? [{ ...o, id, pieza: id }] : []; }) : []);
+  const sucesos = x.avanzar(dt, { gesto: this.gestual.emote, perseguido: this.perseguido || e?.fase === 'persecucion', amedias: abajo ? [] : this.aMedias.filter(o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < AJUSTES.gente.lejos) as readonly { id: string; p: Punto }[], tuyas: suyas('turista', this.deTuyas.fotos), borrables: suyas('barrendero', this.deTuyas.borrables), p, y: this.altura, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, espera: !abajo && this.cebo.esperando, obra: this.obra, pintando, obras, alcance });
   for (const s of sucesos) {
    if (s.tipo === 'avisa' && abajo) this.guardia?.v.acudir(this.lugarDelito);
    else if (s.tipo === 'avisa') this.llamarA(this.lugarDelito, this.yDelito);
+   if (s.tipo === 'foto') this.alFoto?.(s.pieza!);
+   if (s.tipo === 'va-a-borrar' || s.tipo === 'borra') this.alBarrendero?.(s.tipo === 'borra' ? 'borra' : 'va', s.pieza!);
    if (s.tipo === 'escupe') { const { p: q, y, rumbo } = s.quien; this.escupitajos.lanzar([q[0] + Math.sin(rumbo) * 0.3, y + 1.5, q[1] + Math.cos(rumbo) * 0.3], s.blanco!); }
    if (s.tipo === 'secreta') { this.secreta = s.quien.id; if (this.prepararPatrulla().secreta(s.quien, [p[0], p[1]], this.altura)) this.fx?.secreta(); }
    if (s.tipo === 'llama' && !abajo) this.fx?.llaman(colado && !this.enAlto); // un tejado que asoma a un recinto no es suyo
@@ -2055,20 +2102,42 @@ export class Escena {
    this.libres.push(q);
   }
   this.buscarBlanco(gente, dt);
+  if ((this.conAlguien.mira -= dt) <= 0) {
+   this.conAlguien.mira = 0.15;
+   const hay = !this.creacion && !this.bici && !this.enAlto && !this.perseguido && e?.fase !== 'persecucion' && x.conQuien(p, this.calleActual.rumbo) !== null;
+   if (hay !== this.conAlguien.hay) this.alCharla?.(this.conAlguien.hay = hay);
+  }
   let nuevos = 1; // las figuras se hacen de una en una, para no parar la imagen
   for (const a of gente) {
    if (!this.peatones.has(a.id)) {
     const q = this.libres.pop() ?? (nuevos-- > 0 ? this.nuevoPeaton(a.id) : null);
     if (!q) continue;
-    q.estrenar(a.id);
+    q.estrenar(a.id, a.rol);
     this.peatones.set(a.id, q);
    }
    this.ponerPeaton(this.peatones.get(a.id)!, a, dt);
   }
+  this.carros?.poner(gente.flatMap(a => (a.carro && (a.rol === 'carrito' || a.rol === 'barrendero') && this.visor.ve(this.conGente(), CARRO - a.id, a.carro, dt) ? [{ rol: a.rol, carro: a.carro }] : [])));
   this.escupitajos.avanzar(dt);
-  this.frases.poner(gente.flatMap(a => (a.dicho && this.seOye(a) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : [])), AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
+  const vecino = this.avanzarVecino(dt, this.delito > 0 && !!this.creacion, atento, abajo);
+  this.frases.poner([...vecino, ...gente.flatMap(a => (a.dicho && this.seOye(a) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : []))], AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
   this.alTestigo?.(atento ? x.testigo(p, this.agachado, this.altura, alcance) : null, sucesos);
   return true;
+ }
+
+ /** Los gatos que cruzan y los perros de la gente. `hondo`: desde el metro no se ven. Con «reducir movimiento» no salen gatos. */
+ private avanzarBichos(dt: number, hondo: boolean): void {
+  const d = this.bichos, m = this.mundo();
+  if (!d || !this.muneco) return;
+  if (hondo) { d.poner([], []); return; }
+  const gatos = sinMovimiento() ? [] : (this.gatos ??= new Gatos(m)).avanzar(dt, this.jugador.p, p => this.visor.ve(m, DE_GATO, { p, y: alturaSuelo(m, p) }, 1), this.trafico?.coches ?? []);
+  const perros = (this.transeuntes?.gente ?? []).flatMap(a => {
+   const q = a.perro && this.peatones.get(a.id);
+   if (!q?.grupo.visible) return [];
+   const mano = q.muneco.hueso(a.perro!.lado > 0 ? 'manoD' : 'manoI').getWorldPosition(new THREE.Vector3());
+   return [{ perro: a.perro!, mano: [mano.x, mano.y, mano.z] as [number, number, number] }];
+  });
+  d.poner(gatos.filter(g => this.visor.ve(m, DE_GATO - g.id, g, dt)), perros);
  }
 
  /** ¿Sale su frase? Si se le ve o, fuera de la pantalla, si está cerca y sin un edificio en medio. */
@@ -2210,6 +2279,34 @@ export class Escena {
 
  /** La policía que tienes encima, para contársela a los demás; null si no hay o no estás en la calle. */
  get miPolicia(): FotoPolicia | null { return this.modo === 'calle' && this.patrulla ? fotoPolicia(this.patrulla.estado, this.alto) : null; }
+
+ private hacerVecino(): void {
+  const b = this.zona.id === 'malasana' ? balconDelVecino(this.zona, this.mundo()) : null;
+  if (!b) { this.delBalcon = null; return; }
+  const figura = this.nuevoPeaton(AJUSTES.vecino.figura), obra = crearBalcon(figurasDe(this.muneco!), b);
+  this.escena.add(obra);
+  this.delBalcon = { v: new DelBalcon(b), figura, obra, t: 0, chilla: 0 };
+ }
+
+ /** El vecino, a lo suyo. Devuelve si está chillando algo que se oiga. */
+ private avanzarVecino(dt: number, pintando: boolean, atento: boolean, abajo: boolean): { id: number; p: Punto; y: number; dicho: Dicho }[] {
+  const x = this.delBalcon;
+  if (!x) return [];
+  const { v, figura } = x, { balcon: b } = v, lejos = Math.hypot(b.p[0] - this.jugador.p[0], b.p[1] - this.jugador.p[1]);
+  x.obra.visible = lejos <= AJUSTES.vecino.seVe;
+  if (abajo || lejos > AJUSTES.vecino.seVe) { figura.grupo.visible = false; return []; }
+  const o = pintando && this.creacion && aPieDeCalle(this.creacion.sitio) ? obraDe(this.creacion.sitio) : null;
+  for (const que of v.avanzar(dt, { p: this.jugador.p, pintas: o, atento })) {
+   if (que === 'grita') this.transeuntes?.alertar(b.p, AJUSTES.vecino.oyen); else this.llamarA(this.lugarDelito, this.yDelito);
+   this.alVecino?.(que);
+  }
+  const { estado, rumbo, telefono, dicho } = v.vecino, p: Punto = [b.p[0] + b.normal[0] * PIES, b.p[1] + b.normal[1] * PIES];
+  x.t += sinMovimiento() ? 0 : dt;
+  x.chilla = Math.max(0, Math.min(1, x.chilla + (estado === 'grita' && dicho ? 4 : -4) * dt));
+  figura.grupo.visible = this.visor.ve(this.mundo(), VECINO, { p: [b.p[0] + b.normal[0], b.p[1] + b.normal[1]], y: b.y }, dt);
+  if (figura.grupo.visible) figura.poner({ p, y: b.y, rumbo, v: [0, 0], vy: 0, estado: 'suelo', t: x.t, telefono, animo: estado === 'llama' ? 'llama' : estado === 'asomado' || dicho ? 'pasea' : 'visto', asoma: { t: x.t, chilla: x.chilla } }, dt, this.camara, !sinMovimiento());
+  return dicho ? [{ id: VECINO, p, y: b.y, dicho }] : [];
+ }
 
  private nuevoPeaton(numero: number): Peaton {
   const q = new Peaton(this.muneco!, numero);
@@ -2372,6 +2469,12 @@ export class Escena {
   this.pegado = null;
   this.brazo.apuntar(null);
   this.posteres.empezar();
+ }
+
+ /** Le hablas a quien tengas delante. */
+ hablar(): boolean {
+  const x = this.transeuntes, id = x?.conQuien(this.calleActual.p, this.calleActual.rumbo) ?? null;
+  return id !== null && !!x!.hablar(id);
  }
 
  /** A quién de la gente iría la lata. */
@@ -3598,6 +3701,9 @@ export class Escena {
    this.sinLosDemas();
    if (this.flota) this.flota.grupo.visible = false;
    if (this.dibujoLatas) this.dibujoLatas.malla.visible = false;
+   if (this.bichos) this.bichos.malla.visible = false;
+   this.carros?.poner([]);
+   if (this.delBalcon) this.delBalcon.figura.grupo.visible = this.delBalcon.obra.visible = false;
    if (this.cosas) for (const d of [this.cosas.dibujoValvulas, this.cosas.dibujoBotes, this.cosas.dibujoExtintores]) d.malla.visible = false;
    if (this.labor) this.cambiarLlevas(this.llevas, null);
    if (this.dibujoPizza) this.dibujoPizza.grupo.visible = false;
@@ -3840,6 +3946,7 @@ export class Escena {
    bicis: this.bicis.filter((_, k) => k !== suya),
    sedes: this.sedes,
    aMedias: this.aMedias,
+   famosas: this.enLoHondo ? [] : this.deTuyas.famosas.flatMap(id => { const s = this.piezas.sitioDe(id); return s ? [{ p: obraDe(s).p }] : []; }),
    // abajo no se sabe por dónde van
    jugadores: this.enLoHondo ? [] : this.vistos.map(v => ({ p: [v.x, v.z], cuerpo: v.rumbo })),
    policias: [...(e?.fase === 'persecucion' ? e.agentes : []), ...this.vigilantes.filter(x => x.v.teSigue).map(x => x.v.agente), ...(this.guardia?.v.teSigue ? [this.guardia.v.agente] : [])].map(a => a.p),
@@ -3898,6 +4005,8 @@ export class Escena {
   this.lata?.dispose();
   this.mochila?.dispose();
   this.dibujoLatas?.dispose();
+  this.bichos?.dispose();
+  this.delBalcon?.figura.dispose();
   if (this.cosas) for (const d of [this.cosas.dibujoValvulas, this.cosas.dibujoBotes, this.cosas.dibujoExtintores]) d.dispose();
   this.manos?.dispose();
   this.boquilla?.dispose();

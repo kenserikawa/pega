@@ -22,10 +22,10 @@ export type Fachada = { a: Punto; b: Punto; normal: Punto; plantas: number; semi
 export const CAPA_TRAZOS = 1;
 
 const MINIMO = 2.5, MARGEN_CALLE = 10, CELDA = 50, COSENO = 0.5;
-const ALTO_PLANTA = 3.2;
+export const ALTO_PLANTA = 3.2;
 /** El portón de un garaje: su alto y, según el vano, la mitad de su ancho. */
 export const PORTON = 2.5, medioPorton = (vano: number): number => vano / 2 - 0.2;
-const ALTO_BAJO = 2.8;         // hasta aquí llegan puertas y escaparates: por encima puede ir otra fila de ventanas
+export const ALTO_BAJO = 2.8;         // hasta aquí llegan puertas y escaparates: por encima puede ir otra fila de ventanas
 /** Los trazos van a FUERA de la pared y tienen ANCHO_TRAZO de grosor, en metros (miran siempre a la cámara). */
 export const FUERA = 0.03, ANCHO_TRAZO = 0.045;
 /** El cristal va entre la pared y los trazos: el marco de tinta se dibuja encima. */
