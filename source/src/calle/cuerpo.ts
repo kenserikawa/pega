@@ -10,7 +10,7 @@ const MANO = 0.25;                    // del codo a la muñeca
 export const TOBILLO = CADERA - MUSLO - PIERNA; // altura del tobillo con el pie plano
 /** De la muñeca a la punta de la mano (el brazo derecho, tal como se modela). */
 export const PUNTA: V3 = [0, -Math.cos(ABIERTOS) * (ANTEBRAZO - MANO), Math.sin(ABIERTOS) * (ANTEBRAZO - MANO)];
-const ANCHO_CADERA = 0.09;
+export const ANCHO_CADERA = 0.09;
 
 const mas = (a: V3, d: V3, l: number): V3 => [a[0] + d[0] * l, a[1] + d[1] * l, a[2] + d[2] * l];
 function brazo(s: number) {

@@ -12,6 +12,7 @@ import { DE_PIE } from '../calle/sentarse.ts';
 import { Controles } from '../calle/controles.ts';
 import { guardarPartida, leerPartida } from '../calle/partida.ts';
 import type { Escena } from '../calle/escena.ts';
+import { Gestual } from '../calle/gestual.ts';
 import { Fijas } from '../calle/cosasCalle.ts';
 import { crearJugador } from '../calle/fisica.ts';
 import { cambiarGraffiti, conTrazo, leerGraffiti, SIN_PIEZAS } from '../calle/graffiti.ts';
@@ -82,7 +83,7 @@ for (const [nivel, desde] of [[2, 'el tejado'], [0, 'el tejado'], [0, 'la calle'
 /** De pie y quieto en p, sin cuerda ni pintura. */
 function dePie(p: Punto, y: number) {
  const { e } = montar(2);
- return Object.assign(e, { cuerda: null, creacion: null, modo: 'calle', animacion: null, bajada: null, posteres: {}, jugador: { ...crearJugador(M, p, 0), y } });
+ return Object.assign(e, { cuerda: null, creacion: null, modo: 'calle', animacion: null, bajada: null, posteres: {}, gestual: new Gestual(), jugador: { ...crearJugador(M, p, 0), y } });
 }
 const DENTRO: Punto = enTramo(M.escaleras![4].tramo, M.escaleras![4].s, -7);
 type Suelta = ReturnType<typeof dePie>;
@@ -332,6 +333,12 @@ test('La cámara se centra sola de pie en la calle; colgado, en una escalera, tr
  assert.equal(calle().enReposo, true);
  for (const x of [{ cuerda: {} }, { subida: {} }, { escalada: {} }, { trepada: {} }, { creacion: {} }]) assert.equal(Object.assign(calle(), x).enReposo, false, Object.keys(x)[0]);
  assert.equal(Object.assign(calle(), { jugador: { ...crearJugador(M, arriba, 0), y: yArriba } }).enReposo, false, 'en el tejado');
+ // Con un gesto puesto tampoco: así se le puede dar la vuelta para verlo de frente.
+ const gesto = calle();
+ gesto.gestual.poner('baile');
+ assert.equal(gesto.enReposo, false, 'bailando');
+ gesto.gestual.poner(null);
+ assert.equal(gesto.enReposo, true);
 });
 test('Con el extintor a cuestas, también montándolo o cargándolo, la cámara no se centra sola: la altura de la pieza sale de adónde se mira; en el suelo, sí', () => {
  const { pie } = M.escaleras![4], reposo = (estado: string, labor: object | null = null) => {

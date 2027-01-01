@@ -9,7 +9,7 @@ import { CAPA_TRAZOS } from './trazos.ts';
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const LADOS = [['I', -1], ['D', 1]] as const;
-const paso = new THREE.Quaternion();
+const paso = new THREE.Quaternion(), recta = new THREE.Quaternion();
 const GROSOR = 0.22; // m del eje del cuerpo al suelo, echado de lado
 // Cada brazo tal como se modela: hacia dónde va y el eje en que se dobla el codo.
 const deshacer = (s: number) => { const abajo = new THREE.Vector3(0, -Math.cos(ABIERTOS), s * Math.sin(ABIERTOS)), bisagra = new THREE.Vector3(0, s * Math.sin(ABIERTOS), Math.cos(ABIERTOS)); return new THREE.Matrix4().makeBasis(abajo, bisagra, abajo.clone().cross(bisagra)).transpose(); };
@@ -54,6 +54,8 @@ export class Muneco {
  private espejo: Reflejo | null = null;
  /** La malla es de otro (un gemelo): al soltarlo no se suelta. */
  private prestada: boolean;
+ /** La altura del hombro sobre el pecho, sin encogerlos. */
+ private hombro = 0;
 
  /** La malla se genera en tareas cortas. El material es suyo: se vuelve transparente cuando la cámara se le acerca. */
  static *crear(material: THREE.MeshToonMaterial): Generator<void, Muneco> {
@@ -82,6 +84,7 @@ export class Muneco {
    h.position.set(p[0] - origen[0], p[1] - origen[1], p[2] - origen[2]);
    (padre ? this.hueso(padre) : this.malla).add(h);
   }
+  this.hombro = this.hueso('brazoD').position.y;
   this.malla.updateMatrixWorld(true);
   this.malla.bind(new THREE.Skeleton(HUESOS.map(h => this.hueso(h.nombre))));
   this.grupo.add(this.malla);
@@ -115,7 +118,7 @@ export class Muneco {
 
  poner(p: Pose): void {
   const q = (n: string) => this.hueso(n).quaternion;
-  this.hueso('pelvis').position.set(0, p.cadera, 0);
+  this.hueso('pelvis').position.set(p.avance, p.cadera, p.lado);
   // La inclinación hacia delante y los giros se reparten por la espalda; la cabeza los deshace para mirar al frente.
   girar(q('pelvis'), Y, p.pelvis, X, p.ladeo, Z, -p.tronco * 0.25);
   girar(q('lumbar'), Y, (p.torso - p.pelvis) * 0.45, X, -p.ladeo * 0.6, Z, -p.tronco * 0.35);
@@ -128,7 +131,8 @@ export class Muneco {
    girar(q('pierna' + l), Z, rodilla);
    girar(q('pie' + l), Z, p[`pie${l}`] - muslo - rodilla);
    // El brazo se modela abierto: primero se baja (abre) y después se lleva adelante; al adelantarlo se cierra un poco hacia el centro.
-   girar(q('brazo' + l), Z, p.tronco + brazo, X, -s * p[`abre${l}`], Y, s * (0.12 + Math.max(0, brazo) * 0.35), X, abre);
+   girar(q('brazo' + l), Z, p.tronco + brazo, X, -s * p[`abre${l}`], Y, s * (0.12 + Math.max(0, brazo) * 0.35 + p[`rota${l}`]), X, abre);
+   this.hueso('brazo' + l).position.y = this.hombro + p.hombros;
    girar(q('ante' + l), X, -abre, Z, p[`codo${l}`], X, abre);
    girar(q('mano' + l), X, -abre, Y, p[`gira${l}`], X, -s * p[`palma${l}`], Z, 0.12, X, abre);
   }
@@ -146,11 +150,11 @@ export class Muneco {
   return this.grupo.worldToLocal(v.set(0, -Math.cos(ABIERTOS) * PUNO, (l === 'I' ? -1 : 1) * Math.sin(ABIERTOS) * PUNO).applyMatrix4(this.hueso('mano' + l).matrixWorld));
  }
 
- /** Lleva la mano derecha a un punto del mundo; `peso`, de 0 (el brazo de la postura) a 1. Después de poner y colocar. */
- alcanzar(punto: Vec3, peso: number, rumbo: number): void {
+ /** Lleva la mano derecha a un punto del mundo; `peso`, de 0 (el brazo de la postura) a 1. Después de poner y colocar. `muneca`: lo que se dobla hacia atrás, para dar la palma (rad). */
+ alcanzar(punto: Vec3, peso: number, rumbo: number, muneca = 0): void {
   const s = Math.sin(rumbo), c = Math.cos(rumbo);
   // El codo cae hacia abajo, algo a la derecha (−c, s) y atrás.
-  this.llevarMano('D', punto, peso, [-c * 0.55 - s * 0.25, -1, s * 0.55 - c * 0.25]);
+  this.llevarMano('D', punto, peso, [-c * 0.55 - s * 0.25, -1, s * 0.55 - c * 0.25], muneca);
  }
 
  /** Levanta la mano izquierda a la cuerda, por encima del hombro y algo hacia la pared, y dice por dónde la agarra. `peso`, como en `alcanzar`. */
@@ -165,7 +169,7 @@ export class Muneco {
  }
 
  /** Lleva una mano a un punto del mundo, con el codo doblado hacia `haciaDonde`. */
- private llevarMano(l: 'I' | 'D', punto: Vec3, peso: number, haciaDonde: Vec3): void {
+ private llevarMano(l: 'I' | 'D', punto: Vec3, peso: number, haciaDonde: Vec3, muneca = 0): void {
   if (peso <= 0) return;
   const brazo = this.hueso('brazo' + l), ante = this.hueso('ante' + l), mano = this.hueso('mano' + l);
   brazo.updateWorldMatrix(true, false);
@@ -175,7 +179,8 @@ export class Muneco {
   const tronco = brazo.parent!.getWorldQuaternion(new THREE.Quaternion());
   brazo.quaternion.slerp(tronco.invert().multiply(alto), peso);
   ante.quaternion.slerp(alto.invert().multiply(bajo), peso);
-  mano.quaternion.slerp(paso.identity(), peso);
+  if (muneca) girar(recta, X, l === 'I' ? ABIERTOS : -ABIERTOS, Z, muneca, X, l === 'I' ? -ABIERTOS : ABIERTOS); else recta.identity();
+  mano.quaternion.slerp(recta, peso);
  }
 
  /** Con los pies en `pies`, mirando a `rumbo` (el cuerpo se modela mirando a +x). `tumbado`: de 0 (de pie) a 1 (echado sobre el lado derecho). */
