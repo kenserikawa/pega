@@ -12,6 +12,7 @@ import { Barrio, type Conexion, type Ficha, type Sql } from './barrio.ts';
 import { correos, Cuentas } from './cuenta.ts';
 import { type AjustesMetricas, metricas, RUTA } from './metricas.ts';
 import { type AjustesModeracion, deModeracion, moderacion, RUTA as RUTA_MODERACION } from './moderacion.ts';
+import { panel, RUTA as RUTA_PANEL } from './panel.ts';
 import { type Ajustes, claveDe, llenaPara, Llegadas, rechazo, redDe, ZONA } from './puerta.ts';
 
 interface Env extends Ajustes, AjustesMetricas, AjustesModeracion {
@@ -29,7 +30,9 @@ export default {
  async fetch(peticion: Request, env: Env): Promise<Response> {
   const { pathname } = new URL(peticion.url);
   if (pathname === RUTA) return metricas(peticion, env); // sin despertar al objeto
-  if (pathname === RUTA_MODERACION) return moderacion(peticion, env, { zona: (ruta, init) => laZona(env).fetch('https://zona' + ruta, init) });
+  const con = { zona: (ruta: string, init?: { method: string; body: string }) => laZona(env).fetch('https://zona' + ruta, init) };
+  if (pathname === RUTA_MODERACION) return moderacion(peticion, env, con);
+  if (pathname === RUTA_PANEL) return panel(peticion, env, con);
   const no = rechazo(peticion.url, peticion.headers, env);
   if (no) return new Response(no.texto, { status: no.status });
   const dentro = new Request(peticion);

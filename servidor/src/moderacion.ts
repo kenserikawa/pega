@@ -1,7 +1,8 @@
 // La ventana al directo, para la página /moderacion/ de la web: quién está conectado, lo que ha pintado, y echar, vetar o quitar. Solo para
 // el dueño (dueno.ts). Al revés que los gastos, esta sí pregunta al objeto de la zona: por eso lo de hace un momento se aprovecha.
 import { type Barrio, type Conectado, hash } from './barrio.ts';
-import { type Quien, soloDueno } from './dueno.ts';
+import { type Dentro, type Quien, soloDueno } from './dueno.ts';
+import { olvidarPanel } from './panel.ts';
 import type { Ajustes } from './puerta.ts';
 
 export type AjustesModeracion = Ajustes & {
@@ -10,7 +11,7 @@ export type AjustesModeracion = Ajustes & {
 };
 export const RUTA = '/moderacion';
 /** Las del objeto. Desde fuera no se llega a ellas: el Worker solo deja pasar la de la zona (puerta.ts). */
-const DENTRO = '/dentro', ACCION = '/accion';
+const DENTRO = '/dentro', ACCION = '/accion', RESUMEN = '/resumen';
 const VALE = 5000;
 const APODO = /^[A-Za-z0-9_]{1,16}$/;
 /** Las rachas que se piden de una vez: más apodos no caben en una dirección. */
@@ -19,25 +20,27 @@ const PERFIL = ['apodo', 'racha', 'record', 'crew', 'castigado_hasta', 'creado']
 
 type Traer = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
 /** `zona`: una petición al objeto. */
-type Con = { zona: (ruta: string, init?: { method: string; body: string }) => Promise<Response>; quien?: Quien; traer?: Traer };
+export type Con = { zona: (ruta: string, init?: { method: string; body: string }) => Promise<Response>; quien?: Quien; traer?: Traer };
 type Lista = { cuando: number; conectados: (Conectado & { racha: number | null })[]; limite: number };
 
 let ultima: Lista | null = null;
 /** Lo guardado ya no vale. */
-export const olvidar = (): void => { ultima = null; };
+export const olvidar = (): void => { ultima = null; olvidarPanel(); };
+
+/** Con el token del dueño: lo que puede leer de los demás lo decide la base (0005_administradores.sql). */
+export async function leerPerfiles(d: Dentro, traer: Traer, pregunta: string): Promise<Record<string, unknown>[]> {
+ const r = await traer(`${d.url}/rest/v1/perfiles?${pregunta}`, { headers: { apikey: d.clave, authorization: `Bearer ${d.token}` } });
+ const filas = r.ok ? await r.json() : null;
+ if (!Array.isArray(filas)) throw new Error('no se han podido leer los perfiles');
+ return filas as Record<string, unknown>[];
+}
 
 export async function moderacion(peticion: Request, env: AjustesModeracion, { zona, quien, traer = (u, i) => fetch(u, i) }: Con): Promise<Response> {
  const { search, searchParams } = new URL(peticion.url);
  const d = await soloDueno(peticion, env, env.MODERACION_DUENO, search ? ['GET'] : ['GET', 'POST'], quien);
  if (d instanceof Response) return d;
  const dar = (x: unknown, status = 200) => Response.json(x, { status, headers: d.cabeceras });
- /** Con el token del dueño: lo que puede leer de los demás lo decide la base (0005_administradores.sql). */
- const perfiles = async (pregunta: string) => {
-  const r = await traer(`${d.url}/rest/v1/perfiles?${pregunta}`, { headers: { apikey: d.clave, authorization: `Bearer ${d.token}` } });
-  const filas = r.ok ? await r.json() : null;
-  if (!Array.isArray(filas)) throw new Error('no se han podido leer los perfiles');
-  return filas as Record<string, unknown>[];
- };
+ const perfiles = (pregunta: string) => leerPerfiles(d, traer, pregunta);
  const apodo = searchParams.get('apodo'), autor = searchParams.get('autor');
  if (apodo !== null) {
   if (!APODO.test(apodo)) return d.decir(400, 'Un apodo solo lleva letras, números y _');
@@ -75,7 +78,7 @@ export async function moderacion(peticion: Request, env: AjustesModeracion, { zo
 /** Dentro del objeto: lo que se contesta al Worker, o null si la petición es de alguien que llega a la calle. Aquí ya no se mira quién pregunta. */
 export async function deModeracion(barrio: Barrio, peticion: Request): Promise<Response | null> {
  const { pathname, searchParams } = new URL(peticion.url);
- if (pathname !== DENTRO && pathname !== ACCION) return null;
+ if (pathname !== DENTRO && pathname !== ACCION && pathname !== RESUMEN) return null;
  try {
   if (pathname === ACCION) {
    let x: unknown = null;
@@ -83,6 +86,7 @@ export async function deModeracion(barrio: Barrio, peticion: Request): Promise<R
    const { estado = 200, ...r } = barrio.moderar(x);
    return Response.json(r, { status: estado });
   }
+  if (pathname === RESUMEN) return Response.json(barrio.resumen());
   const autor = searchParams.get('autor');
   if (autor === null) return Response.json(barrio.conectados());
   const r = barrio.pintadas(autor);

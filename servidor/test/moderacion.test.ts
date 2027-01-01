@@ -10,6 +10,8 @@ import { indiceDe } from '../../source/src/comun/sitio.ts';
 import { caja4, edificio, farola } from '../../source/src/test/zonaPrueba.ts';
 import { Barrio, type Conexion, type Ficha, hash, type Sql } from '../src/barrio.ts';
 import { type AjustesModeracion, deModeracion, moderacion, olvidar } from '../src/moderacion.ts';
+import { momento, rato } from '../src/actividad.ts';
+import { olvidarPanel, panel } from '../src/panel.ts';
 
 const ORIGEN = 'https://kenserikawa.github.io', A = '0,0', HORA = 3_600_000;
 const ENV: AjustesModeracion = { ORIGENES: ORIGEN, SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_CLAVE: 'publicable', MODERACION_DUENO: 'yo' };
@@ -358,4 +360,133 @@ test('un veto se levanta antes de tiempo, y queda apuntado', async () => {
 test('lo que llega de la calle no es de moderación', async () => {
  const m = new Mundo();
  assert.equal(await deModeracion(m.barrio, new Request('https://x.example/malasana')), null);
+});
+
+// ——— el panel: la actividad de cada día y el resumen ———
+
+const MIN = 60_000;
+type Resumen = { dias: { dia: string; gente: number; nuevas: number; pico: number; minutos: number[]; graffitis: number; posters: number; pegatinas: number; piezas: number }[];
+ semana: { ahora: number; antes: number; vuelven: number }; cuentas: Record<string, unknown>[] | null; crews: { crew: string; calles: number; piezas: number }[];
+ vetados: { apodo: string | null; hasta: number }[]; registro: { apodo: string | null; que: string; motivo: string }[]; ultimas: { apodo: string | null; tipo: string; cuando: number }[] };
+const perfil = (id: string, creado: string, mas: Perfil = {}): Perfil => ({ id, apodo: id, crew: 'zero', racha: 1, record: 2, detenciones: 0, detenciones_dia: null, castigado_hasta: null, creado, ...mas });
+function pidePanel(m: Mundo, token: string | null = 'yo', { s = supabase(), method = 'GET', zona = m.zona } = {}) {
+ olvidarPanel();
+ return panel(new Request('https://x.example/panel', { method, headers: { origin: ORIGEN, ...(token && { authorization: `Bearer ${token}` }) } }), ENV, { zona, quien, traer: s.traer, ahora: () => m.ahora });
+}
+const resumen = async (m: Mundo, perfiles: Perfil[] | null = []) => await (await pidePanel(m, 'yo', { s: supabase(perfiles) })).json() as Resumen;
+const sale = (m: Mundo, c: Cliente) => { m.conexiones = m.conexiones.filter(x => x !== c); m.barrio.alCerrar(c); };
+const total = (x: number[]) => Math.round(x.reduce((a, b) => a + b, 0));
+
+test('el día y la hora son los de Madrid, también en verano', () => {
+ assert.deepEqual(momento(Date.UTC(2027, 0, 1, 23, 30)), { dia: '2027-01-02', hora: 0 });
+ assert.deepEqual(momento(Date.UTC(2027, 6, 1, 22, 0)), { dia: '2027-07-02', hora: 0 });
+});
+
+test('un rato se reparte entre sus horas y sus días', () => {
+ const r = rato(Date.UTC(2027, 0, 1, 21, 45), Date.UTC(2027, 0, 1, 23, 10));
+ assert.deepEqual([...r.keys()], ['2027-01-01', '2027-01-02']);
+ assert.deepEqual([r.get('2027-01-01')![22], r.get('2027-01-01')![23], r.get('2027-01-02')![0]], [15, 60, 10]);
+ assert.equal(rato(5, 5).size, 0);
+});
+
+test('cada día: quién ha jugado, cuántos a la vez y cuánto rato, aunque el objeto se duerma', async () => {
+ const m = new Mundo(), ana = await m.entra('ana');
+ m.ahora += 10 * MIN;
+ const berta = await m.entra('berta');
+ m.despertar();
+ m.ahora += 20 * MIN;
+ sale(m, ana); sale(m, berta);
+ sale(m, await m.entra('ana')); // vuelve: no cuenta dos veces
+ m.despertar();
+ const { dias } = await resumen(m);
+ assert.equal(dias.length, 1);
+ assert.deepEqual([dias[0].dia, dias[0].gente, dias[0].pico, total(dias[0].minutos)], ['2027-01-01', 2, 2, 50]);
+});
+
+test('quien sigue dentro cuenta hasta ahora, sin apuntarlo dos veces, y dos pestañas son un solo rato', async () => {
+ const m = new Mundo(), ana = await m.entra('ana');
+ m.ahora += 30 * MIN;
+ const otra = await m.entra('ana');
+ assert.equal(total((await resumen(m)).dias[0].minutos), 30);
+ assert.equal(total((await resumen(m)).dias[0].minutos), 30);
+ sale(m, ana);
+ m.ahora += 30 * MIN;
+ sale(m, otra);
+ assert.equal(total((await resumen(m)).dias[0].minutos), 60);
+});
+
+test('lo pintado se cuenta una vez por graffiti, y aguanta que el objeto se duerma', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), f = await firma(ana), pieza = idMarca('g');
+ await marca(ana, poster(f));
+ await marca(ana, pegatina(f));
+ for (let i = 0; i < 3; i++) await marca(ana, trazo(pieza));
+ const ya = (await resumen(m)).dias[0];
+ assert.deepEqual([ya.graffitis, ya.posters, ya.pegatinas], [1, 1, 1], 'sin esperar a que se vaya');
+ m.despertar();
+ sale(m, ana);
+ const d = (await resumen(m)).dias[0];
+ assert.deepEqual([d.graffitis, d.posters, d.pegatinas, d.piezas], [1, 1, 1, 0]);
+});
+
+test('apuntar el día es barato: entrar y pintar no cuestan nada, e irse, una fila', async () => {
+ const m = new Mundo(), escritas = () => m.base.dichas.filter(x => /INTO actividad/.test(x.sql)).length;
+ const ana = await m.entra('ana');
+ await marca(ana, poster(await firma(ana)));
+ await marca(ana, trazo(idMarca('g')));
+ assert.equal(escritas(), 0);
+ m.ahora += 90 * MIN;
+ sale(m, ana);
+ assert.equal(escritas(), 1);
+});
+
+test('si no se puede apuntar el día, se entra y se pinta igual', async () => {
+ const m = new Mundo(), antes = m.base.exec.bind(m.base);
+ m.base.exec = (sql, ...v) => { if (/INTO actividad/.test(sql)) throw new Error('llena'); return antes(sql, ...v); };
+ const ana = await m.entra('ana');
+ assert.equal(ana.cerrada, false);
+ sale(m, ana);
+});
+
+test('a los 90 días se olvida quién jugó y queda cuántos', async () => {
+ const m = new Mundo();
+ sale(m, await m.entra('ana'));
+ m.ahora += 91 * 24 * HORA;
+ sale(m, await m.entra('berta'));
+ const [vieja] = m.base.exec("SELECT datos FROM actividad WHERE dia = '2027-01-01'");
+ assert.equal(JSON.parse(String(vieja.datos)).gente, 1);
+});
+
+test('las cuentas: nuevas de ese día, última vez, días jugados y si vuelven; sin el id de nadie', async () => {
+ const m = new Mundo(), perfiles = [perfil('berta', '2027-01-01T09:00:00Z'), perfil('nadie', '2026-12-30T09:00:00Z'), perfil('ana', '2026-12-20T10:00:00Z')];
+ sale(m, await m.entra('ana')); sale(m, await m.entra('berta'));
+ m.ahora += 8 * 24 * HORA;
+ sale(m, await m.entra('ana'));
+ const r = await pidePanel(m, 'yo', { s: supabase(perfiles.map(p => ({ ...p, id: p.id + '-secreto', apodo: p.apodo }))) });
+ assert.doesNotMatch(await r.text(), /secreto/);
+ const x = await resumen(m, perfiles);
+ assert.deepEqual(x.dias.map(d => [d.gente, d.nuevas]), [[2, 1], [1, 0]]);
+ assert.deepEqual(x.semana, { ahora: 1, antes: 2, vuelven: 1 });
+ assert.deepEqual(x.cuentas!.map(c => [c.apodo, c.dias, c.visto]), [['berta', 1, '2027-01-01'], ['nadie', 0, null], ['ana', 2, '2027-01-09']]);
+});
+
+test('vetos, registro y lo último pintado, con su apodo; y sin Supabase, sin él', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), f = await firma(ana);
+ await marca(ana, poster(f));
+ await marca(ana, trazo(idMarca('g')));
+ await accion(m, { accion: 'vetar', autor: corto(ana), motivo: 'prueba' });
+ const x = await resumen(m, [perfil('ana', '2026-12-20T10:00:00Z')]);
+ assert.deepEqual(x.vetados.map(v => v.apodo), ['ana']);
+ assert.deepEqual(x.registro.map(r => [r.apodo, r.que, r.motivo]), [['ana', 'vetar 24 h', 'prueba']]);
+ assert.deepEqual(x.ultimas.map(u => [u.apodo, u.tipo]), [['ana', 'trazo'], ['ana', 'poster']]);
+ const sin = await resumen(m, null);
+ assert.deepEqual([sin.cuentas, sin.vetados[0].apodo, sin.dias[0].gente], [null, null, 1]);
+});
+
+test('el panel es solo del dueño, y solo para mirar', async () => {
+ const m = new Mundo();
+ let veces = 0;
+ const zona = async () => { veces++; return Response.json({}); };
+ for (const [token, estado] of [[null, 401], ['otro', 403]] as const) assert.equal((await pidePanel(m, token, { zona })).status, estado);
+ assert.equal((await pidePanel(m, 'yo', { zona, method: 'POST' })).status, 405);
+ assert.equal(veces, 0);
 });

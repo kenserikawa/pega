@@ -1,6 +1,6 @@
-// La página de moderación con jugadores inventados, para verla y hacer capturas sin enseñar a nadie: el servidor es el de verdad, sobre un
+// El panel con jugadores y cifras inventados, para verla y hacer capturas sin enseñar a nadie: el servidor es el de verdad, sobre un
 // SQLite en memoria, así que expulsar, vetar y quitar funcionan. No toca Cloudflare ni Supabase. En servidor/:
-//   node --experimental-strip-types herramientas/moderacion-demo.ts        → http://localhost:8797 (PUERTO=… para otro)
+//   node --experimental-strip-types herramientas/panel-demo.ts        → http://localhost:8797 (PUERTO=… para otro)
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,8 +13,11 @@ import { idFirma, idMarca, type Marca } from '../../source/src/comun/marcas.ts';
 import { type DelNavegador, VERSION } from '../../source/src/comun/protocolo.ts';
 import { GESTOS, type Gesto } from '../../source/src/comun/recorrido.ts';
 import { indiceDe, posicionDe } from '../../source/src/comun/sitio.ts';
-import { Barrio, type Conexion, type Ficha } from '../src/barrio.ts';
+import { Barrio, type Conexion, type Ficha, hash } from '../src/barrio.ts';
 import { deModeracion, moderacion } from '../src/moderacion.ts';
+import { momento } from '../src/actividad.ts';
+import { panel } from '../src/panel.ts';
+import { deMentira, informe } from '../gastos/datos.ts';
 
 const PUERTO = Number(process.env.PUERTO ?? 8797), RAIZ = new URL('../../', import.meta.url);
 const zona = expandirZona(JSON.parse(readFileSync(new URL('assets/zonas/malasana.json', RAIZ), 'utf8'))), indice = indiceDe(zona);
@@ -86,25 +89,47 @@ async function gente() {
  // dos veces: la posición solo se apunta a quien ya ve a alguien
  for (let i = 0; i < 2; i++) { await tiza.esta(aqui, 'pinta'); await mosca.esta(cerca(12, 4), 'bici'); await nocturno.esta(cerca(-9, 6), 'pie', true); await kromo.esta(cerca(20, -3), 'agachado'); }
 }
+const calles = [...new Set(zona.calles.map(c => c.nombre).filter(Boolean))].slice(0, 14) as string[];
+calles.forEach((c, i) => {
+ const dos = ['zero', 'dirt', 'asco', 'guns', 'zero', 'hood', 'dirt'], duena = dos[i % 7], piezas = Array.from({ length: 5 - Math.floor(i / 3) }, (_, k) => ({ crew: k % 3 === 2 ? dos[(i + 1) % 7] : duena, cuadro: 'x', piezas: [] }));
+ db.prepare('INSERT INTO calles (calle, datos) VALUES (?, ?)').run(c, JSON.stringify({ duena, piezas }));
+});
 await gente();
+
+/** Días inventados: más gente los fines de semana y por la noche. DIAS=… para otra cantidad. */
+const DIAS = Number(process.env.DIAS ?? 52), NOMBRES = [...Object.keys(PERFILES), ...Array.from({ length: 26 }, (_, i) => `vecino_${i + 1}`)];
+const altaDe = (i: number) => (i < 6 ? DIAS + 2 - i : Math.round((DIAS - 1) * (1 - (i - 6) / 26)));
+const azar = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+const firmas = await Promise.all(NOMBRES.map(async n => (await hash('u:' + n)).slice(0, 8)));
+for (let d = DIAS - 1; d > 0; d--) {
+ const cuando = Date.now() - d * 86_400_000, semana = new Date(cuando).getUTCDay(), finde = semana === 0 || semana === 5 || semana === 6;
+ const gente = firmas.filter((_, i) => altaDe(i) === d || (altaDe(i) > d && azar(d * 41 + i) < (finde ? 0.5 : 0.26))), n = gente.length;
+ const minutos = Array.from({ length: 24 }, (_, h) => Math.round(n * azar(d * 7 + h) * (h > 17 ? 14 : h > 11 ? 5 : h < 2 ? 6 : 0.4)));
+ db.prepare('INSERT INTO actividad (dia, datos) VALUES (?, ?)').run(momento(cuando).dia, JSON.stringify({ gente, pico: Math.ceil(n / 2.5), minutos, graffitis: Math.round(n * 2.4 * azar(d)), posters: Math.round(n * azar(d + 9)), pegatinas: Math.round(n * 1.6 * azar(d + 5)), piezas: Math.round(n * 0.5) }));
+}
+const quien = async (i: number) => hash('u:' + NOMBRES[i]);
+barrio.moderar({ accion: 'vetar', autor: await quien(9), horas: 24, motivo: 'insultos en una fachada' });
+barrio.moderar({ accion: 'vetar', autor: await quien(14), horas: 1, motivo: '' });
 
 /** Los perfiles, como los daría Supabase. */
 const traer = async (url: string) => {
- const q = new URL(url).searchParams.get('apodo')!, busca = /^ilike\.\*(.*)\*$/.exec(q)?.[1].toLowerCase(), lista = /^in\.\((.*)\)$/.exec(q)?.[1].split(',');
- return { ok: true, json: async () => Object.entries(PERFILES).filter(([a]) => (busca !== undefined ? a.toLowerCase().includes(busca) : lista!.includes(a))).map(([apodo, p]) => ({ apodo, id: apodo, ...p, castigado_hasta: null, creado: '2026-12-29T18:30:00Z' })) };
+ const perfil = (apodo: string) => { const i = NOMBRES.indexOf(apodo), p = PERFILES[apodo] ?? { racha: i % 4, record: i % 9 + 1, crew: ['zero', 'asco', 'dirt', 'guns', 'hood'][i % 5] }; return { apodo, id: apodo, ...p, detenciones: i === 5 ? 3 : 0, detenciones_dia: momento(Date.now()).dia, castigado_hasta: i === 5 ? new Date(Date.now() + 4 * 3_600_000).toISOString() : null, creado: new Date(Date.now() - altaDe(i) * 86_400_000).toISOString() }; };
+ const q = new URL(url).searchParams.get('apodo') ?? 'ilike.**', busca = /^ilike\.\*(.*)\*$/.exec(q)?.[1].toLowerCase(), lista = /^in\.\((.*)\)$/.exec(q)?.[1].split(',');
+ return { ok: true, json: async () => NOMBRES.filter(a => (busca !== undefined ? a.toLowerCase().includes(busca) : lista!.includes(a))).map(perfil).sort((a, b) => (a.creado < b.creado ? 1 : -1)) };
 };
 const ENV = { SUPABASE_URL: 'https://demo.invalid', SUPABASE_CLAVE: 'demo', MODERACION_DUENO: 'demo' };
-const web = (fichero: string) => readFileSync(new URL(`moderacion/${fichero}`, RAIZ), 'utf8');
+const web = (fichero: string) => readFileSync(new URL(`panel/${fichero}`, RAIZ), 'utf8');
 createServer(async (p, r) => {
  const dar = (estado: number, tipo: string, cuerpo: string) => r.writeHead(estado, { 'content-type': `${tipo}; charset=utf-8`, 'cache-control': 'no-store' }).end(cuerpo);
  const { pathname, search } = new URL(p.url ?? '/', 'http://localhost');
  if (pathname === '/') return dar(200, 'text/html', web('index.html').replace('<html', '<html data-local'));
- if (pathname === '/moderacion.js') return dar(200, 'text/javascript', web('moderacion.js'));
- if (pathname !== '/moderacion') return dar(404, 'text/plain', 'No existe');
+ if (pathname === '/panel.js') return dar(200, 'text/javascript', web('panel.js'));
+ if (pathname === '/metricas') return dar(200, 'application/json', JSON.stringify(await informe({ cuenta: 'x', cloudflare: 'x', proyecto: 'x', supabase: 'x' }, Date.now(), deMentira(Date.now()))));
+ if (pathname !== '/moderacion' && pathname !== '/panel') return dar(404, 'text/plain', 'No existe');
  let cuerpo = '';
  for await (const x of p) cuerpo += x;
- const x = await moderacion(new Request('http://localhost/moderacion' + search, { method: p.method, headers: { origin: 'http://localhost', authorization: 'Bearer demo' }, ...(p.method === 'POST' && { body: cuerpo }) }), ENV, {
+ const x = await (pathname === '/panel' ? panel : moderacion)(new Request('http://localhost' + pathname + search, { method: p.method, headers: { origin: 'http://localhost', authorization: 'Bearer demo' }, ...(p.method === 'POST' && { body: cuerpo }) }), ENV, {
   quien: async () => ({ id: 'demo' }), traer, zona: async (ruta, init) => (await deModeracion(barrio, new Request('http://zona' + ruta, init)))!,
  });
  dar(x.status, x.headers.get('content-type') ?? 'text/plain', await x.text());
-}).listen(PUERTO, '127.0.0.1', () => console.log(`Moderación, con gente inventada: http://localhost:${PUERTO}\nCtrl+C para cerrar`));
+}).listen(PUERTO, '127.0.0.1', () => console.log(`El panel, con gente inventada: http://localhost:${PUERTO}\nCtrl+C para cerrar`));

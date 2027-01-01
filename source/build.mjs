@@ -17,6 +17,6 @@ await build({ entryPoints: ['src/main.tsx'], bundle: true, minify: true, format:
   target: ['safari16.4', 'chrome100', 'firefox108'], // La calle 3D va en su propio trozo (import dinámico): nombres fijos, sin hash, para que cada build los sobrescriba.
   splitting: true, outdir: SALIDA, entryNames: 'estrato', chunkNames: 'estrato-[name]' });
 await copyFile('src/style.css', `${SALIDA}/estrato.css`);
-// Las páginas de gastos y de moderación van aparte, cada una entera en un fichero; al probar en otra carpeta (SALIDA) no se tocan
-if (!process.env.SALIDA) for (const [pagina, outfile] of [['gastos', '../metrics/metricas.js'], ['moderacion', '../moderacion/moderacion.js']])
+// La página de gastos y el panel van aparte, cada una entera en un fichero; al probar en otra carpeta (SALIDA) no se tocan
+if (!process.env.SALIDA) for (const [pagina, outfile] of [['gastos', '../metrics/metricas.js'], ['panel', '../panel/panel.js']])
   await build({ entryPoints: [`src/${pagina}/pagina.js`], bundle: true, minify: true, format: 'esm', define: DEFINE, target: ['safari16.4', 'chrome100', 'firefox108'], outfile });

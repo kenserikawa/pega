@@ -17,7 +17,7 @@ npm run deploy       # publica
 npm run serve        # prueba en local: http://localhost:8080
 ```
 
-Solo se publican `index.html`, `metrics/`, `moderacion/`, `privacy/` (la política de privacidad, que pide Google para el inicio de sesión), `service/` (las condiciones del servicio, ídem), `assets/` y `third-party/`. Si cambian los datos que se guardan o los proveedores, hay que cambiar también `privacy/index.html`. Si añades algo en la raíz que no deba publicarse, añádelo a `exclude` en `dirploy.config.json`.
+Solo se publican `index.html`, `metrics/`, `moderacion/` (solo lleva a `panel/`), `panel/`, `privacy/` (la política de privacidad, que pide Google para el inicio de sesión), `service/` (las condiciones del servicio, ídem), `assets/` y `third-party/`. Si cambian los datos que se guardan o los proveedores, hay que cambiar también `privacy/index.html`. Si añades algo en la raíz que no deba publicarse, añádelo a `exclude` en `dirploy.config.json`.
 
 No actives GitHub Pages en este repositorio: su URL sería también `kenserikawa.github.io/pega/` y taparía la versión desplegada con dirploy.
 
@@ -78,7 +78,13 @@ También está publicada, en https://kenserikawa.github.io/pega/metrics/ (`metri
 
 No confundir con `npm --prefix servidor run gasto`, que calcula lo que costaría una hora de juego.
 
-**Moderación**: en https://kenserikawa.github.io/pega/moderacion/ (`moderacion/`, con el código en `source/src/moderacion/`), quién está ahora en la calle compartida, un buscador por apodo y qué hacer con cada cual: ver sus pintadas, quitar una, expulsar, vetar (1 h, 24 h o 7 días) y levantar el veto. Salvo expulsar, también con quien ya se ha ido: se le busca por el apodo. Como los gastos, la página es pública pero va vacía: todo lo da el Worker en `/moderacion` (`servidor/src/moderacion.ts`), solo a la cuenta de su dueño (`dueno.ts`, la misma puerta para las dos). No enseña correos, nombres ni fotos, que el servidor del juego no sabe. Para ponerla, en este orden:
+**Panel de administración**: en https://kenserikawa.github.io/pega/panel/ (`panel/`, con el código en `source/src/panel/`), todo lo de llevar el juego en cinco secciones: el resumen (avisos, cifras y gráficas de la actividad), la gente, la calle (crews y lo último pintado), la moderación y los gastos. Junta tres rutas del Worker, `/panel` (`servidor/src/panel.ts`), `/moderacion` y `/metricas`, y las dos primeras piden `MODERACION_DUENO`, así que no hay secretos nuevos.
+
+- **El histórico** empieza el día en que se despliega el servidor que lo lleva, y solo cuenta el online. Cada visita se apunta al irse, en la tabla `actividad` del objeto: una fila escrita por visita, o dos si pasa de medianoche en Madrid. Lo de quien está dentro va en su conexión, y se pierde si se despliega en ese momento. Qué cuentas jugaron cada día se guarda 90 días, con su firma, y después solo cuántas.
+- **Lo que gasta:** `/panel` se pide al abrir y cada 5 min, y el Worker aprovecha 15 s cada respuesta. Lee como mucho unos cientos de filas del objeto y, de una vez, los perfiles de Supabase (los 1.000 más recientes; los demás, buscando por el apodo).
+- **Para verlo con datos inventados**, sin Cloudflare ni Supabase: `node --experimental-strip-types herramientas/panel-demo.ts`, en `servidor/`, tras compilar la web. Con `DIAS=1`, como el primer día.
+
+**Moderación**: en las secciones «Gente» y «Moderación» del panel (`/pega/moderacion/` lleva allí), quién está ahora en la calle compartida, un buscador por apodo y qué hacer con cada cual: ver sus pintadas, quitar una, expulsar, vetar (1 h, 24 h o 7 días) y levantar el veto. Salvo expulsar, también con quien ya se ha ido: se le busca por el apodo. Como los gastos, la página es pública pero va vacía: todo lo da el Worker en `/moderacion` (`servidor/src/moderacion.ts`), solo a la cuenta de su dueño (`dueno.ts`, la misma puerta para las dos). No enseña correos, nombres ni fotos, que el servidor del juego no sabe. Para ponerla, en este orden:
 
 1. `./node_modules/.bin/wrangler secret put MODERACION_DUENO`, en `servidor/`: el id de su cuenta en Supabase, el mismo que `METRICAS_DUENO` pero aparte, para poder quitar uno sin el otro. Sin él, `/moderacion` no existe.
 2. Desplegar el servidor y después la web.
@@ -86,9 +92,8 @@ No confundir con `npm --prefix servidor run gasto`, que calcula lo que costaría
 
 - **Lo que gasta:** al revés que los gastos, esta ruta sí toca el Durable Object, y lo despierta si dormía. La lista sale de las conexiones, sin leer filas. Se refresca cada 20 s solo con la pestaña a la vista, se para tras 10 min sin tocar nada, y el Worker aprovecha 5 s cada respuesta. Ver las pintadas de alguien lee como mucho unas decenas de filas, con el índice `marcas_autor`; ese índice cuesta una fila escrita más por cada póster, pegatina o borrado, y el veto, una leída más al entrar cada cual.
 - **Lo que no se ve:** de quien no tiene a nadie cerca solo se sabe el cuadro, ni la calle ni qué hace, porque entonces su navegador no manda el recorrido; y a partir de 50 conectados, tampoco de los demás. Los graffitis no tienen fila propia: se buscan en los 12 cuadros con cambios más recientes en los que sale esa cuenta, y los antiguos van sin fecha.
-- **Expulsar y vetar** cierran la calle compartida con el motivo `moderado`, que el navegador no reintenta hasta recargar. El juego en local no se puede parar. El veto va en `autores.vetado`, y se levanta en «Ver pintadas» de esa cuenta.
-- **Lo hecho queda apuntado** en la tabla `moderacion` del objeto (qué, cuándo, a quién y el motivo), se ve al mirar las pintadas de esa cuenta y se borra a los 90 días, con el repaso semanal.
-- **Para verla con gente inventada**, sin Cloudflare ni Supabase: `node --experimental-strip-types herramientas/moderacion-demo.ts`, en `servidor/`, tras compilar la web.
+- **Expulsar y vetar** cierran la calle compartida con el motivo `moderado`, que el navegador no reintenta hasta recargar. El juego en local no se puede parar. El veto va en `autores.vetado`, y se levanta en la ficha de esa cuenta o en «Moderación».
+- **Lo hecho queda apuntado** en la tabla `moderacion` del objeto (qué, cuándo, a quién y el motivo), se ve en «Moderación» y en la ficha de esa cuenta, y se borra a los 90 días, con el repaso semanal.
 
 **La web y el servidor se despliegan juntos** siempre que cambien los datos de la zona (`assets/zonas/malasana.json`) o `source/src/comun/`, incluido lo que `comun/` importa de `source/src/calle/`: el servidor lleva dentro su propia copia de ese fichero y de esas reglas. Si solo se publica uno, rechazará lo que se ponga en paredes u objetos que no conoce, o la web no mostrará lo que cuelgue de las que ya no estén. Primero el servidor y después la web: uno nuevo entiende a las webs de antes, y uno viejo le quita al recorrido lo que no conoce (la policía, por ejemplo).
 
