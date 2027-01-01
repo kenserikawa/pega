@@ -10,6 +10,9 @@ export const FRASES: Record<Opinion, readonly string[]> = {
  mal: ['Vaya mamarracho.', 'Eso lo hace mi sobrino.', '¡Qué asco!', 'Otra pared arruinada.', '¿Y esto quién lo limpia?', 'Menuda chapuza.', 'Me duelen los ojos.', 'Vergüenza debería darte.', 'Ni gratis lo quiero.', 'Eso no es arte ni es nada.'],
 };
 
+/** De las de siempre, las que valen para una pieza a medias. */
+export const DE_AMEDIAS: readonly string[] = FRASES.normal.filter(f => /falta|está|Regular|No sé|moderno/.test(f));
+
 /** Una pintada para quien la mira: `p`, al pie de la pared en su centro; `normal`, hacia la calle; `pie`, la altura del suelo ahí. */
 export type Obra = { id: string; p: Punto; normal: Punto; ancho: number; pie: number };
 /** Lo que está diciendo alguien y desde hace cuántos segundos. */

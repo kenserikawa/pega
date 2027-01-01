@@ -351,6 +351,9 @@ export class Escena {
  private bichos: Bichos | null = null;
  /** El vecino del balcón: quién es, su figura, su balcón y el reloj de sus gestos. null, no hay; sin definir, falta buscarlo. */
  private delBalcon: { v: DelBalcon; figura: Peaton; obra: THREE.Mesh; t: number; chilla: number } | null | undefined;
+ /** Hay o no alguien delante con quien hablar. */
+ alCharla: ((hay: boolean) => void) | null = null;
+ private conAlguien = { hay: false, mira: 0 };
  /** El vecino te ha chillado, o ha llamado. */
  alVecino: ((que: 'grita' | 'llama') => void) | null = null;
  /** El carrito de bebé y el carro del barrendero. */
@@ -2076,7 +2079,7 @@ export class Escena {
   const alcance = this.llevas.aparato?.estado === 'equipado' ? AJUSTES.gente.ve * AJUSTES.extintor.ve : undefined;
   // Solo hace falta saber dónde están tus piezas si hay alguien a quien le importen.
   const suyas = (rol: 'turista' | 'barrendero', ids: readonly string[]): ObraTuya[] => (!abajo && ids.length && x.gente.some(a => a.rol === rol) ? ids.flatMap(id => { const s = this.piezas.sitioDe(id); if (!s || !aPieDeCalle(s)) return []; const o = obraDe(s); return Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < AJUSTES.gente.lejos ? [{ ...o, id, pieza: id }] : []; }) : []);
-  const sucesos = x.avanzar(dt, { tuyas: suyas('turista', this.deTuyas.fotos), borrables: suyas('barrendero', this.deTuyas.borrables), p, y: this.altura, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, espera: !abajo && this.cebo.esperando, obra: this.obra, pintando, obras, alcance });
+  const sucesos = x.avanzar(dt, { gesto: this.gestual.emote, perseguido: this.perseguido || e?.fase === 'persecucion', amedias: abajo ? [] : this.aMedias.filter(o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1]) < AJUSTES.gente.lejos) as readonly { id: string; p: Punto }[], tuyas: suyas('turista', this.deTuyas.fotos), borrables: suyas('barrendero', this.deTuyas.borrables), p, y: this.altura, delinque: this.delito > 0 || colado, agachado: this.agachado, atento, espera: !abajo && this.cebo.esperando, obra: this.obra, pintando, obras, alcance });
   for (const s of sucesos) {
    if (s.tipo === 'avisa' && abajo) this.guardia?.v.acudir(this.lugarDelito);
    else if (s.tipo === 'avisa') this.llamarA(this.lugarDelito, this.yDelito);
@@ -2096,6 +2099,11 @@ export class Escena {
    this.libres.push(q);
   }
   this.buscarBlanco(gente, dt);
+  if ((this.conAlguien.mira -= dt) <= 0) {
+   this.conAlguien.mira = 0.15;
+   const hay = !this.creacion && !this.bici && !this.enAlto && !this.perseguido && e?.fase !== 'persecucion' && x.conQuien(p, this.calleActual.rumbo) !== null;
+   if (hay !== this.conAlguien.hay) this.alCharla?.(this.conAlguien.hay = hay);
+  }
   let nuevos = 1; // las figuras se hacen de una en una, para no parar la imagen
   for (const a of gente) {
    if (!this.peatones.has(a.id)) {
@@ -2455,6 +2463,12 @@ export class Escena {
   this.pegado = null;
   this.brazo.apuntar(null);
   this.posteres.empezar();
+ }
+
+ /** Le hablas a quien tengas delante. */
+ hablar(): boolean {
+  const x = this.transeuntes, id = x?.conQuien(this.calleActual.p, this.calleActual.rumbo) ?? null;
+  return id !== null && !!x!.hablar(id);
  }
 
  /** A quién de la gente iría la lata. */

@@ -275,6 +275,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [aviso, setAviso] = useState<string | null>(null);
  const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
  const [medida, setMedida] = useState<string | null>(null);
+ /** Hay alguien delante con quien hablar. */
+ const [charla, setCharla] = useState(false);
  const [nota, setNota] = useState<string | null>(null);
  /** Para lo que pasa a menudo: se cuenta la primera vez de la partida y luego se calla. */
  const [notaUnaVez] = useState(() => unaVez(setNota));
@@ -585,6 +587,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.opinionFija = OPINION;
    e.alCalor = c => { guardarCalor(almacenLocal(), claveCalor, c); };
    e.alFoto = id => manejadores.current.alFoto(id);
+   e.alCharla = setCharla;
    e.alVecino = que => { if (que === 'grita') notaUnaVez('vecino', 'Un vecino te ha visto desde su balcón: si sigues pintando, llama a la policía.'); };
    e.alBarrendero = (que, id) => manejadores.current.alBarrendero(que, id);
    e.alTestigo = (t, s) => manejadores.current.alTestigo(t, s);
@@ -1453,7 +1456,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   e.preventDefault();
   if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
   ({
-   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa, hoja: otraHoja, dejar: dejarElegida, cuaderno: abrirCuaderno, metro: abrirMetro, extintor: laborar, 'soltar-extintor': dejarExtintor, gestos: abrirRueda,
+   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa, hoja: otraHoja, dejar: dejarElegida, cuaderno: abrirCuaderno, metro: abrirMetro, extintor: laborar, 'soltar-extintor': dejarExtintor, gestos: abrirRueda, hablar: () => { escena.current?.hablar(); },
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else salir(); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
@@ -1514,6 +1517,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   calle: () => [
    // Si te persiguen a pie o hay alguien a tiro. Resalta cuando corre prisa: un policía, o un testigo que puede llamar.
    ...((alerta && alerta.segundos === null && !alerta.detenido) || (blanco && !alerta?.detenido) ? [{ tecla: 'q', rotulo: 'Q', nombre: `Tirar lata ×${latas}`, al: lanzar, principal: !!alerta || blanco === 'testigo' || blanco === 'ajeno', apagado: latas <= 0 }] : []),
+   ...(charla && !alerta ? [{ tecla: 'h', rotulo: 'H', nombre: 'Hablar', al: () => { escena.current?.hablar(); } }] : []),
    ...(metro ? [{ tecla: 't', rotulo: 'T', nombre: escena.current?.enLoHondo ? 'Subir al tren' : 'Metro', al: abrirMetro, principal: true, apagado: !!alerta }] : []),
    ...(bici ? [{ tecla: 'b', rotulo: 'B', nombre: `${bici === 'cerca' ? 'Coger' : 'Dejar'} ${patinete ? 'patinete' : 'bici'}`, al: usarBici, principal: bici === 'cerca' }] : []),
    ...(conExtintor.labora ? [{ tecla: 'r', rotulo: 'R', nombre: conExtintor.labora === 'cancelar' ? 'Cancelar' : laborDe(llevas) === 'montar' ? 'Montar' : 'Recargar', al: laborar, principal: conExtintor.labora === 'empezar' }] : []),

@@ -110,6 +110,12 @@ export const AJUSTES = {
   * Se dibuja a `seVe` metros, con la figura número `figura`.
   */
  vecino: { junto: [79.3, 223.6] as [number, number], busca: 90, cerca: 4, tarda: 1.5, oyen: 18, margen: 7, olvida: 5, descansa: 90, seVe: 70, figura: 3 },
+ /**
+  * Hablar con la gente: con quien tengas a `alcance` metros y a menos de `angulo` grados de donde miras. Contestan durante `dura` segundos. Ven tus gestos a `ven` metros: si bailas, para a aplaudir uno de cada `aplaude` (tanto por uno);
+  * si saludas, devuelven el saludo `saludo` segundos, y con la policía detrás te `ignora` esa parte; si disimulas, la sospecha se les pasa `disimula` veces antes y quien no iba a llamar se va a la mitad de tiempo.
+  * Una pieza tuya a medias a `amedias` metros la comenta `comenta` (tanto por uno) de los que pasan.
+  */
+ hablar: { alcance: 2.6, angulo: 60, dura: 2.6, ven: 8, aplaude: 0.4, saludo: 1.8, ignora: 0.5, disimula: 3, amedias: 7, comenta: 0.5 },
  /** Los demás jugadores: hasta cuántos se dibujan y a cuántos metros. */
  ajenos: { maximo: 12, lejos: 150 },
  /**

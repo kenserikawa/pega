@@ -3,12 +3,13 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { crearJugador, type Jugador } from './fisica.ts';
 import { alturaSuelo, anchoCalle, libre, moverCuerpo, type Mundo, pegadoAPoste, puntosDeAcera, sitioDePie, sobreCalzada, sobreLaCalle, estorbo } from './mundo.ts';
-import { alPie, type Blanco, blanco, deFrente, type Dicho, type Obra, type Opinion, puestos, Repertorio } from './opiniones.ts';
+import { alPie, type Blanco, blanco, DE_AMEDIAS, deFrente, type Dicho, type Obra, type Opinion, puestos, Repertorio } from './opiniones.ts';
 import { buscarAndando } from './patrulla.ts';
 import { nuevoPerro, pasoPerro, type Perro } from './perro.ts';
 import { seVe } from './persecucion.ts';
 import { ESCUPE_S } from './poses.ts';
 import type { ObraTuya } from './tuyas.ts';
+import type { Emote } from './emotes.ts';
 
 /**
  * pasea; visto: te ha visto y te mira, parado; llama: está al teléfono con la policía; pasa: ya decidió y sigue su camino.
@@ -23,13 +24,13 @@ export type Rol = 'perro' | 'carrito' | 'barrendero' | 'turista';
 /** Lo que empuja. `vuelca`: de 0, de pie, a 1, tumbado. `vacio`: ya soltó lo que llevaba. `cae`: está volcando o volcado. */
 export type Carro = { p: Punto; y: number; rumbo: number; vuelca: number; cae: boolean; vacio: boolean };
 /** `perro` y `carro`: lo que lleva. `foto` y `frota`: los segundos que lleva apuntando con la cámara o limpiando la pared. */
-export type Transeunte = Jugador & { rol?: Rol; perro?: Perro; carro?: Carro; foto?: number; frota?: number; /** Asomado a un balcón (vecino.ts). */ asoma?: { t: number; chilla: number }; id: number; animo: Animo; nota: number; telefono: number; dicho: Dicho | null; aturdido?: number; empujon?: Punto; levanta?: number };
+export type Transeunte = Jugador & { rol?: Rol; perro?: Perro; carro?: Carro; foto?: number; frota?: number; /** Cómo te contesta; 'nada', sin dejar de andar. */ gesto?: { cual: Emote | Opinion | 'nada'; t: number }; /** Asomado a un balcón (vecino.ts). */ asoma?: { t: number; chilla: number }; id: number; animo: Animo; nota: number; telefono: number; dicho: Dicho | null; aturdido?: number; empujon?: Punto; levanta?: number };
 /** foto: salta el flash delante de la obra `pieza`. va-a-borrar y borra: el barrendero, al ver la pieza y al acabar con ella. visto: se ha dado cuenta. pasa, llama, secreta: lo que decide. avisa: ha terminado de llamar. opina: empieza a decirlo. escupe: hacia `blanco`. */
 export type SucesoGente = { tipo: 'visto' | 'pasa' | 'llama' | 'avisa' | 'secreta' | 'opina' | 'escupe' | 'foto' | 'va-a-borrar' | 'borra'; quien: Transeunte; blanco?: Blanco; pieza?: string };
 /** `alcance`: hasta cuántos metros te ven (sin decirlo, el de siempre). `y`: la altura de sus pies. `delinque`: está pintando, pegando o colándose. `agachado`: se le ve de menos lejos. `atento`: no hay ya una patrulla en marcha. `espera`: puede que venga un policía de otro jugador, y hasta saberlo ni se dan cuenta ni deciden. `obra`: la última que has pintado, y `pintando` si sigues con ella. `obras`: las de alrededor. `tuyas`: tus piezas terminadas de alrededor; `borrables`, las que puede borrar el barrendero (en la calle compartida, ninguna). */
-type Jugando = { p: Punto; y?: number; delinque: boolean; agachado?: boolean; atento: boolean; espera?: boolean; obra?: Obra | null; pintando?: boolean; obras?: readonly Obra[]; tuyas?: readonly ObraTuya[]; borrables?: readonly ObraTuya[]; alcance?: number };
+type Jugando = { p: Punto; y?: number; delinque: boolean; agachado?: boolean; atento: boolean; espera?: boolean; obra?: Obra | null; pintando?: boolean; obras?: readonly Obra[]; tuyas?: readonly ObraTuya[]; borrables?: readonly ObraTuya[]; alcance?: number; /** El gesto que haces, si te sigue la policía y tus piezas a medias. */ gesto?: Emote | null; perseguido?: boolean; amedias?: readonly { id: string; p: Punto }[] };
 
-const { gente: G, publico: P, topar: T, latas: L, carrito: C, barrendero: B, turista: F } = AJUSTES;
+const { gente: G, publico: P, topar: T, latas: L, carrito: C, barrendero: B, turista: F, hablar: H } = AJUSTES;
 const TURNOS = 3;                // de búsqueda del camino por fotograma y persona
 const TARDA = 40;                // s: si no ha llegado, lo deja
 const GRADO = Math.PI / 180;
@@ -69,7 +70,7 @@ export function blancoDe(p: Punto, rumbo: number, gente: readonly Transeunte[], 
   .sort((a, b) => grado(a) - grado(b) || lejos(a.p, p) - lejos(b.p, p)).find(a => ve(a.p)) ?? null;
 }
 
-type Interno = { a: Transeunte; paso: number; rumbo: number; piensa: number; t: number; ve: boolean; mira: number; visita: Visita | null; vistas: Set<string>; dura: number; /** Las que lleva borradas el barrendero. */ borradas: number; /** Le acaban de chillar que hay alguien pintando. */ avisado?: boolean };
+type Interno = { a: Transeunte; paso: number; rumbo: number; piensa: number; t: number; ve: boolean; mira: number; visita: Visita | null; vistas: Set<string>; dura: number; /** Las que lleva borradas el barrendero. */ borradas: number; /** Le acaban de chillar que hay alguien pintando. */ avisado?: boolean; /** Lo que te contesta; se corta si cambia de ánimo. */ charla?: { t: number; dura: number; animo: Animo; dicho: Dicho | null; gesto: Emote | Opinion | 'nada' }; /** Ya ha decidido si te aplaude en este baile. */ bailado?: boolean; /** Lo que va a hacer tras verte, si ya lo ha decidido. */ decidido?: ReturnType<typeof decidir> };
 /** `vuelve`: lo que será después. `busca`: el camino, mientras se calcula; `camino`: lo que queda por andar. */
 type Visita = { obra: Obra; vuelve: 'pasea' | 'pasa'; puesto: Punto | null; busca: ReturnType<typeof buscarAndando> | null; camino: Punto[]; escupido: boolean; /** La pieza tuya a la que va el turista o el barrendero. */ pieza?: string; /** Segundos desde que va. */ lleva: number };
 
@@ -141,6 +142,53 @@ export class Transeuntes {
  }
  /** En qué queda un golpe: a quien lleva algo no se le tumba, solo se le confunde. */
  comoQueda(id: number, que: 'confuso' | 'caido'): 'confuso' | 'caido' { const rol = this.busca(id)?.a.rol; return rol === 'perro' || rol === 'carrito' ? 'confuso' : que; }
+ /** Con quién hablarías estando en `p` y mirando hacia `rumbo`: el más cercano de los que pueden contestar. */
+ conQuien(p: Punto, rumbo: number): number | null {
+  let r: number | null = null, d: number = H.alcance;
+  for (const { a } of this.todos) {
+   const l = lejos(a.p, p);
+   if (l < d && a.animo !== 'caido' && a.animo !== 'confuso' && a.animo !== 'llama' && (l < 0.8 || Math.abs(corto(hacia(p, a.p) - rumbo)) < H.angulo * GRADO) && seVe(this.m, p, a.p, H.alcance)) { r = a.id; d = l; }
+  }
+  return r;
+ }
+ /** Le hablas: contesta con una frase y un gesto según lo que esté haciendo. Devuelve lo que dice, o null si no está para eso. */
+ hablar(id: number): Dicho | null {
+  const x = this.busca(id), a = x?.a;
+  if (!x || !a || a.animo === 'caido' || a.animo === 'confuso' || a.animo === 'llama') return null;
+  // Opinando, repite lo suyo.
+  if (a.animo === 'opina' && a.dicho) { a.dicho = { ...a.dicho, t: 0 }; x.t = 0; return a.dicho; }
+  const mal = a.animo === 'visto', dicho = this.repertorio.sortear(mal ? 'mal' : 'normal');
+  this.charlar(x, mal ? 'senala' : 'normal', dicho, mal ? H.dura : P.dura);
+  return dicho;
+ }
+ private charlar(x: Interno, gesto: Emote | Opinion | 'nada', dicho: Dicho | null, dura: number) { x.charla = { t: 0, dura, animo: x.a.animo, dicho, gesto }; x.a.dicho = dicho; x.a.gesto = { cual: gesto, t: 0 }; }
+ private callar(x: Interno) { if (!x.charla) return; x.charla = undefined; x.a.dicho = null; x.a.gesto = undefined; }
+
+ /** Lo que hace cada cual ante tus gestos y tus piezas a medias. Con otro azar: el de siempre no cambia. */
+ private reaccionar(j: Jugando) {
+  const { gesto = null } = j, empieza = gesto !== this.gestoVisto, azar = this.roles ?? this.azar;
+  this.gestoVisto = gesto;
+  if (!gesto && !j.amedias?.length) return;
+  for (const x of this.todos) {
+   const { a } = x;
+   if (empieza) x.bailado = false;
+   if (x.charla || x.visita || (a.animo !== 'pasea' && a.animo !== 'pasa')) continue;
+   const callados = () => !this.todos.some(o => o.a.dicho);
+   if (gesto === 'hola' && empieza && lejos(a.p, j.p) < H.ven && seVe(this.m, a.p, j.p, H.ven, a.y, j.y)) { if (!j.perseguido || azar() >= H.ignora) this.charlar(x, 'hola', null, H.saludo); continue; }
+   if (gesto === 'baile' && !x.bailado && lejos(a.p, j.p) < H.ven && seVe(this.m, a.p, j.p, H.ven, a.y, j.y)) {
+    x.bailado = true;
+    if (azar() < H.aplaude) { this.charlar(x, 'bien', callados() ? this.repertorio.sortear('bien') : null, P.dura); continue; }
+   }
+   for (const o of j.amedias ?? []) {
+    const clave = `a-medias:${o.id}`;
+    if (x.vistas.has(clave) || lejos(a.p, o.p) > H.amedias || !callados()) continue;
+    x.vistas.add(clave);
+    if (azar() < H.comenta) { this.charlar(x, 'nada', { que: 'normal', frase: DE_AMEDIAS[Math.floor(azar() * DE_AMEDIAS.length) % DE_AMEDIAS.length], t: 0 }, P.dura); break; }
+   }
+  }
+ }
+ private gestoVisto: Emote | null = null;
+
  /** Alguien grita en `p`: quien pasea a menos de `radio` metros mira y te ve, y decide como siempre. Devuelve a cuántos. */
  alertar(p: Punto, radio: number): number {
   const l = this.todos.filter(x => x.a.animo === 'pasea' && lejos(x.a.p, p) < radio);
@@ -175,6 +223,7 @@ export class Transeuntes {
   if ((this.contar -= dt) <= 0) { this.contar = 1; this.cuantos = this.fijos ?? cuantosEn(this.m, j.p); }
   this.faltaBarrendero -= dt;
   this.poblar(j.p, j.y);
+  if (dt > 0) this.reaccionar(j);
   if (dt > 0) for (const x of this.todos.slice()) { this.uno(x, dt, j, sucesos); this.llevar(x, dt, j); } // sin tiempo no hay velocidad: sería dividir entre cero
   return sucesos;
  }
@@ -206,24 +255,31 @@ export class Transeuntes {
   if (x.visita && !(a.rol === 'barrendero' ? j.borrables?.some(o => o.pieza === x.visita!.pieza) : this.sigue(x.visita.obra, j))) this.dejar(x);
   if (a.animo === 'pasea') {
    if ((x.mira -= dt) <= 0) { x.mira = 0.1; x.ve = this.puedeVer(a, j.p, j.agachado, j.y, j.alcance); this.curiosear(x, j); }
-   a.nota = Math.max(0, Math.min(1, a.nota + (x.ve && j.delinque && j.atento && !j.espera ? dt / G.darseCuenta : -dt / 3)));
+   a.nota = Math.max(0, Math.min(1, a.nota + (x.ve && j.delinque && j.atento && !j.espera ? dt / G.darseCuenta : (-dt / 3) * (j.gesto === 'disimula' ? H.disimula : 1))));
    if (x.avisado) { x.avisado = false; if (j.atento) a.nota = 1; }
    if (a.animo === 'pasea' && a.nota >= 1) { a.animo = 'visto'; x.t = 0; di('visto'); }
   } else if (!j.atento && (a.animo !== 'pasa' || x.visita)) { this.dejar(x); a.animo = 'pasa'; } // ya hay policía: no se mete
-  else if (a.animo === 'visto' && x.t >= G.visto) {
-   let que = decidir(this.suerte ?? this.azar());
+  else if (a.animo === 'visto' && (x.t >= G.visto || (j.gesto === 'disimula' && x.t >= G.visto / 2 && (x.decidido ??= decidir(this.suerte ?? this.azar())) === 'pasa'))) {
+   let que = x.decidido ?? decidir(this.suerte ?? this.azar());
+   x.decidido = undefined;
    if (que === 'secreta' && (this.m.gente || a.rol)) que = 'llama'; // en el metro no hay secretas: se avisa al guardia. Y quien lleva algo tampoco lo es
    a.animo = que === 'llama' ? 'llama' : 'pasa';
+   this.callar(x);
    x.t = 0;
    di(que);
    if (que === 'pasa' && j.obra) this.interesar(x, j.obra, 'pasa');
    if (que === 'secreta') { this.fuera.add(a.id); this.todos.splice(this.todos.indexOf(x), 1); return; }
   } else if (a.animo === 'llama' && x.t >= G.llamar) { a.animo = 'pasa'; di('avisa'); }
   if (x.visita) this.visitar(x, dt, j, sucesos);
+  if (x.charla) {
+   const c = x.charla;
+   if ((c.t += dt) >= c.dura || a.animo !== c.animo) this.callar(x);
+   else { if (c.dicho) a.dicho = { ...c.dicho, t: c.t }; a.gesto = { cual: c.gesto, t: c.t }; }
+  }
   const v0 = x.visita, yendo = a.animo === 'va' && v0 && v0.camino.length > 0;
   a.telefono = a0(a.telefono, a.animo === 'llama' ? 1 : 0, 4 * dt);
-  const espera = a.perro?.estado === 'olfatea', parado = a.animo === 'visto' || a.animo === 'llama' || (!!v0 && !yendo) || espera || (a.carro?.vuelca ?? 0) > 0;
-  const mirando = v0 && a.animo !== 'pasa' ? v0.obra.p : espera ? a.perro!.p : j.p;
+  const espera = a.perro?.estado === 'olfatea', parado = a.animo === 'visto' || a.animo === 'llama' || (!!v0 && !yendo) || espera || (!!x.charla && x.charla.gesto !== 'nada') || (a.carro?.vuelca ?? 0) > 0;
+  const mirando = x.charla ? j.p : v0 && a.animo !== 'pasa' ? v0.obra.p : espera ? a.perro!.p : j.p;
   if (yendo) x.rumbo = hacia(a.p, v0.camino[0]);
   else if (!parado && (x.piensa -= dt) <= 0) { x.piensa = PENSAR_S; x.rumbo = this.elegir(x, j.p); }
   a.rumbo += a0(0, corto((parado ? hacia(a.p, mirando) : x.rumbo) - a.rumbo), GIRAR * dt * (parado ? 1.5 : 1));
@@ -238,6 +294,7 @@ export class Transeuntes {
 
  /** Confuso o en el suelo: el golpe lo lleva un poco, y no hace nada hasta que se le pasa. */
  private fueraDeSi(x: Interno, dt: number) {
+  this.callar(x);
   const a = x.a, v = a.empujon ?? [0, 0], de = a.p;
   a.telefono = a0(a.telefono, 0, 8 * dt);
   a.t += dt;

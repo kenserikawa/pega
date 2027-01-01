@@ -74,8 +74,8 @@ test('un solo ratón: su nombre dice lo que se está haciendo con él', () => {
  assert.deepEqual([di('calle', 'central'), di('calle', 'acerca'), di('apuntar', 'clic')], ['Mirar', 'Mirar', 'Elegir sitio']); // ahí la rueda y su botón no hacen nada
  assert.deepEqual([di('crear', 'clic'), di('crear', 'acerca')], ['Pintar', 'Grosor']);
 });
-test('teclado: H cambia de hoja solo al pintar; X deja una pieza a medias solo en la calle', () => {
- assert.deepEqual((['crear', 'calle', 'aire', 'apuntar'] as const).map(m => accionDe('h', m)), ['hoja', null, null, null]);
+test('teclado: H cambia de hoja al pintar y habla con la gente en la calle; X deja una pieza a medias solo en la calle', () => {
+ assert.deepEqual((['crear', 'calle', 'aire', 'apuntar'] as const).map(m => accionDe('h', m)), ['hoja', 'hablar', null, null]);
  assert.deepEqual((['crear', 'calle', 'aire', 'apuntar'] as const).map(m => accionDe('x', m)), ['grueso', 'dejar', null, null]);
 });
 
