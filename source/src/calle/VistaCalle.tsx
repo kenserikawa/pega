@@ -8,7 +8,7 @@ import { type Chorro, Controles } from './controles.ts';
 import { Escena, type Modo, type QueTrepa, type QuienVigila, type SucesoAtropello, type Salida } from './escena.ts';
 import { type Hueco, tapar } from './huecos.ts';
 import { type DatosHuecos, RevisionHuecos } from './RevisionHuecos.tsx';
-import { claveLocal, conFirma, conPegatina, conPoster, deOtraPestana, escribir, GIRO_MAX, GIRO_PEGATINA, leer, limpiar, type ModoGuardado, nuevoId, type Pegado, type Pegatina, type Poster, sinPegatina, sinPoster } from './guardado.ts';
+import { claveLocal, conFirma, conPegatina, conPoster, deOtraPestana, escribir, GIRO_MAX, GIRO_PEGATINA, leer, limpiar as sinSobras, type ModoGuardado, nuevoId, type Pegado, type Pegatina, type Poster, sinPegatina, sinPoster } from './guardado.ts';
 import { type Alerta, AvisoPatrulla, AvisoTestigo, Crear, type HojaEnPared, type Testigo } from './Crear.tsx';
 import type { SucesoGente, Transeunte } from './transeuntes.ts';
 import { cambiarGraffiti, conTrazo, type Graffiti, leerGraffiti, llena, medidas, type Pieza, sinPieza, type Trazo } from './graffiti.ts';
@@ -72,7 +72,7 @@ import { piezaDe } from '../comun/piezasCrew.ts';
 import { idFirma, idMarca, type MarcaPegatina, type MarcaPoster, marcasDeTrazo } from '../comun/marcas.ts';
 import { AvisoPrevio, Indicador, OtraPestana } from './red/Aviso.tsx';
 import { idDeMarca } from './red/mostrado.ts';
-import { deQuien, paraQuitar, trasPreparar } from './red/decidir.ts';
+import { deQuien as dueno, paraQuitar, TRAS_DENUNCIAR, trasPreparar } from './red/decidir.ts';
 import { recordarFoco } from './red/foco.ts';
 import { type Emote, teclaRueda } from './emotes.ts';
 import { Rueda } from './Rueda.tsx';
@@ -95,7 +95,7 @@ type Fase = 'nada' | 'aviso' | 'paint' | 'cambiar' | 'apuntar' | 'crear' | 'mapa
 /** Con un diálogo abierto, el juego está parado. El mapa ampliado también lo para, pero no cuenta aquí: tiene sus teclas (M y Esc). */
 const conDialogo = (f: Fase) => f === 'aviso' || f === 'paint' || f === 'cambiar' || f === 'cuaderno';
 /** Lo que se ha tocado, para quitarlo. `comun`: de lo compartido. */
-type Elegido = { tipo: 'poster' | 'pegatina' | 'pieza'; id: string; comun?: boolean };
+type Elegido = { tipo: 'poster' | 'pegatina' | 'pieza'; id: string; comun?: boolean; /** De otra persona: solo se puede denunciar. */ ajeno?: boolean };
 type Guardado = 'guardado' | 'lleno' | 'sin-guardar';
 
 function almacenLocal(): Storage | null { try { return localStorage; } catch { return null; } }
@@ -116,7 +116,7 @@ function usePegado() {
   const almacen = almacenLocal();
   const r = actual.current.modo !== 'sin-guardar' && almacen ? escribir(almacen, clave, d) : 'error';
   if (r === 'lleno') return 'lleno';
-  const nuevo: { datos: Pegado; modo: ModoGuardado } = { datos: limpiar(d), modo: r === 'guardado' ? 'disponible' : 'sin-guardar' };
+  const nuevo: { datos: Pegado; modo: ModoGuardado } = { datos: sinSobras(d), modo: r === 'guardado' ? 'disponible' : 'sin-guardar' };
   actual.current = nuevo;
   setEstado(nuevo);
   return r === 'guardado' ? 'guardado' : 'sin-guardar';
@@ -992,6 +992,11 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   setElegido(null);
   setConfirmar(false);
  };
+ const denunciar = () => {
+  if (elegido) void red?.denunciar(elegido.id).then(x => setNota(TRAS_DENUNCIAR[x]));
+  setElegido(null);
+  setConfirmar(false);
+ };
  /** La firma actual, reducida: se prepara una vez, al empezar a apuntar, y sirve para todo lo que se pegue con ella. */
  const firmaLista = useRef<{ de: string; f: ReturnType<typeof firmaParaTodos> } | null>(null), pegandoComun = useRef(false);
  const prepararFirma = () => {
@@ -1054,10 +1059,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Está entre lo de todos (y sigue ahí: lo ha podido quitar otro). */
  const esComun = ({ tipo, id }: Elegido) => (comunes?.[tipo === 'poster' ? 'posters' : tipo === 'pegatina' ? 'pegatinas' : 'piezas'] ?? []).some(p => p.id === id);
  const alTocar = (x: Elegido | null) => {
-  const comun = !!x && esComun(x), ajeno = !!x && deQuien(x, comun, red) === 'ajena';
+  const comun = !!x && esComun(x), ajeno = !!x && dueno(x, comun, red) === 'ajena';
   if (ajeno) setNota('Esto lo ha puesto otra persona.');
-  else if (x) controles.current?.soltarRaton();
-  setElegido(x && !ajeno ? { ...x, comun } : null);
+  else if (x) controles.current?.soltarRaton(); // para denunciar basta la tecla
+  setElegido(x ? { ...x, comun, ajeno } : null);
   setConfirmar(false);
  };
 
@@ -1542,7 +1547,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
   ({
    mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa, hoja: otraHoja, dejar: dejarElegida, cuaderno: abrirCuaderno, metro: abrirMetro, extintor: laborar, 'soltar-extintor': dejarExtintor, gestos: abrirRueda, hablar: () => { escena.current?.hablar(); },
-   quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
+   quitar: () => { if (elegido) { if (!confirmar) setConfirmar(true); else if (elegido.ajeno) denunciar(); else despegar(); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else salir(); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
   })[a]();
@@ -1567,7 +1572,10 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const dejarElegida = () => { if (aMediasElegida) { dejarla(aMediasElegida); setElegido(null); setConfirmar(false); } };
  const deQuitar = (): (Mando & { soloTeclado?: boolean })[] => {
   if (!elegido || (elegido.comun && !esComun(elegido))) return [];
-  const pieza = elegido.tipo === 'pieza', nombre = paraQuitar(elegido.tipo, deQuien(elegido, !!elegido.comun, red));
+  if (elegido.ajeno) return confirmar
+   ? [{ tecla: 'Delete', rotulo: 'Supr', nombre: '¿Denunciar? Sí', al: denunciar, principal: true }, { tecla: 'Escape', rotulo: 'Esc', nombre: 'No', al: () => setConfirmar(false) }]
+   : [{ tecla: 'Delete', rotulo: 'Supr', nombre: 'Denunciar', al: () => setConfirmar(true) }];
+  const pieza = elegido.tipo === 'pieza', nombre = paraQuitar(elegido.tipo, dueno(elegido, !!elegido.comun, red));
   if (!nombre) return [];
   return confirmar
    ? [{ tecla: 'Delete', rotulo: 'Supr', nombre: pieza ? '¿Borrar? Sí' : '¿Despegar? Sí', al: despegar, principal: true }, { tecla: 'Escape', rotulo: 'Esc', nombre: 'No', al: () => setConfirmar(false) }]

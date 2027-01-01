@@ -85,6 +85,10 @@ async function gente() {
  atras = 4 * 60_000;
  const sitio = cabe([...indice.edificios.keys()].flatMap(edificio => [0, 1, 2, 3].map(tramo => ({ tipo: 'trazo' as const, id: idMarca('t'), pieza, edificio, tramo, s: 3, y: 1.45, ancho: 3, alto: 1.9, color: '#ff2f92', grosor: 40, puntos: [0, 0, 100, 50] }))), aqui, 120);
  for (let i = 0; i < 14; i++) await tiza.manda({ t: 'marca', marca: { ...sitio, id: idMarca('t'), puntos: [i * 60 - 400, -300, i * 60 - 380, 300] } });
+ const feo = idMarca('g'), otro = { ...sitio, pieza: feo, color: '#3ddc84', s: sitio.s + 0.4 };
+ for (let i = 0; i < 6; i++) await mosca.manda({ t: 'marca', marca: { ...otro, id: idMarca('t'), puntos: [-400, i * 90 - 250, 0, 250 - i * 90, 400, i * 90 - 250] } });
+ atras = 2 * 60_000;
+ await nocturno.manda({ t: 'denunciar', id: 'd1', de: feo, cuadro: cuadroDe(posicionDe(indice, sitio)!) });
  atras = 0;
  // dos veces: la posición solo se apunta a quien ya ve a alguien
  for (let i = 0; i < 2; i++) { await tiza.esta(aqui, 'pinta'); await mosca.esta(cerca(12, 4), 'bici'); await nocturno.esta(cerca(-9, 6), 'pie', true); await kromo.esta(cerca(20, -3), 'agachado'); }

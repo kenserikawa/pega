@@ -28,6 +28,8 @@ export type DelNavegador =
  | { t: 'marcas'; marcas: MarcaTrazo[]; otras?: Record<string, number>; malas?: string[] }
  /** `id`: el de la petición. `de`: el del póster, la pegatina o la pieza. */
  | { t: 'quitar'; id: string; de: string; cuadro: string }
+ /** Avisa a quien modera de algo que ha puesto otro. Se contesta con «hecho» (deja de verse), «cupo» o «no» (`propia`, o `revisada`: ya se miró y se queda). */
+ | { t: 'denunciar'; id: string; de: string; cuadro: string }
  /** Por dónde se ha ido desde el recorrido anterior. */
  | { t: 'ruta'; tramo: Tramo } & Mas
  /** Le ha tirado una lata al policía `poli` de los que persiguen a `a`. */
@@ -146,7 +148,7 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
    const otras = esObjeto(x.otras) ? Object.fromEntries(marcas.flatMap(({ id }) => { const n = (x.otras as Record<string, unknown>)[id]; return esCuenta(n) ? [[id, n]] : []; })) : {};
    return { t: 'marcas', marcas, ...(Object.keys(otras).length && { otras }), ...(malas.length && { malas }) };
   }
-  case 'quitar': return esId(x.id) && esId(x.de) && esCuadro(x.cuadro) ? { t: 'quitar', id: x.id, de: x.de, cuadro: x.cuadro } : null;
+  case 'quitar': case 'denunciar': return esId(x.id) && esId(x.de) && esCuadro(x.cuadro) ? { t: x.t, id: x.id, de: x.de, cuadro: x.cuadro } : null;
   default: return null;
  }
 }
@@ -154,7 +156,7 @@ export function leerDelNavegador(texto: string): DelNavegador | null {
 /** De un mensaje que no se entiende, el id de lo que pedía, para contestarle que no; null si no lo lleva. */
 export function idDePeticion(texto: string): string | null {
  const x = texto.length <= MAX_TEXTO ? leerObjeto(texto) : null;
- const id = x && (x.t === 'marca' ? esObjeto(x.marca) && x.marca.id : (x.t === 'firma' || x.t === 'quitar') && x.id);
+ const id = x && (x.t === 'marca' ? esObjeto(x.marca) && x.marca.id : (x.t === 'firma' || x.t === 'quitar' || x.t === 'denunciar') && x.id);
  return esId(id) ? id : null;
 }
 
