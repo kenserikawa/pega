@@ -242,6 +242,8 @@ export class Escena {
  private cielo: Cielo;
  private farolas: Farolas | null = null;
  private deNoche = false;
+ /** Se llama una vez, al acabar el fotograma que viene. */
+ private trasDibujar: (() => void) | null = null;
  private mesa = new THREE.Color(MESA);
  /** La vista inicial de esta pantalla: si nadie la ha tocado, al girar el móvil se vuelve a encuadrar. */
  private inicial: Aire | null = null;
@@ -1144,6 +1146,7 @@ export class Escena {
   if (t && !t.objeto) { this.crearTrazosDe(t); return true; }
   if (this.calentado === 'no') {
    if (medido('figuras', () => this.hacerFiguras(cerca))) return true;
+   this.hacerFarolas(); // también de día: así, al hacerse de noche, su programa ya está compilado
    this.calentado = 'compilando';
    // Si la compilación en paralelo no acaba (o falla), se sigue igual a los 3 s: el ensayo compila lo que falte.
    const listo = () => { if (this.calentado === 'compilando') { this.calentado = 'sombra'; this.programarFondo(); } };
@@ -3630,11 +3633,21 @@ export class Escena {
   (this.escena.background as THREE.Color).lerpColors(this.cielo.papel, this.mesa, k);
  }
 
+ private hacerFarolas() {
+  if (!this.farolas) this.escena.add((this.farolas = new Farolas(this.zona.pegables, this.grafico.terreno)).malla);
+ }
+
+ /** Cambia entre el día y la noche tras el siguiente fotograma. `antes`: justo después de dibujarlo, con el lienzo aún como estaba. */
+ cambiarNoche(si: boolean, antes: () => void) {
+  this.trasDibujar = () => { antes(); this.ponerNoche(si); };
+  this.pedirDibujo();
+ }
+
  /** De noche o de día. Solo se nota a pie de calle: la maqueta es siempre de día. */
  ponerNoche(si: boolean) {
   if (si === this.deNoche) return;
   this.deNoche = si;
-  if (si && !this.farolas) this.escena.add((this.farolas = new Farolas(this.zona.pegables, this.grafico.terreno)).malla);
+  if (si) this.hacerFarolas();
   this.ajustarProfundidad();
   this.pedirDibujo();
  }
@@ -3827,6 +3840,9 @@ export class Escena {
   for (const o of tapado) o.visible = true;
   this.nombres.dibujar(this.modo === 'calle' && !this.enLoHondo ? this.ajenos?.nombres ?? [] : [], this.camara, this.renderer);
   this.frases.dibujar(this.renderer);
+  const tras = this.trasDibujar;
+  this.trasDibujar = null;
+  tras?.();
   if (this.saliendo) { if (--this.saliendo) this.pedirDibujo(); else this.alSalir?.(); }
   this.alDibujar?.(performance.now() - t0, this.renderer.info.render.calls);
   if (this.modo === 'calle') this.alMapa?.(this.enMapa);

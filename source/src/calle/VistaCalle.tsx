@@ -36,6 +36,7 @@ import { conParedAMano, distanciaPintar, impactoDe, libreHasta, type NoPintar, p
 import type { VistaHoja } from './bloc.ts';
 import { Libro, obrasCerradas } from './Libro.tsx';
 import { abrir, acabar, cerrar as cerrarLibro, CERRADO, controlesQuietos, estaAbierto, guardarQuieto, leerQuieto, type Motivo, mundoParado, type Pagina, pasarA, porDonde } from './libro.ts';
+import { barrer, guardarNoche, leerNoche } from './barrido.ts';
 import { loPideElSistema, ponerQuieto, sinMovimiento } from './movimiento.ts';
 import { conCrew, CREW, hojaParaPintar, usables } from './cuaderno.ts';
 import { avisoCalle, marcaDeFirma, textoGanada, textoQueda } from './firmaCrew.ts';
@@ -213,7 +214,6 @@ function hayWebgl2(): boolean {
 const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
 
 /** Con ?noche=1, la calle de noche (una prueba: noche.ts). */
-const NOCHE = new URLSearchParams(location.search).get('noche') === '1';
 const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
 /** Herramienta de desarrollo: `?huecos=1` enseña en la vista aérea los patios sin salida y lo que se ha hecho con cada uno; `?huecos=antes`, el barrio sin tapar. */
 const REVISION = ((v: string | null): '1' | 'antes' | null => (v === '1' || v === 'antes' ? v : null))(new URLSearchParams(location.search).get('huecos'));
@@ -272,6 +272,14 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const claveLibro = claveLocal(location.pathname, 'libro');
  const [quieto, setQuieto] = useState(() => { const si = leerQuieto(almacenLocal(), claveLibro); ponerQuieto(si); return si; });
  const [sinGuardar, setSinGuardar] = useState(false), alQuieto = (si: boolean) => { ponerQuieto(si); setQuieto(si); setSinGuardar(!guardarQuieto(almacenLocal(), claveLibro, si)); };
+ // De día o de noche: se cambia en la pausa, con la calle a la vista.
+ const claveNoche = claveLocal(location.pathname, 'noche'), [noche, setNoche] = useState(() => leerNoche(location.search, almacenLocal(), claveNoche)), esNoche = useRef(noche);
+ const alNoche = () => {
+  const si = (esNoche.current = !esNoche.current);
+  setNoche(si);
+  guardarNoche(almacenLocal(), claveNoche, si);
+  escena.current?.cambiarNoche(si, () => { if (!sinMovimiento() && lienzo.current) barrer(lienzo.current); });
+ };
  const [aviso, setAviso] = useState<string | null>(null);
  const [pista, setPista] = useState<Record<Modo, boolean>>({ aire: true, calle: true });
  const [medida, setMedida] = useState<string | null>(null);
@@ -521,7 +529,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
    if (EN_MOTO) e.conMotos = 1;
    e.conTrafico = !SIN_TRAFICO;
-   if (NOCHE) e.ponerNoche(true);
+   if (esNoche.current) e.ponerNoche(true);
    e.variante = MARCAS;
    e.alAtropello = (x, kmh, mata) => manejadores.current.alAtropello(x, kmh, mata);
    e.alMalaCaida = metros => manejadores.current.alMalaCaida(metros);
@@ -1527,7 +1535,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas}
    alJugar={alJugar} alAbrir={modo === 'calle' ? abrirLibro : undefined} alPagina={alPagina} alCerrar={cerrarCuaderno} alMapa={modo === 'calle' && AJUSTES.libro.mapaDesdeLaPausa ? volverAlMapa : undefined}
    cuaderno={{ cuaderno, crew: crew?.siglas ?? null, alCambiar: dibujar, vista: vistaHoja, alHoja: (d, x, dir) => { if (dir) sonidos.current?.sonar('hoja', 1, ++hojasPasadas.current); escena.current?.ponerHoja(d, x, dir); } }}
-   armario={{ puesto: aspecto, ponerAspecto, fallo: armarioFallo, retrato: retratoDeAhora }} ropa={ropa} alRopa={alRopa}
+   armario={{ puesto: aspecto, ponerAspecto, fallo: armarioFallo, retrato: retratoDeAhora }} ropa={ropa} alRopa={alRopa} noche={modo === 'calle' ? { si: noche, al: alNoche } : undefined}
    obra={{ numero: obra.numero, calles: callesObra, hechas: obra.hechas.length, racha: racha.cuenta, record: racha.record, piezas: racha.contadas.length, alOtra: () => ponerObra(otraObra(obraActual.current)) }}
    sonido={{ si: !silencio, al: alSilencio }} quieto={{ si: quieto, sistema: loPideElSistema(), sinGuardar, al: alQuieto }} />}
   {enCalle && fase === 'nada' && !menu && tocaCalle && !alerta && !testigo && escena.current && zona && <ObraEnCalle escena={escena.current} calles={zona.calles} calle={tocaCalle} hechas={obra.hechas.length} total={callesObra.length} racha={racha.cuenta} />}

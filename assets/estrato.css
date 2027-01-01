@@ -7,6 +7,11 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-brujula{position:absolute;z-index:2;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:64px;height:64px;padding:0;border:2px solid var(--tinta);border-radius:50%;background:#fff;color:var(--tinta);cursor:pointer}
 .calle-brujula svg{display:block;width:100%;height:100%}.calle-brujula text{font:800 13px/1 ui-monospace,SFMono-Regular,Consolas,monospace;fill:currentColor}
 .calle-lienzo{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.calle-barrido{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+/* Mientras cambia entre el día y la noche, la tapa se aparta: en el móvil no deja ver la calle. */
+.calle-libro-cerrado{transition:opacity .2s}
+.calle:has(.calle-barrido) .calle-libro-cerrado{opacity:0}
+.calle:has(.calle-barrido) .calle-libro-tapa{pointer-events:none}
 .calle-barra{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
 .calle-barra>*{pointer-events:auto}
 .calle-boton{min-height:44px;padding:0 14px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:uppercase;letter-spacing:.06em;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
@@ -463,7 +468,9 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-libro-cerrado.calle-libro-oculto{background:none;pointer-events:none}
 .calle-libro-tapa h1,.calle-libro-cubierta b{margin:0;padding:8px 10px;align-self:flex-start;background:#fcfcfa;border:3px solid #16151c;font:800 26px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.02em;text-transform:uppercase;color:#d3122c}
 .calle-libro-tapa h1 i,.calle-libro-cubierta i{font-style:normal;color:#16151c}
-.calle-libro-pausa{align-self:flex-start;margin:0;padding:3px 8px;background:#ffd23f;border:2px solid #16151c;text-transform:uppercase;letter-spacing:.06em}
+.calle-libro-fila{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.calle-libro-fila .calle-boton.calle-libro-noche{min-height:44px;margin-left:auto;padding:0 10px;font-size:12px}
+.calle-libro-pausa{align-self:center;margin:0;padding:3px 8px;background:#ffd23f;border:2px solid #16151c;text-transform:uppercase;letter-spacing:.06em}
 :is(.calle-libro-tapa,.calle-libro-pagina) .calle-boton{justify-content:space-between;min-height:46px;font-size:14px;text-align:left;border-color:#16151c;color:#16151c;box-shadow:3px 3px 0 #16151c}
 :is(.calle-libro-tapa,.calle-libro-pagina) .calle-boton.calle-libro-jugar{background:#ffd23f;font-size:16px}
 .calle-libro-pagina .calle-boton:disabled{opacity:.55;box-shadow:none;cursor:default}

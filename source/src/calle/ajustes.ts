@@ -13,6 +13,8 @@ export const AJUSTES = {
   * El dibujo se pierde cuando una pieza baja de `seVe` píxeles, del todo en el segundo.
   */
  atmosfera: {
+  /** El cambio de día a noche: lo que tarda en bajar y lo ancho de su borde difuminado, en pantallas. */
+  barrido: { ms: 1400, borde: 0.35 },
   pavimento: true, giro: 13, seVe: [4, 2] as [number, number],
   suelos: {
    adoquin: { pieza: [0.2, 0.1], junta: 0.014, cara: 0.1, varia: 0.1, oscuraJunta: 0.42, salteado: 1, canto: 0 },

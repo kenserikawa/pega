@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { AJUSTES } from '../calle/ajustes.ts';
+import { guardarNoche, leerNoche, mascara } from '../calle/barrido.ts';
 import type { Atlas } from '../calle/caras.ts';
 import { crearMateriales, LUZ_PINTADA, type Materiales } from '../calle/estilo.ts';
 import { Cielo, Farolas } from '../calle/noche.ts';
@@ -121,4 +122,26 @@ test('la luz de las farolas es un solo dibujo, apagado de día, sin contorno y c
  f.poner(1); assert.ok(f.malla.visible);
  f.poner(0); assert.ok(!f.malla.visible);
  f.dispose();
+});
+
+test('el barrido: la máscara lo enseña todo al empezar y nada al acabar', () => {
+ const { ms, borde } = AJUSTES.atmosfera.barrido, { imagen, alto } = mascara(borde), paradas = [...imagen.matchAll(/([\d.]+)%/g)].map(m => Number(m[1])), pantallas = parseFloat(alto.split(' ')[1]) / 100;
+ assert.ok(ms > 0 && borde > 0);
+ assert.deepEqual(paradas, [...paradas].sort((a, b) => a - b));
+ assert.ok(Math.abs((paradas[0] / 100) * pantallas - 1) < 1e-3, 'la primera pantalla, transparente');
+ assert.ok(Math.abs((1 - paradas.at(-1)! / 100) * pantallas - 1) < 1e-3, 'la última, opaca');
+});
+
+test('la noche se recuerda, y la dirección manda sobre lo recordado', () => {
+ const m = new Map<string, string>(), a = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+ assert.equal(leerNoche('', a, 'n'), false);
+ guardarNoche(a, 'n', true);
+ assert.equal(leerNoche('', a, 'n'), true);
+ assert.equal(leerNoche('?noche=0', a, 'n'), false);
+ guardarNoche(a, 'n', false);
+ assert.equal(leerNoche('?noche=1', a, 'n'), true);
+ m.set('n', '{roto');
+ assert.equal(leerNoche('', a, 'n'), false);
+ assert.equal(leerNoche('', null, 'n'), false);
+ assert.doesNotThrow(() => guardarNoche({ setItem: () => { throw new Error('lleno'); } }, 'n', true));
 });

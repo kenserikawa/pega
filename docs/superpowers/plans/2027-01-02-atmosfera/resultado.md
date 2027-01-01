@@ -52,6 +52,19 @@ El peor caso es mirar al suelo a 1920 × 1080: +1,7 ms con el pavimento y +1,5 d
 
 **Pruebas**: 2.345 de 2.347 en la pasada completa. Fallan las dos de tiempos que ya fallaban en `b257399` con la máquina cargada («se monta en tareas cortas» y «la hoja más cargada se compara en menos de 50 ms»); solas, pasan. `despeje.test.ts` cambia: exigía que el suelo no tuviera sombreador propio y ahora comprueba que no lleva el corte del despeje. `rendimiento.mjs` no arrancaba en `main` (dos trozos con el mismo nombre): va con el mismo arreglo que la rama `vida-calle`, y ahora hace fotos de la portada, la persecución y pintar.
 
+## El cambio de día a noche (2 de enero)
+
+En la pausa, «Hacer de noche» y «Hacer de día» (`barrido.ts`). Una foto de la calle como estaba se queda encima y se borra de arriba abajo en 1,4 s, con el borde difuminado, mientras debajo ya está la otra: la calle no se dibuja dos veces. La tapa se aparta mientras tanto, porque en el móvil no deja ver la calle. Con «Reducir movimiento», de golpe. Se recuerda en una clave nueva, `estrato.v2:<ruta>:noche`. Está en la tapa y no en Ajustes porque esa página cubre la pantalla entera.
+
+Medido con `herramientas/barrido-medida.js` (Chrome con la tarjeta del portátil y otras sesiones abiertas), lo que tarda en salir cada fotograma durante el cambio:
+
+| | Mediana | p95 | El peor, primer cambio | El peor, los tres siguientes |
+|---|---|---|---|---|
+| Ordenador | 16,7 ms | 16,7–33,4 | 117 ms | 83, 50 y 33 ms |
+| Móvil (pantalla y CPU frenada) | 16,7 ms | 16,7–16,8 | 33 ms | 33, 33 y 17 ms |
+
+No se compila ningún programa al cambiar: el de las farolas se prepara en la carga también de día. Sin medir en un móvil de verdad.
+
 ## Capturas
 
 - `web/`: la web compilada, en San Bernardo, a 1280 × 800 y 390 × 844: antes, después y de noche.
@@ -66,5 +79,5 @@ El peor caso es mirar al suelo a 1920 × 1080: +1,7 ms con el pavimento y +1,5 d
 ## Decisiones para Ken
 
 1. **¿Losas lisas en los bordes de la calle peatonal?** Voto: ahora no; el adoquín de lado a lado ya la cambia.
-2. **¿La noche como interruptor en Ajustes?** Voto: sí, después de verla en el móvil.
+2. ~~¿La noche como interruptor en Ajustes?~~ Ken lo pidió el 2 de enero, con un barrido de arriba abajo. Ver «El cambio de día a noche».
 3. **¿Losas en todo el barrio?** Voto: sí; son discretas y es la misma malla.

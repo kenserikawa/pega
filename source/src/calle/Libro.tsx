@@ -20,6 +20,7 @@ export type PropsLibro = {
  /** null si esta web no tiene cuentas: entonces hay un solo «Jugar». */ cuenta: MiCuenta | null; online: boolean; /** Lo pintado online que aún no ha salido. */ porEnviar: number;
  /** `online`: null, como se estaba. */ alJugar: (online: boolean | null) => void; /** Abrir el cuaderno; sin él (en el menú inicial), no se puede, y la cuenta va en la propia tapa. */ alAbrir?: (motivo: Motivo) => void; alPagina: (p: Pagina) => void;
  /** Abrir o cerrar la ropa: un panel aparte, que no es el cuaderno (que solo se abre jugando). Sin él, no sale el botón. */ alRopa?: (si: boolean) => void;
+ /** Hacer de noche o de día; sin él (sobre la maqueta, que es siempre de día), no sale el botón. */ noche?: { si: boolean; al: () => void };
  /** La ropa está a la vista, en lugar de la tapa. */ ropa?: boolean;
  /** Con la hoja de dibujo que se estaba viendo, si se ha visto alguna. */ alCerrar: (hoja: number | null) => void; /** Volver al mapa; sin él, no sale el botón. */ alMapa?: () => void; /** Acabar la partida y ver el expediente; sin él, no sale. */ alTerminar?: () => void;
  /** La nota de que hoy no se puede jugar online: sus botones salen apagados, pero avisan igual a `alJugar`. En local se juega igual; sin cuentas, el único botón también se apaga. */ calabozo?: string | null;
@@ -29,7 +30,7 @@ export type PropsLibro = {
 };
 
 /** El frente. En la pausa, tocarlo fuera de un botón abre el cuaderno; en el menú inicial, no. */
-export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = false, alJugar, alAbrir, alRopa, alMapa, alTerminar, calabozo = null }: Pick<PropsLibro, 'alRopa' | 'alTerminar' | 'calabozo' | 'enCalle' | 'parado' | 'cuenta' | 'online' | 'porEnviar' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
+export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = false, alJugar, alAbrir, alRopa, alMapa, alTerminar, noche, calabozo = null }: Pick<PropsLibro, 'noche' | 'alRopa' | 'alTerminar' | 'calabozo' | 'enCalle' | 'parado' | 'cuenta' | 'online' | 'porEnviar' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
  const jugar = useRef<HTMLButtonElement>(null), [aviso, setAviso] = useState<string | null>(null);
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
  const perfil = cuenta?.dentro ? cuenta.perfil : null, conApodo = !!perfil?.apodo, crew = crewActiva(perfil?.crew), puede = conApodo && !!perfil!.crew;
@@ -37,7 +38,10 @@ export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = fals
  const quiereOnline = () => (calabozo ? alJugar(true) : puede ? alJugar(true) : !cuenta?.dentro ? cuenta?.entrar() : alAbrir ? alAbrir('cuenta') : setAviso(conApodo ? 'Elige tu crew para entrar.' : 'Elige un apodo para entrar.'));
  return <div className={`calle-libro-tapa${alAbrir ? ' calle-libro-abrible' : ''}`} inert={oculta} onClick={e => { if (alAbrir && !(e.target as Element).closest('button,a')) alAbrir('cuaderno'); }}>
   <h1>Paint <i>&amp;</i> Run</h1>
-  {parado && <p className="calle-libro-pausa">En pausa</p>}
+  {(parado || noche) && <div className="calle-libro-fila">
+   {parado && <p className="calle-libro-pausa">En pausa</p>}
+   {noche && <button className="calle-boton calle-libro-noche" type="button" onClick={noche.al}>{noche.si ? 'Hacer de día' : 'Hacer de noche'}</button>}
+  </div>}
   {!cuenta ? <button ref={jugar} className="calle-boton calle-libro-jugar" type="button" onClick={() => alJugar(null)} {...apagado}>{enCalle ? 'Seguir' : 'Jugar'}</button> : <>
    <button ref={online ? undefined : jugar} className={`calle-boton${online ? '' : ' calle-libro-jugar'}`} type="button" onClick={() => alJugar(false)}>{enCalle ? (online ? 'Pasar a local' : 'Seguir en local') : 'Jugar en local'}</button>
    <button ref={online ? jugar : undefined} className={`calle-boton${online ? ' calle-libro-jugar' : ''}`} type="button" onClick={quiereOnline} aria-describedby={puede ? undefined : 'calle-menu-candado'} {...apagado}>
@@ -164,7 +168,7 @@ export function Libro(x: PropsLibro) {
  }, [modal, cerrado, ropa]);
  return <>
   {tapa && <div ref={marco} className={`calle-libro-cerrado${enCalle ? ' calle-libro-en-calle' : ''}${cerrado && !ropa ? '' : ' calle-libro-oculto'}`} role={enCalle ? 'dialog' : 'region'} aria-modal={enCalle || undefined} aria-label={x.parado ? 'Pausa' : 'Menú'}>
-   <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado) || ropa} alJugar={x.alJugar} alAbrir={x.alAbrir} alRopa={x.alRopa} alMapa={x.alMapa} alTerminar={x.alTerminar} calabozo={x.calabozo} />
+   <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado) || ropa} alJugar={x.alJugar} alAbrir={x.alAbrir} alRopa={x.alRopa} alMapa={x.alMapa} alTerminar={x.alTerminar} noche={x.noche} calabozo={x.calabozo} />
   </div>}
   {ropa && <Ropa armario={x.armario} obra={x.obra} cuenta={x.cuenta} alCerrar={() => x.alRopa!(false)} />}
   {!cerrado && (estado.pagina !== 'dibujar' ? <Abierto {...x} /> : estaAbierto(estado) && <Cuaderno {...x.cuaderno} alCerrar={x.alCerrar} />)}
