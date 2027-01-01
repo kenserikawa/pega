@@ -8,10 +8,6 @@ html{background:#fcfcfa;color-scheme:light}
 .calle-brujula svg{display:block;width:100%;height:100%}.calle-brujula text{font:800 13px/1 ui-monospace,SFMono-Regular,Consolas,monospace;fill:currentColor}
 .calle-lienzo{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .calle-barrido{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
-/* Mientras cambia entre el día y la noche, la tapa se aparta: en el móvil no deja ver la calle. */
-.calle-libro-cerrado{transition:opacity .2s}
-.calle:has(.calle-barrido) .calle-libro-cerrado{opacity:0}
-.calle:has(.calle-barrido) .calle-libro-tapa{pointer-events:none}
 .calle-barra{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
 .calle-barra>*{pointer-events:auto}
 .calle-boton{min-height:44px;padding:0 14px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;text-transform:uppercase;letter-spacing:.06em;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}

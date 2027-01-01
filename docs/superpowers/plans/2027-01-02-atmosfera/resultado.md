@@ -54,7 +54,7 @@ El peor caso es mirar al suelo a 1920 × 1080: +1,7 ms con el pavimento y +1,5 d
 
 ## El cambio de día a noche (2 de enero)
 
-En la pausa, «Hacer de noche» y «Hacer de día» (`barrido.ts`). Una foto de la calle como estaba se queda encima y se borra de arriba abajo en 1,4 s, con el borde difuminado, mientras debajo ya está la otra: la calle no se dibuja dos veces. La tapa se aparta mientras tanto, porque en el móvil no deja ver la calle. Con «Reducir movimiento», de golpe. Se recuerda en una clave nueva, `estrato.v2:<ruta>:noche`. Está en la tapa y no en Ajustes porque esa página cubre la pantalla entera.
+En la pausa, «Hacer de noche» y «Hacer de día» (`barrido.ts`). Una foto de la calle como estaba se queda encima y se borra de arriba abajo en 1,4 s, con el borde difuminado, mientras debajo ya está la otra: la calle no se dibuja dos veces. El menú de la pausa no se mueve ni se esconde (Ken): solo cambia la calle de detrás, que en el móvil se ve poco. Con «Reducir movimiento», de golpe. Se recuerda en una clave nueva, `estrato.v2:<ruta>:noche`. Está en la tapa y no en Ajustes porque esa página cubre la pantalla entera.
 
 Medido con `herramientas/barrido-medida.js` (Chrome con la tarjeta del portátil y otras sesiones abiertas), lo que tarda en salir cada fotograma durante el cambio:
 

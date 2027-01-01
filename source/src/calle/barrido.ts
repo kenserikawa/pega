@@ -1,5 +1,5 @@
 // El paso del día a la noche: una foto de la calle como estaba se queda encima y se borra de arriba abajo, con el borde difuminado, mientras debajo ya está la otra.
-// La tapa de la pausa se aparta mientras tanto (style.css).
+// Solo cambia la calle: el menú de la pausa y los mandos van por encima y no se mueven.
 // Así no hay que dibujar la calle dos veces en cada fotograma. Y lo que se decide sin navegador: qué se recuerda.
 import { AJUSTES } from './ajustes.ts';
 
@@ -23,7 +23,7 @@ export function barrer(lienzo: HTMLCanvasElement): void {
  // Justo encima del lienzo: si había otro barrido a medias, queda debajo de él, y los dos siguen bajando sin saltos.
  lienzo.after(foto);
  const quitar = () => { foto.remove(); foto.width = foto.height = 0; };
- foto.animate([{ maskPosition: '0 100%', webkitMaskPosition: '0 100%' }, { maskPosition: '0 0%', webkitMaskPosition: '0 0%' }] as Keyframe[], { duration: ms, delay: 150, easing: 'ease-in-out', fill: 'both' }).finished.then(quitar, quitar);
+ foto.animate([{ maskPosition: '0 100%', webkitMaskPosition: '0 100%' }, { maskPosition: '0 0%', webkitMaskPosition: '0 0%' }] as Keyframe[], { duration: ms, easing: 'ease-in-out', fill: 'forwards' }).finished.then(quitar, quitar);
 }
 
 /** Si es de noche: lo que diga la dirección (`?noche=1` o `?noche=0`) y, si no dice nada, lo que se eligió la última vez (estrato.v2:<ruta>:noche). */
