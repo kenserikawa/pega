@@ -5,6 +5,7 @@ import { claveLocal } from '../calle/guardado.ts';
 import { CREWS } from '../comun/crews.ts';
 import { SUPABASE_CLAVE, SUPABASE_URL } from '../cuenta/config.ts';
 import { Cuenta } from '../cuenta/sesion.ts';
+import { claveDe, miniatura, pintarDibujo } from './dibujo.js';
 import { barras, caja, calor, columnas, dia, el, icono, masDias, num, redondo, tiempo } from './graficas.js';
 
 const LOCAL = document.documentElement.hasAttribute('data-local');
@@ -37,8 +38,12 @@ const cuenta = LOCAL ? null : new Cuenta({
 /** Lo último de cada sitio. Cada uno falla por su lado, y si falla se sigue viendo lo anterior. */
 const datos = { vivo: null, panel: null, gastos: null }, fallos = {};
 const FUENTES = { vivo: ['/moderacion', 'quién está dentro'], panel: ['/panel', 'el histórico y las cuentas'], gastos: ['/metricas', 'los gastos'] };
-let seccion = 'resumen', rango = 30, busca = '', cuantas = 20, orden = ['creado', -1], tocado = Date.now(), lento = 0, abierto = false, mirado = null;
+let seccion = 'resumen', rango = 30, busca = '', cuantas = 20, orden = ['creado', -1], tocado = Date.now(), lento = 0, abierto = false, mirado = null, engrande = null;
 const cargando = new Set();
+/** Lo que ya se ha pedido para verlo, mientras la página esté abierta: los trazos de cada graffiti, con cuántos eran, y las imágenes. */
+const dibujos = new Map(), fotos = new Map(), lienzos = new Map();
+/** Para qué resumen se han pedido las muestras de «Calle», y si ha fallado: hasta el siguiente no se vuelve a probar. */
+let pedidas = null, sinMuestras = false;
 
 /** Lo que contesta el servidor; null si no es para esta cuenta, y entonces ya se ha dicho. Lanza con lo que haya que enseñar. */
 async function pedir(ruta, cuerpo) {
@@ -63,8 +68,10 @@ function botonCuenta() {
 function fuera(texto) {
  abierto = false;
  Object.assign(datos, { vivo: null, panel: null, gastos: null });
- for (const id of ['seguro', 'ficha']) if ($(id).open) $(id).close('');
+ for (const m of [dibujos, fotos, lienzos]) m.clear();
+ for (const id of ['seguro', 'grande', 'ficha']) if ($(id).open) $(id).close('');
  $('ficha-todo').replaceChildren();
+ $('grande-obra').replaceChildren();
  $('todo').replaceChildren();
  $('titulo').textContent = 'Panel';
  $('estado').textContent = texto;
@@ -193,10 +200,37 @@ function gente() {
  return [el('div', '', campo), dentro(), cuentas()];
 }
 
+/** Píxeles del lado mayor: el doble de lo que se ve, por las pantallas finas. */
+const MINI = 208, GRANDE = 1600;
+/** La de una pintada, para tocarla y verla en grande. `trazos` y `foto`: null si no hay, undefined si aún no se han pedido. */
+function muestra(p, trazos, foto, lienzo) {
+ const b = boton('', `muestra ${p.autor} ${p.de}`, () => verGrande(p), 'muestra'), espera = sinMuestras || trazos === null ? 'tocar para ver' : 'cargando…';
+ b.ariaLabel = `Ver en grande: ${TIPOS[p.tipo]} de ${quienEs(p)}`;
+ b.append(p.tipo === 'trazo' ? (trazos ? lienzo ?? miniatura(trazos, p.sitio, MINI) : espera) : foto ? imagen(foto) : foto === null ? 'no disponible' : espera);
+ return b;
+}
+const huella = u => `${u.trazos} ${u.cuando}`;
+/** Pide de una vez lo que falta por ver de «Lo último pintado». Lo que no ha cambiado no se vuelve a pedir. */
+async function traerMuestras() {
+ const p = datos.panel;
+ if (!p || pedidas === p) return;
+ pedidas = p;
+ sinMuestras = false;
+ const faltan = p.ultimas.filter(u => u.tipo === 'trazo' && dibujos.get(claveDe(u))?.huella !== huella(u)), firmas = [...new Set(p.ultimas.flatMap(u => (u.firma && !fotos.has(u.firma) ? [u.firma] : [])))];
+ if (!faltan.length && !firmas.length) return;
+ try {
+  const x = await pedir(`/moderacion?${new URLSearchParams({ ver: faltan.map(claveDe).join(';'), firmas: firmas.join() })}`);
+  if (!x) return;
+  for (const u of faltan) dibujos.set(claveDe(u), { huella: huella(u), trazos: x.dibujos[claveDe(u)] ?? null });
+  for (const f of firmas) fotos.set(f, x.firmas[f]);
+ } catch { sinMuestras = true; }
+ if (seccion === 'calle') pintar();
+}
 const pieza = (u, ...mas) => {
- const color = el('div', 'muestra chica sin');
- if (u.color) color.style.background = u.color;
- return el('li', '', u.color ? color : null, el('div', 'que', el('b', '', TIPOS[u.tipo]), ` de ${quienEs(u)} · ${u.calle ?? 'sin calle'}`, el('div', 'suave', [u.cuando ? fecha(u.cuando) : 'fecha no disponible', u.trazos ? varios(u.trazos, 'trazo', 'trazos') : ''].filter(Boolean).join(' · '))), ...mas);
+ const clave = claveDe(u), trazos = dibujos.get(clave)?.trazos;
+ // la página se rehace entera cada vez: el dibujo ya hecho se aprovecha
+ if (trazos && lienzos.get(clave)?.trazos !== trazos) lienzos.set(clave, { trazos, lienzo: miniatura(trazos, u.sitio, MINI) });
+ return el('li', '', muestra(u, trazos, fotos.get(u.firma), lienzos.get(clave)?.lienzo), el('div', 'que', el('b', '', TIPOS[u.tipo]), ` de ${quienEs(u)} · ${u.calle ?? 'sin calle'}`, el('div', 'suave', [u.cuando ? fecha(u.cuando) : 'fecha no disponible', u.trazos ? varios(u.trazos, 'trazo', 'trazos') : ''].filter(Boolean).join(' · '))), ...mas);
 };
 function calle() {
  const p = datos.panel;
@@ -255,6 +289,7 @@ function pintar() {
  $('todo').replaceChildren(el('div', 'rejilla', ...VISTAS[seccion]()));
  [...document.querySelectorAll('#todo details')].forEach((d, i) => { d.open = !!abiertas[i]; });
  botonCuenta();
+ if (seccion === 'calle') traerMuestras();
  if (!foco) return;
  const otra = [...document.querySelectorAll('[data-clave]')].find(b => b.dataset.clave === foco);
  otra?.focus({ preventScroll: true });
@@ -283,24 +318,52 @@ async function hacer(pregunta, cuerpo, fallo) {
  let mal = '';
  try { if (!await pedir('/moderacion', { ...cuerpo, ...r })) return false; } catch (e) { mal = `${fallo} (${e.message}).`; }
  await cargar('vivo', 'panel');
- if (mal) { $('estado').textContent = mal; if ($('ficha').open) $('ficha-todo').prepend(vacio(mal)); }
+ if (mal) { $('estado').textContent = mal; if ($('grande').open) $('grande-nota').textContent = mal; else if ($('ficha').open) $('ficha-todo').prepend(vacio(mal)); }
  return !mal;
 }
 async function echar(c, accion) {
  const nombre = quienEs(c);
- if (await hacer(accion === 'vetar'
+ const hecho = await hacer(accion === 'vetar'
   ? { que: `¿Vetar a ${nombre}?`, aviso: 'No puede entrar en la calle compartida hasta que pase el plazo; si está dentro, sale. Lo que ha pintado se queda, y puede seguir jugando en local.', si: 'Vetar', plazo: true }
-  : { que: `¿Expulsar a ${nombre}?`, aviso: 'Sale de la calle compartida, pero puede volver al recargar. Lo que ha pintado se queda, y puede seguir jugando en local.', si: 'Expulsar' }, { accion, autor: c.autor }, `No se ha podido ${accion} a ${nombre}`) && $('ficha').open) await verFicha(c);
+  : { que: `¿Expulsar a ${nombre}?`, aviso: 'Sale de la calle compartida, pero puede volver al recargar. Lo que ha pintado se queda, y puede seguir jugando en local.', si: 'Expulsar' }, { accion, autor: c.autor }, `No se ha podido ${accion} a ${nombre}`);
+ if (hecho && $('ficha').open) await verFicha(c);
+ return hecho;
 }
 async function levantar(c) {
  if (await hacer({ que: `¿Levantar el veto a ${quienEs(c)}?`, aviso: 'Podrá volver a la calle compartida en cuanto recargue.', si: 'Levantar' }, { accion: 'levantar', autor: c.autor }, 'No se ha podido levantar') && $('ficha').open) await verFicha(c);
 }
 async function quitar(c, p) {
- if (await hacer({ que: `¿Quitar ${p.tipo === 'pegatina' ? 'esta pegatina' : p.tipo === 'poster' ? 'este póster' : 'este graffiti'} de ${quienEs(c)}?`, aviso: 'Desaparece para todos y no se puede recuperar.', si: 'Quitar' }, { accion: 'quitar', autor: c.autor, de: p.de, cuadro: p.cuadro }, 'No se ha podido quitar')) await verFicha(c);
+ const hecho = await hacer({ que: `¿Quitar ${p.tipo === 'pegatina' ? 'esta pegatina' : p.tipo === 'poster' ? 'este póster' : 'este graffiti'} de ${quienEs(c)}?`, aviso: 'Desaparece para todos y no se puede recuperar.', si: 'Quitar' }, { accion: 'quitar', autor: c.autor, de: p.de, cuadro: p.cuadro }, 'No se ha podido quitar');
+ if (hecho && $('ficha').open) await verFicha(c);
+ return hecho;
 }
-
 /** PNG o WebP: el servidor no guarda otra cosa. */
-const imagen = base64 => { const i = el('img', 'muestra'); i.src = `data:image/${base64.startsWith('iVBOR') ? 'png' : 'webp'};base64,${base64}`; i.alt = ''; return i; };
+const imagen = base64 => { const i = el('img'); i.src = `data:image/${base64.startsWith('iVBOR') ? 'png' : 'webp'};base64,${base64}`; i.alt = ''; return i; };
+
+/** Una pintada en grande, para decidir mirándola. Lo que no llegó con las demás se pide ahora. */
+async function verGrande(p) {
+ const obra = $('grande-obra'), esta = engrande = {}, clave = claveDe(p), vetado = datos.panel?.vetados.some(v => v.autor === p.autor.slice(0, 8));
+ const cierra = f => async () => { if (await f() && engrande === esta) $('grande').close(); };
+ $('grande-que').textContent = `${TIPOS[p.tipo]} de ${quienEs(p)}`;
+ $('grande-nota').textContent = [p.calle ?? 'sin calle', p.cuando ? fecha(p.cuando) : 'fecha no disponible', p.sitio.ancho ? `${num(p.sitio.ancho, 1)} × ${num(p.sitio.alto, 1)} m` : ''].filter(Boolean).join(' · ');
+ $('grande-acciones').replaceChildren(boton('Cerrar', 'g-cerrar', () => $('grande').close()), vetado ? el('span', 'suave', 'Ya tiene un veto') : boton('Vetar al autor', 'g-vetar', cierra(() => echar(p, 'vetar')), 'grave'), boton('Quitar', 'g-quitar', cierra(() => quitar(p, p)), 'grave'));
+ obra.replaceChildren('Cargando…');
+ $('grande').showModal();
+ let trazos = p.dibujo ?? dibujos.get(clave)?.trazos, foto = fotos.get(p.firma);
+ try {
+  if (p.tipo === 'trazo' ? !trazos : foto === undefined) {
+   const x = await pedir(`/moderacion?${new URLSearchParams(p.tipo === 'trazo' ? { ver: clave } : { ver: '', firmas: p.firma })}`);
+   if (!x) return;
+   if (p.tipo === 'trazo') { trazos = x.dibujos[clave]; if (trazos) dibujos.set(clave, { huella: huella(p), trazos }); } else fotos.set(p.firma, foto = x.firmas[p.firma]);
+  }
+  if (engrande !== esta) return;
+  if (p.tipo !== 'trazo') return obra.replaceChildren(foto ? imagen(foto) : 'La imagen ya no está.');
+  if (!trazos) return obra.replaceChildren('Este graffiti ya no está.');
+  const lienzo = el('canvas');
+  pintarDibujo(lienzo, trazos, p.sitio, GRANDE);
+  obra.replaceChildren(lienzo);
+ } catch (e) { if (engrande === esta) obra.replaceChildren(`No se ha podido cargar: ${e.message}`); }
+}
 
 /** Todo lo de una cuenta, a un lado: su partida, lo que ha pintado y lo que se ha hecho con ella. */
 async function verFicha(c) {
@@ -315,11 +378,11 @@ async function verFicha(c) {
  try {
   const x = await pedir(`/moderacion?autor=${el_.autor}`);
   if (!x) return;
+  for (const f in x.firmas) fotos.set(f, x.firmas[f]);
   const fila = p => {
-   const { sitio } = p, color = el('div', 'muestra sin', p.color ? '' : 'sin imagen');
-   if (p.color) color.style.background = p.color;
+   const { sitio } = p;
    const donde = [sitio.en, ...(sitio.tramo === undefined ? [] : [`pared ${sitio.tramo}, a ${num(sitio.s, 1)} m`]), `a ${num(sitio.y, 1)} m de alto`, ...(sitio.ancho ? [`${num(sitio.ancho, 1)} × ${num(sitio.alto, 1)} m`] : []), `cuadro ${p.cuadro}`].join(' · ');
-   return el('li', '', p.firma ? (x.firmas[p.firma] ? imagen(x.firmas[p.firma]) : el('div', 'muestra sin', 'imagen no disponible')) : color,
+   return el('li', '', muestra({ ...p, autor: el_.autor, apodo: el_.apodo }, p.dibujo, x.firmas[p.firma]),
     el('div', 'que', el('b', '', TIPOS[p.tipo]), ` · ${p.calle ?? 'sin calle'}${p.trazos ? ` · ${varios(p.trazos, 'trazo', 'trazos')}` : ''}`, el('div', 'suave', p.cuando ? fecha(p.cuando) : 'fecha no disponible'), el('div', 'suave', donde)), boton('Quitar', `quitar ${p.de}`, () => quitar(el_, p), 'mini grave'));
   };
   const acciones = el('div', 'acciones', vivo ? boton('Expulsar', 'f-expulsar', () => echar(el_, 'expulsar'), 'grave') : null, x.vetado ? boton('Levantar el veto', 'f-levantar', () => levantar(el_)) : boton('Vetar', 'f-vetar', () => echar(el_, 'vetar'), 'grave'));
@@ -337,7 +400,7 @@ const parada = () => Date.now() - tocado > QUIETO_MS;
 function latido() {
  if (document.hidden || !abierto) return;
  if (parada()) { $('estado').textContent = 'En pausa: hace rato que no tocas nada. Toca la página para seguir.'; return; }
- if ($('ficha').open || $('seguro').open) return;
+ if (['ficha', 'seguro', 'grande'].some(id => $(id).open)) return;
  if (Date.now() - lento > LENTO_MS) todo(); else if (seccion === 'resumen' || seccion === 'gente') cargar('vivo');
 }
 function ir() {
@@ -352,6 +415,8 @@ addEventListener('scroll', () => { $('globo').hidden = true; }, { passive: true 
 document.addEventListener('visibilitychange', latido);
 $('otra').onclick = todo;
 $('ficha-fuera').onclick = () => $('ficha').close();
+$('grande').onclick = e => { if (e.target === $('grande')) $('grande').close(); };
+$('grande').addEventListener('close', () => { engrande = null; $('grande-obra').replaceChildren(); });
 $('ficha').onclick = e => { if (e.target === $('ficha')) $('ficha').close(); };
 $('cuenta').onclick = async () => {
  if (cuenta.dentro) { cuenta.salir(); return fuera('Has salido.'); }

@@ -490,3 +490,49 @@ test('el panel es solo del dueño, y solo para mirar', async () => {
  assert.equal((await pidePanel(m, 'yo', { zona, method: 'POST' })).status, 405);
  assert.equal(veces, 0);
 });
+
+type Trazos = { color: string; grosor: number; puntos: number[] }[];
+const ver = async (m: Mundo, claves: string[], firmas: string[] = []) => pide(m, 'yo', { q: '?' + new URLSearchParams({ ver: claves.join(';'), firmas: firmas.join() }) });
+const enColor = (pieza: string, color: string): MarcaTrazo => ({ ...trazo(pieza), color });
+
+test('los graffitis van con sus trazos, en orden y solo los suyos, sin leer ninguna fila más', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), pieza = idMarca('g');
+ for (const color of ['#000001', '#000002', '#000003']) await marca(ana, enColor(pieza, color));
+ const [p] = (await pintadas(m, ana)).pintadas as unknown as { dibujo: Trazos }[];
+ assert.deepEqual(p.dibujo, ['#000001', '#000002', '#000003'].map(color => ({ color, grosor: 40, puntos: [0, 0, 100, 50] })));
+ const clave = `${corto(ana)}:${A}:${pieza}`, antes = m.base.leidas;
+ assert.deepEqual(await (await ver(m, [clave])).json(), { dibujos: { [clave]: p.dibujo }, firmas: {} });
+ assert.equal(m.base.leidas, antes, 'el cuadro ya estaba abierto');
+ m.despertar();
+ assert.deepEqual((await (await ver(m, [clave])).json() as { dibujos: unknown }).dibujos, { [clave]: p.dibujo }, 'también recién despierto');
+});
+
+test('al pedirlos: lo quitado y lo de otro no salen, y las imágenes van con ellos', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), pieza = idMarca('g'), f = await firma(ana), falta = 'f' + 'x'.repeat(43);
+ await marca(ana, trazo(pieza));
+ const suya = `${corto(ana)}:${A}:${pieza}`;
+ const x = await (await ver(m, [suya, `${corto(beto)}:${A}:${pieza}`], [f, falta])).json() as { dibujos: object; firmas: Record<string, string | null> };
+ assert.deepEqual(Object.keys(x.dibujos), [suya]);
+ assert.deepEqual(x.firmas, { [f]: Buffer.from(png()).toString('base64'), [falta]: null });
+ assert.equal((await accion(m, { accion: 'quitar', autor: corto(ana), de: pieza, cuadro: A })).status, 200);
+ assert.deepEqual(await (await ver(m, [suya])).json(), { dibujos: {}, firmas: {} });
+});
+
+test('lo que no cabe en una respuesta va a null, y pedido solo sí llega', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), piezas = [idMarca('g'), idMarca('g')], puntos = Array.from({ length: 1200 }, (_, i) => (i % 2 ? 900 : -1400 + Math.floor(i / 2) % 7));
+ for (const g of piezas) for (let i = 0; i < 220; i++) { m.ahora += 3000; await marca(ana, { ...trazo(g), puntos }); }
+ const claves = piezas.map(g => `${corto(ana)}:${A}:${g}`), x = await (await ver(m, claves)).json() as { dibujos: Record<string, Trazos | null> };
+ assert.equal(x.dibujos[claves[0]]?.length, 220);
+ assert.equal(x.dibujos[claves[1]], null);
+ assert.equal((await (await ver(m, [claves[1]])).json() as typeof x).dibujos[claves[1]]?.length, 220);
+ const dos = (await pintadas(m, ana)).pintadas as unknown as { dibujo: Trazos | null }[];
+ assert.deepEqual(dos.map(p => p.dibujo?.length ?? null), [220, null]);
+});
+
+test('ver piezas es solo del dueño, y lo que no se entiende se rechaza', async () => {
+ const m = new Mundo(), g = idMarca('g');
+ assert.equal((await pide(m, 'otro', { q: '?ver=' })).status, 403);
+ for (const mala of ['x', `zz:${A}:${g}`, `01234567:${A}:${g}:x`]) assert.equal((await ver(m, [mala])).status, 400, mala);
+ assert.equal((await ver(m, Array(31).fill(`01234567:${A}:${g}`))).status, 400);
+ assert.equal((await ver(m, [], ['x'])).status, 400);
+});

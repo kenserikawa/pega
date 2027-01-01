@@ -45,13 +45,17 @@ export type Ficha = { autor: string | null; cuadros: string[]; ip: string;
  ahorra?: boolean };
 /** Una cuenta conectada, para la moderación. `autor`: el principio del suyo. `calle` y `gesto`: null si no se sabe, que es lo normal si no tiene a nadie cerca. `cupo`: lo gastado en esta hora. */
 export type Conectado = { id: string; autor: string; apodo: string; crew: string; desde: number; cuadros: string[]; calle: string | null; gesto: Gesto | null; huye: boolean; conexiones: number; cupo: { trazos: number; leidas: number } };
+/** Los trazos de alguien en un graffiti, en orden: lo que hace falta para pintarlo. */
+export type Dibujo = Pick<MarcaTrazo, 'color' | 'grosor' | 'puntos'>[];
+/** Lo que se pide para verlo: por `autor:cuadro:pieza`. `null`: no cabía con lo demás; si falta, ya no está. */
+export type Dibujos = { dibujos: Record<string, Dibujo | null>; firmas: Record<string, string | null> };
 /** Algo que se puede quitar: un póster, una pegatina o un graffiti entero. `de`: con lo que se quita. `cuando`: null si ya no se guarda. `trazos`: los suyos en ese graffiti. */
-export type Pintada = { tipo: Marca['tipo']; de: string; cuadro: string; cuando: number | null; calle: string | null; firma?: string; trazos?: number; color?: string; sitio: { en: string; tramo?: number; s?: number; y: number; ancho?: number; alto?: number } };
+export type Pintada = { tipo: Marca['tipo']; de: string; cuadro: string; cuando: number | null; calle: string | null; firma?: string; trazos?: number; color?: string; /** Solo en las de una cuenta; null si no cabe con las demás o no se ha leído entero. */ dibujo?: Dibujo | null; sitio: { en: string; tramo?: number; s?: number; y: number; ancho?: number; alto?: number } };
 export type Pintadas = { vetado: number; pintadas: Pintada[]; /** En base64; null si ya no está. */ firmas: Record<string, string | null>; historial: { cuando: number; que: string; motivo: string }[] };
 /** Para el panel: lo de los últimos días, cómo van las crews, y a quién se ha moderado. `autor`: el principio del suyo. */
 export type Resumen = { dias: (Dia & { dia: string })[]; dentro: number; limite: number; crews: { crew: string; calles: number; piezas: number }[]; calles: { nombre: string; duena: string; piezas: Record<string, number> }[];
  vetados: { autor: string; hasta: number }[]; registro: { cuando: number; que: string; autor: string; motivo: string }[]; ultimas: (Pintada & { autor: string })[] };
-type Grupo = { n: number; cuando: number | null; cuadro: string; marca: Marca; ids: Set<string> };
+type Grupo = { n: number; cuando: number | null; cuadro: string; marca: Marca; /** Por su id. */ marcas: Map<string, { n: number; marca: Marca }> };
 type Accion = { que: 'expulsar' | 'vetar' | 'levantar' | 'quitar'; id: string | null; autor: string; motivo: string; horas: number; de: string; cuadro: string };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
@@ -108,6 +112,8 @@ const REINTENTO = 60;                  // segundos, si no se ha podido guardar
 const HORA = 3_600_000, DIA = 24 * HORA;
 /** De la moderación: las pintadas que se enseñan, los cuadros en los que se buscan sus graffitis, las horas que puede durar un veto, los días que se guarda lo hecho, y lo que se ve de un autor. */
 const MAX_PINTADAS = 50, MAX_ABRIR = 12, VETOS = [1, 24, 168], RECUERDO = 90, CORTO = 8;
+/** Las letras que ocupan como mucho los trazos de una respuesta; el primer graffiti va siempre. */
+const MAX_DIBUJOS = 2_000_000;
 const MODERADOR = 'moderacion';
 /** Del panel: los días que se enseñan, lo moderado, las calles, lo último pintado, y de cuánta gente se busca. */
 const PANEL = { dias: 90, registro: 50, calles: 30, ultimas: 30, autores: 30, deCada: 10 };
@@ -122,6 +128,18 @@ function leerAccion(x: unknown): Accion | null {
  if (accion !== 'quitar') return r;
  const q = leerDelNavegador(JSON.stringify({ t: 'quitar', id: 'm', de, cuadro }));
  return q?.t === 'quitar' ? { ...r, de: q.de, cuadro: q.cuadro } : null;
+}
+
+/** Para ir metiendo dibujos en una respuesta hasta que no quepan más. */
+function dibujante() {
+ let van = 0;
+ return (marcas: Iterable<{ n: number; marca: Marca }>): Dibujo | null => {
+  const d = [...marcas].sort((x, y) => x.n - y.n).flatMap(({ marca: m }) => (m.tipo === 'trazo' ? [{ color: m.color, grosor: m.grosor, puntos: m.puntos }] : []));
+  const ocupa = JSON.stringify(d).length;
+  if (van && van + ocupa > MAX_DIBUJOS) return null;
+  van += ocupa;
+  return d;
+ };
 }
 
 /** Un cuadro en memoria. `vivo` no lleva autores, así que se puede enviar tal cual. */
@@ -829,8 +847,8 @@ export class Barrio {
   const grupos = new Map<string, Grupo & { autor: string }>();
   const sumar = (autor: string, cuadro: string, marca: Marca, n: number, cuando: number) => {
    const k = `${autor} ${cuadro} ${grupo(marca)}`, g = grupos.get(k);
-   if (!g) { grupos.set(k, { autor, n, cuando, cuadro, marca, ids: new Set([marca.id]) }); return; }
-   g.ids.add(marca.id);
+   if (!g) { grupos.set(k, { autor, n, cuando, cuadro, marca, marcas: new Map([[marca.id, { n, marca }]]) }); return; }
+   g.marcas.set(marca.id, { n, marca });
    if (n > g.n) { g.n = n; g.cuando = cuando; }
   };
   for (const [k, a] of this.abiertos) for (const x of a.lote) if (a.deQuien.has(x.marca.id)) sumar(x.autor, k, x.marca, x.n, x.fecha);
@@ -910,8 +928,8 @@ export class Barrio {
   const grupos = new Map<string, Grupo>();
   const sumar = (cuadro: string, marca: Marca, n: number, cuando: number | null) => {
    const k = `${cuadro} ${grupo(marca)}`, g = grupos.get(k);
-   if (!g) { grupos.set(k, { n, cuando, cuadro, marca, ids: new Set([marca.id]) }); return; }
-   g.ids.add(marca.id);
+   if (!g) { grupos.set(k, { n, cuando, cuadro, marca, marcas: new Map([[marca.id, { n, marca }]]) }); return; }
+   g.marcas.set(marca.id, { n, marca });
    g.n = Math.max(g.n, n);
    if (cuando !== null) g.cuando = Math.max(g.cuando ?? 0, cuando);
   };
@@ -934,22 +952,50 @@ export class Barrio {
   }
   for (const f of this.sql.exec("SELECT n, cuadro, fecha, datos FROM marcas WHERE autor = ? AND tipo <> 'quita' AND datos IS NOT NULL ORDER BY n DESC LIMIT ?", autor, MAX_PINTADAS))
    sumar(String(f.cuadro), JSON.parse(String(f.datos)) as Marca, Number(f.n), Number(f.fecha));
-  const firmas: Pintadas['firmas'] = {};
-  const pintadas = [...grupos.values()].sort((x, y) => y.n - x.n).slice(0, MAX_PINTADAS).map(g => this.descrita(g));
-  for (const { firma } of pintadas) {
-   if (!firma || firma in firmas) continue;
-   const [fila] = this.sql.exec('SELECT imagen FROM firmas WHERE id = ?', firma);
-   firmas[firma] = fila ? aBase64(new Uint8Array(fila.imagen as ArrayBuffer)) : null;
-  }
+  const firmas: Pintadas['firmas'] = {}, dibujar = dibujante();
+  const pintadas = [...grupos.values()].sort((x, y) => y.n - x.n).slice(0, MAX_PINTADAS).map(g => {
+   const p = this.descrita(g);
+   // de un cuadro sin abrir solo se tiene lo último: entero no está
+   return p.tipo === 'trazo' ? { ...p, dibujo: vistos.has(g.cuadro) ? dibujar(g.marcas.values()) : null } : p;
+  });
+  for (const { firma } of pintadas) if (firma && !(firma in firmas)) firmas[firma] = this.imagenDe(firma);
   const historial = this.sql.exec('SELECT cuando, que, motivo FROM moderacion WHERE autor = ? ORDER BY n DESC LIMIT 10', autor).map(f => ({ cuando: Number(f.cuando), que: String(f.que), motivo: String(f.motivo) }));
   const vetado = this.vetado(autor);
   this.contarFilas();
   return { vetado: vetado > this.opciones.ahora() ? vetado : 0, pintadas, firmas, historial };
  }
 
- private descrita({ marca: m, cuadro, cuando, ids }: Grupo): Pintada {
+ private imagenDe(firma: string): string | null {
+  const [fila] = this.sql.exec('SELECT imagen FROM firmas WHERE id = ?', firma);
+  return fila ? aBase64(new Uint8Array(fila.imagen as ArrayBuffer)) : null;
+ }
+
+ /** Los graffitis y las imágenes que se piden, para verlos. null si no se entiende. Cada cuadro se abre una vez. */
+ dibujos(ver: string, ids: string): Dibujos | null {
+  const pedidas = ver ? ver.split(';') : [], firmas = ids ? [...new Set(ids.split(','))] : [];
+  if (pedidas.length > PANEL.ultimas || firmas.length > PANEL.ultimas || !firmas.every(f => /^f[\w-]{43}$/.test(f))) return null;
+  const lista = pedidas.map(clave => {
+   const [autor, cuadro, de, ...mas] = clave.split(':'), q = leerDelNavegador(JSON.stringify({ t: 'quitar', id: 'm', de, cuadro }));
+   return q?.t === 'quitar' && /^[0-9a-f]{8}$/.test(autor) && !mas.length ? { clave, autor, cuadro: q.cuadro, de: q.de } : null;
+  });
+  if (!lista.every(x => x !== null)) return null;
+  const r: Dibujos = { dibujos: {}, firmas: {} }, dibujar = dibujante();
+  [...Map.groupBy(lista, x => x.cuadro)].forEach(([cuadro, suyas], i) => {
+   const a = i < MAX_ABRIR ? this.abrir(cuadro) : null;
+   for (const { clave, autor, de } of suyas) {
+    if (!a) { r.dibujos[clave] = null; continue; }
+    const marcas = [...a.deQuien.values()].filter(x => x.marca.tipo === 'trazo' && x.marca.pieza === de && x.autor.startsWith(autor));
+    if (marcas.length) r.dibujos[clave] = dibujar(marcas);
+   }
+  });
+  for (const f of firmas) r.firmas[f] = this.imagenDe(f);
+  this.contarFilas();
+  return r;
+ }
+
+ private descrita({ marca: m, cuadro, cuando, marcas }: Grupo): Pintada {
   const p = posicionDe(this.zona, m), comun = { tipo: m.tipo, de: grupo(m), cuadro, cuando, calle: m.tipo !== 'pegatina' && esDelMetro(m.edificio) ? 'Metro de Noviciado' : p && this.opciones.calleDe?.(p) || null };
-  if (m.tipo === 'trazo') return { ...comun, trazos: ids.size, color: m.color, sitio: { en: m.edificio, tramo: m.tramo, s: m.s, y: m.y, ancho: m.ancho, alto: m.alto } };
+  if (m.tipo === 'trazo') return { ...comun, trazos: marcas.size, color: m.color, sitio: { en: m.edificio, tramo: m.tramo, s: m.s, y: m.y, ancho: m.ancho, alto: m.alto } };
   return { ...comun, firma: m.firma, sitio: m.tipo === 'poster' ? { en: m.edificio, tramo: m.tramo, s: m.s, y: m.y } : { en: m.objeto, y: m.v } };
  }
 
