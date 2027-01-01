@@ -60,6 +60,9 @@ export function alFotograma(f: () => void, reloj: Reloj = RELOJ): void {
 const otra = (antes: Pendiente | null) => (antes?.enviada || antes?.hecha ? antes.hecha ?? 0 : undefined);
 const conOtra = (n: number | undefined) => (n === undefined ? {} : { otra: n });
 
+/** Cómo queda una denuncia. `cupo`: por hoy ya no puede más. `fallo`: no ha llegado, o no se sabe. */
+export type Denuncia = 'hecho' | 'cupo' | 'revisada' | 'fallo';
+
 export class Compartido {
  alCambiar: (v: Vista) => void = () => {};
  alAvisar: (texto: string) => void = () => {};
@@ -117,6 +120,8 @@ export class Compartido {
  /** Marcas rechazadas una vez porque el servidor no conocía su firma. */
  private repetidas = new Set<string>();
  private despertador: unknown = null;
+ /** Las denuncias sin contestar, por su id. */
+ private denuncias = new Map<string, { cuadro: string; fin: (x: Denuncia) => void }>();
 
  private firmas: Firmas;
  private mostrado: Mostrado;
@@ -208,6 +213,22 @@ export class Compartido {
   } else this.dejar(q);
   this.enviar();
   await this.fila;
+ }
+
+ /** Avisa de algo que ha puesto otra persona: deja de verse hasta que se revise. No espera a tener conexión. `id`: el de la Vista. */
+ denunciar(id: string): Promise<Denuncia> {
+  const p = 'd' + idMarca('p').slice(1), cuadro = cuadroDeId(id);
+  if (this.estado !== 'conectada' || !this.conexion.enviar({ t: 'denunciar', id: p, de: idDeMarca(id), cuadro })) return Promise.resolve('fallo');
+  return new Promise(fin => this.denuncias.set(p, { cuadro, fin }));
+ }
+
+ private denunciada(m: Extract<DelServidor, { t: 'hecho' | 'cupo' | 'no' }>): boolean {
+  const d = this.denuncias.get(m.id);
+  if (!d) return false;
+  this.denuncias.delete(m.id);
+  if (m.t === 'hecho' && m.novedad && this.avanza(d.cuadro, m.novedad)) this.sabido(d.cuadro);
+  d.fin(m.t === 'no' ? (m.motivo === 'revisada' ? 'revisada' : 'fallo') : m.t);
+  return true;
  }
 
  private deMi() { return this.cuenta ? { cuenta: this.cuenta } : {}; }
@@ -494,6 +515,8 @@ export class Compartido {
   }
   this.estado = e;
   this.turno++;
+  for (const { fin } of this.denuncias.values()) fin('fallo');
+  this.denuncias.clear();
   this.gente = 0;
   this.visto = this.repasado = this.identificado = false;
   this.faltaVer = true;
@@ -559,6 +582,7 @@ export class Compartido {
    case 'ritmo': case 'ruta': case 'sefue': case 'lata': case 'coger': case 'dado': this.alMoverse(m); return;
    case 'novedad': this.esperar(m.cuadro, m.novedad); if (this.avanza(m.cuadro, m.novedad)) this.sabido(m.cuadro); break;
    case 'hecho': case 'cupo': case 'no': {
+    if (this.denunciada(m)) break;
     for (const [clase, van] of this.enVuelo) if (van.delete(m.id) && !van.size) this.enVuelo.delete(clase);
     const e = this.cola.find(x => x.p.id === m.id);
     if (e) this.contestada(e, m);

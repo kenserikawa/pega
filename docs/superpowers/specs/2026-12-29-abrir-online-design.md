@@ -40,6 +40,8 @@ Cifras propuestas por Claude, en constantes.
 
 Lo ya decidido, sin cambios: botón **Denunciar**; la primera denuncia oculta la marca y avisa a Ken por correo; página de revisión con clave para restaurar, borrar y vetar. Con cuentas, el veto es a la cuenta.
 
+Hecho el 02-01-2027 en la rama `denuncias`, menos el correo, que pediría otro servicio: la revisión está en «Moderación» del panel. Con tope de 5 denuncias por cuenta y día, y lo revisado que se queda no se puede denunciar otra vez.
+
 ## Parte 3: textos
 
 Responsable, contacto, privacidad y normas, enlazados desde la web. Los datos del responsable se ponen al publicar y no van en este documento. **Serán visibles para cualquiera.**

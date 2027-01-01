@@ -14,6 +14,7 @@ const BASE = LOCAL ? '' : (process.env.SERVIDOR ?? '').replace(/^ws/, 'http').re
 const CADA_MS = 20_000, LENTO_MS = 300_000, QUIETO_MS = 600_000;
 const GESTOS = { pie: 'a pie', agachado: 'agachado', aire: 'en el aire', trepa: 'trepando', pinta: 'pintando', pega: 'pegando', bici: 'en bici', suelo: 'en el suelo', banana: 'en patinete', pina: 'en patinete', escalera: 'en una escalera', colgado: 'colgado' };
 const TIPOS = { poster: 'Póster', pegatina: 'Pegatina', trazo: 'Graffiti' };
+const ESTA = { poster: 'este póster', pegatina: 'esta pegatina', trazo: 'este graffiti' };
 const SECCIONES = { resumen: 'Resumen', gente: 'Gente', calle: 'Calle', moderacion: 'Moderación', gastos: 'Gastos' };
 const CERCA = 0.8;
 
@@ -42,8 +43,8 @@ let seccion = 'resumen', rango = 30, busca = '', cuantas = 20, orden = ['creado'
 const cargando = new Set();
 /** Lo que ya se ha pedido para verlo, mientras la página esté abierta: los trazos de cada graffiti, con cuántos eran, y las imágenes. */
 const dibujos = new Map(), fotos = new Map(), lienzos = new Map();
-/** Para qué resumen se han pedido las muestras de «Calle», y si ha fallado: hasta el siguiente no se vuelve a probar. */
-let pedidas = null, sinMuestras = false;
+/** Para qué resumen y qué sección se han pedido las muestras, y si ha fallado: hasta el siguiente no se vuelve a probar. */
+let pedidas = '', sinMuestras = false;
 
 /** Lo que contesta el servidor; null si no es para esta cuenta, y entonces ya se ha dicho. Lanza con lo que haya que enseñar. */
 async function pedir(ruta, cuerpo) {
@@ -108,6 +109,7 @@ function avisos() {
  if (gastos) for (const [quien, p] of [['Cloudflare', gastos.cloudflare], ['Supabase', gastos.supabase]]) if (!p.ok) sumar('', `No se ve el gasto de ${quien}: ${p.error ?? `falta poner ${p.falta}`}.`, 'gastos', 'Ver gastos');
  if (panel && !panel.cuentas) sumar('', 'Supabase no ha dado las cuentas: se ve todo lo demás, pero sin apodos.');
  if (vivo && vivo.conectados.length >= vivo.limite * CERCA) sumar('', `${vivo.conectados.length} personas dentro: a partir de ${vivo.limite} no se ven unas a otras.`, 'gente', 'Ver quién');
+ if (panel?.denuncias.length) sumar('malo', varios(panel.denuncias.length, 'denuncia por revisar.', 'denuncias por revisar.'), 'moderacion', 'Revisar');
  if (panel?.vetados.length) sumar('dato', varios(panel.vetados.length, 'veto en vigor.', 'vetos en vigor.'), 'moderacion', 'Ver vetos');
  const presos = calabozo();
  if (presos.length) sumar('dato', `En el calabozo: ${presos.map(quienEs).slice(0, 4).join(', ')}${presos.length > 4 ? ` y ${presos.length - 4} más` : ''}.`, 'moderacion', 'Ver calabozo');
@@ -210,13 +212,15 @@ function muestra(p, trazos, foto, lienzo) {
  return b;
 }
 const huella = u => `${u.trazos} ${u.cuando}`;
-/** Pide de una vez lo que falta por ver de «Lo último pintado». Lo que no ha cambiado no se vuelve a pedir. */
+/** Las pintadas que enseña cada sección. */
+const CON_MUESTRAS = { calle: p => p.ultimas, moderacion: p => p.denuncias };
+/** Pide de una vez lo que falta por ver en la sección. Lo que no ha cambiado no se vuelve a pedir. */
 async function traerMuestras() {
- const p = datos.panel;
- if (!p || pedidas === p) return;
- pedidas = p;
+ const p = datos.panel, esta = seccion, lista = p && CON_MUESTRAS[esta]?.(p), para = p && `${esta} ${p.cuando}`;
+ if (!lista || pedidas === para) return;
+ pedidas = para;
  sinMuestras = false;
- const faltan = p.ultimas.filter(u => u.tipo === 'trazo' && dibujos.get(claveDe(u))?.huella !== huella(u)), firmas = [...new Set(p.ultimas.flatMap(u => (u.firma && !fotos.has(u.firma) ? [u.firma] : [])))];
+ const faltan = lista.filter(u => u.tipo === 'trazo' && dibujos.get(claveDe(u))?.huella !== huella(u)), firmas = [...new Set(lista.flatMap(u => (u.firma && !fotos.has(u.firma) ? [u.firma] : [])))];
  if (!faltan.length && !firmas.length) return;
  try {
   const x = await pedir(`/moderacion?${new URLSearchParams({ ver: faltan.map(claveDe).join(';'), firmas: firmas.join() })}`);
@@ -224,13 +228,14 @@ async function traerMuestras() {
   for (const u of faltan) dibujos.set(claveDe(u), { huella: huella(u), trazos: x.dibujos[claveDe(u)] ?? null });
   for (const f of firmas) fotos.set(f, x.firmas[f]);
  } catch { sinMuestras = true; }
- if (seccion === 'calle') pintar();
+ if (seccion === esta) pintar();
 }
+const oculta = u => datos.panel?.denuncias.some(d => claveDe(d) === claveDe(u));
 const pieza = (u, ...mas) => {
  const clave = claveDe(u), trazos = dibujos.get(clave)?.trazos;
  // la página se rehace entera cada vez: el dibujo ya hecho se aprovecha
  if (trazos && lienzos.get(clave)?.trazos !== trazos) lienzos.set(clave, { trazos, lienzo: miniatura(trazos, u.sitio, MINI) });
- return el('li', '', muestra(u, trazos, fotos.get(u.firma), lienzos.get(clave)?.lienzo), el('div', 'que', el('b', '', TIPOS[u.tipo]), ` de ${quienEs(u)} · ${u.calle ?? 'sin calle'}`, el('div', 'suave', [u.cuando ? fecha(u.cuando) : 'fecha no disponible', u.trazos ? varios(u.trazos, 'trazo', 'trazos') : ''].filter(Boolean).join(' · '))), ...mas);
+ return el('li', '', muestra(u, trazos, fotos.get(u.firma), lienzos.get(clave)?.lienzo), el('div', 'que', el('b', '', TIPOS[u.tipo]), ` de ${quienEs(u)} · ${u.calle ?? 'sin calle'}`, el('div', 'suave', [u.cuando ? fecha(u.cuando) : 'fecha no disponible', u.trazos ? varios(u.trazos, 'trazo', 'trazos') : '', u.avisada ? '' : oculta(u) && 'oculta por una denuncia'].filter(Boolean).join(' · ')), u.avisada ? el('div', 'suave', `La denunció ${u.avisa || `sin apodo (${u.quien})`} el ${fecha(u.avisada)}`) : null), ...mas);
 };
 function calle() {
  const p = datos.panel;
@@ -248,9 +253,11 @@ function moderacion() {
  if (!p) return [caja('', 'Moderación', '', vacio(fallos.panel ? 'No se ha podido leer el registro.' : 'Cargando…'))];
  const presos = calabozo();
  return [
+  caja('', `Denuncias por revisar${p.denuncias.length ? ` (${p.denuncias.length}${p.denuncias.length === 30 ? ' o más' : ''})` : ''}`, 'Nadie las ve mientras tanto, pero siguen contando en su calle. «Dejarla» la devuelve, y ya no se puede volver a denunciar.', p.denuncias.length ? el('ul', 'filas', ...p.denuncias.map(d => pieza(d,
+   boton('Dejarla', `dejar ${claveDe(d)}`, () => restaurar(d), 'mini'), boton('Quitar', `quitar ${claveDe(d)}`, () => quitar(d, d), 'mini grave'), boton('Ver ficha', `denuncia ${claveDe(d)}`, () => verFicha(d), 'mini'), boton('Quien avisó', `avisa ${claveDe(d)}`, () => verFicha({ autor: d.quien, apodo: d.avisa }), 'mini')))) : vacio('No hay ninguna denuncia por revisar.')),
   caja('m', 'Vetos en vigor', 'No pueden entrar en la calle compartida', p.vetados.length ? el('ul', 'filas', ...p.vetados.map(v => el('li', '', el('div', 'que', el('b', '', quienEs(v)), el('div', 'suave', `hasta el ${fecha(v.hasta)}`)), boton('Ver ficha', `veto ${v.autor}`, () => verFicha(v), 'mini'), boton('Levantar', `levantar ${v.autor}`, () => levantar(v), 'mini')))) : vacio('Nadie está vetado.')),
   caja('m', 'En el calabozo', 'Lo pone el propio juego, a la tercera detención del día', presos.length ? el('ul', 'filas', ...presos.map(c => el('li', '', el('div', 'que', el('b', '', quienEs(c)), el('div', 'suave', `sale el ${fecha(c.castigado_hasta)}`)), boton('Ver ficha', `preso ${c.autor}`, () => verFicha(c), 'mini')))) : vacio('No hay nadie encerrado.')),
-  caja('', 'Registro', 'Lo último que se ha hecho al moderar; se borra a los 90 días', p.registro.length ? el('div', 'tabla', el('table', 'tarjetas', el('thead', '', el('tr', '', ...['Cuándo', 'Qué', 'A quién', 'Motivo'].map(x => el('th', '', x)))), el('tbody', '', ...p.registro.map(r => el('tr', '', celda('Cuándo', fecha(r.cuando)), celda('Qué', r.que), celda('A quién', quienEs(r)), celda('Motivo', r.motivo || '—')))))) : vacio('Todavía no se ha moderado a nadie. Para expulsar, vetar o quitar algo, ve a «Gente».'))];
+  caja('', 'Registro', 'Lo último que se ha hecho al moderar; se borra a los 90 días', p.registro.length ? el('div', 'tabla', el('table', 'tarjetas', el('thead', '', el('tr', '', ...['Cuándo', 'Qué', 'A quién', 'Motivo'].map(x => el('th', '', x)))), el('tbody', '', ...p.registro.map(r => el('tr', '', celda('Cuándo', fecha(r.cuando)), celda('Qué', r.que), celda('A quién', quienEs(r)), celda('Motivo', r.motivo || '—')))))) : vacio('Todavía no se ha moderado a nadie. Para expulsar, vetar o borrar algo, ve a «Gente».'))];
 }
 
 function medida(m) {
@@ -276,10 +283,10 @@ function gastos() {
 const VISTAS = { resumen, gente, calle, moderacion, gastos };
 function pintar() {
  if (!abierto) return;
- const activo = document.activeElement, foco = activo?.dataset?.clave, cursor = foco === 'buscar' ? activo.selectionStart : 0, abiertas = [...document.querySelectorAll('#todo details')].map(d => d.open), n = datos.vivo?.conectados.length;
+ const activo = document.activeElement, foco = activo?.dataset?.clave, cursor = foco === 'buscar' ? activo.selectionStart : 0, abiertas = [...document.querySelectorAll('#todo details')].map(d => d.open), globos = { gente: datos.vivo?.conectados.length, moderacion: datos.panel?.denuncias.length };
  $('globo').hidden = true;
  $('menu').hidden = $('otra').hidden = false;
- $('menu').replaceChildren(...Object.entries(SECCIONES).map(([id, nombre]) => { const a = el('a', '', icono(id), nombre, id === 'gente' && n ? el('b', '', num(n)) : null); a.href = `#${id}`; a.dataset.clave = `ir ${id}`; if (id === seccion) a.setAttribute('aria-current', 'page'); return a; }));
+ $('menu').replaceChildren(...Object.entries(SECCIONES).map(([id, nombre]) => { const a = el('a', '', icono(id), nombre, globos[id] ? el('b', '', num(globos[id])) : null); a.href = `#${id}`; a.dataset.clave = `ir ${id}`; if (id === seccion) a.setAttribute('aria-current', 'page'); return a; }));
  $('rango').hidden = seccion !== 'resumen';
  $('rango').replaceChildren(...[7, 30, 90].map(d => { const b = boton(`${d} días`, `rango ${d}`, () => { rango = d; pintar(); }); b.setAttribute('aria-pressed', d === rango); return b; }));
  $('titulo').textContent = SECCIONES[seccion];
@@ -289,7 +296,7 @@ function pintar() {
  $('todo').replaceChildren(el('div', 'rejilla', ...VISTAS[seccion]()));
  [...document.querySelectorAll('#todo details')].forEach((d, i) => { d.open = !!abiertas[i]; });
  botonCuenta();
- if (seccion === 'calle') traerMuestras();
+ traerMuestras();
  if (!foco) return;
  const otra = [...document.querySelectorAll('[data-clave]')].find(b => b.dataset.clave === foco);
  otra?.focus({ preventScroll: true });
@@ -298,18 +305,29 @@ function pintar() {
 
 // ——— lo que se hace ———
 
-/** Lo que se ha contestado en el diálogo; null si no se sigue. */
-function seguro({ que, aviso, si, plazo = false }) {
+const BORRAR = 'Borrar también todo lo que ha pintado. No se puede recuperar.';
+/** `todo`: la cuenta de la que se ofrece borrarlo todo. Lo que se ha contestado en el diálogo; null si no se sigue. */
+function seguro({ que, aviso, si, plazo = false, todo = '' }) {
  const d = $('seguro');
  $('seguro-que').textContent = que;
  $('seguro-nota').textContent = aviso;
  $('seguro-si').textContent = si;
  $('seguro-plazo').hidden = !plazo;
+ $('seguro-todo').hidden = !todo;
+ $('borrar').checked = false;
+ $('borrar-que').textContent = BORRAR;
+ // contarlo lee bastante: solo si se marca
+ $('borrar').onchange = async () => {
+  $('borrar').onchange = null;
+  $('borrar-que').textContent = `${BORRAR} Contando…`;
+  const x = await pedir(`/moderacion?cuantas=${todo}`).catch(() => null);
+  $('borrar-que').textContent = `${BORRAR} ${x ? `Ahora: ${varios(x.cuantas, 'pieza', 'piezas')}.` : 'No se ha podido contar cuánto es.'}`;
+ };
  $('horas').value = '24';
  $('motivo').value = '';
  d.returnValue = '';
  d.showModal();
- return new Promise(r => d.addEventListener('close', () => r(d.returnValue === 'si' ? { motivo: $('motivo').value.trim(), ...(plazo && { horas: Number($('horas').value) }) } : null), { once: true }));
+ return new Promise(r => d.addEventListener('close', () => r(d.returnValue === 'si' ? { motivo: $('motivo').value.trim(), ...(plazo && { horas: Number($('horas').value) }), ...(todo && { borrar: $('borrar').checked }) } : null), { once: true }));
 }
 /** Pregunta, lo hace y vuelve a mirar. Falso si no se ha hecho. */
 async function hacer(pregunta, cuerpo, fallo) {
@@ -324,16 +342,29 @@ async function hacer(pregunta, cuerpo, fallo) {
 async function echar(c, accion) {
  const nombre = quienEs(c);
  const hecho = await hacer(accion === 'vetar'
-  ? { que: `¿Vetar a ${nombre}?`, aviso: 'No puede entrar en la calle compartida hasta que pase el plazo; si está dentro, sale. Lo que ha pintado se queda, y puede seguir jugando en local.', si: 'Vetar', plazo: true }
+  ? { que: `¿Vetar a ${nombre}?`, aviso: 'No puede entrar en la calle compartida hasta que pase el plazo; si está dentro, sale. Lo que ha pintado se queda, salvo que marques la casilla, y puede seguir jugando en local.', si: 'Vetar', plazo: true, todo: c.autor }
   : { que: `¿Expulsar a ${nombre}?`, aviso: 'Sale de la calle compartida, pero puede volver al recargar. Lo que ha pintado se queda, y puede seguir jugando en local.', si: 'Expulsar' }, { accion, autor: c.autor }, `No se ha podido ${accion} a ${nombre}`);
  if (hecho && $('ficha').open) await verFicha(c);
  return hecho;
 }
+/** Dice antes cuánto es. */
+async function borrarTodo(c) {
+ const nombre = quienEs(c);
+ let n;
+ try {
+  const x = await pedir(`/moderacion?cuantas=${c.autor}`);
+  if (!x) return;
+  n = x.cuantas;
+ } catch (e) { $('ficha-todo').prepend(vacio(`No se ha podido contar lo suyo (${e.message}).`)); return; }
+ if (!n) { $('ficha-todo').prepend(vacio('No queda nada suyo en la calle.')); return; }
+ if (await hacer({ que: `¿Borrar todo lo de ${nombre}?`, aviso: `${varios(n, 'pieza suya desaparece', 'piezas suyas desaparecen')} para todos, entre graffitis, pósters y pegatinas, y no se ${n === 1 ? 'puede' : 'pueden'} recuperar. Puede seguir pintando: para impedirlo, vétale.`, si: n === 1 ? 'Borrarla' : `Borrar las ${num(n)}` }, { accion: 'borrar', autor: c.autor }, 'No se ha podido borrar') && $('ficha').open) await verFicha(c);
+}
+const restaurar = d => hacer({ que: `¿Dejar ${ESTA[d.tipo]} de ${quienEs(d)}?`, aviso: 'Vuelve a verse en la calle, y ya no se podrá denunciar otra vez.', si: 'Dejarla' }, { accion: 'restaurar', autor: d.autor, de: d.de, cuadro: d.cuadro }, 'No se ha podido restaurar');
 async function levantar(c) {
  if (await hacer({ que: `¿Levantar el veto a ${quienEs(c)}?`, aviso: 'Podrá volver a la calle compartida en cuanto recargue.', si: 'Levantar' }, { accion: 'levantar', autor: c.autor }, 'No se ha podido levantar') && $('ficha').open) await verFicha(c);
 }
 async function quitar(c, p) {
- const hecho = await hacer({ que: `¿Quitar ${p.tipo === 'pegatina' ? 'esta pegatina' : p.tipo === 'poster' ? 'este póster' : 'este graffiti'} de ${quienEs(c)}?`, aviso: 'Desaparece para todos y no se puede recuperar.', si: 'Quitar' }, { accion: 'quitar', autor: c.autor, de: p.de, cuadro: p.cuadro }, 'No se ha podido quitar');
+ const hecho = await hacer({ que: `¿Quitar ${ESTA[p.tipo]} de ${quienEs(c)}?`, aviso: 'Desaparece para todos y no se puede recuperar.', si: 'Quitar' }, { accion: 'quitar', autor: c.autor, de: p.de, cuadro: p.cuadro }, 'No se ha podido quitar');
  if (hecho && $('ficha').open) await verFicha(c);
  return hecho;
 }
@@ -346,7 +377,7 @@ async function verGrande(p) {
  const cierra = f => async () => { if (await f() && engrande === esta) $('grande').close(); };
  $('grande-que').textContent = `${TIPOS[p.tipo]} de ${quienEs(p)}`;
  $('grande-nota').textContent = [p.calle ?? 'sin calle', p.cuando ? fecha(p.cuando) : 'fecha no disponible', p.sitio.ancho ? `${num(p.sitio.ancho, 1)} × ${num(p.sitio.alto, 1)} m` : ''].filter(Boolean).join(' · ');
- $('grande-acciones').replaceChildren(boton('Cerrar', 'g-cerrar', () => $('grande').close()), vetado ? el('span', 'suave', 'Ya tiene un veto') : boton('Vetar al autor', 'g-vetar', cierra(() => echar(p, 'vetar')), 'grave'), boton('Quitar', 'g-quitar', cierra(() => quitar(p, p)), 'grave'));
+ $('grande-acciones').replaceChildren(boton('Cerrar', 'g-cerrar', () => $('grande').close()), p.avisada ? boton('Dejarla', 'g-dejar', cierra(() => restaurar(p))) : '', vetado ? el('span', 'suave', 'Ya tiene un veto') : boton('Vetar al autor', 'g-vetar', cierra(() => echar(p, 'vetar')), 'grave'), boton('Quitar', 'g-quitar', cierra(() => quitar(p, p)), 'grave'));
  obra.replaceChildren('Cargando…');
  $('grande').showModal();
  let trazos = p.dibujo ?? dibujos.get(clave)?.trazos, foto = fotos.get(p.firma);
@@ -383,9 +414,9 @@ async function verFicha(c) {
    const { sitio } = p;
    const donde = [sitio.en, ...(sitio.tramo === undefined ? [] : [`pared ${sitio.tramo}, a ${num(sitio.s, 1)} m`]), `a ${num(sitio.y, 1)} m de alto`, ...(sitio.ancho ? [`${num(sitio.ancho, 1)} × ${num(sitio.alto, 1)} m`] : []), `cuadro ${p.cuadro}`].join(' · ');
    return el('li', '', muestra({ ...p, autor: el_.autor, apodo: el_.apodo }, p.dibujo, x.firmas[p.firma]),
-    el('div', 'que', el('b', '', TIPOS[p.tipo]), ` · ${p.calle ?? 'sin calle'}${p.trazos ? ` · ${varios(p.trazos, 'trazo', 'trazos')}` : ''}`, el('div', 'suave', p.cuando ? fecha(p.cuando) : 'fecha no disponible'), el('div', 'suave', donde)), boton('Quitar', `quitar ${p.de}`, () => quitar(el_, p), 'mini grave'));
+    el('div', 'que', el('b', '', TIPOS[p.tipo]), ` · ${p.calle ?? 'sin calle'}${p.trazos ? ` · ${varios(p.trazos, 'trazo', 'trazos')}` : ''}`, el('div', 'suave', p.cuando ? fecha(p.cuando) : 'fecha no disponible'), el('div', 'suave', donde), oculta({ ...p, autor: el_.autor }) ? el('div', 'suave', 'Oculta por una denuncia') : null), boton('Quitar', `quitar ${p.de}`, () => quitar(el_, p), 'mini grave'));
   };
-  const acciones = el('div', 'acciones', vivo ? boton('Expulsar', 'f-expulsar', () => echar(el_, 'expulsar'), 'grave') : null, x.vetado ? boton('Levantar el veto', 'f-levantar', () => levantar(el_)) : boton('Vetar', 'f-vetar', () => echar(el_, 'vetar'), 'grave'));
+  const acciones = el('div', 'acciones', vivo ? boton('Expulsar', 'f-expulsar', () => echar(el_, 'expulsar'), 'grave') : null, x.vetado ? boton('Levantar el veto', 'f-levantar', () => levantar(el_)) : boton('Vetar', 'f-vetar', () => echar(el_, 'vetar'), 'grave'), x.pintadas.length ? boton('Borrar todo lo suyo', 'f-borrar', () => borrarTodo(el_), 'grave') : null);
   acciones.style.cssText = 'justify-content:flex-start;margin-top:14px';
   sale = [x.vetado ? el('p', '', el('span', 'sello', `Con veto hasta el ${fecha(x.vetado)}`)) : null, acciones, el('h3', '', 'Lo que ha pintado'), x.pintadas.length ? el('ul', 'filas', ...x.pintadas.map(fila)) : vacio('No se ha encontrado nada suyo.'),
    el('p', 'suave', 'Sus últimas 50 marcas. Los graffitis se buscan en los 12 cuadros con cambios más recientes en los que ha pintado.'),

@@ -229,7 +229,7 @@ test('un veto de 1 h o de 7 días; otros plazos no valen', async () => {
 
 test('lo que no se entiende se rechaza', async () => {
  const m = new Mundo(), ana = await m.entra('ana'), autor = corto(ana);
- for (const x of [null, [], {}, { accion: 'borrar', autor }, { accion: 'expulsar' }, { accion: 'expulsar', autor: '%' }, { accion: 'expulsar', autor: [autor] }, { accion: 'quitar', autor }, { accion: 'quitar', autor, de: 'x', cuadro: 'nada' }, { accion: 'expulsar', autor, motivo: 'x'.repeat(201) }])
+ for (const x of [null, [], {}, { accion: 'tirar', autor }, { accion: 'expulsar' }, { accion: 'expulsar', autor: '%' }, { accion: 'expulsar', autor: [autor] }, { accion: 'quitar', autor }, { accion: 'quitar', autor, de: 'x', cuadro: 'nada' }, { accion: 'expulsar', autor, motivo: 'x'.repeat(201) }])
   assert.equal((await accion(m, x)).status, 400, JSON.stringify(x));
  const r = await moderacion(new Request('https://x.example/moderacion', { method: 'POST', headers: { origin: ORIGEN, authorization: 'Bearer yo' }, body: '{' }), ENV, { zona: m.zona, quien });
  assert.equal(r.status, 400);
@@ -535,4 +535,100 @@ test('ver piezas es solo del dueño, y lo que no se entiende se rechaza', async 
  for (const mala of ['x', `zz:${A}:${g}`, `01234567:${A}:${g}:x`]) assert.equal((await ver(m, [mala])).status, 400, mala);
  assert.equal((await ver(m, Array(31).fill(`01234567:${A}:${g}`))).status, 400);
  assert.equal((await ver(m, [], ['x'])).status, 400);
+});
+
+const denuncia = (c: Cliente, de: string, cuadro = A) => c.manda({ t: 'denunciar', id: 'd' + idMarca('t').slice(1), de, cuadro });
+const elPanel = async (m: Mundo) => { olvidarPanel(); return await (await panel(new Request('https://x.example/panel', { headers: { origin: ORIGEN, authorization: 'Bearer yo' } }), ENV, { zona: m.zona, quien, traer: supabase([]).traer, ahora: () => m.ahora })).json() as { denuncias: Record<string, unknown>[] }; };
+/** Lo que se le enseña a quien llega de nuevas. */
+async function veAlEntrar(m: Mundo, quien = 'nuevo') {
+ const c = await m.entra(quien), x = c.dicho.findLast(y => y.t === 'cuadro') as Extract<DelServidor, { t: 'cuadro' }>;
+ c.cerrar(); m.conexiones = m.conexiones.filter(y => y !== c); m.barrio.alCerrar(c);
+ return [...x.completo?.posters ?? [], ...x.completo?.pegatinas ?? [], ...x.completo?.trazos ?? []].map(y => y.id);
+}
+
+test('lo denunciado deja de verse para todos, también al entrar y tras dormirse, y sale en el panel con quien avisó', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), pieza = idMarca('g'), mala = await marca(ana, trazo(pieza)), buena = await marca(ana, trazo(idMarca('g')));
+ const r = await denuncia(beto, pieza) as Extract<DelServidor, { t: 'hecho' }>;
+ assert.equal(r.t, 'hecho');
+ assert.deepEqual((r.novedad as { quita: string[] }).quita, [mala.id]);
+ assert.deepEqual((ana.dicho.at(-1) as Extract<DelServidor, { t: 'novedad' }>).novedad, r.novedad, 'su autor tampoco la ve');
+ assert.deepEqual(await veAlEntrar(m), [buena.id]);
+ m.despertar();
+ assert.deepEqual(await veAlEntrar(m), [buena.id]);
+ const [d, ...mas] = (await elPanel(m)).denuncias;
+ assert.equal(mas.length, 0);
+ assert.deepEqual([d.de, d.autor, d.quien, d.tipo, d.trazos, d.calle], [pieza, corto(ana), corto(beto), 'trazo', 1, 'Calle de la Palma']);
+ const clave = `${corto(ana)}:${A}:${pieza}`;
+ assert.equal((await (await ver(m, [clave])).json() as { dibujos: Record<string, Trazos> }).dibujos[clave].length, 1, 'quien modera sí la ve');
+ assert.equal((await ana.manda({ t: 'marca', marca: trazo(pieza) }) as { motivo?: string }).motivo, 'oculta', 'no se sigue pintando a escondidas');
+});
+
+test('restaurar la devuelve como estaba, en su orden, y ya no se puede denunciar', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), pieza = idMarca('g'), a = await marca(ana, trazo(pieza)), b = await marca(ana, trazo(idMarca('g')));
+ await denuncia(beto, pieza);
+ assert.equal((await accion(m, { accion: 'restaurar', autor: corto(ana), de: pieza, cuadro: A })).status, 200);
+ const x = beto.dicho.at(-1) as Extract<DelServidor, { t: 'cuadro' }>;
+ assert.deepEqual([x.t, x.completo?.trazos.map(t => t.id)], ['cuadro', [a.id, b.id]]);
+ assert.deepEqual(await veAlEntrar(m), [a.id, b.id]);
+ m.despertar();
+ assert.deepEqual(await veAlEntrar(m), [a.id, b.id]);
+ assert.deepEqual((await elPanel(m)).denuncias, []);
+ assert.equal((await denuncia(beto, pieza) as { motivo?: string }).motivo, 'revisada');
+ assert.equal((await accion(m, { accion: 'restaurar', autor: corto(ana), de: pieza, cuadro: A })).status, 404);
+});
+
+test('quitar lo denunciado la borra de verdad y cierra la denuncia, aunque su autor la borrara antes', async () => {
+ for (const antes of [false, true]) {
+  const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), f = await firma(ana), p = await marca(ana, pegatina(f));
+  await denuncia(beto, p.id);
+  if (antes) assert.equal((await ana.manda({ t: 'quitar', id: 'q1', de: p.id, cuadro: A }))?.t, 'hecho');
+  assert.equal((await accion(m, { accion: 'quitar', autor: corto(ana), de: p.id, cuadro: A })).status, 200);
+  assert.deepEqual((await elPanel(m)).denuncias, []);
+  m.despertar();
+  assert.deepEqual(await veAlEntrar(m), []);
+  assert.deepEqual((await pintadas(m, ana)).pintadas, []);
+ }
+});
+
+test('denunciar: lo propio no, dos veces es una, y cinco al día', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), cris = await m.entra('cris'), piezas = Array.from({ length: 7 }, () => idMarca('g'));
+ for (const g of piezas) await marca(ana, trazo(g));
+ assert.equal((await denuncia(ana, piezas[0]) as { motivo?: string }).motivo, 'propia');
+ for (const g of piezas.slice(0, 5)) assert.equal((await denuncia(beto, g))?.t, 'hecho');
+ assert.equal((await denuncia(beto, piezas[0]))?.t, 'hecho');
+ assert.equal((await denuncia(cris, piezas[0]))?.t, 'hecho');
+ assert.equal((await elPanel(m)).denuncias.length, 5);
+ assert.equal((await denuncia(beto, piezas[5]))?.t, 'cupo');
+ assert.equal((await denuncia(beto, idMarca('g')))?.t, 'hecho', 'lo que ya no está no gasta');
+ m.ahora += 24 * HORA;
+ assert.equal((await denuncia(beto, piezas[5]))?.t, 'hecho');
+});
+
+test('borrar todo lo de una cuenta: de todos los cuadros, guardado o no, y solo lo suyo; antes se sabe cuánto es', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), f = await firma(ana), g = idMarca('g');
+ await marca(ana, poster(f)); await marca(ana, pegatina(f)); await marca(ana, trazo(g)); await marca(ana, trazo(g));
+ m.despertar(); // lo de antes, ya guardado
+ await marca(ana, trazo(idMarca('g')));
+ const queda = await marca(beto, trazo(idMarca('g')));
+ assert.deepEqual(await (await pide(m, 'yo', { q: '?cuantas=' + corto(ana) })).json(), { cuantas: 4 });
+ assert.equal((await pide(m, 'otro', { q: '?cuantas=' + corto(ana) })).status, 403);
+ assert.deepEqual(await (await accion(m, { accion: 'borrar', autor: corto(ana) })).json(), { hecho: true, borradas: 4 });
+ assert.equal((beto.dicho.at(-1) as Extract<DelServidor, { t: 'novedad' }>).t, 'novedad');
+ assert.equal(ana.cerrada, false, 'borrar no echa');
+ assert.deepEqual(await veAlEntrar(m), [queda.id]);
+ m.despertar();
+ assert.deepEqual(await veAlEntrar(m), [queda.id]);
+ const x = await pintadas(m, ana);
+ assert.deepEqual([x.pintadas, x.historial.map(h => h.que)], [[], ['borrar todo lo suyo']]);
+});
+
+test('vetar borrándolo todo, y sin pedirlo no se borra nada', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), suya = await marca(beto, trazo(idMarca('g')));
+ await marca(ana, trazo(idMarca('g')));
+ assert.deepEqual(await (await accion(m, { accion: 'vetar', autor: corto(ana), horas: 1, borrar: true })).json(), { hecho: true, borradas: 1 });
+ assert.equal(ana.cerrada, true);
+ assert.deepEqual(await veAlEntrar(m), [suya.id]);
+ assert.deepEqual(await (await accion(m, { accion: 'vetar', autor: corto(beto), horas: 1 })).json(), { hecho: true });
+ assert.deepEqual(await veAlEntrar(m), [suya.id]);
+ assert.equal((await accion(m, { accion: 'vetar', autor: corto(beto), horas: 1, borrar: 'si' })).status, 400);
 });
