@@ -41,7 +41,7 @@ export async function moderacion(peticion: Request, env: AjustesModeracion, { zo
  if (d instanceof Response) return d;
  const dar = (x: unknown, status = 200) => Response.json(x, { status, headers: d.cabeceras });
  const perfiles = (pregunta: string) => leerPerfiles(d, traer, pregunta);
- const apodo = searchParams.get('apodo'), autor = searchParams.get('autor');
+ const apodo = searchParams.get('apodo'), autor = searchParams.get('autor'), ver = searchParams.get('ver');
  if (apodo !== null) {
   if (!APODO.test(apodo)) return d.decir(400, 'Un apodo solo lleva letras, números y _');
   try {
@@ -59,6 +59,10 @@ export async function moderacion(peticion: Request, env: AjustesModeracion, { zo
   }
   if (autor !== null) {
    const r = await zona(`${DENTRO}?autor=${encodeURIComponent(autor)}`);
+   return dar(await r.json(), r.status);
+  }
+  if (ver !== null) {
+   const r = await zona(`${DENTRO}?${new URLSearchParams({ ver, firmas: searchParams.get('firmas') ?? '' })}`);
    return dar(await r.json(), r.status);
   }
   const ahora = Date.now();
@@ -87,7 +91,11 @@ export async function deModeracion(barrio: Barrio, peticion: Request): Promise<R
    return Response.json(r, { status: estado });
   }
   if (pathname === RESUMEN) return Response.json(barrio.resumen());
-  const autor = searchParams.get('autor');
+  const autor = searchParams.get('autor'), ver = searchParams.get('ver');
+  if (ver !== null) {
+   const r = barrio.dibujos(ver, searchParams.get('firmas') ?? '');
+   return r ? Response.json(r) : Response.json({ error: 'No se entiende' }, { status: 400 });
+  }
   if (autor === null) return Response.json(barrio.conectados());
   const r = barrio.pintadas(autor);
   return r ? Response.json(r) : Response.json({ error: 'No se sabe quién es' }, { status: 404 });
