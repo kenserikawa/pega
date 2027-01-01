@@ -80,6 +80,16 @@ export const AJUSTES = {
   * `talla`: lo que varía la estatura y la corpulencia de cada uno dentro de su silueta (tanto por uno, arriba o abajo).
   */
  gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 6, llaman: 0.19, secreta: 0.01, talla: 0.035 },
+ /**
+  * Los gatos: uno `cada` tantos segundos, `aLaVez` como mucho, que aparece sin que lo veas entre `cerca` y `lejos` metros y cruza una calle con `calzada` metros de calzada o más y `ancho` de acera a acera como mucho.
+  * No sale con un coche a menos de `coche` metros. Va a `paso` m/s, o a `corre` si huye: se aparta de ti a `aparta` metros. Al cruzar `mira` y se `sienta` tantos segundos. `zancada`, en metros.
+  */
+ gatos: { cada: [120, 240] as [number, number], aLaVez: 2, cerca: 9, lejos: 40, calzada: 2.5, ancho: 16, coche: 16, paso: 1.1, corre: 4.5, aparta: 2.5, mira: [1, 2.5] as [number, number], sienta: [5, 10] as [number, number], zancada: 0.45 },
+ /**
+  * Los perros: lleva uno de cada `deCada` transeúntes, hasta `maximo` a la vez, con `correa` metros de correa y a `lado` metros de las piernas. `cada` tantos segundos, si hay una `pared` a esos metros,
+  * la `olfatea` un rato y su dueño espera. Corre como mucho a `corre` m/s. `zancada`, en metros.
+  */
+ perros: { deCada: 6.5, maximo: 3, correa: 1.3, lado: 0.6, cada: [9, 20] as [number, number], olfatea: [2, 4] as [number, number], pared: 1.25, corre: 3, zancada: 0.7 },
  /** Los demás jugadores: hasta cuántos se dibujan y a cuántos metros. */
  ajenos: { maximo: 12, lejos: 150 },
  /**

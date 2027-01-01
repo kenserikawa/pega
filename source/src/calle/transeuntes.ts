@@ -5,6 +5,7 @@ import { crearJugador, type Jugador } from './fisica.ts';
 import { alturaSuelo, anchoCalle, libre, moverCuerpo, type Mundo, pegadoAPoste, puntosDeAcera, sitioDePie, sobreCalzada, sobreLaCalle, estorbo } from './mundo.ts';
 import { type Blanco, blanco, type Dicho, type Obra, type Opinion, puestos, Repertorio } from './opiniones.ts';
 import { buscarAndando } from './patrulla.ts';
+import { nuevoPerro, pasoPerro, type Perro } from './perro.ts';
 import { seVe } from './persecucion.ts';
 import { ESCUPE_S } from './poses.ts';
 
@@ -16,7 +17,10 @@ import { ESCUPE_S } from './poses.ts';
 export type Animo = 'pasea' | 'visto' | 'llama' | 'pasa' | 'va' | 'mira' | 'opina' | 'confuso' | 'caido';
 /** `nota`: de 0 a 1, lo que lleva de darse cuenta. `telefono`: de 0 a 1, el móvil en la oreja. `dicho`: lo que opina, mientras lo dice.
  * `aturdido`: segundos que le quedan de confusión. `empujon`: la velocidad que le ha dado el golpe (m/s). `levanta`: de 0 a 1, lo que lleva de ponerse en pie. */
-export type Transeunte = Jugador & { id: number; animo: Animo; nota: number; telefono: number; dicho: Dicho | null; aturdido?: number; empujon?: Punto; levanta?: number };
+/** Lo que es, además de uno que pasea: quien lleva un perro. */
+export type Rol = 'perro';
+/** `perro`: el que lleva. */
+export type Transeunte = Jugador & { rol?: Rol; perro?: Perro; id: number; animo: Animo; nota: number; telefono: number; dicho: Dicho | null; aturdido?: number; empujon?: Punto; levanta?: number };
 /** visto: se ha dado cuenta. pasa, llama, secreta: lo que decide. avisa: ha terminado de llamar. opina: empieza a decirlo. escupe: hacia `blanco`. */
 export type SucesoGente = { tipo: 'visto' | 'pasa' | 'llama' | 'avisa' | 'secreta' | 'opina' | 'escupe'; quien: Transeunte; blanco?: Blanco };
 /** `alcance`: hasta cuántos metros te ven (sin decirlo, el de siempre). `y`: la altura de sus pies. `delinque`: está pintando, pegando o colándose. `agachado`: se le ve de menos lejos. `atento`: no hay ya una patrulla en marcha. `espera`: puede que venga un policía de otro jugador, y hasta saberlo ni se dan cuenta ni deciden. `obra`: la última que has pintado, y `pintando` si sigues con ella. `obras`: las de alrededor. */
@@ -82,13 +86,15 @@ export class Transeuntes {
  /** Para las pruebas: lo que opinan todos, y si se para todo el que pasa. */
  opinion: Opinion | null = null;
  private repertorio: Repertorio;
+ /** El azar de quién lleva qué; null, nadie lleva nada. */
+ private roles: (() => number) | null;
 
- constructor(m: Mundo, azar: () => number = Math.random, fijos: number | null = null) { this.m = m; this.azar = azar; this.fijos = fijos; this.repertorio = new Repertorio(azar); }
+ constructor(m: Mundo, azar: () => number = Math.random, fijos: number | null = null, roles: (() => number) | null = null) { this.roles = roles; this.m = m; this.azar = azar; this.fijos = fijos; this.repertorio = new Repertorio(azar); }
 
  get gente(): Transeunte[] { return this.todos.map(x => x.a); }
 
- meter(j: Jugador, id = this.hueco(), animo: Animo = 'pasea'): void {
-  this.todos.push({ a: { ...j, id, animo, nota: 0, telefono: 0, dicho: null }, paso: G.andar[0] + (G.andar[1] - G.andar[0]) * this.azar(), rumbo: j.rumbo, piensa: 0, t: 0, ve: false, mira: 0, visita: null, vistas: new Set(), dura: 0 });
+ meter(j: Jugador, id = this.hueco(), animo: Animo = 'pasea', rol?: Rol): void {
+  this.todos.push({ a: { ...j, id, animo, nota: 0, telefono: 0, dicho: null, ...(rol && { rol }), ...(rol === 'perro' && { perro: nuevoPerro(this.m, j.p, j.rumbo, this.roles ?? this.azar) }) }, paso: G.andar[0] + (G.andar[1] - G.andar[0]) * this.azar(), rumbo: j.rumbo, piensa: 0, t: 0, ve: false, mira: 0, visita: null, vistas: new Set(), dura: 0 });
  }
  /** El policía secreta vuelve a ser uno más. */
  devolver(id: number, j: Jugador): void { this.fuera.delete(id); this.meter({ ...j }, id, 'pasa'); }
@@ -99,6 +105,7 @@ export class Transeuntes {
  golpear(id: number, que: 'confuso' | 'caido', v: Punto, s: number): boolean {
   const x = this.busca(id);
   if (!x || x.a.animo === 'caido') return false;
+  que = this.comoQueda(id, que);
   const sabia = x.a.animo === 'visto' || x.a.animo === 'llama';
   this.dejar(x);
   x.a = { ...x.a, animo: que, nota: 0, dicho: null, empujon: [v[0], v[1]], aturdido: que === 'confuso' ? s : undefined, levanta: undefined };
@@ -109,11 +116,16 @@ export class Transeuntes {
  lata(id: number, u: Punto): { que: 'confuso' | 'caido'; olvida: boolean } | null {
   const x = this.busca(id);
   if (!x || x.a.animo === 'caido') return null;
-  const que = x.a.animo === 'confuso' ? 'caido' : 'confuso';
+  const que = this.comoQueda(id, x.a.animo === 'confuso' ? 'caido' : 'confuso');
   return { que, olvida: this.golpear(id, que, [u[0] * 1.3, u[1] * 1.3], que === 'caido' ? T.inconsciente : L.aturde) };
  }
  /** Se aparta al rozarse contigo. */
- empujar(id: number, d: Punto): void { const x = this.busca(id); if (x) this.ponerEn(x.a, moverCuerpo(this.m, x.a.p, d)); }
+ empujar(id: number, d: Punto): void { const x = this.busca(id); if (x) this.ponerEn(x.a, this.hasta(x.a, moverCuerpo(this.m, x.a.p, d))); }
+ /** `p`, o donde ya está si ahí no puede: a quien lleva algo no se le saca de la acera. */
+ private hasta(a: Transeunte, p: Punto): Punto { return a.rol && !this.cabe(a.rol, p) ? a.p : p; }
+ private cabe(rol: Rol, p: Punto): boolean { return !sobreCalzada(this.m, p); }
+ /** En qué queda un golpe: a quien lleva algo no se le tumba, solo se le confunde. */
+ comoQueda(id: number, que: 'confuso' | 'caido'): 'confuso' | 'caido' { return this.busca(id)?.a.rol ? 'confuso' : que; }
  /** Dónde ha quedado el cuerpo de quien está en el suelo, y hacia dónde mirará al levantarse. */
  yace(id: number, p: Punto, rumbo: number): void { const x = this.busca(id); if (x?.a.animo === 'caido' && x.a.levanta === undefined) { this.ponerEn(x.a, [p[0], p[1]]); x.a.rumbo = x.rumbo = rumbo; } }
  private ponerEn(a: Transeunte, p: Punto) { a.p = p; a.y = alturaSuelo(this.m, p); }
@@ -133,8 +145,14 @@ export class Transeuntes {
   this.t += dt;
   if ((this.contar -= dt) <= 0) { this.contar = 1; this.cuantos = this.fijos ?? cuantosEn(this.m, j.p); }
   this.poblar(j.p, j.y);
-  if (dt > 0) for (const x of this.todos.slice()) this.uno(x, dt, j, sucesos); // sin tiempo no hay velocidad: sería dividir entre cero
+  if (dt > 0) for (const x of this.todos.slice()) { this.uno(x, dt, j, sucesos); this.llevar(x, dt, j); } // sin tiempo no hay velocidad: sería dividir entre cero
   return sucesos;
+ }
+
+ /** Lo que lleva consigo, tras andar él. */
+ private llevar(x: Interno, dt: number, j: Jugando) {
+  const { a } = x;
+  if (a.perro) pasoPerro(this.m, a.perro, { p: a.p, rumbo: a.rumbo, quieto: a.animo !== 'pasea' && a.animo !== 'pasa' }, dt, a.animo === 'visto' || a.animo === 'llama' ? j.p : null, j.p, this.roles ?? this.azar);
  }
 
  private uno(x: Interno, dt: number, j: Jugando, sucesos: SucesoGente[]) {
@@ -150,7 +168,7 @@ export class Transeuntes {
   } else if (!j.atento && (a.animo !== 'pasa' || x.visita)) { this.dejar(x); a.animo = 'pasa'; } // ya hay policía: no se mete
   else if (a.animo === 'visto' && x.t >= G.visto) {
    let que = decidir(this.suerte ?? this.azar());
-   if (que === 'secreta' && this.m.gente) que = 'llama'; // en el metro no hay secretas: se avisa al guardia
+   if (que === 'secreta' && (this.m.gente || a.rol)) que = 'llama'; // en el metro no hay secretas: se avisa al guardia. Y quien lleva algo tampoco lo es
    a.animo = que === 'llama' ? 'llama' : 'pasa';
    x.t = 0;
    di(que);
@@ -160,13 +178,14 @@ export class Transeuntes {
   if (x.visita) this.visitar(x, dt, j, sucesos);
   const v0 = x.visita, yendo = a.animo === 'va' && v0 && v0.camino.length > 0;
   a.telefono = a0(a.telefono, a.animo === 'llama' ? 1 : 0, 4 * dt);
-  const parado = a.animo === 'visto' || a.animo === 'llama' || (!!v0 && !yendo), mirando = v0 && a.animo !== 'pasa' ? v0.obra.p : j.p;
+  const espera = a.perro?.estado === 'olfatea', parado = a.animo === 'visto' || a.animo === 'llama' || (!!v0 && !yendo) || espera;
+  const mirando = v0 && a.animo !== 'pasa' ? v0.obra.p : espera ? a.perro!.p : j.p;
   if (yendo) x.rumbo = hacia(a.p, v0.camino[0]);
   else if (!parado && (x.piensa -= dt) <= 0) { x.piensa = PENSAR_S; x.rumbo = this.elegir(x, j.p); }
   a.rumbo += a0(0, corto((parado ? hacia(a.p, mirando) : x.rumbo) - a.rumbo), GIRAR * dt * (parado ? 1.5 : 1));
   // Mientras se da la vuelta casi no avanza: si no, se saldría de la acera describiendo un arco.
   const rapidez = parado ? 0 : x.paso * Math.max(0, Math.cos(corto(x.rumbo - a.rumbo)) ** 3), antes = Math.hypot(a.v[0], a.v[1]);
-  const v = a0(antes, rapidez, 5 * dt), p = moverCuerpo(this.m, a.p, [Math.sin(a.rumbo) * v * dt, Math.cos(a.rumbo) * v * dt]);
+  const v = a0(antes, rapidez, 5 * dt), p = this.hasta(a, moverCuerpo(this.m, a.p, [Math.sin(a.rumbo) * v * dt, Math.cos(a.rumbo) * v * dt]));
   a.v = [(p[0] - a.p[0]) / dt, (p[1] - a.p[1]) / dt];
   a.p = p;
   a.y = alturaSuelo(this.m, p);
@@ -179,7 +198,7 @@ export class Transeuntes {
   a.telefono = a0(a.telefono, 0, 8 * dt);
   a.t += dt;
   if (a.animo === 'confuso') {
-   this.ponerEn(a, moverCuerpo(this.m, de, [v[0] * dt, v[1] * dt]));
+   this.ponerEn(a, this.hasta(a, moverCuerpo(this.m, de, [v[0] * dt, v[1] * dt])));
    const queda = Math.exp(-TROPIEZA * dt);
    a.empujon = [v[0] * queda, v[1] * queda];
    a.aturdido = Math.max(0, x.dura - x.t);
@@ -328,7 +347,13 @@ export class Transeuntes {
    const l = this.m.gente?.sitios, a = l?.[Math.floor(this.azar() * l.length)], [q] = l ? (a && lejos(a, p) > (alEmpezar ? 6 : 12) && lejos(a, p) < G.lejos ? [a] : []) : [...puntosDeAcera(this.m, [p[0] + Math.sin(g) * d, p[1] + Math.cos(g) * d], 0)];
    if (!q || !this.acera(q) || this.todos.some(x => lejos(x.a.p, q) < 3) || (!alEmpezar && seVe(this.m, p, q, 60, y, y === undefined ? y : alturaSuelo(this.m, q)))) continue;
    if (!l && this.azar() > anchoCalle(this.m, q) * G.porMetro / G.max) continue; // en las calles anchas, más
-   this.meter(crearJugador(this.m, q, hacia(q, p) + (this.azar() - 0.5)));
+   this.meter(crearJugador(this.m, q, hacia(q, p) + (this.azar() - 0.5)), undefined, undefined, this.rolNuevo());
   }
+ }
+
+ /** Lo que llevará el siguiente que aparezca. En el metro, nada. */
+ private rolNuevo(): Rol | undefined {
+  if (!this.roles || this.m.gente) return undefined;
+  return this.roles() < 1 / AJUSTES.perros.deCada && this.todos.filter(x => x.a.perro).length < AJUSTES.perros.maximo ? 'perro' : undefined;
  }
 }
