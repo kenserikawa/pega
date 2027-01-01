@@ -36,6 +36,12 @@ test('pasos: los números salen de los ajustes', () => {
  lleva('cogido', AJUSTES.vigilada, AJUSTES.calor.niveles[0].vigilada);
  lleva('calabozo', AJUSTES.calabozo.detenciones);
 });
+test('pasos: en táctil no se nombra ninguna tecla, y los botones son los de la pantalla', () => {
+ // La A no se mira: también empieza frases.
+ for (const p of PASOS) for (const t of [textoDe(p, true), hazDe(p, true) ?? '']) assert.doesNotMatch(t, /(^|[ (])([B-Z]|Espacio|Esc|Mayúsculas)(?=[ ,.;:)]|$)/, `${p.id}: ${t}`);
+ for (const [id, ...botones] of [['cuaderno', 'Cuaderno'], ['pieza', 'Graffiti'], ['patrulla', 'Tirar lata'], ['pegar', 'Sticker', 'Tamaño'], ['barrio', 'Trepar', 'Subir', 'Agacharse', 'Coger', 'Metro', 'Gestos'], ['extintor', 'Montar', 'Recargar', 'Graffiti']])
+  for (const b of botones) assert.ok(textoDe(paso(id), true).includes(`«${b}»`), `${id}: ${b}`);
+});
 test('pasos: los que se hacen dicen qué hacer en una línea; los que se leen, no', () => {
  for (const p of PASOS) assert.equal(!!p.haz, !!p.cuando, p.id);
  for (const p of PASOS) if (p.cuando) for (const t of [hazDe(p, false), hazDe(p, true)]) assert.ok(t && t.length <= 60, p.id);

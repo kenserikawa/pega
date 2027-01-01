@@ -225,7 +225,8 @@ Para añadir un paso:
 2. Si necesita saber algo que el juego aún no cuenta, un campo en `Hechos`, que se rellena en `VistaCalle.tsx` donde eso ya pasa: una línea, y nada por fotograma (como mucho, una vez por segundo).
 3. Si lleva `cuando`, pasa a ser obligatorio para las cuentas nuevas; lleva también `haz` (lo que hay que hacer, en una línea), y se añade a la tabla de `test/tutorial.test.ts`.
 4. Si enseña un número, que salga de `AJUSTES`.
-5. `npm --prefix source test` y una captura. Ni `Tutorial.tsx`, ni la lógica, ni lo guardado se tocan.
+5. Si nombra una tecla, su texto para el móvil (`tactil`), con el botón que sale en pantalla; la prueba lo comprueba.
+6. `npm --prefix source test` y una captura. Ni `Tutorial.tsx`, ni la lógica, ni lo guardado se tocan.
 
 ### Por los tejados
 
