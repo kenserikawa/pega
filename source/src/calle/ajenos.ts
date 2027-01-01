@@ -5,7 +5,9 @@ import type { Punto } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import { type Bici, type Clase, esPatinete, medidasDe } from './bici.ts';
 import { Puesto } from './atuendo.ts';
+import { esEmote, type Vec3, YO } from './emotes.ts';
 import { COMPLEMENTOS, figurasDe } from './figuras.ts';
+import { Gestual } from './gestual.ts';
 import type { Muneco } from './muneco.ts';
 import type { Nombre } from './nombres.ts';
 import { CANTO, TINTA } from './paleta.ts';
@@ -48,6 +50,8 @@ class Ajeno {
  private t = 0;
  private pedal = 0;
  private balanceo: Balanceo | null = null;
+ /** El gesto de la rueda que tenga puesto. */
+ private gestual = new Gestual();
 
  constructor(jugador: Muneco, material: THREE.MeshToonMaterial) {
   const f = figurasDe(jugador);
@@ -75,9 +79,11 @@ class Ajeno {
   this.antes = null;
   this.t = this.pedal = 0;
   this.balanceo = this.alto = null;
+  this.gestual = new Gestual();
  }
 
- poner(v: Visto, dt: number): void {
+ /** `socio`: los pies de con quien choca la mano, si choca con alguien. */
+ poner(v: Visto, dt: number, socio: Vec3 | null = null): void {
   const { antes, muneco } = this, clase = claseDe(v), bici = clase !== null;
   if (this.puesto.poner(v.aspecto ?? '')) {
    this.vestido = true; // lo nuevo sale en la capa de siempre
@@ -91,12 +97,15 @@ class Ajeno {
   if (bici) this.pedal = (this.pedal + (v.velocidad * dt * 2 * Math.PI) / PEDALADA_M) % (2 * Math.PI);
   if (clase) { const { delante, detras, radio } = medidasDe(clase); (this.balanceo ??= new Balanceo(ESTILO_BICI)).avanzar({ p: [v.x, v.z], rumbo: v.rumbo, velocidad: v.velocidad }, () => v.y, [delante, detras], radio, dt); } else this.balanceo = null;
   const giro = this.balanceo?.giro ?? 0;
-  muneco.poner(clase ? (esPatinete(clase) ? posePatinete(giro) : poseBici(this.pedal, 0, giro)) : v.gesto === 'trepa' ? poseTrepar(pose, Math.min(1, this.t / TREPAR_S)) : v.gesto === 'escalera' ? mezclarPoses(poseEscalera(pose, v.y, Math.min(1, this.t / 0.3)), poseEscalones(pose, v.y, Math.min(1, this.t / 0.3)), Math.min(1, v.velocidad / EN_ZIGZAG)) : v.gesto === 'colgado' ? poseColgado(pose, v.y, Math.min(1, this.t / 0.3)) : pose);
+  // El gesto de la rueda, con el tiempo que ya lleva; al cambiar a otra cosa se va poco a poco.
+  this.gestual.poner(esEmote(v.gesto) ? v.gesto : null);
+  this.gestual.avanzar(dt, { mira: v.mira ? { giro: v.mira[0] / 1000, alto: v.mira[1] / 1000 } : null, socio });
+  muneco.poner(clase ? (esPatinete(clase) ? posePatinete(giro) : poseBici(this.pedal, 0, giro)) : v.gesto === 'trepa' ? poseTrepar(pose, Math.min(1, this.t / TREPAR_S)) : v.gesto === 'escalera' ? mezclarPoses(poseEscalera(pose, v.y, Math.min(1, this.t / 0.3)), poseEscalones(pose, v.y, Math.min(1, this.t / 0.3)), Math.min(1, v.velocidad / EN_ZIGZAG)) : v.gesto === 'colgado' ? poseColgado(pose, v.y, Math.min(1, this.t / 0.3)) : this.gestual.pose(pose));
   muneco.colocar([v.x, v.y, v.z], v.rumbo, v.gesto === 'suelo' ? 1 : 0);
   if (this.balanceo) muneco.grupo.rotation.x = this.balanceo.ladeo;
   this.seguirCabeza(v, dt);
   this.spray.visible = v.gesto === 'pinta';
-  if (v.gesto !== 'pinta' && v.gesto !== 'pega') return;
+  if (v.gesto !== 'pinta' && v.gesto !== 'pega') { if (!clase && v.gesto !== 'suelo') this.gestual.mano(muneco, [v.x, v.y, v.z], v.rumbo); return; }
   const s = Math.sin(v.rumbo), c = Math.cos(v.rumbo), lado = 0.28 * Math.sin(this.t * 2.3), alto = BRAZO.alto + 0.18 * Math.sin(this.t * 1.7);
   muneco.alcanzar([v.x + s * BRAZO.delante - c * lado, v.y + alto, v.z + c * BRAZO.delante + s * lado], Math.min(1, this.t / 0.3), v.rumbo);
  }
@@ -155,7 +164,8 @@ export class Ajenos {
   this.material.opacity = 1;
  }
 
- poner(vistos: readonly Visto[], yo: Punto, dt: number, mirada: Mirada): void {
+ /** `socios`: con quién choca la mano cada cual (emotes.ts); el número YO es uno mismo, que está en `pies`. */
+ poner(vistos: readonly Visto[], yo: Punto, dt: number, mirada: Mirada, socios: ReadonlyMap<number, number> = new Map(), pies: Vec3 = [yo[0], 0, yo[1]]): void {
   const van = elegir(vistos, yo);
   for (const [quien, x] of this.puestos) {
    if (van.some(v => v.quien === quien)) continue;
@@ -176,7 +186,8 @@ export class Ajenos {
    }
    const a = { p: [v.x, v.z] as Punto, y: v.y };
    if (!mirada.ve(v.quien, a)) { x.muneco.grupo.visible = false; continue; }
-   x.poner(v, dt);
+   const con = socios.get(v.quien), otro = con === undefined ? undefined : vistos.find(q => q.quien === con);
+   x.poner(v, dt, con === YO ? pies : otro ? [otro.x, otro.y, otro.z] : null);
    x.opacidad(mirada.opaco(a));
   }
  }

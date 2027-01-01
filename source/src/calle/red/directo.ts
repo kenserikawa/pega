@@ -3,9 +3,11 @@ import type { DelNavegador, DelServidor } from '../../comun/protocolo.ts';
 import { leerRuta, type Muestra } from '../../comun/recorrido.ts';
 import { leerPolicia } from '../../comun/policia.ts';
 import type { Foto } from './fotoPolicia.ts';
-import { Grabador } from './grabador.ts';
+import { Grabador, type Mira } from './grabador.ts';
 import { Reproductor, retrasoDe, type Visto } from './reproductor.ts';
 
+/** Lo que se cuenta de uno mismo: dónde está, qué hace y, si señala, a dónde. */
+export type DeMi = Omit<Muestra, 't'> & { mira?: Mira };
 export type DeDirecto = Extract<DelServidor, { t: 'ritmo' | 'ruta' | 'sefue' | 'lata' | 'coger' | 'dado' }>;
 
 export class Directo {
@@ -49,7 +51,7 @@ export class Directo {
   else {
    if (m.aspecto) this.aspectos.set(m.quien, m.aspecto); else this.aspectos.delete(m.quien);
    if (m.apodo) this.apodos.set(m.quien, m.apodo); else this.apodos.delete(m.quien);
-   this.reproductor.recibir(m.quien, leerRuta(m.tramo) ?? [], this.ahora(), { cada: m.cada, policia: leerPolicia(m.policia) });
+   this.reproductor.recibir(m.quien, leerRuta(m.tramo) ?? [], this.ahora(), { cada: m.cada, policia: leerPolicia(m.policia), mira: m.mira });
   }
  }
 
@@ -63,9 +65,10 @@ export class Directo {
  /** Lo que tienen que esperar las marcas de los demás para no salir antes que su muñeco (ms). */
  get retraso(): number { return this.cada ? this.reproductor.retraso : 0; }
 
- /** Se llama cada 100 ms, también con la escena parada. `yo`: null si no se está en la calle. `foto`: la policía que se tiene encima. */
- apuntar(yo: Omit<Muestra, 't'> | null, foto: Foto | null = null): void {
-  const r = yo && this.grabador.apuntar({ ...yo, t: Math.round(this.ahora()) }, foto);
+ /** Se llama cada 100 ms, también con la escena parada. `yo`: null si no se está en la calle; con `mira`, a dónde señala. `foto`: la policía que se tiene encima. */
+ apuntar(yo: DeMi | null, foto: Foto | null = null): void {
+  const { mira = null, ...m } = yo ?? {};
+  const r = yo && this.grabador.apuntar({ ...m as Omit<Muestra, 't'>, t: Math.round(this.ahora()) }, foto, mira);
   if (r) this.enviar({ t: 'ruta', ...r });
  }
 

@@ -6,7 +6,7 @@ import { indiceDe } from '../../comun/sitio.ts';
 import type { Modo } from '../escena.ts';
 import { abrirAlmacen, type Almacen, sinEnviar } from './almacen.ts';
 import { Compartido, type Vista } from './compartido.ts';
-import { Directo } from './directo.ts';
+import { type DeMi, Directo } from './directo.ts';
 import type { Foto } from './fotoPolicia.ts';
 import type { DeQuien } from './turno.ts';
 import type { Muestra } from '../../comun/recorrido.ts';
@@ -146,7 +146,7 @@ export type Compartida = { vista: Vista; red: Compartido; directo: Directo };
  * null si todo se queda en este navegador: sin servidor; con cuentas, sin `acceso` (no se ha elegido jugar online, o no hay sesión); sin
  * cuentas, sin ?online=1 o sin clave. `deQuien`: qué pestaña juega (useTurno).
  */
-export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => Omit<Muestra, 't'> | null, miPolicia: () => Foto | null, deQuien: DeQuien, acceso: Acceso | null = null): Compartida | null {
+export function useCompartido(zona: Zona | null, modo: Modo, donde: () => Punto | null, deMi: () => DeMi | null, miPolicia: () => Foto | null, deQuien: DeQuien, acceso: Acceso | null = null): Compartida | null {
  const [clave] = useState(() => {
   const clave = SERVIDOR ? claveDeAcceso() : ''; // se quita de la dirección aunque no se vaya a usar
   return !HAY_CUENTAS && enLinea() ? clave : '';

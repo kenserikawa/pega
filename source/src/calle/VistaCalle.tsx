@@ -71,6 +71,8 @@ import { AvisoPrevio, Indicador, OtraPestana } from './red/Aviso.tsx';
 import { idDeMarca } from './red/mostrado.ts';
 import { deQuien, paraQuitar, trasPreparar } from './red/decidir.ts';
 import { recordarFoco } from './red/foco.ts';
+import { type Emote, teclaRueda } from './emotes.ts';
+import { Rueda } from './Rueda.tsx';
 import type { Compartido } from './red/compartido.ts';
 import { Repaso } from './red/repaso.ts';
 import { guardadoSinEnviar, useCompartido } from './red/useCompartido.ts';
@@ -397,6 +399,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const [alerta, setAlerta] = useState<Alerta | null>(null), [vigilada, setVigilada] = useState(0);
  /** Si hay a quién tirarle una lata sin que te persigan: la policía que persigue a otro, alguien que te ha visto, o cualquiera. */
  const [blanco, setBlanco] = useState<'testigo' | 'gente' | 'ajeno' | null>(null);
+ const [rueda, setRueda] = useState(false), [marcada, setMarcada] = useState<number | null>(null), [gesto, setGesto] = useState<Emote | null>(null);
  const [pillado, setPillado] = useState(0), [latas, setLatas] = useState(AJUSTES.latas.lleva);
  /** Lo que se puede hacer ahora mismo con él. */
  const [conExtintor, setConExtintor] = useState<{ dejar: boolean; labora: 'empezar' | 'cancelar' | null }>({ dejar: false, labora: null });
@@ -570,6 +573,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.alBici = (x, p) => { setBici(x); setPatinete(p); };
    e.alMetro = setMetro;
    e.alAgacharse = setAgachado;
+   e.alChoque = apodo => setNota(apodo ? `Choque con ${apodo}` : 'Choque de manos');
    e.alSoltarChorro = () => manejadores.current.alSoltarChorro();
    e.alSigilo = (s, viene, quien) => manejadores.current.alSigilo(s, viene, quien);
    e.alGuardia = () => setNota('Han avisado al guardia: viene hacia aquí.');
@@ -755,7 +759,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   if (!c) return;
   c.modoPegar = fase === 'apuntar';
   const delante = { tapa: menu, abierto: fase === 'cuaderno', enCalle: modo === 'calle', red: !!red };
-  c.pausado = conDialogo(fase) || fase === 'mapa' || controlesQuietos(delante) || otra || !!ficha;
+  c.pausado = conDialogo(fase) || fase === 'mapa' || controlesQuietos(delante) || otra || !!ficha || rueda;
   if (escena.current) escena.current.enPausa = c.pausado;
   if (c.pausado) c.soltarRaton();
   // La pausa: el cuaderno en la calle, cerrado o abierto. En la calle compartida no se para nada.
@@ -765,7 +769,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   escena.current?.sentarse(sentado);
   callar.current = (fase !== 'cuaderno' && mundoParado(delante)) || otra; // con el cuaderno, se oye pasar la hoja
   sonidos.current?.alVer();
- }, [fase, estado.tipo, menu, modo, red, otra, sentado, ficha]);
+ }, [fase, estado.tipo, menu, modo, red, otra, sentado, ficha, rueda]);
  /** Lo que los controles necesitan saber del extintor. La pieza de todos nunca se llena: se va lo más antiguo. */
  const elChorro = (): Chorro => ({
   admite: () => { const p = red ? undefined : graffitiActual.current.piezas.find(p => p.id === pintando.current?.id); if (p && llena(p)) setNota(PARED_LLENA); return !p || !llena(p); },
@@ -1168,7 +1172,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const v = Math.round(kmh);
   // ya con el golpe: recargar durante la caída no la salva
   if (mata) rachaPerdida.current = cambiarRacha(perderRacha);
-  if (x === 'cae') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); }
+  if (x === 'cae') { controles.current?.soltarRaton(); setFase('nada'); setElegido(null); setRueda(false); }
   if (x === 'cojo') notaUnaVez('cojo', `Atropellado a ${v} km/h: cojeas ${AJUSTES.atropello.cojera} s, sin correr ni saltar.`);
  };
  useEffect(() => {
@@ -1375,9 +1379,36 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Jugar desde la tapa, o desde dentro al acabar de elegir crew. */
  const alJugar = (online: boolean | null) => { if (presoOnline && (online ?? !enLocal)) { setFicha({ fundido: false, local: false }); return; } if (estaAbierto(libro)) cerrarCuaderno(null); jugar(online); };
  const cerrarMapa = () => { setFase('nada'); if (controles.current) controles.current.pausado = false; if (mirabaConRaton.current) controles.current?.recapturar(); };
+ /** V y su botón: la rueda de gestos. Solo a pie de calle, de pie y sin nada entre manos; el juego sigue mientras se elige. */
+ const abrirRueda = () => {
+  const e = escena.current;
+  if (rueda) { cerrarRueda(); return; }
+  if (!e || modo !== 'calle' || fase !== 'nada' || menu || e.volando || e.pegando) return;
+  const no = e.noGesticula;
+  if (no !== null) { if (no) setNota(no); return; }
+  mirabaConRaton.current = capturado; setElegido(null); setConfirmar(false); setMarcada(null); setGesto(e.emote); setRueda(true);
+ };
+ const cerrarRueda = () => { setRueda(false); if (controles.current) controles.current.pausado = false; if (mirabaConRaton.current) controles.current?.recapturar(); };
+ /** Pone el gesto elegido, o lo quita con null. Del choque de manos sin nadie cerca se avisa aquí, una vez. */
+ const elegirGesto = (cual: Emote | null) => {
+  const e = escena.current;
+  cerrarRueda();
+  if (e?.ponerEmote(cual) && cual === 'choque' && !e.alguienCerca) setNota('Nadie cerca');
+ };
+ // Si te cogen, te atropellan o se abre otra cosa con la rueda puesta, se cierra.
+ useEffect(() => { if (rueda && (fase !== 'nada' || menu || otra || ficha || alerta?.detenido || modo !== 'calle')) setRueda(false); }, [rueda, fase, menu, otra, ficha, alerta, modo]);
+ useEffect(() => { setRueda(false); }, [pillado]);
  const alTeclear = (e: KeyboardEvent) => {
   const x = escena.current, t = e.target instanceof Element ? e.target : null;
   if (!x || estado.tipo !== 'lista' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || x.volando || x.pegando || conDialogo(fase) || otra || ficha) return;
+  // Con la rueda abierta todas las teclas son suyas: ninguna llega al juego. El tabulador sigue moviendo el foco.
+  if (rueda) {
+   if (e.key === 'Tab') return;
+   e.preventDefault();
+   const r = teclaRueda(e.key, marcada);
+   if (r.cierra) cerrarRueda(); else if (r.elige !== undefined) elegirGesto(r.elige); else if (r.marca !== undefined) setMarcada(r.marca);
+   return;
+  }
   // Intro sobre un botón o un enlace lo pulsa, como siempre.
   if (t?.matches('input, textarea, select') || (e.key === 'Enter' && t?.closest('button, a'))) return;
   // En la pausa: Esc sigue y L abre el cuaderno. Sobre la maqueta, con el cuaderno puesto van todas las teclas y Esc no hace nada.
@@ -1391,7 +1422,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   e.preventDefault();
   if (typeof a === 'object') { setColor(COLORES[a.color]); return; }
   ({
-   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa, hoja: otraHoja, dejar: dejarElegida, cuaderno: abrirCuaderno, metro: abrirMetro, extintor: laborar, 'soltar-extintor': dejarExtintor,
+   mapa: modo === 'aire' ? bajar : subir, pegar: quererPegar, 'pegar-aqui': pegarAqui, firma: () => setFase('cambiar'), tamano: otroTamano, pintar: empezarACrear, agacharse, lanzar, bici: usarBici, plano: abrirMapa, hoja: otraHoja, dejar: dejarElegida, cuaderno: abrirCuaderno, metro: abrirMetro, extintor: laborar, 'soltar-extintor': dejarExtintor, gestos: abrirRueda,
    quitar: () => { if (elegido) { if (confirmar) despegar(); else setConfirmar(true); } },
    cancelar: () => { if (fase === 'nada') { setElegido(null); setConfirmar(false); } else salir(); },
    'color-antes': () => alColor(-1), 'color-despues': () => alColor(1), fino: () => alBoquilla(-1), grueso: () => alBoquilla(1),
@@ -1459,6 +1490,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    ...(TACTIL ? aerea : [{ tecla: 'e', rotulo: 'E', nombre: 'Pegar', al: quererPegar, apagado: !!alerta || colgando }]),
    ...(TACTIL ? [] : [{ tecla: 'f', rotulo: 'F', nombre: vigilada ? `Vigilada: ${vigilada} s` : paraPintar === 'seguir' ? 'Seguir pintando' : 'Pintar', al: empezarACrear, apagado: !sePuede }, { tecla: 'c', rotulo: 'C', nombre: agachado ? 'De pie' : 'Agacharse', al: agacharse, inactivo: bici === 'montado' || colgando }, ...(AEREA_DESDE_LA_CALLE ? aerea : [{ tecla: 'm', rotulo: 'M', nombre: 'Mapa', al: abrirMapa }])]),
    { tecla: 'l', rotulo: 'L', nombre: 'Cuaderno', al: abrirCuaderno, apagado: !!alerta || colgando },
+   { tecla: 'v', rotulo: 'V', nombre: 'Gestos', al: abrirRueda, apagado: bici === 'montado' || colgando },
    ...deQuitar(),
   ],
  }[momento]();
@@ -1519,6 +1551,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {enCalle && escena.current && <Velocimetro escena={escena.current} visible={fase === 'nada'} />}
   {enCalle && escena.current && <MinimapaCalle escena={escena.current} visible={fase === 'nada'} duenas={compartida?.vista.calles} alAbrir={abrirMapa} />}
   {enCalle && escena.current && fase === 'mapa' && <MapaAmpliado escena={escena.current} enPausa={AJUSTES.mapa.paraElTiempo && !red} duenas={compartida?.vista.calles} alCerrar={cerrarMapa} viaje={viaje ? { desde: viaje, alElegir: viajar } : undefined} />}
+  {enCalle && rueda && <Rueda puesto={gesto} marcada={marcada} alMarcar={setMarcada} alElegir={elegirGesto} alCerrar={cerrarRueda} teclas={!TACTIL} />}
   {enCalle && <Ojo ref={ojo} />}
   {enCalle && alerta && <AvisoPatrulla alerta={alerta} />}
   {enCalle && !alerta && testigo && !sinChorro && <AvisoTestigo testigo={testigo} />}

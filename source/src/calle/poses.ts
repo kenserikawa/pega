@@ -1,7 +1,9 @@
 // Las posturas del muñeco: ángulos de cada articulación según lo que hace. Sin animaciones grabadas: los pies siguen un
 // recorrido calculado y las piernas se doblan para alcanzarlo, así que el paso va siempre al ritmo de la velocidad.
 import { AJUSTES } from './ajustes.ts';
-import { BRAZO, CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
+import { ANCHO_CADERA, BRAZO, CADERA, MUSLO, PIERNA, TOBILLO } from './cuerpo.ts';
+import { type Emote, faseChoque } from './emotes.ts';
+import { sinMovimiento } from './movimiento.ts';
 import type { Opinion } from './opiniones.ts';
 import { HOJA_EN_MANO } from './sentarse.ts';
 import type { Clase } from './vehiculos.ts';
@@ -9,14 +11,16 @@ import { ANDAR, CORRER, DESPEGUE, ESPRINTAR, type Jugador } from './fisica.ts';
 
 const LADOS = ['I', 'D'] as const;
 type Lado = (typeof LADOS)[number];
-type DeLado = 'separa' | 'muslo' | 'rodilla' | 'pie' | 'brazo' | 'codo' | 'abre' | 'gira' | 'palma';
+type DeLado = 'separa' | 'muslo' | 'rodilla' | 'pie' | 'brazo' | 'codo' | 'abre' | 'rota' | 'gira' | 'palma';
 /**
  * `cadera`: su altura (m). Lo demás, en radianes: `pelvis` y `torso` giran a los lados, `ladeo` inclina la pelvis a un lado,
  * `tronco` inclina hacia delante, `cabeza` gira. De cada lado: `muslo` y `brazo` hacia delante, `rodilla` (negativo) y `codo`
  * doblan, `pie` es su inclinación respecto al suelo (negativo, de puntillas) y `abre` separa el brazo del cuerpo.
  * `separa` abre la pierna hacia fuera; `gira` tuerce la muñeca sobre el antebrazo y `palma` la dobla hacia fuera; `nuca` echa la cabeza atrás y `oreja` la vence hacia la derecha.
+ * `rota` gira el brazo sobre sí mismo, hacia dentro: con el codo doblado, lleva el antebrazo de un lado a otro. `lado` y `avance` mueven la cadera (m) a la derecha
+ * y hacia delante sin mover los pies del sitio (quien los use ha de plantarlos), y `hombros` los sube (m).
  */
-export type Articulacion = 'cadera' | 'pelvis' | 'ladeo' | 'tronco' | 'torso' | 'cabeza' | 'nuca' | 'oreja' | `${DeLado}${Lado}`;
+export type Articulacion = 'cadera' | 'lado' | 'avance' | 'hombros' | 'pelvis' | 'ladeo' | 'tronco' | 'torso' | 'cabeza' | 'nuca' | 'oreja' | `${DeLado}${Lado}`;
 export type Pose = Record<Articulacion, number>;
 
 const G = Math.PI / 180, VUELTA = 2 * Math.PI;
@@ -24,8 +28,8 @@ const mezcla = (a: number, b: number, t: number) => a + (b - a) * t;
 const entre = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
 const base = (): Pose => ({
- cadera: CADERA, pelvis: 0, ladeo: 0, tronco: 0, torso: 0, cabeza: 0, nuca: 0, oreja: 0,
- separaI: 0, separaD: 0, musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, giraI: 0, palmaI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0, giraD: 0, palmaD: 0,
+ cadera: CADERA, lado: 0, avance: 0, hombros: 0, pelvis: 0, ladeo: 0, tronco: 0, torso: 0, cabeza: 0, nuca: 0, oreja: 0,
+ separaI: 0, separaD: 0, musloI: 0, rodillaI: 0, pieI: 0, brazoI: 0, codoI: 0, abreI: 0, rotaI: 0, giraI: 0, palmaI: 0, musloD: 0, rodillaD: 0, pieD: 0, brazoD: 0, codoD: 0, abreD: 0, rotaD: 0, giraD: 0, palmaD: 0,
 });
 /** De pie, recto y con los brazos pegados: de aquí parte la postura de una estatua. */
 export const poseRecta = base;
@@ -472,8 +476,8 @@ export function faseRecargar(k: number): { fuera: number; vuelca: number; vaiven
 }
 /** La misma postura con la izquierda y la derecha cambiadas. */
 function espejo(p: Pose): Pose {
- const o: Pose = { ...p, pelvis: -p.pelvis, ladeo: -p.ladeo, torso: -p.torso, cabeza: -p.cabeza, oreja: -p.oreja };
- for (const n of ['separa', 'muslo', 'rodilla', 'pie', 'brazo', 'codo', 'abre', 'palma'] as const) { o[`${n}I`] = p[`${n}D`]; o[`${n}D`] = p[`${n}I`]; }
+ const o: Pose = { ...p, lado: -p.lado, pelvis: -p.pelvis, ladeo: -p.ladeo, torso: -p.torso, cabeza: -p.cabeza, oreja: -p.oreja };
+ for (const n of ['separa', 'muslo', 'rodilla', 'pie', 'brazo', 'codo', 'abre', 'rota', 'palma'] as const) { o[`${n}I`] = p[`${n}D`]; o[`${n}D`] = p[`${n}I`]; }
  o.giraI = -p.giraD; o.giraD = -p.giraI;
  return o;
 }
@@ -542,6 +546,155 @@ export function poseOpina(p: Pose, que: Opinion, t: number, dura: number): Pose 
   for (const l of LADOS) { o[`brazo${l}`] = -14 * G * Math.abs(x); o[`codo${l}`] = (18 + 16 * Math.abs(x)) * G; o[`abre${l}`] = 11 * G; }
  }
  return mezclar(p, o, k);
+}
+
+// ---------- los gestos de la rueda ----------
+
+const ENTRA_EMOTE = 0.25;      // s que tarda en ponerse
+/** Con el movimiento reducido, el momento del bucle en que se queda cada uno. */
+const FIJO: Record<Emote, number> = { hola: 0.42, choque: 1, baile: 0.8, senala: 1, piensa: 2, disimula: 1.2, aplaude: 0.6, risa: 0.3 };
+/** Un vaivén de −1 a 1, a `hz` vueltas por segundo; `fase`, en vueltas de retraso. */
+const onda = (hz: number, t: number, fase = 0) => Math.sin(VUELTA * (hz * t - fase));
+/** De 0 a 1 entre a y b, suave. */
+const rampa = (t: number, a: number, b: number) => suave(entre((t - a) / (b - a)));
+/** Llega pasándose un poco y vuelve: de 0 a 1. */
+const conRebote = (u: number) => { const v = entre(u) - 1; return 1 + 2.6 * v * v * v + 1.6 * v * v; };
+
+/** Dónde pisa cada pie: [delante, alto del tobillo, a la derecha], desde el punto entre los dos. */
+type Pisadas = Record<Lado, readonly [number, number, number]>;
+const PIES: Pisadas = { I: [0.015, TOBILLO, -ANCHO_CADERA - 0.015], D: [-0.02, TOBILLO, ANCHO_CADERA + 0.015] };
+/** Pone las piernas para que cada tobillo esté donde se dice, se mueva como se mueva la cadera (`lado`, `avance`, `ladeo`, `pelvis`): así los pies no patinan. */
+function plantar(p: Pose, pies: Pisadas = PIES): Pose {
+ const sl = Math.sin(p.ladeo), cl = Math.cos(p.ladeo), sy = Math.sin(p.pelvis), cy = Math.cos(p.pelvis);
+ for (const l of LADOS) {
+  const s = l === 'D' ? 1 : -1, z0 = s * ANCHO_CADERA, [x, y, z] = pies[l];
+  // Con la pelvis ladeada una cadera sube y la otra baja; girada, una se adelanta.
+  const alta = p.cadera - z0 * sl, baja = alta - y, fuera = s * (z - p.lado - z0 * cl * cy), a = pierna(x - p.avance - z0 * cl * sy, alta - Math.hypot(baja, fuera), alta);
+  p[`separa${l}`] = Math.atan2(fuera, baja); p[`muslo${l}`] = a.muslo; p[`rodilla${l}`] = a.rodilla;
+ }
+ return p;
+}
+/** Un brazo entero: [brazo, codo, abre, rota], en grados. */
+function brazoCon(p: Pose, l: Lado, [b, c, a, r]: readonly number[]) { p[`brazo${l}`] = b * G; p[`codo${l}`] = c * G; p[`abre${l}`] = a * G; p[`rota${l}`] = r * G; p[`gira${l}`] = 0; p[`palma${l}`] = 0; }
+/** El brazo que no hace nada: cuelga suelto y acompaña un poco. `w`, de −1 a 1. */
+const suelto = (p: Pose, l: Lado, w = 0) => brazoCon(p, l, [3 + 3 * w, 16 + 4 * w, 7, 0]);
+
+/** Saluda con la derecha en alto: el antebrazo va de un lado a otro y la mano lo sigue con retraso. El peso, en la izquierda. */
+function emoteHola(p: Pose, t: number): Pose {
+ const w = onda(1.2, t), tarde = onda(1.2, t, 0.2), sube = conRebote(t / 0.42), asiente = 0.5 - 0.5 * Math.cos(VUELTA * 0.6 * t);
+ const o: Pose = { ...p, cadera: 0.884 + 0.004 * onda(0.6, t, 0.1), lado: -0.028, avance: 0, hombros: 0.006 * sube, pelvis: 2 * G, ladeo: 3 * G, tronco: -1.5 * G, torso: (-7 + 2.2 * tarde) * G, cabeza: (-5 + 1.5 * w) * G, oreja: (6 + 2.5 * tarde) * G, nuca: (4 - 7 * asiente) * G };
+ brazoCon(o, 'D', [mezcla(20, 62, sube), mezcla(30, 104, sube) + 19 * w, mezcla(8, 40, sube) + 3 * tarde, -30 + 6 * w]);
+ o.palmaD = (-8 - 16 * tarde) * G; o.giraD = -0.5;
+ suelto(o, 'I', -tarde);
+ return plantar(o);
+}
+
+const PASO = 0.17, BAILE_S = 2; // m que se va a cada lado, y lo que dura la vuelta
+/** Burlesco: paso a un lado y junta, paso al otro y junta; la cadera marca cada tiempo y los hombros le llevan la contraria, mientras los brazos suben en dos golpes y bajan. */
+function emoteBaile(p: Pose, t: number): Pose {
+ const u = resto(t / BAILE_S) * BAILE_S, tiempo = Math.floor(u / 0.5), f = u / 0.5 - tiempo, h = ANCHO_CADERA + 0.02;
+ // El pie que se mueve va por el aire, y solo él: 0 y 3, el derecho (va y vuelve); 1 y 2, el izquierdo.
+ const va = rampa(f, 0.08, 0.72), aire = Math.sin(Math.PI * entre((f - 0.08) / 0.64)), zD = tiempo === 0 ? va * PASO : tiempo === 3 ? (1 - va) * PASO : tiempo === 1 || tiempo === 2 ? PASO : 0, zI = tiempo === 1 ? va * PASO : tiempo === 2 ? (1 - va) * PASO : 0;
+ const enAire = (l: Lado) => ((l === 'D') === (tiempo === 0 || tiempo === 3) ? aire : 0);
+ // La cadera, sobre el pie que apoya; llega al otro cuando este pisa.
+ const lado = curva([[0, -0.035], [0.5, 0.8 * PASO], [1, PASO + 0.03], [1.5, 0.2 * PASO], [2, -0.035]], u), peso = (lado - PASO / 2) / (PASO / 2 + 0.035);
+ const golpe = Math.cos(VUELTA * 2 * u), gira = Math.sin(VUELTA * u);
+ const o: Pose = { ...p, cadera: 0.856 - 0.02 * golpe, lado, avance: 0.012 * gira, hombros: 0.008 * Math.max(0, -golpe), pelvis: 9 * G * gira, ladeo: (-7 * peso - 2.5 * Math.sin(VUELTA * 2 * u)) * G, tronco: (3 - 2 * golpe) * G, torso: -10 * G * gira, cabeza: (9 * peso - 6 * gira) * G, oreja: 6 * G * Math.sin(VUELTA * (u - 0.12)), nuca: (3 - 3 * golpe) * G };
+ plantar(o, { I: [0.01, TOBILLO + 0.07 * enAire('I'), -h + zI], D: [-0.01, TOBILLO + 0.07 * enAire('D'), h + zD] });
+ o.pieI = -26 * G * enAire('I'); o.pieD = -26 * G * enAire('D');
+ // Los brazos: 40° → 90° → 140° y abajo otra vez, cada golpe en su tiempo, con un rebote al llegar.
+ const ALTOS = [40, 90, 140, 90, 40], alto = mezcla(ALTOS[tiempo], ALTOS[tiempo + 1], conRebote(f / 0.55)), arriba = entre((alto - 40) / 100);
+ for (const l of LADOS) {
+  const s = l === 'D' ? 1 : -1;
+  brazoCon(o, l, [alto + 10 * s * gira, mezcla(86, 52, arriba) + 8 * golpe, mezcla(16, 34, arriba) + 6 * s * peso, mezcla(-8, -26, arriba)]);
+  o[`palma${l}`] = (14 * golpe - 8) * G; o[`gira${l}`] = 0.3 * s * gira;
+ }
+ return o;
+}
+
+const PIENSA_S = 5.5, CAMBIA_S = 0.9; // lo que aguanta en cada pierna, y lo que tarda en cambiar
+/** El peso en la izquierda, la derecha al mentón y la otra cruzada sujetándole el codo; a ratos levanta la vista y se da unos toques. */
+function pensando(p: Pose, t: number): Pose {
+ const lento = onda(0.16, t), mira = rampa(t, 1.9, 2.5) * (1 - rampa(t, 3.6, 4.3)), toques = rampa(t, 2.5, 2.7) * (1 - rampa(t, 3.5, 3.7)) * Math.max(0, onda(2.4, t));
+ const o: Pose = { ...p, cadera: 0.878 + 0.003 * lento, lado: -0.045 - 0.004 * lento, avance: 0, hombros: 0.004, pelvis: -4 * G, ladeo: 6.5 * G, tronco: (2 - 2 * mira) * G, torso: (5 + 1.5 * lento) * G, cabeza: (7 + 14 * mira) * G, oreja: (8 - 13 * mira) * G, nuca: (-7 + 19 * mira) * G };
+ brazoCon(o, 'D', [51 + 2 * mira, 142 - 9 * toques, 17, 30]);
+ brazoCon(o, 'I', [10, 69, -28, 41]);
+ plantar(o, { I: PIES.I, D: [0.05, TOBILLO, PIES.D[2] + 0.02] });
+ return o;
+}
+function emotePiensa(p: Pose, t: number): Pose {
+ const vuelta = resto(t / (2 * PIENSA_S)) * 2 * PIENSA_S, otra = vuelta >= PIENSA_S, u = otra ? vuelta - PIENSA_S : vuelta;
+ // Cada mitad, con una mano; al acabarla se pasa a la otra por el camino más corto, soltando las dos.
+ const esta = otra ? espejo(pensando(espejo(p), u)) : pensando(p, u), sig = otra ? pensando(p, 0) : espejo(pensando(espejo(p), 0));
+ return mezclarDePie(esta, sig, rampa(u, PIENSA_S - CAMBIA_S, PIENSA_S));
+}
+
+const DISIMULA_S = 4;
+/** Las manos en los bolsillos, los hombros algo subidos, balanceándose de talones a puntas y mirando a un lado y a otro como quien no ha hecho nada; cada 4 s, el móvil a la oreja un momento. */
+function emoteDisimula(p: Pose, t: number): Pose {
+ const u = resto(t / DISIMULA_S) * DISIMULA_S, movil = rampa(u, 2.55, 2.95) * (1 - rampa(u, 3.55, 3.95));
+ // Mira a un lado, se queda, y al otro: despacio, sin cruzar nunca la vista con nadie.
+ const mira = curva([[0, 0], [0.5, 1], [1.05, 1], [1.7, -1], [2.3, -1], [2.8, 0], [4, 0]], u), mece = onda(0.5, t), arriba = 0.5 + 0.5 * onda(0.25, t, 0.1);
+ const o: Pose = { ...p, cadera: 0.884 + 0.006 * Math.max(0, mece), lado: 0.012 * onda(0.25, t), avance: 0.018 * mece, hombros: 0.022 + 0.004 * mece, pelvis: 0, ladeo: 1.5 * G * onda(0.25, t), tronco: (-3 - 1.5 * mece) * G, torso: 6 * G * mira * (1 - movil), cabeza: 38 * G * mira * (1 - movil) - 6 * G * movil, oreja: 9 * G * movil, nuca: (5 + 5 * arriba) * G * (1 - movil) - 3 * G * movil };
+ for (const l of LADOS) { brazoCon(o, l, [-7, 32, 3, 0]); o[`gira${l}`] = 0.5; }
+ plantar(o);
+ // De talones a puntas: los pies acompañan sin despegarse.
+ o.pieI = o.pieD = -5 * G * Math.max(0, mece) + 3 * G * Math.max(0, -mece);
+ return poseTelefono(o, movil);
+}
+
+/** El aplauso de quien opina bien de una pieza, sin final, y con el cuerpo acompañando cada palmada. */
+function emoteAplaude(p: Pose, t: number): Pose {
+ const o = poseOpina(p, 'bien', t, Infinity), junta = 1 - Math.abs(Math.sin((Math.PI * t) / PALMAS_S)), lento = onda(0.45, t);
+ return plantar({ ...o, cadera: 0.884 - 0.007 * junta, lado: 0.014 * lento, ladeo: -2 * G * lento, hombros: 0.006 * junta, torso: 4 * G * lento, cabeza: -2 * G * lento, oreja: 3 * G * lento });
+}
+
+const RISA_S = 1.5;
+/** A carcajadas: se echa atrás con la mano en el pecho y los hombros dando botes, y se dobla a coger aire antes de la siguiente. */
+function emoteRisa(p: Pose, t: number): Pose {
+ const u = resto(t / RISA_S) * RISA_S, atras = curva([[0, 0.85], [0.3, 1], [0.78, 0.9], [1.12, -0.9], [1.3, -0.75], [1.5, 0.85]], u), fuerza = 0.45 + 0.55 * Math.max(0, atras), bote = onda(6, t) * fuerza;
+ const dobla = Math.max(0, -atras), echa = Math.max(0, atras), lento = onda(1 / RISA_S, t, 0.2);
+ const o: Pose = { ...p, cadera: 0.884 - 0.055 * dobla - 0.004 * bote, lado: 0.012 * lento, avance: -0.03 * echa + 0.02 * dobla, hombros: 0.008 + 0.013 * bote, pelvis: 0, ladeo: 2 * G * lento, tronco: (-12 * echa + 25 * dobla + 1.5 * bote) * G, torso: (4 * lento - 6 * dobla) * G, cabeza: 5 * G * onda(2 / RISA_S, t), oreja: 6 * G * lento, nuca: (22 * echa - 16 * dobla + 3 * bote) * G };
+ // La derecha no se despega del pecho; la izquierda cuelga y, al doblarse, va a la rodilla.
+ brazoCon(o, 'D', [17 + 12 * dobla, 136 - 6 * dobla + 2 * bote, 27, 38]);
+ brazoCon(o, 'I', [mezcla(-12, 30, dobla) + 2 * bote, mezcla(22, 30, dobla), mezcla(13, 6, dobla), 0]);
+ return plantar(o, { I: [0.04, TOBILLO, PIES.I[2] - 0.025], D: [-0.04, TOBILLO, PIES.D[2] + 0.025] });
+}
+
+/** Lo que cambia el cuerpo de quien señala o choca la mano; el brazo derecho lo lleva después Muneco.alcanzar. */
+export type ConEmote = {
+ /** Señalando: hacia dónde, desde el rumbo del cuerpo (positivo, a la izquierda), y cuánto hacia arriba (rad). */ giro?: number; alto?: number;
+ /** Chocando con alguien: segundos desde que se vio la pareja (sin pareja, null), y cuánto va ya con ella, de 0 a 1. */ juntos?: number | null; une?: number;
+ /** Con el movimiento reducido. Por omisión, lo que diga `sinMovimiento()`. */ quieto?: boolean;
+};
+/** Señala: el tronco gira hasta 20° hacia allí, la cabeza lo mira y el cuerpo se echa atrás si es hacia arriba. */
+function emoteSenala(p: Pose, t: number, giro: number, alto: number): Pose {
+ const late = onda(0.3, t), a = entre(giro, -1.4, 1.4);
+ const o: Pose = { ...p, cadera: 0.884 + 0.003 * late, lado: 0.02, avance: 0.03 - 0.03 * Math.max(0, alto), hombros: 0, pelvis: 0.18 * a, ladeo: -2.5 * G, tronco: (3 - 9 * Math.max(0, alto) + 5 * Math.max(0, -alto)) * G, torso: entre(a, -20 * G, 20 * G), cabeza: entre(a, -75 * G, 75 * G), oreja: 0, nuca: 0.6 * alto };
+ brazoCon(o, 'D', [90 + alto / G, 6, 4, 0]);
+ brazoCon(o, 'I', [-8, 22, 9, 0]);
+ return plantar(o, { I: [-0.07, TOBILLO, PIES.I[2]], D: [0.09, TOBILLO, PIES.D[2]] });
+}
+/** Ofrece la mano: un pie delante, el cuerpo echado hacia ella y el hombro derecho por delante. Con pareja, acusa cada toque. */
+function emoteChoque(p: Pose, t: number, juntos: number | null, une: number, quieto: boolean): Pose {
+ const f = juntos === null ? null : faseChoque(juntos, quieto), late = quieto ? 0 : onda(0.42, t), va = f ? suave(entre(une)) : 0, atras = (f?.atras ?? 0) * va, golpe = (f?.golpe ?? 0) * va;
+ const o: Pose = { ...p, cadera: 0.874 - 0.012 * golpe + 0.003 * late, lado: 0.015, avance: 0.07 + 0.05 * va - 0.05 * atras + 0.02 * golpe, hombros: 0.004, pelvis: 5 * G, ladeo: -2 * G, tronco: (6 + 5 * va - 4 * atras + 3 * golpe) * G, torso: (13 - 9 * atras + 5 * golpe) * G, cabeza: 0, oreja: -3 * G, nuca: (5 + 2 * golpe) * G };
+ brazoCon(o, 'D', [92, 38, 8, -10]);
+ brazoCon(o, 'I', [-14 - 6 * golpe, 28, 14 + 6 * golpe, 0]);
+ return plantar(o, { I: [-0.11, TOBILLO, PIES.I[2]], D: [0.15, TOBILLO, PIES.D[2]] });
+}
+
+/**
+ * El gesto de la rueda sobre la postura que se trae, a los `t` segundos de ponerlo: en `t` = 0 es `p` tal cual y entra en 0,25 s. Son bucles, sin final.
+ * Con el movimiento reducido, una postura fija que se pone de golpe. Ninguno mueve los pies del sitio.
+ */
+export function poseEmote(p: Pose, cual: Emote, t: number, con: ConEmote = {}): Pose {
+ const quieto = con.quieto ?? sinMovimiento(), k = quieto ? 1 : suave(entre(t / ENTRA_EMOTE));
+ if (k <= 0) return p;
+ if (quieto) t = FIJO[cual];
+ const o = cual === 'hola' ? emoteHola(p, t) : cual === 'baile' ? emoteBaile(p, t) : cual === 'piensa' ? emotePiensa(p, t) : cual === 'disimula' ? emoteDisimula(p, t) : cual === 'aplaude' ? emoteAplaude(p, t) : cual === 'risa' ? emoteRisa(p, t)
+  : cual === 'senala' ? emoteSenala(p, t, con.giro ?? 0, con.alto ?? 0) : emoteChoque(p, t, con.juntos ?? null, con.une ?? 1, quieto);
+ return mezclarDePie(p, o, k);
 }
 
 // ---------- alcanzar un punto ----------

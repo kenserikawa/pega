@@ -12,7 +12,11 @@ export const DEPRISA = 0.5;
 /** Al frenar el ritmo, lo que se conserva el de antes por cada segundo de diferencia (ms): a los demás les da tiempo a verlo más por detrás. */
 const COLA_MS = 4000;
 
+const MIRAR = 50;                      // milirradianes: señalando, mover menos la mirada no se cuenta
 const giro = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
+/** A dónde se señala, [giro, alto] en milirradianes (emotes.ts). */
+export type Mira = [number, number];
+const otraMira = (a: Mira | null, b: Mira | null) => !!b && (!a || Math.abs(b[0] - a[0]) > MIRAR || Math.abs(b[1] - a[1]) > MIRAR);
 const igual = (a: Muestra, b: Muestra) =>
  a.gesto === b.gesto && giro(a.rumbo, b.rumbo) < GIRARSE && Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < MOVERSE;
 
@@ -42,8 +46,8 @@ function lasJustas<N extends string>(m: readonly Con<N>[]): Con<N>[] {
  return r.length > MAX_MUESTRAS ? r.slice(-MAX_MUESTRAS) : r;
 }
 
-/** Un mensaje: `cada`, el ritmo al que se va a seguir. */
-export type Recorrido = { tramo: Tramo; cada: number; policia?: PoliciaViaja };
+/** Un mensaje: `cada`, el ritmo al que se va a seguir. `mira`: a dónde se señala, si se acaba señalando. */
+export type Recorrido = { tramo: Tramo; cada: number; policia?: PoliciaViaja; mira?: Mira };
 type Pistas<N extends string> = Map<number, Con<N>[]>;
 
 /** Añade a cada pista dónde está ahora. */
@@ -78,6 +82,8 @@ export class Grabador {
  private secreta = false;
  /** Los demás creen que hay policía. */
  private contada = false;
+ /** A dónde se señalaba en lo último que se mandó; null si no se señalaba. */
+ private mirada: Mira | null = null;
 
  ritmo(cada: number): void {
   if (this.prisa) { this.prisa = false; if (this.cada) this.cada = DEPRISA; }
@@ -98,8 +104,9 @@ export class Grabador {
   this.vehiculos.clear();
  }
 
- /** Se llama cada 100 ms. `foto`: la policía que se tiene encima. Devuelve lo que hay que mandar ya, o null. */
- apuntar(m: Muestra, foto: Foto | null = null): Recorrido | null {
+ /** Se llama cada 100 ms. `foto`: la policía que se tiene encima. `mira`: a dónde se señala ahora. Devuelve lo que hay que mandar ya, o null. */
+ apuntar(m: Muestra, foto: Foto | null = null, mira: Mira | null = null): Recorrido | null {
+  if (m.gesto !== 'senala') mira = null;
   if (!this.cada) return null;
   const antes = this.hechas.at(-1);
   if (antes && m.t <= antes.t) return null;
@@ -122,19 +129,22 @@ export class Grabador {
   if (this.avisar) {
    this.avisar = false;
    this.hechas = [m];
-   return this.mandar(m, foto);
+   return this.mandar(m, foto, mira);
   }
-  if (!foto && !cambia && this.hechas.length <= 1 && (!antes || igual(antes, m))) {
+  // Quieto, pero señalando a otro sitio: es moverse, y se cuenta al ritmo de siempre.
+  if (!foto && !cambia && this.hechas.length <= 1 && (!antes || igual(antes, m)) && !otraMira(this.mirada, mira)) {
    // la posición se queda la de antes: así, moviéndose muy despacio, acaba notándose
    this.hechas = [antes ? { ...antes, t: m.t } : m];
    return null;
   }
   this.hechas.push(m);
-  return cambia || m.t - this.hechas[0].t >= (this.prisa ? DEPRISA : this.cola === null ? this.cada : this.deAntes) * 1000 ? this.mandar(m, foto) : null;
+  return cambia || m.t - this.hechas[0].t >= (this.prisa ? DEPRISA : this.cola === null ? this.cada : this.deAntes) * 1000 ? this.mandar(m, foto, mira) : null;
  }
 
- private mandar(m: Muestra, foto: Foto | null): Recorrido {
+ private mandar(m: Muestra, foto: Foto | null, mira: Mira | null): Recorrido {
   const r: Recorrido = { tramo: escribirRuta(lasJustas(this.hechas)), cada: this.prisa ? DEPRISA : this.cada };
+  if (mira) r.mira = mira;
+  this.mirada = mira;
   if (foto) r.policia = escribirPolicia({
    fase: this.fase, secreta: this.secreta,
    // si entre dos mensajes se van unos y llegan otros, los últimos: no caben más

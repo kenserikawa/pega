@@ -133,3 +133,11 @@ test('pedir un policía llega si los dos se ven; la contestación, si se ve a qu
  a.ve = [];
  assert.deepEqual(coger(todos, b, 1, 77), [], 'el sí no podría volver');
 });
+
+test('a dónde señalas viaja con el recorrido, tal cual, a quien te ve', () => {
+ const a = nuevo(1, 10), b = nuevo(2, 50), senala = escribirRuta([{ t: 0, x: 12, y: 0, z: 10, rumbo: 0, gesto: 'senala' }]);
+ repartir([a, b], 0);
+ assert.deepEqual(mover([a, b], a, senala, 0, { cada: 2, mira: [-420, 310] }), [{ a: 2, m: { t: 'ruta', quien: 1, tramo: senala, cada: 2, mira: [-420, 310] } }]);
+ // Sin ella, el mensaje es el de siempre.
+ assert.deepEqual(mover([a, b], a, tramo(13, 100), 0, { cada: 2 }), [{ a: 2, m: { t: 'ruta', quien: 1, tramo: tramo(13, 100), cada: 2 } }]);
+});

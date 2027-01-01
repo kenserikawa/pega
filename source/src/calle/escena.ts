@@ -75,6 +75,9 @@ import { type Foto as FotoPolicia, fotoPolicia } from './red/fotoPolicia.ts';
 import { PoliciaAjena } from './policiaAjena.ts';
 import type { Visto } from './red/reproductor.ts';
 import type { Muestra } from '../comun/recorrido.ts';
+import { type Emote, escribirMira, parejasDe, SENALA, sigueEmote, YO } from './emotes.ts';
+import { Gestual } from './gestual.ts';
+import type { DeMi } from './red/directo.ts';
 import { soltarSignos } from './signos.ts';
 import { Estacion as Estacion3D } from './estacion.ts';
 import { aLaCalle, crearNoviciado, enPlanta, entraEn, esDelMetro, haciaFuera, hondo, type Noviciado, RONDA_METRO, saleDe } from './noviciado.ts';
@@ -480,6 +483,12 @@ export class Escena {
  /** Para probar: siempre a una de estas. */
  sedeDePrueba: TipoSede | null = null;
  private brazo = new Brazo();
+ /** El gesto de la rueda que lleva puesto el muñeco. */
+ private gestual = new Gestual();
+ /** Con quién choca la mano cada cual, uno mismo incluido (emotes.ts). */
+ private socios: ReadonlyMap<number, number> = new Map();
+ /** Empieza un choque de manos: el apodo del otro, si se sabe. */
+ alChoque: ((apodo: string | null) => void) | null = null;
  /** Sin tráfico, si es false (para probar). */
  conTrafico = true;
  /** Con la firma a medio dibujar no hay atropellos: los coches esperan. */
@@ -1312,6 +1321,7 @@ export class Escena {
   this.girarCamara(dt);
   const montando = this.montando, velocidad = montando ? montando.velocidad : this.bici ? 0 : andando || Math.hypot(j.v[0], j.v[1]), postura = this.animador.avanzar({ velocidad, vy: j.vy, estado: j.estado, t: j.t, cojera: Math.min(1, this.cojera / 0.6), agachado: this.agachado }, dt);
   const pintando = !!this.creacion?.entra && this.creacion.t >= 1; // anda de lado sin soltar la mano de la pared
+  this.avanzarEmote(pedida, dt);
   const b = this.brazo.avanzar(postura, { pies: this.pies(), rumbo: j.rumbo, libre: (velocidad > 0.3 && !pintando) || j.estado !== 'suelo' || (this.trepa && !pintando) || !!this.bici || !!montando }, dt);
   if (!this.bici && !montando) j.rumbo = b.rumbo;
   if (montando) this.sentado = montando.k; else this.sentado = hacia(this.sentado, this.bici ? 1 : 0, 0.08, dt);
@@ -1339,7 +1349,7 @@ export class Escena {
   else {
    if (this.cuerda) b.pose = posePintarColgado(poseColgado(b.pose, this.cuerda.r.y, suave(this.cuerda.borde)), b.pose, this.aLaPared(this.cuerda.r.tramo), this.pintaColgado);
    const subiendo = this.subida && posturaSubida(this.subida), trepa = this.trepada ?? this.escalada;
-   b.pose = this.salirDeLabor(this.poseDeLabor(b.pose), dt);
+   b.pose = this.gestual.pose(this.salirDeLabor(this.poseDeLabor(b.pose), dt));
    this.muneco?.poner(this.caida > 0 ? poseEncogido(b.pose, this.caida, this.golpe) : trepa ? poseTrepar(b.pose, avance(trepa)) : subiendo ? poseSubida(b.pose, subiendo) : lanza ? poseLata(b.pose, lanza) : gesto ? poseLata(b.pose, gesto) : b.pose);
    this.colocarMuneco();
    this.ponerEnManos();
@@ -1348,6 +1358,7 @@ export class Escena {
    // Al cambiar de boquilla la mano trae la lata hacia la cara; al cambiar de color, la baja a por otra.
    const fuera = gesto ? 0.2 * gesto.sube + 0.12 * gesto.baja : 0, alto = gesto ? 0.1 * gesto.sube - 0.5 * gesto.baja : 0;
    this.muneco?.alcanzar([b.punto[0] + n[0] * fuera, b.punto[1] + alto, b.punto[2] + n[1] * fuera], b.peso * (1 - (gesto?.peso ?? 0)), j.rumbo);
+   if (this.muneco) this.gestual.mano(this.muneco, this.pies(), j.rumbo);
   }
   this.ponerCabo(dt);
   this.avanzarTiro(dt);
@@ -1376,7 +1387,7 @@ export class Escena {
   const trabaja = this.avanzarLabor(dt), ruedan = !hondo && this.avanzarLatasCalle(dt), pizza = !hondo && this.avanzarPizza(dt);
   this.decirExtintor();
   if (this.seguirBuscando()) this.alDesatascar?.();
-  return !!this.buscando || avisa || circulan || ronda || ruedan || trabaja || !!this.salida || pizza || vigila || this.trepa || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !this.dibujoQuieto || sigue;
+  return !!this.buscando || avisa || circulan || ronda || ruedan || trabaja || !!this.salida || pizza || vigila || this.trepa || !!this.paso || this.sentado % 1 !== 0 || (!!this.trafico && !hondo) || !!this.atropello || !!this.reaparicion || this.cojera > 0 || !this.stamina.llena || !!this.creacion || !!this.pegado || !!this.pegada || !!this.giro || !parado(j) || !this.animador.quieto || !this.brazo.quieto || this.gestual.vivo || !!this.lata?.fuera || !(this.mochila?.quietas ?? true) || !this.dibujoQuieto || sigue;
  }
 
  /** En un tejado o cayendo de él: a esa altura no hay coches, gente, rejas, bicis ni latas. */
@@ -2067,6 +2078,7 @@ export class Escena {
   // sin conexión no hay nadie, y quien estuviera se va
   const x = this.patrulla, mios = x?.estado.agentes.flatMap(a => a.poli ?? []) ?? [];
   const vistos = this.vistos = this.relevo.unir(this.losDemas?.() ?? [], mios, dt, p => libre(this.mundo(), p));
+  this.emparejar();
   this.hacerDeCebo(dt);
   this.avanzarRegaladas(dt);
   const esperaba = !this.ayuda.rellena;
@@ -2086,7 +2098,7 @@ export class Escena {
    opaco: a => Math.min(this.opacidadEn(a), Math.max(0, Math.min(1, (Math.hypot(a.p[0] - this.jugador.p[0], a.p[1] - this.jugador.p[1]) - 0.4) / 0.4))),
    olvidar: quien => this.visor.olvidar(-1 - quien),
   };
-  this.ajenos.poner(vistos, this.jugador.p, dt, mirada);
+  this.ajenos.poner(vistos, this.jugador.p, dt, mirada, this.socios, this.pies());
   if (!this.policiaAjena && !vistos.some(v => v.policia)) return;
   if (!this.policiaAjena) this.escena.add((this.policiaAjena = new PoliciaAjena(this.muneco, this.alto, () => new Coche(this.grafico.terreno, this.hondo))).grupo);
   this.policiaAjena.poner(vistos, this.jugador.p, dt, this.reloj, mirada, poli => this.ayuda.mareado(poli), this.camara, !sinMovimiento());
@@ -2138,12 +2150,57 @@ export class Escena {
  sinLosDemas(): void { this.cebo.vaciar(); this.relevo.vaciar(); if (this.patrulla) this.patrulla.esperandoPrestado = false; }
 
  /** Lo que ven de ti los demás jugadores; null si no estás en la calle. */
- get deMi(): Omit<Muestra, 't'> | null {
+ get deMi(): DeMi | null {
   if (this.modo !== 'calle' || this.abajo) return null; // desde la calle se le vería andar por la acera de encima
   const j = this.jugador, [x, y, z] = this.pies();
   const gesto = this.atropello || this.caida > 0 ? 'suelo' : this.trepada || this.escalada ? 'trepa' : this.subida ? 'escalera' : this.cuerda && !(this.creacion?.entra && this.creacion.t >= 1) ? 'colgado' : this.bici && !this.paso ? this.gestoAlRodar(this.bici.cual) : this.creacion?.entra && this.creacion.t >= 1 ? 'pinta'
-   : this.pegado || this.pegada ? 'pega' : j.estado === 'aire' ? 'aire' : this.agachado ? 'agachado' : 'pie';
-  return { x, y, z, rumbo: j.rumbo, gesto };
+   : this.pegado || this.pegada ? 'pega' : j.estado === 'aire' ? 'aire' : this.agachado ? 'agachado' : this.gestual.emote ?? 'pie';
+  // Señalando, a dónde: lo que gira la cámara desde el cuerpo y lo que sube.
+  return { x, y, z, rumbo: j.rumbo, gesto, ...(gesto === 'senala' && { mira: escribirMira(j.rumbo, this.calleActual.rumbo, this.calleActual.cabeceo) }) };
+ }
+
+ /** El gesto de la rueda que tiene puesto, o null. */
+ get emote(): Emote | null { return this.gestual.emote; }
+ /** Por qué no se puede poner un gesto ahora, o null. Vacío: no, y no hay nada que contar. */
+ get noGesticula(): string | null {
+  if (this.modo !== 'calle' || this.volando || this.pegando || this.creacion || this.reaparicion) return '';
+  return this.atropello || this.caida > 0 ? 'En el suelo no.' : this.bici || this.montando || this.paso ? 'Bájate para hacer gestos.' : this.trepa || this.cuerda ? 'Con las manos ocupadas no.' : this.jugador.estado !== 'suelo' ? 'En el aire no.' : this.dibuja.meta || this.dibuja.k ? '' : null;
+ }
+ /** Pone un gesto de la rueda, o lo quita con null. Se mantiene hasta que se haga otra cosa. Devuelve si se ha puesto. */
+ ponerEmote(cual: Emote | null): boolean {
+  if (cual && this.noGesticula !== null) return false;
+  // De pie y con las manos libres: se levanta, guarda la lata y deja lo del extintor.
+  if (cual) { this.ponerAgachado(false); this.dejarLabor(); this.dejarDeCentrar(); this.lata?.guardar(sinMovimiento()); }
+  this.gestual.poner(cual);
+  this.despertar();
+  return true;
+ }
+ /** Hay otro jugador a mano con quien chocar la mano. */
+ get alguienCerca(): boolean { const [x, , z] = this.pies(); return this.vistos.some(v => Math.hypot(v.x - x, v.z - z) <= 3 && Math.abs(v.y - this.jugador.y) < 1); }
+
+ /** Quién choca la mano con quién, uno mismo incluido; al empezar el propio, se dice. */
+ private emparejar() {
+  const yo = this.deMi, antes = this.socios.get(YO);
+  this.socios = this.gestual.emote === 'choque' || this.vistos.some(v => v.gesto === 'choque') ? parejasDe(yo, this.vistos) : new Map();
+  const con = this.socios.get(YO);
+  if (con !== undefined && con !== antes) this.alChoque?.(this.vistos.find(v => v.quien === con)?.apodo ?? null);
+ }
+
+ /** El gesto de la rueda en este fotograma: se quita en cuanto se hace otra cosa; señalando, el cuerpo se vuelve si hace falta, y chocando, busca la mano del otro. */
+ private avanzarEmote(o: Orden, dt: number) {
+  const g = this.gestual, j = this.jugador, c = this.calleActual;
+  if (g.emote && !sigueEmote({
+   mueve: !!(o.dir[0] || o.dir[1]), salta: o.saltar, enAire: j.estado !== 'suelo', agachado: this.agachado, pinta: !!this.creacion, pega: !!this.pegado || !!this.pegada || this.posteres.bloquea,
+   bici: !!this.bici || !!this.montando || !!this.paso, trepa: this.trepa, cuelga: !!this.cuerda, caido: !!this.atropello || this.caida > 0 || !!this.reaparicion || this.cogido,
+   lata: !!this.tiro, labor: !!this.labor, sentado: !!this.dibuja.meta || this.dibuja.k > 0,
+  })) g.poner(null);
+  if (g.emote === 'senala') {
+   // Más allá de lo que da el brazo, se vuelve el cuerpo entero hacia donde se mira.
+   const giro = Math.atan2(Math.sin(c.rumbo - j.rumbo), Math.cos(c.rumbo - j.rumbo)), sobra = giro - Math.max(-SENALA.deLado, Math.min(SENALA.deLado, giro));
+   j.rumbo += sinMovimiento() ? sobra : Math.max(-4 * dt, Math.min(4 * dt, sobra));
+  }
+  const con = g.emote === 'choque' ? this.socios.get(YO) : undefined, v = con === undefined ? undefined : this.vistos.find(q => q.quien === con);
+  g.avanzar(dt, { mira: { giro: Math.atan2(Math.sin(c.rumbo - j.rumbo), Math.cos(c.rumbo - j.rumbo)), alto: c.cabeceo }, socio: v ? [v.x, v.y, v.z] : null });
  }
 
  private gestoAlRodar(cual: number): Muestra['gesto'] { const c = this.bicis[cual].clase; return c === 'banana' || c === 'pina' ? c : 'bici'; }
@@ -3144,7 +3201,7 @@ export class Escena {
  /** De pie o en la bici, parado y sin nada entre manos: la cámara no la lleva nadie más que quien mira. En lo alto, no: la cámara es de quien busca por dónde bajar. Con el extintor a cuestas tampoco, ni mientras se monta o se carga (que es a cuestas): la altura de la pieza sale de adónde se mira. */
  get enReposo(): boolean {
   return this.modo === 'calle' && parado(this.jugador) && !this.creacion && !this.pegado && !this.pegada && !this.trepa && !this.enAlto && !this.paso && !this.atropello && !this.reaparicion
-   && !this.cogido && !this.dibuja.meta && !this.dibuja.k && !this.transicion?.a && !this.tiro && !loLlevas(this.llevas) && (!this.giro || this.giro === this.centrando);
+   && !this.cogido && !this.dibuja.meta && !this.dibuja.k && !this.transicion?.a && !this.tiro && !loLlevas(this.llevas) && !this.gestual.emote && (!this.giro || this.giro === this.centrando);
  }
  /** Lleva la cámara detrás del muñeco, hacia donde mira él; con una pared a la espalda, en tres cuartos. */
  centrarCamara() {
