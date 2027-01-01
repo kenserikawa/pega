@@ -6,6 +6,7 @@
 //   node herramientas/rendimiento.mjs --consulta f.js [--normal]               (ejecuta f.js en la calle ancha, o en la normal, y escribe lo que devuelva)
 //   node herramientas/rendimiento.mjs --pose 66.1,230.1,1.0472                   (dónde se mide y hacia dónde se mira, en vez de en los sitios de siempre)
 //   node herramientas/rendimiento.mjs --parametros 'multitud=1'                 (los de la dirección; antes de medir espera a que las pintadas estén preparadas)
+//   node herramientas/rendimiento.mjs --escenas vida --segundos 20             (lo que cuesta la «Vida de calle», encendida y apagada cada medio segundo en la misma partida)
 //   node herramientas/rendimiento.mjs --semilla 7                              (otro reparto de gente y coches: para comparar versiones, varias)
 // --movil: 390 × 844 a 2x y la CPU frenada 4 veces (la GPU no se puede frenar: es la de este ordenador).
 // --software: con la GPU emulada; los tiempos de GPU y los fps no valen.
@@ -195,6 +196,7 @@ function resumir({ cuadros, largas, segundos, memoria, nuevos }) {
  const campo = k => { const n = new Set(cuadros.flatMap(c => Object.keys(c[k]))); return Object.fromEntries([...n].map(x => [x, d2(cuadros.reduce((a, c) => a + (c[k][x] ?? 0), 0) / cuadros.length)])); };
  const conGpu = cuadros.filter(c => Object.keys(c.gpu).length), p = l => ({ p50: d2(pct(l, 0.5)), p95: d2(pct(l, 0.95)), p99: d2(pct(l, 0.99)), max: d2(Math.max(0, ...l)) });
  return { cuadros: cuadros.length, fps: d2(cuadros.length / segundos), intervalo: p(saltos), js: p(cuadros.map(c => c.ms)), gpu: p(conGpu.map(c => suma(c.gpu))),
+  ...(cuadros.some(c => 'si' in c) ? { vida: Object.fromEntries([['con', true], ['sin', false]].map(([n, si]) => { const l = cuadros.filter(c => c.si === si), h = l.filter(c => Object.keys(c.gpu).length); return [n, { cuadros: l.length, hay: [0, 1, 2].map(i => mediana(orden(l.map(c => c.hay[i])))), js: p(l.map(c => c.ms)), gpu: p(h.map(c => suma(c.gpu))), dibujos: Math.round(mediana(orden(l.map(c => suma(c.dibujos))))), triangulos: Math.round(mediana(orden(l.map(c => suma(c.triangulos))))) }]; })) } : {}),
   sistemas: campo('js'), gpuPasadas: campo('gpu'), dibujos: Math.round(mediana(orden(cuadros.map(c => suma(c.dibujos))))), triangulos: Math.round(mediana(orden(cuadros.map(c => suma(c.triangulos))))),
   dibujosPasadas: campo('dibujos'), triangulosPasadas: campo('triangulos'), tareas50: largas.filter(([, d]) => d > 50).length, tareaMax: Math.round(Math.max(0, ...largas.map(([, d]) => d))), memoria, compilados: nuevos };
 }
@@ -245,6 +247,42 @@ const PRUEBAS = {
  async andando() { await abrir(); await enCalle(NORMAL); const r = await grabar(async () => { await tecla('keyDown', 'w'); await dura(); await tecla('keyUp', 'w'); }); await foto('andando'); return r; },
  async corriendo() { await abrir(); await enCalle(ANCHA); return grabar(async () => { await tecla('keyDown', 'w', true); await dura(); await tecla('keyUp', 'w'); }); },
  async gentio() { if (!await conGente()) return null; await enCalle(ANCHA); await evaluar('__m.gentio()'); await espera(1000); return grabar(async () => { await tecla('keyDown', 'w'); await dura(); await tecla('keyUp', 'w'); }); },
+ /**
+  * Lo que cuesta la «Vida de calle» con todo a la vista: dos gatos, los perros, el carrito, el barrendero, el turista y el vecino. Se enciende y se apaga
+  * cada medio segundo en la misma partida, así que el calor, la batería y los demás programas pesan igual en los dos lados.
+  */
+ async vida() {
+  if (!await conGente()) return null;
+  await abrir(); await enCalle(ANCHA); await evaluar('__m.gentio()'); await espera(1500);
+  if (!await tiene('bichos')) return null;
+  await evaluar(`(() => {
+   const e = estrato, x = e.transeuntes, p = e.calleActual.p, lejos = o => Math.hypot(o.a.p[0] - p[0], o.a.p[1] - p[1]), roles = ['perro', 'carrito', 'perro', 'barrendero', 'turista', 'perro'];
+   const cerca = x.todos.slice().sort((a, b) => lejos(a) - lejos(b)).slice(0, roles.length);
+   x.todos = x.todos.filter(o => !cerca.includes(o));
+   cerca.forEach(({ a }, i) => x.meter({ p: [...a.p], v: [0, 0], y: a.y, vy: 0, rumbo: a.rumbo }, 9000 + i, 'pasea', roles[i]));
+   const perros = x.gente.filter(a => a.perro).map(a => [a, a.perro]), g = e.gatos;
+   if (g) { g.lista.length = 0; for (let r = 2; r < 14 && g.lista.length < 2; r += 0.7) for (let k = 0; k < 24 && g.lista.length < 2; k++) for (let i = 0; i < 12; i++) if (g.poner([p[0] + Math.cos(k * 0.262) * r, p[1] + Math.sin(k * 0.262) * r], i * 0.5236)) break; }
+   const gatos = (g?.lista ?? []).map(q => ({ ...q })), nuevo = ['avanzarBichos', 'avanzarVecino'], de = nuevo.map(n => e[n]), f = e.fotograma, t0 = performance.now();
+   let iba = null;
+   e.fotograma = ahora => {
+    const si = Math.floor((performance.now() - t0) / 500) % 2 === 0, k = __m.cuadros?.length;
+    if (si !== iba) {
+     iba = si; e.sinVida = !si;
+     nuevo.forEach((n, i) => { e[n] = si ? de[i] : () => []; });
+     perros.forEach(([a, q]) => { a.perro = si ? q : undefined; });
+     if (si && g) g.lista.splice(0, g.lista.length, ...gatos.map(q => ({ ...q })));
+    }
+    f(ahora);
+    if (__m.cuadros && __m.cuadros.length > k) Object.assign(__m.cuadros.at(-1), { si, hay: si ? [e.bichos.malla.visible ? e.bichos.malla.count : 0, e.carros.grupo.children.filter(o => o.visible).length, e.gatos?.lista.length ?? 0] : [0, 0, 0] });
+   };
+   const pinta = e.contornos.render;
+   e.contornos.render = function (...a) {
+    const q = e.sinVida ? [e.bichos.malla, e.carros.grupo, e.delBalcon?.obra, e.delBalcon?.figura.grupo].filter(Boolean) : [], v = q.map(o => o.visible);
+    q.forEach(o => { o.visible = false; }); const r = pinta.apply(this, a); q.forEach((o, i) => { o.visible = v[i]; }); return r;
+   };
+  })()`);
+  return grabar(dura);
+ },
  async persecucion() {
   await abrir();
   if (!await tiene('prepararPatrulla')) return null;

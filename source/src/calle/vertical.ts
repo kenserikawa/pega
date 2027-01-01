@@ -179,7 +179,7 @@ export function alturaBorde(m: Mundo, { a, b }: { a: Punto; b: Punto }, y: numbe
 export type Escalada = Trepada & { sube: number };
 
 /** De `a` a `b`, ¿todo lo que se pisa está entre esas dos alturas? Ni un hueco ni algo más alto en medio. */
-function seguido(m: Mundo, a: Punto, b: Punto, min: number, max: number): boolean {
+export function seguido(m: Mundo, a: Punto, b: Punto, min: number, max: number): boolean {
  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1));
  for (let k = 0; k <= n; k++) { const h = alturaPiso(m, [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], Infinity); if (h < min - V.apoyo || h > max + V.apoyo) return false; }
  return true;

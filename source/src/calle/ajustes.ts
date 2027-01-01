@@ -105,6 +105,42 @@ export const AJUSTES = {
   * `talla`: lo que varía la estatura y la corpulencia de cada uno dentro de su silueta (tanto por uno, arriba o abajo).
   */
  gente: { porMetro: 0.4, min: 2, max: 9, lejos: 48, andar: [1.1, 1.6] as [number, number], ve: 14, angulo: 75, darseCuenta: 0.8, visto: 1.5, llamar: 6, llaman: 0.19, secreta: 0.01, talla: 0.035 },
+ /**
+  * Los gatos: uno `cada` tantos segundos, `aLaVez` como mucho, que aparece sin que lo veas entre `cerca` y `lejos` metros y cruza una calle con `calzada` metros de calzada o más y `ancho` de acera a acera como mucho.
+  * No sale con un coche a menos de `coche` metros. Va a `paso` m/s, o a `corre` si huye: se aparta de ti a `aparta` metros. Al cruzar `mira` y se `sienta` tantos segundos. `zancada`, en metros.
+  */
+ gatos: { cada: [120, 240] as [number, number], aLaVez: 2, cerca: 9, lejos: 40, calzada: 2.5, ancho: 16, coche: 16, paso: 1.1, corre: 4.5, aparta: 2.5, mira: [1, 2.5] as [number, number], sienta: [5, 10] as [number, number], zancada: 0.45 },
+ /**
+  * Los perros: lleva uno de cada `deCada` transeúntes, hasta `maximo` a la vez, con `correa` metros de correa y a `lado` metros de las piernas. `cada` tantos segundos, si hay una `pared` a esos metros,
+  * la `olfatea` un rato y su dueño espera. Corre como mucho a `corre` m/s. `zancada`, en metros.
+  */
+ perros: { deCada: 6.5, maximo: 3, correa: 1.3, lado: 0.6, cada: [9, 20] as [number, number], olfatea: [2, 4] as [number, number], pared: 1.25, corre: 3, zancada: 0.7 },
+ /**
+  * El carrito de bebé: uno de cada `deCada`, de uno en uno y solo donde en `hueco` metros a la redonda no hay calzada. Va a `delante` metros de quien lo empuja. Si chocas con él a la carrera o montado, vuelca en
+  * `vuelca` segundos, suelta `latas` latas y `botes` botes de pintura (una vez) y su dueño lo levanta en `levanta`.
+  */
+ carrito: { deCada: 12, hueco: 1.2, delante: 0.85, vuelca: 0.35, levanta: 1.2, latas: 2, botes: 1 },
+ /**
+  * El barrendero: el primero sale a los `primera` segundos y los siguientes, `cada` tantos desde que se va el anterior. Anda a `andar` m/s, ve tus piezas a `cerca` metros, avisa y tarda en borrarlas `limpia` segundos,
+  * y nunca antes de `avisa` desde el aviso. Hasta `porPasada` cada vez. En la calle compartida pasa, pero no borra.
+  */
+ barrendero: { primera: [150, 300] as [number, number], cada: [360, 600] as [number, number], andar: 0.8, cerca: 8, avisa: 12, limpia: 6, porPasada: 2 },
+ /**
+  * El turista: uno de cada `deCada`, de uno en uno. Fotografía tus piezas terminadas (con `metros` de trazo o más): apunta, salta el flash a los `flash` segundos y se va a los `dura`. Con `famosa` fotos la pieza es famosa.
+  */
+ turista: { deCada: 9, metros: 5, flash: 1.1, destello: 0.18, dura: 2.2, famosa: 5 },
+ /**
+  * El vecino del balcón: el de la primera planta más cercano a `junto` (la bajada a la calle), a menos de `busca` metros. Si pintas en su pared a menos de `cerca` metros de él, chilla a los `tarda` segundos y lo oye
+  * la gente que esté a `oyen` metros; con `margen` segundos más pintando, llama. Si paras `olvida` segundos, se le pasa. Tras llamar, `descansa`.
+  * Se dibuja a `seVe` metros, con la figura número `figura`.
+  */
+ vecino: { junto: [79.3, 223.6] as [number, number], busca: 90, cerca: 4, tarda: 1.5, oyen: 18, margen: 7, olvida: 5, descansa: 90, seVe: 70, figura: 3 },
+ /**
+  * Hablar con la gente: con quien tengas a `alcance` metros y a menos de `angulo` grados de donde miras. Contestan durante `dura` segundos. Ven tus gestos a `ven` metros: si bailas, para a aplaudir uno de cada `aplaude` (tanto por uno);
+  * si saludas, devuelven el saludo `saludo` segundos, y con la policía detrás te `ignora` esa parte; si disimulas, la sospecha se les pasa `disimula` veces antes y quien no iba a llamar se va a la mitad de tiempo.
+  * Una pieza tuya a medias a `amedias` metros la comenta `comenta` (tanto por uno) de los que pasan.
+  */
+ hablar: { alcance: 2.6, angulo: 60, dura: 2.6, ven: 8, aplaude: 0.4, saludo: 1.8, ignora: 0.5, disimula: 3, amedias: 7, comenta: 0.5 },
  /** Los demás jugadores: hasta cuántos se dibujan y a cuántos metros. */
  ajenos: { maximo: 12, lejos: 150 },
  /**
@@ -248,6 +284,16 @@ export const AJUSTES = {
    { edificio: 'catastro:9758501VK3795H_part6', tramo: 0, s: 25, tipo: 'zigzag' }, // 6 · Santa Cruz de Marcenado
    { edificio: 'catastro:0451716VK4705A_part4', tramo: 1, s: 7, tipo: 'zigzag' }, // 7 · Puebla
    { edificio: 'catastro:0157402VK4705G_part3', tramo: 2, s: 5, tipo: 'zigzag' }, // 8 · San Bernardo
+   { edificio: 'catastro:0456201VK4705E_part2', tramo: 1, s: 8.5, tipo: 'zigzag' }, // 9 · Calle de Ruiz
+   { edificio: 'catastro:9856901VK3795F_part1', tramo: 1, s: 13, tipo: 'zigzag' }, // 10 · Calle del Conde Duque
+   { edificio: 'catastro:9956501VK3795F_part2', tramo: 3, s: 3.5, tipo: 'vertical' }, // 11 · Calle de Quiñones
+   { edificio: 'catastro:9852301VK3795D_part69', tramo: 25, s: 4.5, tipo: 'zigzag' }, // 12 · Calle del Maestro Guerrero
+   { edificio: 'catastro:0257905VK4705G_part5', tramo: 3, s: 8.5, tipo: 'zigzag' }, // 13 · Calle de Manuela Malasaña
+   { edificio: 'catastro:0053302VK4705C_part3', tramo: 5, s: 4.5, tipo: 'vertical' }, // 14 · Calle de Noviciado
+   { edificio: 'catastro:0052404VK4705C_part8', tramo: 17, s: 13.5, tipo: 'zigzag' }, // 15 · Calle de San Bernardo
+   { edificio: 'catastro:0254807VK4705C_part3', tramo: 1, s: 9, tipo: 'zigzag' }, // 16 · Calle de Santa Lucía
+   { edificio: 'catastro:0352905VK4705C_part8', tramo: 1, s: 10, tipo: 'zigzag' }, // 17 · Calle de la Madera
+   { edificio: 'catastro:0652216VK4705D_part9', tramo: 1, s: 8, tipo: 'vertical' }, // 18 · Calle de Colón
   ] as { edificio: string; tramo: number; s: number; tipo: 'zigzag' | 'vertical' }[],
   aleros: [
    { edificio: 'catastro:0353631VK4705C_part1', tramo: 1, s0: 0, s1: 11.26, y: 12.8 }, // A · Marqués de Santa Ana

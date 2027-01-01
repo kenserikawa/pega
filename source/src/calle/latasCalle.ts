@@ -59,6 +59,15 @@ export class LatasCalle {
   this.latas.push({ id: ++this.serie, p: q, y: quieto ? suelo : suelo + ALTURA, rumbo: a, cae: !quieto, tumbada: true, suelta: false, v: [Math.sin(a) * SALE, Math.cos(a) * SALE], vy: SUBE, botes: 0, giro: 0 });
  }
 
+ /** `n` que salen despedidas de `p`, a `alto` metros del suelo, hacia donde iba quien las tiró (`rumbo`) y a los lados. Se cogen en cuanto paran. */
+ esparcir(p: Punto, rumbo: number, n: number, alto: number, quieto: boolean): void {
+  for (let k = 0; k < n; k++) {
+   if (this.latas.length >= this.c.maximo) this.latas.splice(Math.max(0, this.latas.findIndex(l => l.tumbada)), 1);
+   const a = rumbo + (this.azar() - 0.5) * 2.4, v = SALE * (1 + this.azar()), q = quieto ? moverCuerpo(this.m, p, [Math.sin(a) * v * 0.5, Math.cos(a) * v * 0.5]) : ([p[0], p[1]] as Punto), suelo = alturaSuelo(this.m, q);
+   this.latas.push({ id: ++this.serie, p: q, y: quieto ? suelo : suelo + alto, rumbo: a, cae: !quieto, tumbada: true, suelta: true, v: [Math.sin(a) * v, Math.cos(a) * v], vy: SUBE, botes: 0, giro: 0 });
+  }
+ }
+
  private caida(l: LataSuelta, dt: number): void {
   const antes = l.p;
   l.p = moverCuerpo(this.m, l.p, [l.v[0] * dt, l.v[1] * dt]);

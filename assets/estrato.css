@@ -579,3 +579,27 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 @media (max-width:420px){.calle-rueda-caja{font-size:11px}}
 @media (prefers-reduced-motion:reduce){.calle-rueda path,.calle-rueda circle,.calle-rueda button{transition:none}}
 .calle-quieta .calle-rueda path{transition:none}.calle-quieta .calle-rueda circle{transition:none}.calle-quieta .calle-rueda button{transition:none}
+/* El tutorial: la tarjeta de lo que se lee y la línea de lo que se hace (amarilla, como lo que señala algo que hacer). Sin animación. En escritorio, encima de las teclas y a la izquierda; en móvil, encima de los mandos y de la columna de botones de la derecha; la línea, a la izquierda de esa columna. */
+.calle-tutorial{position:absolute;inset:0;z-index:12}
+.calle-tutorial-tarjeta{position:absolute;left:12px;right:12px;bottom:calc(380px + env(safe-area-inset-bottom));box-sizing:border-box;max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px;background:#fcfcfa;border:3px solid #16151c;box-shadow:5px 5px 0 #16151c;color:#16151c;font-size:14px;line-height:1.4;outline:none}
+.calle-tutorial-tarjeta p{margin:0}
+.calle-tutorial-tarjeta .calle-tutorial-previo{font-weight:800}
+.calle-tutorial-cabeza{display:flex;align-items:center;gap:10px}
+.calle-tutorial-cabeza h2{margin:0;font:800 17px/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;text-transform:uppercase}
+.calle-tutorial-cabeza span{margin-left:auto;padding:1px 6px;background:#ffd23f;border:2px solid #16151c;font-size:12px;font-weight:800;white-space:nowrap}
+.calle-tutorial-botones{display:flex;gap:10px}
+.calle-tutorial-tarjeta .calle-boton{justify-content:center;border-color:#16151c;color:#16151c;box-shadow:3px 3px 0 #16151c;font-size:12px}
+.calle-tutorial-cabeza .calle-boton{padding:0 10px;box-shadow:none}
+.calle-tutorial-tarjeta .calle-tutorial-si{flex:1;background:#ffd23f}
+/* En un móvil bajo no caben las dos cosas: antes se tapan los botones de la derecha que la obra. */
+@media (max-height:740px){.calle-tutorial-tarjeta{bottom:calc(240px + env(safe-area-inset-bottom))}}
+.calle-escritorio .calle-tutorial-tarjeta{left:16px;right:auto;bottom:174px;width:min(520px,calc(100% - 32px));max-width:none}
+@media (max-width:839px){.calle-escritorio .calle-tutorial-tarjeta{bottom:252px}}
+@media (max-height:480px){.calle:not(.calle-escritorio) .calle-tutorial-tarjeta{left:160px;right:190px;bottom:12px}}
+.calle .calle-tutorial-linea{display:flex;align-items:center;justify-content:center;gap:4px 12px;width:fit-content;padding:4px 6px 4px 12px;background:#ffd23f;border-color:#16151c;color:#16151c;font-size:13px}
+@media (max-width:600px){.calle:not(.calle-escritorio,.calle-pintando) .calle-tutorial-linea{right:auto;margin:0;max-width:calc(100% - 175px);flex-wrap:wrap;justify-content:flex-start;padding-top:8px;text-align:left}}
+.calle.calle-pintando .calle-tutorial-linea{right:auto;max-width:calc(100% - 80px);padding:0 4px 0 10px}
+.calle-tutorial-linea i{display:flex;gap:4px;font-style:normal}
+.calle-tutorial-linea button{min-height:36px;padding:0 8px;border:0;background:none;color:inherit;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;pointer-events:auto}
+/* En su sitio, o con la tarjeta delante, la pista de siempre no sale. */
+.calle:has(.calle-tutorial,.calle-tutorial-linea) .calle-pista:not(.calle-tutorial-linea,.calle-labor){visibility:hidden}

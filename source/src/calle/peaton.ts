@@ -1,15 +1,17 @@
 // Un transeúnte en la escena: el cuerpo de todos, con su talla, su ropa, su cabeza, lo que lleva y su manera de andar (figuras.ts).
 // No construye nada suyo. Si es policía secreta, saca la porra.
 import * as THREE from 'three';
-import { ANDARES, type Figura, figuraDe, type Figuras, figurasDe } from './figuras.ts';
+import { DE_ROL, piezasCamara, piezasCepillo, piezasSombrero } from './carros.ts';
+import { ANDARES, CABEZAS, type Figura, figuraDe, type Figuras, figurasDe } from './figuras.ts';
 import { cambiarForma, type Muneco } from './muneco.ts';
 import { AJUSTES } from './ajustes.ts';
 import { CRISTAL } from './paleta.ts';
 import type { Agente } from './persecucion.ts';
 import { girarPorra, piezasPorra, SITIO_PORRA } from './policia.ts';
-import { Animador, mezclarPoses, poseAturdido, poseOpina, posePorra, poseSubida, poseTelefono, poseTrepar } from './poses.ts';
-import { Marca, type Signo } from './signos.ts';
-import type { Transeunte } from './transeuntes.ts';
+import { esEmote } from './emotes.ts';
+import { type Andar, type Pose, Animador, mezclarPoses, poseAturdido, poseAsomado, poseFoto, poseFrota, poseEmote, poseOpina, posePorra, poseSubida, poseTelefono, poseTrepar } from './poses.ts';
+import { Destello, Marca, type Signo } from './signos.ts';
+import type { Rol, Transeunte } from './transeuntes.ts';
 import type { Alrededor } from './trapo.ts';
 import { Tumbado } from './tumbado.ts';
 import { posturaSubida } from './vertical.ts';
@@ -17,6 +19,9 @@ import { posturaSubida } from './vertical.ts';
 const CALLA_S = 1.5, CORRE_S = 2; // lo que duran el «…» de quien pasa de ti y la «!» del secreta
 /** Lo que lleva uno que pasea, o la porra y el golpe si es el secreta. */
 type Como = Omit<Transeunte, 'id' | 'animo' | 'nota' | 'telefono' | 'dicho'> & Partial<Transeunte & Agente>;
+
+/** Lo que te contesta: uno de los gestos de la rueda o de los de opinar; 'nada', sigue como iba. */
+const poseGesto = (p: Pose, cual: NonNullable<Transeunte['gesto']>['cual'], t: number): Pose => (cual === 'nada' ? p : esEmote(cual) ? poseEmote(p, cual, t) : poseOpina(p, cual, t, AJUSTES.publico.dura));
 
 export class Peaton {
  readonly muneco: Muneco;
@@ -37,6 +42,13 @@ export class Peaton {
  private lleva: THREE.Mesh;
  private movil: THREE.Mesh;
  private porra: THREE.Mesh;
+ /** Lo de su papel: el cepillo del barrendero, y el sombrero, la cámara y el flash del turista. */
+ private cepillo: THREE.Mesh;
+ private sombrero: THREE.Mesh;
+ private camaraFotos: THREE.Mesh;
+ private destello = new Destello();
+ private rol: Rol | undefined;
+ private andar: Andar;
  /** Su material mientras se desvanece pegado a la cámara: se hace la primera vez que pasa. */
  private fundido: THREE.MeshToonMaterial | null = null;
 
@@ -64,6 +76,12 @@ export class Peaton {
   this.porra = poner('manoD', f.suelta('porra', piezasPorra));
   this.porra.name = 'porra';
   this.porra.position.set(...SITIO_PORRA);
+  this.cepillo = poner('manoD', f.suelta('cepillo', piezasCepillo));
+  this.sombrero = poner('cabeza', f.suelta('sombrero', piezasSombrero));
+  this.camaraFotos = poner('cabeza', f.suelta('camaraFotos', piezasCamara));
+  this.cepillo.visible = this.sombrero.visible = this.camaraFotos.visible = false;
+  this.muneco.hueso('cabeza').add(this.destello.malla);
+  this.andar = ANDARES[x.andar];
   this.marca = new Marca();
   this.muneco.grupo.add(this.marca.grupo);
   this.vestirDe(x);
@@ -71,20 +89,25 @@ export class Peaton {
 
  /** Se pone la talla, la ropa, la cabeza y lo que lleva `x`. Todo es de Figuras: no se hace nada, solo se cambia lo que se usa. */
  private vestirDe(x: Figura): void {
-  const f = this.figuras, lleva = f.complemento(x.complemento);
+  const f = this.figuras, suyo = this.rol && DE_ROL[this.rol], lleva = suyo?.sinNada ? null : f.complemento(x.complemento);
   this.muneco.medir(x.talla, x.ancho);
-  this.muneco.cambiarMalla(f.vestido(x.atuendo));
-  cambiarForma(this.pelo, f.cabeza(x.cabeza, x.pelo));
+  this.muneco.cambiarMalla(suyo?.atuendo ? f.ropa(`rol:${this.rol}`, () => suyo.atuendo!) : f.vestido(x.atuendo));
+  cambiarForma(this.pelo, f.cabeza(suyo?.cabeza ? CABEZAS.findIndex(c => c.nombre === suyo.cabeza) : x.cabeza, x.pelo));
+  this.sombrero.visible = this.camaraFotos.visible = this.rol === 'turista';
+  // Quien empuja un carro no anda a la vez con la bolsa o el móvil.
+  this.andar = { ...ANDARES[x.andar], ...(suyo?.sinNada && { manos: 'sueltas', codo: 18, nuca: 0 }), ...suyo?.andar } as Andar;
   this.lleva.visible = !!lleva;
   if (lleva) { cambiarForma(this.lleva, lleva.geometria); this.muneco.hueso(lleva.hueso).add(this.lleva); }
   this.marca.grupo.position.y = 1.95 * x.talla;
  }
 
  /** La figura pasa a ser la de otro, sin nada de lo que hacía el anterior. */
- estrenar(numero: number): void {
-  if (numero !== this.numero) this.vestirDe(this.figura = figuraDe(numero));
+ estrenar(numero: number, rol?: Rol): void {
+  const otro = rol !== this.rol;
+  this.rol = rol;
+  if (numero !== this.numero || otro) this.vestirDe(this.figura = figuraDe(numero));
   this.numero = numero;
-  this.animador = new Animador(ANDARES[this.figura.andar]);
+  this.animador = new Animador(this.andar);
   this.antes = undefined;
   this.desde = 0;
   this.callado = false;
@@ -104,7 +127,7 @@ export class Peaton {
   const porra = a.porra ?? 0, golpe = a.golpe ?? 0, telefono = a.telefono ?? 0;
   // El paso va a la medida del cuerpo: el mismo trecho son más pasos para quien es más bajo.
   const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]) / this.muneco.fondo, vy: a.vy, estado: a.estado, t: a.t }, dt);
-  const sube = a.sube && posturaSubida(a.sube), hace = sube ? poseSubida(pose, sube) : a.trepa !== undefined ? poseTrepar(pose, a.trepa) : a.porra === undefined ? poseTelefono(a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe);
+  const sube = a.sube && posturaSubida(a.sube), hace = sube ? poseSubida(pose, sube) : a.trepa !== undefined ? poseTrepar(pose, a.trepa) : a.porra === undefined ? poseTelefono(a.asoma ? poseAsomado(pose, a.asoma.t, a.asoma.chilla) : a.foto !== undefined ? poseFoto(pose, a.foto, AJUSTES.turista.dura) : a.frota !== undefined ? poseFrota(pose, a.frota) : a.gesto ? poseGesto(pose, a.gesto.cual, a.gesto.t) : a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe);
   const caido = a.animo === 'caido' || !!a.tirado;
   if (caido) this.caida.poner(this.muneco, a, pose, dt, con);
   else {
@@ -117,6 +140,11 @@ export class Peaton {
   girarPorra(this.porra, golpe);
   this.porra.visible = a.porra !== undefined && !sube;
   this.movil.visible = telefono > 0.3;
+  this.cepillo.visible = a.frota !== undefined;
+  // La cámara, colgada del cuello o en la cara.
+  const { flash, destello, dura } = AJUSTES.turista, foto = a.foto ?? -1, alta = foto > 0.25 && foto < dura - 0.25;
+  this.camaraFotos.position.set(alta ? 0.15 : 0.16, alta ? 0.185 : -0.22, 0);
+  this.destello.poner(foto >= flash && foto < flash + destello, camara);
   const ahora = a.porra !== undefined ? 'secreta' : a.animo;
   if (ahora !== this.antes) this.callado = this.antes === 'va' || this.antes === 'mira' || this.antes === 'opina';
   this.desde = ahora === this.antes ? this.desde + dt : 0;
@@ -141,6 +169,7 @@ export class Peaton {
  /** Las formas y el material son de todos (Figuras): solo suelta sus huesos y, si lo tuvo, su material de desvanecerse. */
  dispose(): void {
   this.marca.dispose();
+  this.destello.dispose();
   this.muneco.dispose();
   this.fundido?.dispose();
  }

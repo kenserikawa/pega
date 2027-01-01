@@ -18,7 +18,7 @@ const AZUL = '#1a3fd6';
 /** Una comisaría o un hospital. */
 export type EnSuSitio = { p: Punto; tipo: TipoSede };
 /** `mira`: hacia dónde mira la cámara. `cuerpo`: hacia dónde va el muñeco. `policias`: solo los que te persiguen. */
-export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[]; aMedias: AMedias[];
+export type EnMapa = { p: Punto; mira: number; cuerpo: number; bicis: { p: Punto; clase: Clase }[]; policias: Punto[]; sedes: EnSuSitio[]; aMedias: AMedias[]; /** Tus piezas famosas. */ famosas?: { p: Punto }[];
  /** Los demás jugadores de los que ya se sabe por dónde van. */
  jugadores: OtroJugador[];
  /** Bajo tierra: lo que se pisa, en vez del barrio. */
@@ -221,6 +221,17 @@ function chapaMonumento(g: CanvasRenderingContext2D, q: Punto, fuente: boolean, 
  g.restore();
 }
 
+/** Una estrella: una pieza tuya que fotografían los turistas. Cabe en RADIO_BICI. */
+export const DIBUJO_FAMOSA = 'M0 -7.4L2.1 -2.6L7.2 -2.2L3.3 1.2L4.5 6.3L0 3.5L-4.5 6.3L-3.3 1.2L-7.2 -2.2L-2.1 -2.6Z';
+function chapaFamosa(g: CanvasRenderingContext2D, q: Punto, radio: number, u: number) {
+ punto(g, q, radio, BLANCO, NEGRO, u);
+ const e = (radio * u) / RADIO_BICI;
+ g.save();
+ g.translate(q[0], q[1]); g.scale(e, e);
+ g.fillStyle = TINTA; g.fill(new Path2D(DIBUJO_FAMOSA));
+ g.restore();
+}
+
 /** Una escalera de mano: los dos largueros y tres peldaños. Cabe en RADIO_BICI. */
 export const DIBUJO_ESCALERA = 'M-3.5 -8V8M3.5 -8V8M-3.5 -4.5H3.5M-3.5 0H3.5M-3.5 4.5H3.5';
 /** Una escalera de incendios: sin chapa, solo el dibujo en azul grisáceo sobre un filo blanco, para que no compita con lo demás. */
@@ -329,6 +340,7 @@ export class Minimapa {
   if (!x.planta) for (const s of chapasCerca(x.p, x.sedes)) chapaSede(g, en(s.p), s.tipo, 9.5, u);
   for (const b of x.planta ? [] : x.bicis) { const q = en(b.p); if (Math.hypot(q[0], q[1]) < R) chapaBici(g, q, b.clase, 9.5, u); }
 
+  for (const f of x.planta ? [] : chapasCerca(x.p, x.famosas ?? [])) chapaFamosa(g, en(f.p), 9, u);
   for (const m of x.planta ? [] : aMediasEnMinimapa(x.p, x.aMedias)) chapaAMedias(g, m.borde ? alBorde(en(m.p), R - 10 * u) : en(m.p), m, 9.5, u, t);
 
   const n = alBorde(en([x.p[0], x.p[1] - 1e4]), R - 9 * u);
@@ -461,6 +473,7 @@ export class MapaGrande {
   for (const p of this.plano.metros) chapaMetro(g, en(p), 14, u);
   for (const s of x.sedes) chapaSede(g, en(s.p), s.tipo, 16, u);
   for (const b of x.bicis) chapaBici(g, en(b.p), b.clase, 16, u);
+  for (const f of x.famosas ?? []) chapaFamosa(g, en(f.p), 14, u);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.font = `800 ${12 * u}px system-ui,sans-serif`;
   for (const m of x.aMedias) {
    const q = en(m.p), y = q[1] + 26 * u, texto = textoAMedias(m);

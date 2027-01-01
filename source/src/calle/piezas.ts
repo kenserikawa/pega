@@ -11,36 +11,25 @@ import { subirTrozos, type Tarjeta, type Trozo } from './atlas.ts';
 import { dosTonos, LUZ_PINTADA } from './estilo.ts';
 import { esAlta, medidas, type Pieza, type Trazo } from './graffiti.ts';
 import { enMundo, type Medidas, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
+import { continua, lienzoDe, pintarTrazo, PX, pxDe } from './pintarTrazo.ts';
 import { rociar, type Spray } from './spray.ts';
 import { LLANO, type Terreno } from './terreno.ts';
 import { CAPA_TRAZOS } from './trazos.ts';
 
+export { continua, lienzoDe, pintarTrazo, PX, pxDe };
+
 const VISTA = 150;
 const SOLTAR = 190;         // más lejos se suelta el lienzo (con margen, para no soltar y preparar en el borde)
 export const DETRAS = 0.005;      // por detrás de los pósters
-export const PX = 0.512;          // píxeles por milímetro: 2 m son 1024; como mucho (ver pxDe)
 const PREPARAR_MS = 4;      // de cada fotograma, lo que se dedica a pintar piezas guardadas
 const PREPARAR_COSTE = 1500; // y lo que se le manda a la tarjeta gráfica, que lo pinta después y no sale en el reloj (ver `coste`)
 const ENTERAS = 12, PEQUENAS = 24, PEQUENA = 1 / 4; // cuántas van enteras, cuántas en pequeño y a qué escala de lado
 const REPARTIR = 5;         // metros que hay que andar para volver a repartirlas
 const YA_ENTERA = 0.5, YA_PEQUENA = 0.8; // las que ya tienen hoja cuentan como más cercanas: así ir y venir unos pasos no las rehace
 const MISMA_PARED = 0.001;  // m: dos piezas a la misma distancia, una encima de otra
-const MOTA = 0.8;           // lo opaco de las salpicaduras
 
 /** Lo que le cuesta un trazo a la tarjeta, en puntos de línea repasados (unos 3 µs cada uno en una Intel); una mota es como un cuarto. */
 const coste = (s: Spray) => (s.linea.length / 2) * s.pasadas.length + (s.motas.length + (s.salpicado?.motas.length ?? 0)) / 4;
-
-/** Los píxeles por milímetro de una zona: PX, salvo que así pasara del tope de píxeles de una hoja. Se comparan áreas: las que caben dan PX exacto. */
-export const pxDe = ({ ancho, alto }: Medidas): number => {
- const mm2 = ancho * alto * 1e6;
- return mm2 * PX * PX <= AJUSTES.extintor.pixeles ? PX : Math.sqrt(AJUSTES.extintor.pixeles / mm2);
-};
-
-/** El lienzo de una zona, en píxeles. Con el tope, hacia abajo: redondeando, los dos lados a la vez se podrían pasar. */
-export const lienzoDe = (m: Medidas, escala: number) => {
- const px = pxDe(m), entero = px < PX ? Math.floor : Math.round;
- return { width: entero(m.ancho * 1000 * px * escala), height: entero(m.alto * 1000 * px * escala) };
-};
 
 /** Dónde cae en la zona un punto de su pared: mm desde el centro (x a la derecha mirando de frente); null si queda fuera. */
 export function aZona(sitio: Sitio, p: THREE.Vector3): [number, number] | null {
@@ -63,12 +52,6 @@ export function deZona(sitio: Sitio, x: number, y: number): THREE.Vector3 {
  const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION);
  return new THREE.Vector3(centro[0] + (normal[1] * x) / 1000, centro[1] + y / 1000, centro[2] - (normal[0] * x) / 1000);
 }
-
-/** ¿Es `t` un chorro cortado que sigue al anterior? Mismo color y empieza donde aquel acabó (el que se está pintando, aún sin redondear). */
-export const continua = (antes: Trazo | null | undefined, t: Trazo): boolean => {
- const g = AJUSTES.extintor.grosor;
- return !!antes && t.grosor === g && antes.grosor === g && antes.color === t.color && Math.abs(antes.puntos.at(-2)! - t.puntos[0]) <= 1 && Math.abs(antes.puntos.at(-1)! - t.puntos[1]) <= 1;
-};
 
 const juntar = (a: Trozo, b: Trozo): Trozo => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 
@@ -103,43 +86,6 @@ export function trozoDe(spray: Spray, lienzo: { width: number; height: number },
  if (x0 > x1) return null;
  const en = (v: number, max: number) => Math.max(0, Math.min(max, v)), { width: w, height: h } = lienzo, k = px * escala;
  return [en(Math.floor(w / 2 + x0 * k) - 2, w), en(Math.floor(h / 2 - y1 * k) - 2, h), en(Math.ceil(w / 2 + x1 * k) + 2, w), en(Math.ceil(h / 2 - y0 * k) + 2, h)];
-}
-
-/** Pinta en `lienzo` un trazo de spray entero de una vez: así el borde flojo no se acumula y se ve igual al pintarlo que al recargar. `escala`: la del lienzo; `porMm`: el pxDe de su zona. */
-export function pintarTrazo(c: CanvasRenderingContext2D, t: Trazo, lienzo: { width: number; height: number }, spray = rociar(t), escala = 1, porMm = PX): void {
- const k = porMm * escala, px = (x: number) => lienzo.width / 2 + x * k, py = (y: number) => lienzo.height / 2 - y * k;
- const { linea, pasadas, motas, chorretones, salpicado } = spray, punto = linea.length === 2;
- c.fillStyle = c.strokeStyle = t.color;
- c.lineCap = c.lineJoin = 'round';
- c.beginPath();
- if (!punto) c.moveTo(px(linea[0]), py(linea[1]));
- for (let i = 2; i < linea.length; i += 2) c.lineTo(px(linea[i]), py(linea[i + 1]));
- for (const { ancho, alfa } of pasadas) {
-  c.globalAlpha = alfa;
-  if (punto) { c.beginPath(); c.arc(px(linea[0]), py(linea[1]), (ancho * k) / 2, 0, Math.PI * 2); c.fill(); continue; }
-  c.lineWidth = ancho * k;
-  c.stroke();
- }
- const salpicar = (manchas: Spray['motas'], alfa: number) => {
-  c.globalAlpha = alfa;
-  c.beginPath();
-  for (const [x, y, r] of manchas) {
-   const X = px(x), Y = py(y), R = r * k;
-   if (R < 1.4) { c.rect(X - R * 0.9, Y - R * 0.9, R * 1.8, R * 1.8); continue; } // tan pequeñas no se distinguen y cuestan mucho menos
-   c.moveTo(X + R, Y); c.arc(X, Y, R, 0, Math.PI * 2);
-  }
-  c.fill();
- };
- salpicar(motas, MOTA);
- if (salpicado) salpicar(salpicado.motas, salpicado.alfa);
- c.globalAlpha = 1;
- for (const [x, y, largo, ancho] of chorretones) {
-  const r = (ancho * k) / 2, X = px(x), Y = py(y), fin = py(y - largo);
-  c.beginPath();
-  c.moveTo(X - r * 0.7, Y); c.lineTo(X + r * 0.7, Y); c.lineTo(X + r * 0.6, fin); c.lineTo(X - r * 0.6, fin);
-  c.moveTo(X + r, fin); c.arc(X, fin, r, 0, Math.PI * 2); // la gota
-  c.fill();
- }
 }
 
 /** El que no cupo en el último fotograma, ya calculado. */

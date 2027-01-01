@@ -701,7 +701,7 @@ test('Las escaleras y los aleros de los ajustes están en el barrio', () => {
   assert.ok(t, `${id}, tramo ${indice}`);
   return { e, t };
  };
- assert.equal(V.escaleras.length, 8);
+ assert.equal(V.escaleras.length, 18);
  for (const x of V.escaleras) {
   const { t } = fachada(x.edificio, x.tramo);
   assert.ok(x.s >= V.anchoEscalera[x.tipo] / 2 && x.s <= t.largo - V.anchoEscalera[x.tipo] / 2, `${x.edificio}: ${x.s} de ${t.largo}`);
@@ -817,8 +817,8 @@ const BARRIO = crearMundo(REAL, VALLAS, RECINTOS, MUROS);
 const ELEGIDOS = REAL.edificios.filter(e => [...AJUSTES.vertical.escaleras, ...AJUSTES.vertical.aleros].some(x => x.edificio === e.id)).flatMap(e => tramos(e, BARRIO.terreno));
 ponerEscaleras(BARRIO, ELEGIDOS);
 ponerAleros(BARRIO, ELEGIDOS);
-test('Las ocho del barrio: pie con sitio en la calle, tejado libre arriba y caída mortal', () => {
- assert.equal(BARRIO.escaleras!.length, 8);
+test('Las dieciocho del barrio: pie con sitio en la calle, tejado libre arriba y caída mortal', () => {
+ assert.equal(BARRIO.escaleras!.length, 18);
  for (const e of BARRIO.escaleras!) {
   assert.ok(libre(BARRIO, e.pie) && conSalida(BARRIO, e.pie), e.tramo.edificio);
   for (const sube of [true, false]) {
@@ -1366,7 +1366,7 @@ test('Policía: el vigilante de un recinto no sube, y bajo tierra no hay escaler
 });
 test('Policía: en la calle, con las escaleras puestas y sabiendo las alturas, corre exactamente igual', () => {
  const r = azar(11), con = { ...BARRIO }, sin: Mundo = { ...BARRIO, escaleras: undefined, aleros: undefined };
- assert.equal(con.escaleras!.length, 8);
+ assert.equal(con.escaleras!.length, 18);
  for (const e of con.escaleras!) for (let vez = 0; vez < 3; vez++) {
   const cerca2 = () => { for (;;) { const q: Punto = [e.pie[0] + 30 * (r() - 0.5), e.pie[1] + 30 * (r() - 0.5)]; if (libre(sin, q)) return q; } };
   const de = cerca2(), el = cerca2(), meta = cerca2(), x = new Persecucion(sin, de), y = new Persecucion(con, de, POLI, true, alturaSuelo(con, de));
@@ -1399,7 +1399,7 @@ test('Policía: aunque te pierdan de vista en la escalera suben, y arriba adivin
  assert.equal(r, 'atrapado');
  assert.equal(vueltas, 0, 'sin subir y bajar una y otra vez');
 });
-test('Policía: en las ocho escaleras de verdad, a quien sube y echa a correr por los tejados lo siguen hasta arriba, sin salirse, y luego bajan todos', () => {
+test('Policía: en las dieciocho escaleras de verdad, a quien sube y echa a correr por los tejados lo siguen hasta arriba, sin salirse, y luego bajan todos', () => {
  const r = azar(3), alto = (p: Punto) => alturaPiso(BARRIO, p, Infinity);
  let cogidos = 0;
  for (const e of BARRIO.escaleras!) {
@@ -2086,7 +2086,7 @@ function vistaColgado(w: Mundo, x: Colgado, aspecto: number, gira = 0, mira?: nu
  c.position.set(...posicion); c.rotation.set(cabeceo, rumbo + Math.PI, 0, 'YXZ'); c.updateMatrixWorld();
  return { posicion, distancia, cabeceo, e, pies, en: (q: [number, number, number]) => new THREE.Vector3(...q).project(c) };
 }
-test('Colgado en las ocho fachadas con escalera, la cámara no atraviesa nada y se ve el suelo de debajo y al que cuelga', () => {
+test('Colgado en las dieciocho fachadas con escalera, la cámara no atraviesa nada y se ve el suelo de debajo y al que cuelga', () => {
  let n = 0, justas = 0;
  for (let x of COLGADOS) for (;;) {
   for (const aspecto of [0.5, 1.6]) {

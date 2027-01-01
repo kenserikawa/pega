@@ -20,7 +20,7 @@ import { zonaReal } from './zonaReal.ts';
 const V = AJUSTES.vertical, { fondo, ancho, libre: LIBRE, canto } = V.rellano, REAL = zonaReal(), BARRIO = crearMundo(REAL, VALLAS, RECINTOS, MUROS);
 const EDIFICIO = new Map(REAL.edificios.map(e => [e.id, e]));
 ponerEscaleras(BARRIO, V.escaleras.flatMap(x => tramos(EDIFICIO.get(x.edificio)!, BARRIO.terreno)));
-const OCHO = BARRIO.escaleras!, ZIGZAG = OCHO.filter(e => e.tipo === 'zigzag'), GATO = OCHO.filter(e => e.tipo === 'vertical');
+const TODAS = BARRIO.escaleras!, ZIGZAG = TODAS.filter(e => e.tipo === 'zigzag'), GATO = TODAS.filter(e => e.tipo === 'vertical');
 /** Dónde queda un punto respecto a la escalera: a lo largo de la pared desde su centro, y hacia fuera. */
 function respecto(e: Escalera, [x, z]: Punto): { x: number; fuera: number } {
  const { a, b, largo, normal: n } = e.tramo, dx = x - a[0], dz = z - a[1];
@@ -36,7 +36,7 @@ const giro = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math
 
 test('Reparto por defecto: hasta tres plantas, vertical; más altos, en zigzag', () => {
  for (const x of V.escaleras) assert.equal(x.tipo, EDIFICIO.get(x.edificio)!.plantas <= 3 ? 'vertical' : 'zigzag', x.edificio);
- assert.deepEqual(OCHO.map(e => e.tipo), V.escaleras.map(x => x.tipo));
+ assert.deepEqual(TODAS.map(e => e.tipo), V.escaleras.map(x => x.tipo));
  assert.ok(ZIGZAG.length && GATO.length);
 });
 test('Rellanos: uno por planta contando desde el tejado, y el de abajo deja pasar por la acera', () => {
@@ -51,7 +51,7 @@ test('Rellanos: uno por planta contando desde el tejado, y el de abajo deja pasa
  }
 });
 test('Subida: del pie al tejado y vuelta, sin saltos, en lo que tardaba', () => {
- for (const e of OCHO) for (const sube of [true, false]) {
+ for (const e of TODAS) for (const sube of [true, false]) {
   const pasos = recorrer(e, sube), fin = pasos.at(-1)!;
   assert.ok(Math.abs(pasos.length * DT - (e.yArriba - e.yPie) / V.sube) <= 1.01 * DT, `${pasos.length * DT} s`);
   assert.deepEqual([fin.p, fin.y], sube ? [e.arriba, e.yArriba] : [e.pie, e.yPie]);
@@ -103,21 +103,21 @@ test('Media vuelta a medio camino: se queda en el sitio, en los dos tipos', () =
  }
 });
 test('En todo el recorrido se sabe que está en su escalera', () => {
- for (const e of OCHO) for (const q of recorrer(e, true)) if (q.y > e.yPie + V.apoyo && q.y < e.yArriba - 1e-6) assert.equal(enEscalera(BARRIO, q.p, q.y), e);
+ for (const e of TODAS) for (const q of recorrer(e, true)) if (q.y > e.yPie + V.apoyo && q.y < e.yArriba - 1e-6) assert.equal(enEscalera(BARRIO, q.p, q.y), e);
 });
 
 // ---------- la franja de fachada ----------
 
 const solapa = (t: Tramo, s: number, mide: number) => franjasDe(BARRIO, t).some(([a, b]) => s + mide / 2 > a + 1e-6 && s - mide / 2 < b - 1e-6);
 test('La franja cubre el rellano entero con margen, y cabe en la fachada', () => {
- for (const e of OCHO) {
+ for (const e of TODAS) {
   const [[a, b]] = franjasDe(BARRIO, e.tramo);
   assert.ok(a >= 0 && b <= e.tramo.largo);
   if (e.tipo === 'zigzag') assert.ok(b - a >= ancho + 0.4);
  }
 });
-test('En las ocho hay dónde colgarse y pintar a los dos lados, y nada pisa la franja', () => {
- for (const e of OCHO) {
+test('En las dieciocho hay dónde colgarse y pintar a los dos lados, y nada pisa la franja', () => {
+ for (const e of TODAS) {
   const t = e.tramo, fuera = Math.atan2(t.normal[0], t.normal[1]), lados = [0, 0];
   for (let s = 0.25; s < t.largo; s += 0.5) {
    const a = anclajeAMano(BARRIO, enTramo(t, s, -0.6), e.yArriba, fuera);
@@ -142,7 +142,7 @@ test('En las ocho hay dónde colgarse y pintar a los dos lados, y nada pisa la f
  }
 });
 test('Pósters: tocando en la franja, se corren al lado', () => {
- for (const e of OCHO) for (const x of [-1, -0.3, 0, 0.3, 1]) for (const tam of [undefined, 'p', 'g'] as const) {
+ for (const e of TODAS) for (const x of [-1, -0.3, 0, 0.3, 1]) for (const tam of [undefined, 'p', 'g'] as const) {
   const t = e.tramo, r = sitioTocado(BARRIO, enTramo(t, e.s + x, 2), enMundo(t, e.s + x, 1.5, 0).centro, t.normal, tam);
   assert.ok(r && typeof r !== 'string', `${r}`);
   assert.ok(r.tramo.indice === t.indice && !solapa(t, r.s, tam === 'g' ? 1.2 : tam ? 0.3 : 0.6), `a ${r.s - e.s}`);
@@ -164,10 +164,10 @@ function puestos(e: Escalera): { x: number; fuera: number; alto: number }[][] {
  return r;
 }
 test('El dibujo: instanciado, un dibujo más por tipo como mucho, y menos de 1.200 triángulos', () => {
- const d = new Escaleras(OCHO);
+ const d = new Escaleras(TODAS);
  assert.ok(d.mallas.length <= 3, `${d.mallas.length} dibujos`);
  assert.ok(d.mallas.every(m => m.isInstancedMesh && caras(m) > 0));
- for (const e of OCHO) assert.ok(puestos(e).length < 1200, `${puestos(e).length} triángulos`);
+ for (const e of TODAS) assert.ok(puestos(e).length < 1200, `${puestos(e).length} triángulos`);
  d.dispose();
 });
 test('El dibujo: suelo de 1 × 2,5 m en cada rellano, menos el hueco por el que se sube', () => {
@@ -193,7 +193,7 @@ test('El dibujo: el cuerpo no atraviesa el suelo de ningún rellano', () => {
  }
 });
 test('El dibujo: por debajo de 2,2 m sobre la acera solo está el tramo que llega a ella', () => {
- for (const e of OCHO) for (const v of puestos(e).flat()) {
+ for (const e of TODAS) for (const v of puestos(e).flat()) {
   if (e.tipo === 'vertical' || (Math.abs(v.x) < EN_ESCALERA.lado + 0.01 && v.fuera < fondo / 2 + 0.02)) continue; // los peldaños de abajo y su pasamanos
   const libre = e.yPie + v.alto - alturaSuelo(BARRIO, enTramo(e.tramo, e.s + v.x, Math.max(0.05, v.fuera)));
   assert.ok(libre >= LIBRE - 1e-3, `${e.tramo.edificio}: a ${libre} m de la acera, en ${v.x}, ${v.fuera}`);
