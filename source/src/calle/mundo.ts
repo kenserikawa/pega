@@ -65,7 +65,8 @@ const enPlanta = (c: Celda, k: number, p: Punto) => {
  return p[0] >= b[i] - 1e-6 && p[1] >= b[i + 1] - 1e-6 && p[0] <= b[i + 2] + 1e-6 && p[1] <= b[i + 3] + 1e-6 && dentro(p, c.edificios[k].planta);
 };
 
-const tejado = (m: Mundo, e: Edificio) => m.terreno.base(e) + e.altura;
+/** A qué altura está el tejado de `e`. */
+export const tejado = (m: Mundo, e: Edificio) => m.terreno.base(e) + e.altura;
 /** La altura de los pies con la que se miran tejados y paredes: sin `y`, o bajo tierra, ninguno queda por debajo. */
 const piesA = (m: Mundo, y?: number) => (y === undefined || m.techo ? -Infinity : y);
 /** ¿Van los pies por encima de rejas, postes y obstáculos de la calle? (Primero la cota sin bordillo, que cuesta mucho menos.) */

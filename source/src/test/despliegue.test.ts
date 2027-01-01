@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
 const RAIZ = new URL('../../../', import.meta.url);
-const PUBLICADOS = ['index.html', 'metrics', 'moderacion', 'privacy', 'service', 'assets', 'third-party'];
+const PUBLICADOS = ['index.html', 'metrics', 'moderacion', 'panel', 'privacy', 'service', 'assets', 'third-party'];
 
 test('dirploy solo publica la web: todo lo demás de la raíz está en exclude', () => {
  const { exclude } = JSON.parse(readFileSync(new URL('dirploy.config.json', RAIZ), 'utf8')) as { exclude: string[] };

@@ -31,6 +31,15 @@ test('perfil: cuánta gente hay en cada una; lo que no se entienda se salta', as
  assert.deepEqual(await base([{ crew: 'zero', gente: 3 }, { crew: 'nada', gente: 9 }, { crew: 'asco', gente: 'x' }]).p.crews(), { zero: 3 });
 });
 
+test('perfil: si ha hecho el tutorial viene en la misma lectura; si no se sabe, no se le pide', async () => {
+ const con = async (x: object) => { const { p, pedidas } = base([{ apodo: 'ana', ...x }]), r = await p.leer('id1'); assert.equal(pedidas.length, 1); assert.match(pedidas[0].ruta, /select=[^&]*\btutorial\b/); return r!.tutorial; };
+ assert.deepEqual([await con({ tutorial: true }), await con({ tutorial: false }), await con({})], [true, false, true]);
+});
+test('perfil: apuntar que lo ha hecho es una sola llamada', async () => {
+ const { p, pedidas } = base();
+ assert.equal(await p.tutorialHecho('id1'), true);
+ assert.deepEqual(pedidas, [{ method: 'PATCH', ruta: 'perfiles?id=eq.id1', cuerpo: { tutorial: true } }]);
+});
 test('perfil: las detenciones y el calabozo vienen en la misma lectura', async () => {
  const { pedidas, p } = base([{ apodo: 'ana', detenciones_dia: '2026-12-31', detenciones: 3, castigado_hasta: '2026-12-31T23:00:00+00:00' }]);
  assert.deepEqual((await p.leer('id1'))!.calabozo, { dia: '2026-12-31', detenciones: 3, hasta: Date.parse('2027-01-01T00:00:00+01:00') });

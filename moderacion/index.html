@@ -1,64 +1,11 @@
 <!doctype html>
 <html lang="es">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' https://paint-and-run.paint-and-run-servidor.workers.dev https://fcmefcaiiseyymcvdkqa.supabase.co; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width">
+<meta http-equiv="refresh" content="0; url=../panel/#gente">
 <title>Moderación · Paint & Run</title>
 <link rel="icon" href="data:,">
-<style>
-:root { color-scheme: light; --fondo: #f5f5f4; --caja: #fff; --texto: #191919; --suave: #666; --raya: #e4e4e2; --azul: #1b66bd; --aviso: #fbb315; --grave: #c22a2b; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --fondo: #101010; --caja: #191919; --texto: #efefef; --suave: #9c9c9c; --raya: #303030; --azul: #6cb0f5; --grave: #ff7a7b; } }
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-body { margin: 0; background: var(--fondo); color: var(--texto); font: 15px/1.45 system-ui, sans-serif; }
-main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
-header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
-h1 { font-size: 24px; margin: 0; } h2 { font-size: 17px; margin: 32px 0 10px; }
-p { margin: 6px 0; } .suave { color: var(--suave); font-size: 13px; }
-button, input, select { font: inherit; color: inherit; background: var(--caja); border: 1px solid var(--raya); border-radius: 8px; padding: 6px 12px; }
-button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; } button.grave { color: var(--grave); }
-:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
-#buscar { width: 100%; max-width: 340px; margin: 14px 0; }
-.caja { background: var(--caja); border: 1px solid var(--raya); border-radius: 12px; }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 10px 12px; vertical-align: top; } th { color: var(--suave); font-size: 13px; font-weight: 400; }
-tbody tr { border-top: 1px solid var(--raya); }
-.acciones { display: flex; flex-wrap: wrap; gap: 6px; } td .acciones { justify-content: flex-end; } .acciones button { font-size: 13px; padding: 4px 10px; }
-.huye { color: var(--grave); font-weight: 600; }
-.pintadas { list-style: none; margin: 0; padding: 0; } .pintadas li { display: flex; gap: 14px; align-items: center; padding: 12px; } .pintadas li + li { border-top: 1px solid var(--raya); }
-.pintadas .que { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.nota.acciones { align-items: center; justify-content: space-between; }
-.muestra { flex: none; width: 72px; height: 72px; border-radius: 8px; border: 1px solid var(--raya); display: grid; place-items: center; text-align: center; font-size: 11px; line-height: 1.2; color: var(--suave); object-fit: contain; background: #fff; }
-.muestra.sin { background: none; }
-.nota { background: var(--caja); border: 1px solid var(--raya); border-left: 4px solid var(--aviso); border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
-dialog { color: var(--texto); background: var(--caja); border: 1px solid var(--raya); border-radius: 12px; padding: 20px; width: min(420px, calc(100vw - 32px)); } dialog::backdrop { background: #0008; }
-dialog h2 { margin: 0 0 8px; } dialog label { display: block; margin: 12px 0; } dialog label > * { display: block; width: 100%; margin-top: 4px; } dialog .acciones { justify-content: flex-end; margin-top: 18px; } dialog .acciones button { font-size: 15px; }
-@media (max-width: 760px) {
- main { padding: 20px 14px 48px; }
- thead { display: none; } table, tbody, tr, td { display: block; } tbody tr { padding: 10px 14px; } tbody tr:first-child { border-top: 0; }
- td { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; text-align: right; } td::before { content: attr(data-que); color: var(--suave); text-align: left; }
- td:first-child { font-size: 17px; } td:last-child { padding-top: 10px; } td:last-child::before { content: none; } td .acciones { justify-content: flex-start; } .acciones button { min-height: 40px; }
- .pintadas li { flex-wrap: wrap; }
-}
-</style>
-<main>
- <header><h1>Moderación</h1><span class="acciones"><button id="otra" hidden>Actualizar</button> <button id="cuenta" hidden></button></span></header>
- <p id="estado" class="suave" role="status">Cargando…</p>
- <div id="panel" hidden>
-  <input id="buscar" type="search" placeholder="Buscar por apodo" aria-label="Buscar por apodo" maxlength="16" autocomplete="off" spellcheck="false">
-  <div id="lista"></div>
-  <div id="perfiles"></div>
-  <section id="suyas" tabindex="-1"></section>
- </div>
-</main>
-<dialog id="seguro" aria-labelledby="seguro-que"><form method="dialog">
- <h2 id="seguro-que"></h2>
- <p id="seguro-nota" class="suave"></p>
- <label id="seguro-plazo">Durante <select id="horas"><option value="1">1 hora</option><option value="24">24 horas</option><option value="168">7 días</option></select></label>
- <label>Motivo (opcional, queda apuntado 90 días)<input id="motivo" maxlength="200" autocomplete="off"></label>
- <div class="acciones"><button value="">Cancelar</button><button id="seguro-si" class="grave" value="si"></button></div>
-</form></dialog>
-<script type="module" src="moderacion.js"></script>
+<p>La moderación está ahora en <a href="../panel/#gente">el panel</a>.</p>
 </html>

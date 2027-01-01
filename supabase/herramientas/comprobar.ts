@@ -104,6 +104,12 @@ assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: {
 assert.deepEqual(await cuentas.entrar(a.token), { si: true, autor: 'u:' + a.id, apodo, aspecto: '', crew: 'zero' });
 paso('con apodo y crew, el servidor deja entrar');
 
+const tutorial = async () => (await base(a, 'perfiles?select=tutorial')).datos;
+assert.deepEqual(await tutorial(), [{ tutorial: false }], 'una cuenta nueva empieza sin él');
+assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { tutorial: true } })).estado, 200);
+assert.deepEqual(await tutorial(), [{ tutorial: true }]);
+paso('el tutorial se apunta en la cuenta propia');
+
 assert.equal((await base(a, 'rpc/racha_perdida', { method: 'POST', body: { detenido: true } })).estado, 204);
 const fin = Date.parse((await calabozo())[0].castigado_hasta!);
 assert.equal(new Intl.DateTimeFormat('es', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(fin), '00:00');

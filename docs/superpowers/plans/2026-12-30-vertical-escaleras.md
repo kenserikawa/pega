@@ -2,7 +2,7 @@ Aprobadas por Ken el 30-12: las 8 y los aleros A, B y C; borde, 2 m.
 
 # Escaleras y aleros: las elegidas (aprobadas por Ken el 30-12)
 
-Ocho escaleras, tres aleros y tres escaleras de reserva (una, con su alero). Las ocho y los aleros A, B y C están en `ajustes.ts` (`vertical.escaleras` y `vertical.aleros`); las reservas y el alero D, solo en la herramienta. El mapa, con cada isla en color: [2026-12-30-vertical-escaleras.svg](2026-12-30-vertical-escaleras.svg) (se abre en el navegador).
+Dieciocho escaleras, tres aleros y tres escaleras de reserva (una, con su alero). Las dieciocho y los aleros A, B y C están en `ajustes.ts` (`vertical.escaleras` y `vertical.aleros`); las reservas y el alero D, solo en la herramienta. El mapa, con cada isla en color: [2026-12-30-vertical-escaleras.svg](2026-12-30-vertical-escaleras.svg) (se abre en el navegador).
 
 ## Las caídas
 
@@ -36,6 +36,16 @@ La escalera amarilla de las capturas es una marca para ver el sitio, no el dibuj
 | 6 | Calle de Santa Cruz de Marcenado, a 44 m de Calle de Baltasar Gracián · 740 m del inicio | `9758501VK3795H_part6` | 0 | 25,0 | 12,8 | 14,6 | 1 (1) | 2.653 / 2.653 | 14,6–14,6 | 113 (4) | **no** | 0 |
 | 7 | Calle de la Puebla, a 25 m de Calle del Barco · 407 m del inicio | `0451716VK4705A_part4` | 1 | 7,0 | 12,8 | 13,4 | 9 (7) | 352 / 576 | 10,2–14,8 | 139 (3) | sí, cayendo 9,5 (cojea) | 0 |
 | 8 | Calle de San Bernardo, a 27 m de Calle de Santa Cruz de Marcenado · 619 m del inicio | `0157402VK4705G_part3` | 2 | 5,0 | 16,0 | 16,8 | 5 (4) | 141 / 141 | 9,0–16,8 | 43 (4) | sí, cayendo 8,6 (cojea) | 0 |
+| 9 | Calle de Ruiz, a 14 m de Calle del Divino Pastor · 567 m del inicio | `0456201VK4705E_part2` | 1 | 8,5 | 16,0 | 16,7 | 2 (2) | 169 / 169 | 16,7–16,8 | 55 (4) | **no** | 0 |
+| 10 | Calle del Conde Duque, a 18 m de Calle del Limón · 558 m del inicio | `9856901VK3795F_part1` | 1 | 13,0 | 12,8 | 13,2 | 1 (1) | 361 / 361 | 13,1–13,1 | 65 (3) | **no** | 0 |
+| 11 | Calle de Quiñones, a 6 m de Plaza de las Comendadoras · 475 m del inicio | `9956501VK3795F_part2` | 3 | 3,5 | 9,6 | 11,9 | 4 (1) | 646 / 1.351 | 8,7–11,9 | 319 (3) | sí, cayendo 6,3 (cojea) | 0 |
+| 12 | Calle del Maestro Guerrero, a 33 m de Calle de los Reyes · 271 m del inicio | `9852301VK3795D_part69` | 25 | 4,5 | 16,0 | 19,4 | 3 (1) | 380 / 380 | 19,4–19,4 | 13 (5) | **no** | 0 |
+| 13 | Calle de Manuela Malasaña, a 9 m de Calle de Monteleón · 655 m del inicio | `0257905VK4705G_part5` | 3 | 8,5 | 12,8 | 12,8 | 2 (2) | 147 / 147 | 12,7–12,9 | 59 (4) | **no** | 0 |
+| 14 | Calle de Noviciado, a 31 m de Calle del Acuerdo · 270 m del inicio | `0053302VK4705C_part3` | 5 | 4,5 | 9,6 | 10,0 | 12 (6) | 120 / 5.850 | 1,2–10,0 | 340 (3) | sí, cayendo 3,1 (cojea) | 0 |
+| 15 | Calle de San Bernardo, a 21 m de Calle del Pez · 106 m del inicio | `0052404VK4705C_part8` | 17 | 13,5 | 12,8 | 13,3 | 1 (1) | 1.436 / 1.436 | 13,3–13,3 | 178 (4) | **no** | 0 |
+| 16 | Calle de Santa Lucía, a 18 m de Calle del Tesoro · 292 m del inicio | `0254807VK4705C_part3` | 1 | 9,0 | 12,8 | 13,4 | 4 (3) | 104 / 104 | 12,5–14,2 | 43 (3) | **no** | 0 |
+| 17 | Calle de la Madera, a 50 m de Calle de El Escorial · 291 m del inicio | `0352905VK4705C_part8` | 1 | 10,0 | 12,8 | 13,4 | 5 (5) | 198 / 198 | 13,5–15,2 | 72 (4) | **no** | 0 |
+| 18 | Calle de Colón, a 13 m de Calle de Valverde · 503 m del inicio | `0652216VK4705D_part9` | 1 | 8,0 | 9,6 | 10,0 | 5 (1) | 268 / 806 | 3,5–9,9 | 38 (2) | sí, cayendo 3,7 (cojea) | 0 |
 <!-- /escaleras -->
 
 - **Altura:** la del edificio. **Caída a la calle:** desde el borde del tejado, junto a la escalera, hasta la acera. **Alturas:** las de los tejados de la isla, sobre el pie de la escalera. Todo en metros.
@@ -96,6 +106,16 @@ Lo hace la herramienta con el código del juego. Distancias desde el pie de la e
 | 6 | sí | sí | 7,7 | 23,5 | 3,0 | 65,9 | 311 | sí | sí | sí |
 | 7 | sí | sí | 6,6 | 7,0 | 6,0 | 5,1 | 238 | sí | sí | sí |
 | 8 | sí | sí | 9,9 | 27,0 | 6,0 | 4,4 | 91 | sí | sí | sí |
+| 9 | sí | sí | 9,7 | 9,5 | 4,4 | 8,0 | 185 | sí | sí | sí |
+| 10 | sí | sí | 3,1 | 11,5 | 2,8 | 59,0 | 293 | sí | sí | sí |
+| 11 | sí | sí | 6,1 | 6,0 | 16,4 | 4,9 | 227 | sí | sí | sí |
+| 12 | sí | sí | 6,0 | 14,0 | 2,2 | 4,0 | 41 | sí | sí | sí |
+| 13 | sí | sí | 9,6 | 9,5 | 6,6 | 2,3 | 137 | sí | sí | sí |
+| 14 | sí | sí | 3,7 | 6,5 | 29,4 | 5,1 | 60 | sí | sí | sí |
+| 15 | sí | sí | 3,3 | 15,0 | 5,0 | 11,6 | 17 | sí | sí | sí |
+| 16 | sí | sí | 6,3 | 6,0 | 6,0 | 2,4 | 180 | sí | sí | sí |
+| 17 | sí | sí | 6,2 | 6,0 | 5,3 | 10,4 | 273 | sí | sí | sí |
+| 18 | sí | sí | 8,5 | 8,5 | 6,5 | 12,1 | 203 | sí | sí | sí |
 | R1 | sí | sí | 8,8 | 9,0 | 6,1 | 8,4 | 204 | sí | sí | sí |
 | R2 | sí | sí | 12,0 | 23,5 | 5,1 | 6,7 | 163 | sí | sí | sí |
 | R3 | sí | sí | 6,3 | 6,0 | 7,4 | 61,0 | 107 | sí | sí | sí |
