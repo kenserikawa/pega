@@ -101,10 +101,12 @@ import { type Puerta, puertaDe, rellenarLatas, SEDES, sortearSede, type TipoSede
 import { Escupitajos } from './escupitajo.ts';
 import { Frases } from './frases.ts';
 import { Nombres } from './nombres.ts';
-import type { Obra, Opinion } from './opiniones.ts';
+import type { Dicho, Obra, Opinion } from './opiniones.ts';
 import { type Cuerpo, toparse } from './toparse.ts';
 import { Bichos } from './bichos.ts';
+import { crearBalcon, PIES } from './balcon.ts';
 import { DibujoCarros } from './carros.ts';
+import { balconDelVecino, DelBalcon } from './vecino.ts';
 import type { ObraTuya } from './tuyas.ts';
 import { Gatos } from './gatos.ts';
 import { blancoDe, type SucesoGente, type Transeunte, Transeuntes } from './transeuntes.ts';
@@ -146,7 +148,7 @@ export type Pose = { p: Punto; rumbo: number; y?: number };
 type Cosas = { valvulas: Fijas; botes: LatasCalle; extintores: Fijas | null; dibujoValvulas: DibujoLatas; dibujoBotes: DibujoLatas; dibujoExtintores: DibujoLatas };
 /** Lo que se puede hacer con el extintor, en una palabra: para avisar solo al cambiar. */
 const claveExtintor = (x: { dejar: boolean; labora: string | null }) => `${x.dejar}${x.labora}`, SIN_EXTINTOR = claveExtintor({ dejar: false, labora: null });
-const DE_VALVULA = -1e6, DE_BOTE = -2e6, DE_EXTINTOR = -3e6, EL_TUYO = -4e6, DE_GATO = -5e6, CARRO = -1e5; // sus números para el visor
+const DE_VALVULA = -1e6, DE_BOTE = -2e6, DE_EXTINTOR = -3e6, EL_TUYO = -4e6, DE_GATO = -5e6, VECINO = -6e6, CARRO = -1e5; // sus números para el visor
 /** Una cosa de la calle, de pie en su sitio. */
 const dePie = (m: Mundo, { p, rumbo }: SitioCosa, id: number): LataSuelta => ({ id, p, y: alturaSuelo(m, p), rumbo, cae: false, tumbada: false, suelta: true, v: [0, 0], vy: 0, botes: 0, giro: 0 });
 /** Lo que se puede hacer con la tecla de trepar, además de con una reja. */
@@ -347,6 +349,10 @@ export class Escena {
  /** Los gatos de la calle, y el dibujo de los gatos y de los perros de la gente. */
  private gatos: Gatos | null = null;
  private bichos: Bichos | null = null;
+ /** El vecino del balcón: quién es, su figura, su balcón y el reloj de sus gestos. null, no hay; sin definir, falta buscarlo. */
+ private delBalcon: { v: DelBalcon; figura: Peaton; obra: THREE.Mesh; t: number; chilla: number } | null | undefined;
+ /** El vecino te ha chillado, o ha llamado. */
+ alVecino: ((que: 'grita' | 'llama') => void) | null = null;
  /** El carrito de bebé y el carro del barrendero. */
  private carros: DibujoCarros | null = null;
  /** Ids de tus piezas: las terminadas que puede fotografiar un turista, las que puede borrar el barrendero y las famosas. En la calle compartida, ninguna. */
@@ -2007,6 +2013,7 @@ export class Escena {
   */
  private hacerFiguras(cerca: Punto): boolean {
   if (this.hacerAgentes()) return true;
+  if (this.muneco && this.delBalcon === undefined) { this.hacerVecino(); return true; }
   // Los coches también: uno de cada silueta, que no se verá, para que sus programas no se compilen al cruzarse con el primero.
   if (this.conTrafico && !this.flota) {
    this.escena.add((this.flota = new Flota(this.grafico.terreno, AJUSTES.trafico.coches + 2, this.hondo)).grupo);
@@ -2101,7 +2108,8 @@ export class Escena {
   }
   this.carros?.poner(gente.flatMap(a => (a.carro && (a.rol === 'carrito' || a.rol === 'barrendero') && this.visor.ve(this.conGente(), CARRO - a.id, a.carro, dt) ? [{ rol: a.rol, carro: a.carro }] : [])));
   this.escupitajos.avanzar(dt);
-  this.frases.poner(gente.flatMap(a => (a.dicho && this.seOye(a) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : [])), AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
+  const vecino = this.avanzarVecino(dt, this.delito > 0 && !!this.creacion, atento, abajo);
+  this.frases.poner([...vecino, ...gente.flatMap(a => (a.dicho && this.seOye(a) ? [{ id: a.id, p: a.p, y: a.y, dicho: a.dicho }] : []))], AJUSTES.publico.dura, this.camara, this.renderer, !sinMovimiento());
   this.alTestigo?.(atento ? x.testigo(p, this.agachado, this.altura, alcance) : null, sucesos);
   return true;
  }
@@ -2260,6 +2268,34 @@ export class Escena {
 
  /** La policía que tienes encima, para contársela a los demás; null si no hay o no estás en la calle. */
  get miPolicia(): FotoPolicia | null { return this.modo === 'calle' && this.patrulla ? fotoPolicia(this.patrulla.estado, this.alto) : null; }
+
+ private hacerVecino(): void {
+  const b = this.zona.id === 'malasana' ? balconDelVecino(this.zona, this.mundo()) : null;
+  if (!b) { this.delBalcon = null; return; }
+  const figura = this.nuevoPeaton(AJUSTES.vecino.figura), obra = crearBalcon(figurasDe(this.muneco!), b);
+  this.escena.add(obra);
+  this.delBalcon = { v: new DelBalcon(b), figura, obra, t: 0, chilla: 0 };
+ }
+
+ /** El vecino, a lo suyo. Devuelve si está chillando algo que se oiga. */
+ private avanzarVecino(dt: number, pintando: boolean, atento: boolean, abajo: boolean): { id: number; p: Punto; y: number; dicho: Dicho }[] {
+  const x = this.delBalcon;
+  if (!x) return [];
+  const { v, figura } = x, { balcon: b } = v, lejos = Math.hypot(b.p[0] - this.jugador.p[0], b.p[1] - this.jugador.p[1]);
+  x.obra.visible = lejos <= AJUSTES.vecino.seVe;
+  if (abajo || lejos > AJUSTES.vecino.seVe) { figura.grupo.visible = false; return []; }
+  const o = pintando && this.creacion ? obraDe(this.creacion.sitio) : null;
+  for (const que of v.avanzar(dt, { p: this.jugador.p, pintas: o, atento })) {
+   if (que === 'grita') this.transeuntes?.alertar(b.p, AJUSTES.vecino.oyen); else this.llamarA(this.lugarDelito, this.yDelito);
+   this.alVecino?.(que);
+  }
+  const { estado, rumbo, telefono, dicho } = v.vecino, p: Punto = [b.p[0] + b.normal[0] * PIES, b.p[1] + b.normal[1] * PIES];
+  x.t += sinMovimiento() ? 0 : dt;
+  x.chilla = Math.max(0, Math.min(1, x.chilla + (estado === 'grita' && dicho ? 4 : -4) * dt));
+  figura.grupo.visible = this.visor.ve(this.mundo(), VECINO, { p: [b.p[0] + b.normal[0], b.p[1] + b.normal[1]], y: b.y }, dt);
+  if (figura.grupo.visible) figura.poner({ p, y: b.y, rumbo, v: [0, 0], vy: 0, estado: 'suelo', t: x.t, telefono, animo: estado === 'llama' ? 'llama' : estado === 'asomado' || dicho ? 'pasea' : 'visto', asoma: { t: x.t, chilla: x.chilla } }, dt, this.camara, !sinMovimiento());
+  return dicho ? [{ id: VECINO, p, y: b.y, dicho }] : [];
+ }
 
  private nuevoPeaton(numero: number): Peaton {
   const q = new Peaton(this.muneco!, numero);
@@ -3647,6 +3683,7 @@ export class Escena {
    if (this.dibujoLatas) this.dibujoLatas.malla.visible = false;
    if (this.bichos) this.bichos.malla.visible = false;
    this.carros?.poner([]);
+   if (this.delBalcon) this.delBalcon.figura.grupo.visible = this.delBalcon.obra.visible = false;
    if (this.cosas) for (const d of [this.cosas.dibujoValvulas, this.cosas.dibujoBotes, this.cosas.dibujoExtintores]) d.malla.visible = false;
    if (this.labor) this.cambiarLlevas(this.llevas, null);
    if (this.dibujoPizza) this.dibujoPizza.grupo.visible = false;
@@ -3949,6 +3986,7 @@ export class Escena {
   this.mochila?.dispose();
   this.dibujoLatas?.dispose();
   this.bichos?.dispose();
+  this.delBalcon?.figura.dispose();
   if (this.cosas) for (const d of [this.cosas.dibujoValvulas, this.cosas.dibujoBotes, this.cosas.dibujoExtintores]) d.dispose();
   this.manos?.dispose();
   this.boquilla?.dispose();

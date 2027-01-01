@@ -40,6 +40,8 @@ const capas = (s: Signo) => {
 export function soltarSignos(): void {
  for (const c of HECHOS.values()) for (const [g, m] of c) { g.dispose(); m.dispose(); }
  HECHOS.clear();
+ for (const [g, m] of flash ?? []) { g.dispose(); m.dispose(); }
+ flash = null;
 }
 
 export class Marca {
@@ -85,22 +87,20 @@ export class Marca {
  dispose(): void { this.grupo.removeFromParent(); }
 }
 
-/** El flash de una cámara de fotos: una estrella blanca de ocho puntas, de frente a quien mira, que dura un instante. */
+/** El flash de una cámara de fotos: una estrella blanca de ocho puntas, de frente a quien mira, que dura un instante. Sus formas, hechas una vez para todos. */
+let flash: [THREE.BufferGeometry, THREE.Material][] | null = null;
+const capasFlash = () => flash ??= ([[NEGRO, 0.025], ['#ffffff', 0]] as const).map(([color, e]) => [
+ new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 16 }, (_, k) => { const a = (k * Math.PI) / 8, r = (k % 2 ? 0.09 : k % 4 ? 0.2 : 0.34) + e; return new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)); }))),
+ new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })]);
 export class Destello {
  readonly malla = new THREE.Group();
  private giro = new THREE.Quaternion();
- constructor() {
-  const estrella = (e: number) => new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 16 }, (_, k) => { const a = (k * Math.PI) / 8, r = (k % 2 ? 0.09 : k % 4 ? 0.2 : 0.34) + e; return new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)); })));
-  for (const [e, color] of [[0.025, NEGRO], [0, '#ffffff']] as const) {
-   const m = new THREE.Mesh(estrella(e), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
-   m.position.z = e ? 0 : 0.004; m.layers.set(CAPA_TRAZOS); this.malla.add(m);
-  }
-  this.malla.position.set(0.26, 0.2, 0);
-  this.malla.visible = false;
- }
+ constructor() { this.malla.position.set(0.26, 0.2, 0); this.malla.visible = false; }
  poner(si: boolean, camara: THREE.Camera): void {
   this.malla.visible = si;
-  if (si && this.malla.parent) this.malla.quaternion.copy(this.malla.parent.getWorldQuaternion(this.giro).invert()).multiply(camara.quaternion);
+  if (!si || !this.malla.parent) return;
+  if (!this.malla.children.length) capasFlash().forEach(([g, m], k) => { const x = new THREE.Mesh(g, m); x.position.z = k * 0.004; x.layers.set(CAPA_TRAZOS); this.malla.add(x); });
+  this.malla.quaternion.copy(this.malla.parent.getWorldQuaternion(this.giro).invert()).multiply(camara.quaternion);
  }
- dispose(): void { for (const m of this.malla.children as THREE.Mesh[]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
+ dispose(): void { this.malla.removeFromParent(); }
 }

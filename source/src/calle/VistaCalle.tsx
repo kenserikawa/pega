@@ -585,6 +585,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    e.opinionFija = OPINION;
    e.alCalor = c => { guardarCalor(almacenLocal(), claveCalor, c); };
    e.alFoto = id => manejadores.current.alFoto(id);
+   e.alVecino = que => { if (que === 'grita') notaUnaVez('vecino', 'Un vecino te ha visto desde su balcón: si sigues pintando, llama a la policía.'); };
    e.alBarrendero = (que, id) => manejadores.current.alBarrendero(que, id);
    e.alTestigo = (t, s) => manejadores.current.alTestigo(t, s);
    e.alPatrulla = (x, s) => manejadores.current.alPatrulla(x, s);

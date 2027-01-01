@@ -8,7 +8,7 @@ import { AJUSTES } from './ajustes.ts';
 import { CRISTAL } from './paleta.ts';
 import type { Agente } from './persecucion.ts';
 import { girarPorra, piezasPorra, SITIO_PORRA } from './policia.ts';
-import { type Andar, Animador, mezclarPoses, poseAturdido, poseFoto, poseFrota, poseOpina, posePorra, poseSubida, poseTelefono, poseTrepar } from './poses.ts';
+import { type Andar, Animador, mezclarPoses, poseAturdido, poseAsomado, poseFoto, poseFrota, poseOpina, posePorra, poseSubida, poseTelefono, poseTrepar } from './poses.ts';
 import { Destello, Marca, type Signo } from './signos.ts';
 import type { Rol, Transeunte } from './transeuntes.ts';
 import type { Alrededor } from './trapo.ts';
@@ -123,7 +123,7 @@ export class Peaton {
   const porra = a.porra ?? 0, golpe = a.golpe ?? 0, telefono = a.telefono ?? 0;
   // El paso va a la medida del cuerpo: el mismo trecho son más pasos para quien es más bajo.
   const pose = this.animador.avanzar({ velocidad: Math.hypot(a.v[0], a.v[1]) / this.muneco.fondo, vy: a.vy, estado: a.estado, t: a.t }, dt);
-  const sube = a.sube && posturaSubida(a.sube), hace = sube ? poseSubida(pose, sube) : a.trepa !== undefined ? poseTrepar(pose, a.trepa) : a.porra === undefined ? poseTelefono(a.foto !== undefined ? poseFoto(pose, a.foto, AJUSTES.turista.dura) : a.frota !== undefined ? poseFrota(pose, a.frota) : a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe);
+  const sube = a.sube && posturaSubida(a.sube), hace = sube ? poseSubida(pose, sube) : a.trepa !== undefined ? poseTrepar(pose, a.trepa) : a.porra === undefined ? poseTelefono(a.asoma ? poseAsomado(pose, a.asoma.t, a.asoma.chilla) : a.foto !== undefined ? poseFoto(pose, a.foto, AJUSTES.turista.dura) : a.frota !== undefined ? poseFrota(pose, a.frota) : a.dicho ? poseOpina(pose, a.dicho.que, a.dicho.t, AJUSTES.publico.dura) : pose, telefono) : posePorra(pose, porra, golpe);
   const caido = a.animo === 'caido' || !!a.tirado;
   if (caido) this.caida.poner(this.muneco, a, pose, dt, con);
   else {

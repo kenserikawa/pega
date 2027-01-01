@@ -104,6 +104,12 @@ export const AJUSTES = {
   * El turista: uno de cada `deCada`, de uno en uno. Fotografía tus piezas terminadas (con `metros` de trazo o más): apunta, salta el flash a los `flash` segundos y se va a los `dura`. Con `famosa` fotos la pieza es famosa.
   */
  turista: { deCada: 9, metros: 5, flash: 1.1, destello: 0.18, dura: 2.2, famosa: 5 },
+ /**
+  * El vecino del balcón: el de la primera planta más cercano a `junto` (la bajada a la calle), a menos de `busca` metros. Si pintas en su pared a menos de `cerca` metros de él, chilla a los `tarda` segundos y lo oye
+  * la gente que esté a `oyen` metros; con `margen` segundos más pintando, llama. Si paras `olvida` segundos, se le pasa. Tras llamar, `descansa`.
+  * Se dibuja a `seVe` metros, con la figura número `figura`.
+  */
+ vecino: { junto: [79.3, 223.6] as [number, number], busca: 90, cerca: 4, tarda: 1.5, oyen: 18, margen: 7, olvida: 5, descansa: 90, seVe: 70, figura: 3 },
  /** Los demás jugadores: hasta cuántos se dibujan y a cuántos metros. */
  ajenos: { maximo: 12, lejos: 150 },
  /**

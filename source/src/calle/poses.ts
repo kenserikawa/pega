@@ -565,6 +565,17 @@ export function poseFrota(p: Pose, t: number): Pose {
  return mezclar(p, o, k);
 }
 
+/** Asomado a una barandilla: los codos en ella y el cuerpo vencido hacia delante; `chilla` (0 a 1), con una mano de bocina y el otro puño en alto. */
+export function poseAsomado(p: Pose, t: number, chilla: number): Pose {
+ const o: Pose = { ...p, tronco: (20 + 1.5 * Math.sin(t * 0.7)) * G, torso: 4 * G * Math.sin(t * 0.31), nuca: 8 * G, cabeza: 16 * G * Math.sin(t * 0.4) };
+ for (const l of LADOS) { o[`brazo${l}`] = 38 * G; o[`codo${l}`] = 62 * G; o[`abre${l}`] = 6 * G; o[`gira${l}`] = 0; }
+ if (chilla <= 0) return o;
+ const w = Math.sin(VUELTA * 2.2 * t), c: Pose = { ...o, tronco: (30 + 3 * w) * G, nuca: 14 * G, cabeza: 0, torso: 0 };
+ c.brazoI = 60 * G; c.codoI = 128 * G; c.abreI = 12 * G;
+ c.brazoD = (104 + 16 * w) * G; c.codoD = (50 + 14 * w) * G; c.abreD = 12 * G;
+ return mezclar(o, c, suave(entre(chilla)));
+}
+
 // ---------- los gestos de la rueda ----------
 
 const ENTRA_EMOTE = 0.25;      // s que tarda en ponerse
