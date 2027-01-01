@@ -43,6 +43,8 @@ export type MiCuenta = {
  ponerApodo(apodo: string): Promise<NoApodo | null>;
  ponerAspecto(aspecto: string): Promise<boolean>;
  ponerCrew(crew: string): Promise<boolean>;
+ /** Ha hecho los pasos obligatorios del tutorial: se apunta en la cuenta. Si no se puede, vuelve a probar en la próxima visita. */
+ tutorialHecho(): void;
  /** La crew que dice el servidor de la calle: se ha cambiado en otro aparato. */
  traerCrew(crew: string): void;
  /** Cuánta gente tiene cada crew. */
@@ -101,6 +103,10 @@ export function useCuenta(): MiCuenta {
   setPerfil(x => x && { ...x, crew });
   return true;
  }, [p]);
+ const tutorialHecho = useCallback(() => {
+  const id = p?.cuenta.id;
+  if (p && id) void p.perfiles.tutorialHecho(id).then(si => { if (si && p.cuenta.id === id) setPerfil(x => x && { ...x, tutorial: true }); });
+ }, [p]);
  const traerCrew = useCallback((crew: string) => setPerfil(x => (!x || x.crew === crew ? x : { ...x, crew })), []);
  const crews = useCallback(async () => (p ? p.perfiles.crews() : {}), [p]);
  const marcador = useCallback(async () => (p ? p.perfiles.marcador() : []), [p]);
@@ -110,5 +116,5 @@ export function useCuenta(): MiCuenta {
 
  const id = dentro ? p?.cuenta.id ?? null : null, bocetos = useMemo(() => (p && id ? new BocetosDeCuenta(deCuenta(p.base, id, () => p.cuenta.id)) : null), [p, id]);
 
- return { hay: !!p, lista, dentro, id, perfil, fallo, entrar, salir, ponerApodo, ponerAspecto, ponerCrew, traerCrew, crews, marcador, pieza, perdida, token, bocetos };
+ return { hay: !!p, lista, dentro, id, perfil, fallo, entrar, salir, ponerApodo, ponerAspecto, ponerCrew, tutorialHecho, traerCrew, crews, marcador, pieza, perdida, token, bocetos };
 }

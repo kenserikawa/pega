@@ -6,8 +6,8 @@ import { aspectoLimpio } from '../comun/aspecto.ts';
 import { crewActiva } from '../comun/crews.ts';
 import { type Base, llamar } from './base.ts';
 
-/** `crew`: null si no ha elegido, o si la suya ya no está en juego. `calabozo`: las detenciones jugando online, de cualquier aparato. */
-export type Perfil = { apodo: string | null; pago: boolean; aspecto: string; racha: number; record: number; crew: string | null; calabozo: CalabozoDeCuenta };
+/** `crew`: null si no ha elegido, o si la suya ya no está en juego. `tutorial`: ya ha hecho lo básico, en cualquier aparato. `calabozo`: las detenciones jugando online, de cualquier aparato. */
+export type Perfil = { apodo: string | null; pago: boolean; aspecto: string; racha: number; record: number; crew: string | null; tutorial: boolean; calabozo: CalabozoDeCuenta };
 export type Puesto = { puesto: number; apodo: string; record: number; yo: boolean };
 /** Por qué no vale un apodo: `forma`, no cumple; `cogido`, ya lo tiene otro; `fallo`, no se ha podido guardar. */
 export type NoApodo = 'forma' | 'cogido' | 'fallo';
@@ -18,7 +18,7 @@ function leerPerfil(x: unknown): Perfil | null {
  const p = x as Partial<Record<keyof Perfil | 'detenciones_dia' | 'detenciones' | 'castigado_hasta', unknown>> | null;
  if (!p || typeof p !== 'object') return null;
  const hasta = typeof p.castigado_hasta === 'string' ? Date.parse(p.castigado_hasta) : NaN;
- return { apodo: typeof p.apodo === 'string' && APODO.test(p.apodo) ? p.apodo : null, pago: p.pago === true, aspecto: aspectoLimpio(p.aspecto), racha: esCuenta(p.racha) ? p.racha : 0, record: esCuenta(p.record) ? p.record : 0, crew: crewActiva(p.crew)?.id ?? null,
+ return { apodo: typeof p.apodo === 'string' && APODO.test(p.apodo) ? p.apodo : null, pago: p.pago === true, aspecto: aspectoLimpio(p.aspecto), racha: esCuenta(p.racha) ? p.racha : 0, record: esCuenta(p.record) ? p.record : 0, crew: crewActiva(p.crew)?.id ?? null, tutorial: p.tutorial !== false,
   calabozo: { dia: typeof p.detenciones_dia === 'string' ? p.detenciones_dia : null, detenciones: esCuenta(p.detenciones) ? p.detenciones : 0, hasta: Number.isNaN(hasta) ? null : hasta } };
 }
 
@@ -28,7 +28,7 @@ export class Perfiles {
 
  /** null si no hay sesión o no se ha podido leer. Con el id: a quien administra, la base le deja leer los de todos. */
  async leer(id: string): Promise<Perfil | null> {
-  const r = await this.llamar('GET', `perfiles?id=eq.${id}&select=apodo,pago,aspecto,racha,record,crew,detenciones_dia,detenciones,castigado_hasta`);
+  const r = await this.llamar('GET', `perfiles?id=eq.${id}&select=apodo,pago,aspecto,racha,record,crew,tutorial,detenciones_dia,detenciones,castigado_hasta`);
   return r?.ok ? leerPerfil((await r.json() as unknown[])[0]) : null;
  }
 
@@ -48,6 +48,9 @@ export class Perfiles {
  async ponerCrew(id: string, crew: string): Promise<boolean> {
   return !!crewActiva(crew) && ((await this.llamar('PATCH', `perfiles?id=eq.${id}`, { crew }))?.ok ?? false);
  }
+
+ /** Ya ha hecho los pasos obligatorios del tutorial. Si se ha guardado. */
+ async tutorialHecho(id: string): Promise<boolean> { return (await this.llamar('PATCH', `perfiles?id=eq.${id}`, { tutorial: true }))?.ok ?? false; }
 
  /** Cuánta gente tiene cada una; vacío si no se ha podido leer. */
  async crews(): Promise<Record<string, number>> {

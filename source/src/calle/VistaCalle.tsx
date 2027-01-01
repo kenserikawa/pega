@@ -82,7 +82,7 @@ import { useCuenta } from '../cuenta/useCuenta.ts';
 import { useSincro } from '../cuenta/useSincro.ts';
 import { unaVez } from './unaVez.ts';
 import { Linea, Tarjeta } from './Tutorial.tsx';
-import { abrirEn, alCumplir, atras, deLeer, type En, paraElMundo, pendientes as porVer, saltar as saltarTutorial, seguir, visibles } from './tutorial.ts';
+import { abrirBasico, abrirEn, alCumplir, BASICOS, faltanBasicos, atras, deLeer, type En, paraElMundo, pendientes as porVer, saltar as saltarTutorial, seguir, visibles } from './tutorial.ts';
 import { useTutorial } from './useTutorial.ts';
 import { queImpide } from './vertical.ts';
 
@@ -325,7 +325,13 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  const miCuenta = useCuenta(), claveModo = claveLocal(location.pathname, 'modo');
  const [quiereOnline, setQuiereOnline] = useState(() => { try { return almacenLocal()?.getItem(claveModo) === 'online'; } catch { return false; } });
  const conApodo = !!miCuenta.perfil?.apodo, suCrew = miCuenta.perfil?.crew ?? null;
- const acceso = useMemo(() => (quiereOnline && miCuenta.id && conApodo && suCrew ? { id: miCuenta.id, crew: suCrew, token: miCuenta.token } : null), [quiereOnline, miCuenta.id, conApodo, suCrew, miCuenta.token]);
+ const { guardado: tutorial, actual: tutorialActual, cambiar: cambiarTutorial } = useTutorial(almacenLocal, claveLocal(location.pathname, 'tutorial'));
+ // La primera vez que una cuenta va a jugar online, antes hace los pasos obligatorios del tutorial, en local. Lo apunta la cuenta y vale en todos sus aparatos; quien ya los ha hecho en este navegador entra sin más.
+ const basicos = miCuenta.perfil?.tutorial === false ? faltanBasicos(tutorial).length : 0;
+ useEffect(() => { if (miCuenta.perfil?.tutorial === false && !basicos) miCuenta.tutorialHecho(); }, [miCuenta.id, miCuenta.perfil?.tutorial, basicos]);
+ // Si no, al hacer el último se pasaría solo al online con la pieza a medias.
+ useEffect(() => { if (quiereOnline && basicos) setQuiereOnline(false); }, [quiereOnline, basicos]);
+ const acceso = useMemo(() => (quiereOnline && !basicos && miCuenta.id && conApodo && suCrew ? { id: miCuenta.id, crew: suCrew, token: miCuenta.token } : null), [quiereOnline, basicos, miCuenta.id, conApodo, suCrew, miCuenta.token]);
  // Una persona, un jugador: juega una sola pestaña, también en local.
  const { deQuien, jugarAqui } = useTurno(estado.tipo === 'lista'), otra = deQuien === 'otra';
  const compartida = useCompartido(zona, modo, () => escena.current?.calleActual.p ?? null, () => escena.current?.deMi ?? null, () => escena.current?.miPolicia ?? null, deQuien, acceso), red = compartida?.red, directo = compartida?.directo;
@@ -678,8 +684,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   fallos.current = null;
  }, [estado.tipo, red, graffiti, comunes?.piezas, idsPendientes, vueltaPintar, fase]);
  // El tutorial (tutorial.ts). `puesta`: la tarjeta ya se ha enseñado; hasta que se puede, espera.
- const { guardado: tutorial, actual: tutorialActual, cambiar: cambiarTutorial } = useTutorial(almacenLocal, claveLocal(location.pathname, 'tutorial'));
- const [en, setEn] = useState<En | null>(null), [puesta, setPuesta] = useState(false), pasoDe = en && visibles(!!red).find(p => p.id === en.id);
+ const [en, setEn] = useState<En | null>(null), [puesta, setPuesta] = useState(false), deVer = en?.basico ? BASICOS : visibles(!!red), pasoDe = en && deVer.find(p => p.id === en.id);
  /** Nada más delante, a pie de calle. */
  const despejado = estado.tipo === 'lista' && modo === 'calle' && !menu && !otra && !ficha && !salida && !alerta && !rueda;
  const tarjeta = pasoDe && en.leyendo && puesta && despejado && fase === 'nada' ? deLeer(pasoDe) : null, tarjetaPara = paraElMundo(tarjeta, !!red);
@@ -1317,6 +1322,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** «Jugar»: en la calle, seguir; desde el aire, bajar en un toque (la primera vez, al cruce del menú; después, adonde se estaba). */
  const jugar = (online: boolean | null = null) => {
   const e = escena.current;
+  // Le falta lo obligatorio: se queda en local y se le pone delante. En el calabozo no: ahí lo primero es la ficha.
+  if (online && basicos && !presoOnline) { cambiarTutorial(g => (g.visto ? g : { ...g, visto: true })); setPuesta(false); setEn(abrirBasico(tutorialActual.current)); online = false; }
   if (online !== null) localYa.current = !online; // para la puerta de la calle (`cerrada`), que se pregunta ahora mismo
   if (online !== null && online !== quiereOnline) {
    setQuiereOnline(online);
@@ -1425,7 +1432,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
  /** Desde la pausa: por donde se iba o, con todo hecho, entero. Con la patrulla encima no: se dice, y sigue la pausa. */
  const abrirTutorial = () => {
   if (alerta) { setNota(EN_ALERTA); return; }
-  const x = abrirEn(cambiarTutorial(g => (g.visto ? g : { ...g, visto: true })), !!red);
+  const g = cambiarTutorial(g => (g.visto ? g : { ...g, visto: true })), x = (en?.basico && abrirBasico(g)) || abrirEn(g, !!red);
   setEn(x); setPuesta(x.leyendo);
   if (x.leyendo) setMenu(false); else cerrarMenu();
  };
@@ -1441,10 +1448,14 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const van = { andado: h.andado, latas: h.latas, bocetos: guardado.hojas.filter(y => y.trazos.length).length, piezas: racha.record ? racha.contadas.length : 0 };
   const g = alCumplir(tutorialActual.current, van) === tutorialActual.current ? tutorialActual.current : cambiarTutorial(y => alCumplir(y, van));
   let x = en;
-  if (x && !x.leyendo && g.hechos.includes(x.id)) { x = seguir(g, x, !!red).en; setEn(x); }
+  if (x && (x.basico ? !puesta && g.cumplidos.includes(x.id) : !x.leyendo && g.hechos.includes(x.id))) {
+   if (!(x = seguir(g, x, !!red).en) && en?.basico) setNota('Ya puedes jugar online: pasa desde la pausa.');
+   setEn(x);
+  }
   // Solo con las manos libres y sin nadie detrás ni llamando.
   if (puesta || !despejado || fase !== 'nada' || testigo || leccion || deQuien !== 'mio' || e.pegando || e.atropellado || e.perseguido || e.trepando || e.porSalir || e.enPlenaCaida) return;
-  if (!x && !yaSalio.current && TUTORIAL !== 'no' && (!g.visto || TUTORIAL === '1')) {
+  // Con cuenta, se espera a saber si ya lo hizo en otro aparato.
+  if (!x && !yaSalio.current && TUTORIAL !== 'no' && ((!g.visto && miCuenta.lista && !miCuenta.perfil?.tutorial) || TUTORIAL === '1')) {
    yaSalio.current = true;
    x = abrirEn(g, !!red); setEn(x);
    if (!g.visto) cambiarTutorial(y => ({ ...y, visto: true }));
@@ -1459,8 +1470,8 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const t = setInterval(() => mirarTutorialActual.current(), 1000);
   return () => clearInterval(t);
  }, [estado.tipo, modo]);
- // Si sale otra cosa delante (en la calle compartida, una persecución), la tarjeta se cierra donde estaba.
- useEffect(() => { if (!puesta || tarjeta) return; setEn(null); setPuesta(false); if (alerta && !alerta.detenido && fase === 'nada' && mirabaConRaton.current) controles.current?.recapturar(); }, [puesta, !tarjeta]);
+ // Si sale otra cosa delante (en la calle compartida, una persecución), la tarjeta se cierra donde estaba. La de un paso obligatorio vuelve en cuanto se pueda.
+ useEffect(() => { if (!puesta || tarjeta) return; if (!en?.basico) setEn(null); setPuesta(false); if (alerta && !alerta.detenido && fase === 'nada' && mirabaConRaton.current) controles.current?.recapturar(); }, [puesta, !tarjeta]);
  const alTeclear = (e: KeyboardEvent) => {
   const x = escena.current, t = e.target instanceof Element ? e.target : null;
   if (!x || estado.tipo !== 'lista' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || x.volando || x.pegando || conDialogo(fase) || otra || ficha || tarjeta) return;
@@ -1585,7 +1596,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {estado.tipo === 'cargando' && (carga ?? <p className="calle-mensaje" role="status">Cargando Malasaña…</p>)}
   {estado.tipo === 'lista' && !otra && <Libro tapa={tapa && !ficha} calabozo={presoOnline && (miCuenta.hay || !enLocal) ? `${miCuenta.hay ? 'Online: en' : 'En'} el calabozo hasta las ${horaDeSalida(calabozo.hasta!)}` : null} alTerminar={modo === 'calle' ? terminar : undefined} estado={libro} enCalle={modo === 'calle'} parado={mundoParado({ tapa: menu, abierto: fase === 'cuaderno', enCalle: modo === 'calle', red: !!red })}
    cuenta={miCuenta.hay ? miCuenta : null} online={!!acceso} porEnviar={compartida ? compartida.vista.pendientes : guardadas}
-   alJugar={alJugar} alAbrir={modo === 'calle' ? abrirLibro : undefined} alPagina={alPagina} alCerrar={cerrarCuaderno} alTutorial={modo === 'calle' ? abrirTutorial : undefined} porVer={porVer(tutorial, !!red).length} alMapa={modo === 'calle' && AJUSTES.libro.mapaDesdeLaPausa ? volverAlMapa : undefined}
+   alJugar={alJugar} alAbrir={modo === 'calle' ? abrirLibro : undefined} alPagina={alPagina} alCerrar={cerrarCuaderno} alTutorial={modo === 'calle' ? abrirTutorial : undefined} porVer={porVer(tutorial, !!red).length} basicos={basicos} alMapa={modo === 'calle' && AJUSTES.libro.mapaDesdeLaPausa ? volverAlMapa : undefined}
    cuaderno={{ cuaderno, crew: crew?.siglas ?? null, alCambiar: dibujar, vista: vistaHoja, alHoja: (d, x, dir) => { if (dir) sonidos.current?.sonar('hoja', 1, ++hojasPasadas.current); escena.current?.ponerHoja(d, x, dir); } }}
    armario={{ puesto: aspecto, ponerAspecto, fallo: armarioFallo, retrato: retratoDeAhora }} ropa={ropa} alRopa={alRopa}
    obra={{ numero: obra.numero, calles: callesObra, hechas: obra.hechas.length, racha: racha.cuenta, record: racha.record, piezas: racha.contadas.length, alOtra: () => ponerObra(otraObra(obraActual.current)) }}
@@ -1622,8 +1633,9 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   {pillado > 0 && <div key={pillado} className="calle-fundido" aria-hidden="true" />}
   {mandos && <Mandos alMover={(x, y) => controles.current?.joystick(x, y)} alMirar={(dx, dy) => controles.current?.arrastrar(dx, dy)} alSaltar={() => controles.current?.saltar()} salto={salto} sigilo={fase === 'nada' && bici !== 'montado' && !colgando ? { si: agachado, al: agacharse } : null}
    crear={fase === 'nada' ? { alGraffiti: empezarACrear, hayGraffiti: sePuede, alSticker: quererPegar, haySticker: aMano && !alerta && !colgando } : null} />}
-  <Tarjeta paso={tarjeta} tactil={TACTIL} n={visibles(!!red).findIndex(p => p.id === en?.id) + 1} de={visibles(!!red).length} alSeguir={seguirTutorial} alAnterior={en && atras(en, !!red) ? () => irA(atras(en, !!red)) : undefined} alSaltar={saltarlo} alCerrar={() => irA(null)} />
-  {pasoDe && !en.leyendo && despejado && !testigo && (fase === 'nada' ? !labor : fase === 'crear' && !nota && !aviso) && <Linea paso={pasoDe} tactil={TACTIL} pintando={fase === 'crear'} alLeer={fase === 'nada' ? leerlo : undefined} alSaltar={saltarlo} />}
+  <Tarjeta paso={tarjeta} tactil={TACTIL} n={deVer.findIndex(p => p.id === en?.id) + 1} de={deVer.length} alSeguir={seguirTutorial} alAnterior={en && atras(en, !!red) ? () => irA(atras(en, !!red)) : undefined} alSaltar={en?.basico ? undefined : saltarlo} alCerrar={() => irA(null)}
+   {...(en?.basico ? { previo: 'Para jugar online, antes haz estos pasos en local.', si: 'Vale' } : {})} />
+  {pasoDe && !en.leyendo && despejado && !testigo && (fase === 'nada' ? !labor : fase === 'crear' && !nota && !aviso) && <Linea paso={pasoDe} tactil={TACTIL} pintando={fase === 'crear'} alLeer={fase === 'nada' ? leerlo : undefined} {...(en.basico ? { alDejar: () => irA(null) } : { alSaltar: saltarlo })} />}
   {ficha && !otra && <Expediente hacer={prepararFicha} fundido={ficha.fundido} alCerrar={cerrarFicha} />}
   {otra && <OtraPestana alJugar={() => { aJugar.current = true; jugarAqui(); }} />}
   {fase === 'aviso' && <AvisoPrevio alEntender={entendido} alCancelar={() => setFase('nada')} />}
