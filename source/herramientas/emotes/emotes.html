@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paint &amp; Run: los gestos de la rueda</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--tinta:#1f3fae}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#fcfcfa;color:var(--tinta);font:16px/1.4 ui-monospace,Menlo,Consolas,monospace}
+h1{margin:0 0 12px;font-size:20px}
+h2{margin:0;font-size:15px}
+.mandos[hidden]{display:none}
+.mandos{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:16px}
+button{min-height:44px;padding:8px 14px;border:2px solid var(--tinta);background:#fff;color:var(--tinta);font:inherit;font-weight:700;cursor:pointer;box-shadow:3px 3px 0 var(--tinta)}
+label{display:flex;gap:8px;align-items:center;min-height:44px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--tinta)}
+#celdas{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+section{border:2px solid var(--tinta);background:#fff}
+section>div{padding:6px 10px;display:flex;justify-content:space-between;gap:8px}
+section small{opacity:.75}
+canvas{display:block;width:100%;aspect-ratio:3/4}
+body.hoja #celdas{grid-template-columns:repeat(6,1fr);gap:6px}
+body.hoja canvas{aspect-ratio:2/3}
+@media (max-width:1000px){#celdas{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<h1>Los gestos de la rueda</h1>
+<div class="mandos">
+ <button id="pausa" type="button">Pausa</button>
+ <button id="quitar" type="button">Quitar y poner</button>
+ <button id="vista" type="button">Vista: de frente</button>
+ <label><input id="quieto" type="checkbox">Reducir movimiento (pose fija)</label>
+</div>
+<div id="celdas"></div>
+<!--GUION-->
+</body>
+</html>

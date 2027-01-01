@@ -2,6 +2,7 @@
 // Con la web servida desde la raíz del repositorio (herramientas/servir.mjs) en 127.0.0.1:$PUERTO (por defecto 8765):
 //   node herramientas/captura.mjs pasos.json
 // pasos.json: { "ruta": "/index.html?huecos=1#/3d", "tam": "1280x800" | "390x844", "guardado": { "partida": {…} }, "pasos": [ … ] }
+// Con MOVIMIENTO=1 no se pide reducir el movimiento: para fotografiar animaciones a medias (los gestos de la rueda).
 // `guardado` se escribe en localStorage antes de cargar, con la clave del juego para cada nombre (estrato.v2:/:<nombre>).
 // Cada paso, uno de: { "espera": ms } · { "hasta": "expresión JS que acaba siendo cierta" } · { "clic": "texto o aria-label del botón" } · { "tecla": "KeyW", "ms": 500 }
 // · { "toque": [x, y] } · { "js": "expresión" } (su valor sale por consola) · { "foto": "salida.png" }
@@ -16,7 +17,7 @@ const [ancho, alto] = (guion.tam ?? '1280x800').split('x').map(Number), movil = 
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
 const chrome = spawn('google-chrome', ['--headless=new', `--remote-debugging-port=${PUERTO_CDP}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'estrato-captura-'))}`,
- '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--hide-scrollbars', '--force-prefers-reduced-motion', 'about:blank'], { stdio: 'ignore' });
+ '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--hide-scrollbars', ...(process.env.MOVIMIENTO ? [] : ['--force-prefers-reduced-motion']), 'about:blank'], { stdio: 'ignore' });
 let objetivo;
 for (let i = 0; i < 75 && !objetivo; i++) {
  await espera(200);

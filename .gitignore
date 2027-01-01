@@ -8,3 +8,4 @@ servidor/node_modules
 servidor/.wrangler
 servidor/.dev.vars
 source/herramientas/animaciones/.salida/
+source/herramientas/emotes/.salida/
