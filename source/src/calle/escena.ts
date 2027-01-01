@@ -3659,6 +3659,7 @@ export class Escena {
   const noche = this.deNoche && !(calle && this.sinCalle) ? f : 0;
   if (!this.cielo.poner(noche)) return;
   this.farolas?.poner(noche);
+  this.frases.deNoche(noche > 0.5);
   if (calle) { this.materiales.blanco.color.copy(this.cielo.blanco); this.materiales.cebra.color.copy(this.cielo.cebra); }
  }
 

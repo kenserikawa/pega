@@ -2,10 +2,12 @@
 // si está fuera de la pantalla, se queda en ese borde con una flecha.
 import * as THREE from 'three';
 import type { Dicho } from './opiniones.ts';
-import { NEGRO } from './paleta.ts';
+import { NEGRO, NOCHE } from './paleta.ts';
 
 /** Un solo color para todas: el gesto ya dice si gusta o no. */
 export const COLOR = NEGRO;
+/** De noche, clara y con borde oscuro: se lee sobre la pared y también sobre una ventana encendida. */
+export const DE_NOCHE = { color: '#ffffff', borde: NOCHE.papel, grosor: 5 };
 /** La letra de la interfaz (`.calle` en style.css). */
 const TIPO = 'ui-monospace, SFMono-Regular, Consolas, monospace';
 const LETRA = 23, AIRE = 3, LINEA = 1.15;        // px
@@ -34,7 +36,7 @@ export const presencia = (t: number, dura: number): number => suave(t / ENTRA_S)
 /** Los px que ha subido: llega a su sitio mientras aparece, se queda quieta para leerla y sigue al irse. */
 export const subida = (t: number, dura: number): number => SUBE * (suave(t / ENTRA_S) + 1 - suave((dura - t) / SALE_S));
 
-type Letrero = { malla: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; ancho: number; alto: number; frase: string; lado: Lado; vivo: boolean };
+type Letrero = { malla: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; ancho: number; alto: number; frase: string; lado: Lado; ppp: number; vivo: boolean };
 /** En qué borde está quien habla: −1, izquierda; 1, derecha; 0, a la vista. */
 type Lado = -1 | 0 | 1;
 export const conFlecha = (lineas: string[], lado: Lado): string[] => lineas.map((l, k) => (k || !lado ? l : lado < 0 ? `← ${l}` : `${l} →`));
@@ -45,24 +47,38 @@ export class Frases {
  private letreros = new Map<number, Letrero>();
  private v = new THREE.Vector3();
  private tam = new THREE.Vector2();
+ private noche = false;
 
- private crear(d: Dicho, lado: Lado, ppp: number): Letrero {
-  const lienzo = document.createElement('canvas'), g = lienzo.getContext('2d')!, lineas = conFlecha(partir(d.frase), lado);
+ /** Cambia el color, también el de las que ya están puestas. */
+ deNoche(si: boolean): void {
+  if (si === this.noche) return;
+  this.noche = si;
+  for (const l of this.letreros.values()) { l.malla.material.map!.dispose(); l.malla.material.map = this.escribir(l.frase, l.lado, l.ppp).map; }
+ }
+
+ private escribir(frase: string, lado: Lado, ppp: number): { map: THREE.CanvasTexture; ancho: number; alto: number } {
+  const lienzo = document.createElement('canvas'), g = lienzo.getContext('2d')!, lineas = conFlecha(partir(frase), lado);
   const letra = `650 ${LETRA}px ${TIPO}`;
   g.font = letra;
   const ancho = Math.ceil(Math.max(...lineas.map(l => g.measureText(l).width)) + 2 * AIRE), alto = Math.ceil(lineas.length * LETRA * LINEA + 2 * AIRE);
   lienzo.width = ancho * ppp; lienzo.height = alto * ppp;
   g.scale(ppp, ppp);
   g.font = letra; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = COLOR;
+  g.fillStyle = this.noche ? DE_NOCHE.color : COLOR;
   const y = (k: number) => AIRE + (k + 0.5) * LETRA * LINEA;
+  if (this.noche) { g.strokeStyle = DE_NOCHE.borde; g.lineWidth = DE_NOCHE.grosor; g.lineJoin = 'round'; lineas.forEach((l, k) => g.strokeText(l, ancho / 2, y(k))); }
   lineas.forEach((l, k) => g.fillText(l, ancho / 2, y(k)));
   const map = new THREE.CanvasTexture(lienzo);
   map.colorSpace = THREE.SRGBColorSpace;
   map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
+  return { map, ancho, alto };
+ }
+
+ private crear(d: Dicho, lado: Lado, ppp: number): Letrero {
+  const { map, ancho, alto } = this.escribir(d.frase, lado, ppp);
   const malla = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
   this.escena.add(malla);
-  return { malla, ancho, alto, frase: d.frase, lado, vivo: true };
+  return { malla, ancho, alto, frase: d.frase, lado, ppp, vivo: true };
  }
 
  /** Lo que se dice ahora; quien no esté en la lista se calla. `anima`: subiendo un poco al aparecer. */
