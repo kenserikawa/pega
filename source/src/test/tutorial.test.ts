@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AJUSTES } from '../calle/ajustes.ts';
 import { claveLocal } from '../calle/guardado.ts';
-import { abrirEn, alCumplir, anterior, atras, deLeer, guardarTutorial, hazDe, type Hechos, leerTutorial, marcar, NUEVO, paraElMundo, type Paso, PASOS, pendientes, saltar, seguir, siguiente, textoDe, visibles } from '../calle/tutorial.ts';
+import { abrirBasico, abrirEn, alCumplir, BASICOS, faltanBasicos, anterior, atras, deLeer, guardarTutorial, hazDe, type Hechos, leerTutorial, marcar, NUEVO, paraElMundo, type Paso, PASOS, pendientes, saltar, seguir, siguiente, textoDe, visibles } from '../calle/tutorial.ts';
 import { componente } from './componente.ts';
 
 const paso = (id: string) => PASOS.find(p => p.id === id)!;
-const CERO: Hechos = { andado: 0, latas: 0, bocetos: 0, piezas: 0 }, TODOS = { version: 1 as const, visto: true, hechos: PASOS.map(p => p.id) };
+const CERO: Hechos = { andado: 0, latas: 0, bocetos: 0, piezas: 0 }, TODOS = { version: 1 as const, visto: true, hechos: PASOS.map(p => p.id), cumplidos: [] as string[] };
 const sin = (...ids: string[]) => ({ ...TODOS, hechos: TODOS.hechos.filter(h => !ids.includes(h)) });
 /** Cada paso con `cuando`, y lo que lo cumple. Al añadir uno, su línea. */
 const CUANDO: Record<string, Partial<Hechos>> = { andar: { andado: 20 }, latas: { latas: 1 }, cuaderno: { bocetos: 1 }, pieza: { piezas: 1 } };
@@ -112,7 +112,7 @@ test('guardado: va y vuelve; roto, de otra versión o sin lista, de cero; los id
  const k = claveLocal('/pega/', 'tutorial'), a = almacen();
  assert.equal(k, 'estrato.v2:/pega/:tutorial');
  assert.deepEqual(leerTutorial(a, k), NUEVO); assert.deepEqual(leerTutorial(null, k), NUEVO);
- const g = { version: 1 as const, visto: true, hechos: ['andar', 'obra'] };
+ const g = { version: 1 as const, visto: true, hechos: ['andar', 'obra'], cumplidos: ['andar'] };
  assert.equal(guardarTutorial(a, k, g), true); assert.deepEqual(leerTutorial(a, k), g);
  for (const roto of ['{', 'null', '[]', '7', '{"version":2,"visto":true,"hechos":["andar"]}', '{"version":1,"visto":true,"hechos":"andar"}', '{"version":1,"visto":"sí","hechos":[]}']) { a.m.set(k, roto); assert.deepEqual(leerTutorial(a, k), NUEVO, roto); }
  a.m.set(k, '{"version":1,"visto":true,"hechos":["andar","quitado",3,"andar"]}'); assert.deepEqual(leerTutorial(a, k).hechos, ['andar']);
@@ -127,6 +127,29 @@ test('guardado: con el almacén lleno, o sin él, lo dice y no rompe; y solo esc
  for (const [c, v] of Object.entries(otras)) assert.equal(a.m.get(c), v);
 });
 
+test('básicos: los que se hacen; solo cuentan hechos de verdad, no saltados', () => {
+ assert.deepEqual(BASICOS.map(p => p.id), ['andar', 'latas', 'cuaderno', 'pieza']);
+ assert.equal(faltanBasicos(NUEVO).length, 4); assert.equal(faltanBasicos(saltar(NUEVO, true)).length, 4, 'saltarlo no vale');
+ const g = alCumplir(saltar(NUEVO, true), { ...CERO, andado: 30, latas: 1 });
+ assert.deepEqual(g.cumplidos, ['andar', 'latas']); assert.deepEqual(faltanBasicos(g).map(p => p.id), ['cuaderno', 'pieza']);
+ assert.equal(faltanBasicos(alCumplir(g, { ...CERO, bocetos: 1, piezas: 1 })).length, 0);
+});
+test('básicos: se va de uno que falta a otro, cada uno con su tarjeta, y no se sale de uno sin hacerlo', () => {
+ const g = alCumplir(NUEVO, { ...CERO, latas: 1 }), en = abrirBasico(g)!;
+ assert.deepEqual(en, { id: 'andar', leyendo: true, repaso: false, basico: true }); assert.equal(atras(en, false), null);
+ const linea = seguir(g, en, false).en!;
+ assert.deepEqual(linea, { ...en, leyendo: false }); assert.deepEqual(seguir(g, linea, false).en, linea);
+ const h = alCumplir(g, { ...CERO, andado: 30 });
+ assert.deepEqual(seguir(h, linea, false).en, { ...en, id: 'cuaderno' }, 'la lata ya estaba');
+ const todo = alCumplir(h, { ...CERO, bocetos: 1, piezas: 1 });
+ assert.equal(seguir(todo, { ...en, id: 'pieza' }, false).en, null); assert.equal(abrirBasico(todo), null);
+});
+test('guardado: lo cumplido que falte o no se entienda, ninguno', () => {
+ const k = claveLocal('/', 'tutorial'), lee = (x: object) => leerTutorial({ getItem: () => JSON.stringify({ version: 1, visto: true, hechos: ['andar'], ...x }) }, k);
+ assert.deepEqual(lee({}), { version: 1, visto: true, hechos: ['andar'], cumplidos: [] });
+ assert.deepEqual(lee({ cumplidos: 7 }).cumplidos, []); assert.deepEqual(lee({ cumplidos: ['latas', 'obra', 'nada', 4, 'latas'] }).cumplidos, ['latas'], 'solo los que se hacen');
+});
+
 const T = await componente('calle/Tutorial.tsx');
 const tarjeta = (p: Paso | null, mas = {}) => T.pintar('Tarjeta', { paso: p, tactil: false, n: 3, de: 14, alSeguir() {}, alAnterior() {}, alSaltar() {}, alCerrar() {}, ...mas });
 test('tarjeta: un diálogo con título, texto, por dónde se va y sus botones', () => {
@@ -138,6 +161,12 @@ test('tarjeta: un diálogo con título, texto, por dónde se va y sus botones', 
  assert.ok(tarjeta(paso('andar'), { tactil: true }).includes('joystick'));
  assert.equal(tarjeta(null), '');
 });
+test('tarjeta y línea obligatorias: dicen por qué y se pueden dejar para luego, pero no saltar', () => {
+ const h = tarjeta(paso('latas'), { n: 2, de: 4, alSaltar: undefined, alAnterior: undefined, previo: 'Antes de jugar online', si: 'Vale' });
+ assert.match(h, /Antes de jugar online/); assert.match(h, />Vale</); assert.match(h, />Cerrar</); assert.doesNotMatch(h, />Saltar</);
+ const l = T.pintar('Linea', { paso: paso('latas'), tactil: false, alLeer() {}, alDejar() {} });
+ assert.match(l, />Ahora no</); assert.doesNotMatch(l, />Saltar</);
+});
 test('línea: lo que hay que hacer y «Saltar», sin ser un diálogo; pintando no se puede abrir la explicación', () => {
  const linea = (mas = {}) => T.pintar('Linea', { paso: paso('latas'), tactil: false, alLeer() {}, alSaltar() {}, ...mas }), h = linea();
  assert.match(h, /Coge una lata de la acera/); assert.match(h, />Saltar</); assert.match(h, />Cómo</); assert.doesNotMatch(h, /dialog/);
@@ -147,4 +176,10 @@ test('tapa: «Tutorial» entre «Obra» y «Ajustes», con los que faltan; sin �
  const L = await componente('calle/Libro.tsx'), tapa = (mas = {}) => L.pintar('Tapa', { enCalle: true, parado: true, cuenta: null, online: false, porEnviar: 0, alJugar() {}, alAbrir() {}, ...mas });
  assert.match(tapa({ alTutorial() {}, porVer: 2 }), />Obra<[^]*>Tutorial · 2<[^]*>Ajustes</);
  assert.match(tapa({ alTutorial() {}, porVer: 0 }), />Tutorial</); assert.doesNotMatch(tapa(), /Tutorial/);
+});
+test('tapa: con apodo y crew pero sin los básicos, «Jugar online» lleva candado, dice cuántos faltan y avisa al pulsarlo', async () => {
+ const L = await componente('calle/Libro.tsx'), cuenta = { hay: true, lista: true, dentro: true, id: 'i', perfil: { apodo: 'ana', pago: false, aspecto: '', racha: 0, record: 0, crew: 'zero', tutorial: false }, fallo: false };
+ const tapa = (basicos: number) => L.pintar('Tapa', { enCalle: false, parado: false, cuenta, online: false, porEnviar: 0, alJugar() {}, alAbrir() {}, basicos });
+ assert.match(tapa(3), /id="calle-menu-candado"[^>]*>[^<]*tutorial[^<]*3 pasos/); assert.match(tapa(1), /1 paso\b/);
+ assert.doesNotMatch(tapa(0), /calle-menu-candado/);
 });
