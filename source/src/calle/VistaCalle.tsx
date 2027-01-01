@@ -212,6 +212,8 @@ function hayWebgl2(): boolean {
 /** «Ayuntamiento de Madrid: Señalización…» → «Ayuntamiento de Madrid»; quita también los paréntesis finales. */
 const nombreCorto = (n: string) => n.split(':')[0].replace(/\s*\(.*\)$/, '');
 
+/** Con ?noche=1, la calle de noche (una prueba: noche.ts). */
+const NOCHE = new URLSearchParams(location.search).get('noche') === '1';
 const MEDIR = new URLSearchParams(location.search).get('medir') === '1';
 /** Herramienta de desarrollo: `?huecos=1` enseña en la vista aérea los patios sin salida y lo que se ha hecho con cada uno; `?huecos=antes`, el barrio sin tapar. */
 const REVISION = ((v: string | null): '1' | 'antes' | null => (v === '1' || v === 'antes' ? v : null))(new URLSearchParams(location.search).get('huecos'));
@@ -519,6 +521,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
    if (PATRULLA_YA) e.primeraPatrulla = [3, 3];
    if (EN_MOTO) e.conMotos = 1;
    e.conTrafico = !SIN_TRAFICO;
+   if (NOCHE) e.ponerNoche(true);
    e.variante = MARCAS;
    e.alAtropello = (x, kmh, mata) => manejadores.current.alAtropello(x, kmh, mata);
    e.alMalaCaida = metros => manejadores.current.alMalaCaida(metros);

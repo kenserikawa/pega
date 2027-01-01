@@ -113,6 +113,8 @@ import { ESCULTURAS, MUROS } from './soportes.ts';
 import type { Objeto } from './superficies.ts';
 import { Vida } from './vida.ts';
 import { BLANCO, MESA, PAPEL, PINTURA_AIRE, SOMBRA as COLOR_SOMBRA, TINTA } from './paleta.ts';
+import { Cielo, Farolas } from './noche.ts';
+import { ponerPavimento } from './pavimento.ts';
 import { pasosCarriles, Trafico } from './trafico.ts';
 import { type Alrededor, ejes, type EnElSuelo, Trapo } from './trapo.ts';
 import { CAPA_TRAZOS, crearCristales, crearTrazos, trazosDesdeElAire } from './trazos.ts';
@@ -236,9 +238,10 @@ export class Escena {
  private conDetalle = new Set<TrozoObjetos | TrozoTrazos>();
  /** Alrededor de dónde se están enseñando los graffitis y los pósters; null, en ninguna parte. */
  private pegadoEn: Punto | null = null;
- private papel = new THREE.Color(PAPEL);
- private blanco = new THREE.Color(BLANCO);
- private tinta = new THREE.Color(TINTA);
+ /** El día y la noche: los colores de ahora. */
+ private cielo: Cielo;
+ private farolas: Farolas | null = null;
+ private deNoche = false;
  private mesa = new THREE.Color(MESA);
  /** La vista inicial de esta pantalla: si nadie la ha tocado, al girar el móvil se vuelve a encuadrar. */
  private inicial: Aire | null = null;
@@ -648,6 +651,7 @@ export class Escena {
   this.piezas = new Piezas(raizPiezas, this.paredes, () => this.pedirDibujo(), undefined, this.grafico.terreno);
   this.bocetos = new Proyecciones(raizPiezas, id => this.piezas.ordenDe(id));
   this.contornos = new Contornos(TINTA);
+  this.cielo = new Cielo(this.materiales, { ambiente: this.ambiente, sol: this.sol, niebla: this.niebla, tinta: this.contornos.tinta });
 
   // Tras perder el contexto (móvil en segundo plano, GPU reiniciada) Three lo recupera solo, pero hay que volver a dibujar.
   lienzo.addEventListener('webglcontextrestored', this.alRestaurar);
@@ -1027,7 +1031,7 @@ export class Escena {
   });
   for (const t of g.trazos ?? []) this.verTrazos(t, ver(t, FACHADAS_AIRE, !!t.objeto));
   // Sin los contornos de la calle, un poste blanco sobre el suelo blanco no se ve: desde arriba van en tinta.
-  this.materiales.blanco.color.lerpColors(this.blanco, this.tinta, k);
+  this.materiales.blanco.color.lerpColors(this.cielo.blanco, this.cielo.tinta, k);
   this.marcas?.poner(cerca, (y - cota) / DESDE_ALTO, k, this.lienzo.clientHeight || 1, this.renderer.getPixelRatio());
   // Lo pintado y pegado, alrededor de lo que se mira (volando, de donde se baja o se sube).
   const mira = this.animacion && foco ? foco : this.centro();
@@ -1153,9 +1157,9 @@ export class Escena {
   const pasada = this.calentado;
   this.calentado = pasada === 'sombra' ? 'color' : pasada === 'color' ? 'normales' : 'hecho';
   const ocultos = [...(o?.mallas ?? []), ...(t?.objeto ? [t.objeto, ...t.objeto.children] : []), ...(this.muneco ? [this.muneco.grupo] : []), ...(this.carteles ? [this.carteles.malla] : []), ...(this.rotulosSedes ? [this.rotulosSedes.malla] : []), ...(this.flota ? [this.flota.grupo] : []), ...(this.dibujoLatas ? [this.dibujoLatas.malla] : []), ...(this.dibujoPizza ? [this.dibujoPizza.grupo] : []),
-   ...[this.coche, this.policias[0], this.motos[0], this.dibujoBicis, ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...this.vida.pruebas].filter(x => !x.visible);
+   ...[this.coche, this.policias[0], this.motos[0], this.dibujoBicis, ...this.libres].flatMap(x => (x ? [x.grupo] : [])), ...(this.muestras ? [this.muestras] : []), ...(this.farolas ? [this.farolas.malla] : []), ...this.vida.pruebas].filter(x => !x.visible);
   for (const x of ocultos) x.visible = true;
-  this.materiales.blanco.color.copy(this.blanco);
+  this.materiales.blanco.color.copy(this.cielo.blanco);
   const sombra = this.renderer.shadowMap.needsUpdate;
   this.renderer.shadowMap.needsUpdate = pasada === 'sombra';
   try { this.conSombra(() => medido(`ensayo-${pasada}`, () => this.contornos.ensayar(this.renderer, this.escena, this.camara, pasada))); }
@@ -3568,9 +3572,9 @@ export class Escena {
   for (const x of this.grafico.aristas) x.visible = !enCalle;
   if (this.revision) this.revision.grupo.visible = !enCalle;
   this.materiales.cristal.uniforms.aire.value = enCalle ? 0 : 1;
-  if (enCalle) { this.materiales.blanco.color.copy(this.blanco); this.conDetalle.clear(); if (this.marcas) this.marcas.puntos.visible = false; }
+  if (enCalle) { this.materiales.blanco.color.copy(this.cielo.blanco); this.conDetalle.clear(); if (this.marcas) this.marcas.puntos.visible = false; }
   this.materiales.edificio.polygonOffset = !enCalle; // las paredes, un píxel por detrás de sus aristas
-  this.materiales.cebra.color.set(enCalle ? BLANCO : PINTURA_AIRE);
+  this.materiales.cebra.color.set(enCalle ? this.cielo.cebra : PINTURA_AIRE);
   this.sol.castShadow = enCalle;
   this.niebla.near = enCalle ? CALLE.nieblaCerca : AIRE.niebla;
   this.niebla.far = enCalle ? CALLE.nieblaLejos : AIRE.niebla * 2;
@@ -3621,8 +3625,28 @@ export class Escena {
   // Cerca del suelo (al bajar o subir) la maqueta deja paso a la calle: el suelo sigue más allá del borde y el fondo es papel.
   const k = this.modo === 'calle' ? 0 : Math.max(0, Math.min(1, (h - MAQUETA.desde) / (MAQUETA.hasta - MAQUETA.desde)));
   this.maqueta.ver(k > 0);
+  this.ponerAtmosfera(k);
   if (this.modo === 'aire') this.verDesdeElAire(k);
-  (this.escena.background as THREE.Color).lerpColors(this.papel, this.mesa, k);
+  (this.escena.background as THREE.Color).lerpColors(this.cielo.papel, this.mesa, k);
+ }
+
+ /** De noche o de día. Solo se nota a pie de calle: la maqueta es siempre de día. */
+ ponerNoche(si: boolean) {
+  if (si === this.deNoche) return;
+  this.deNoche = si;
+  if (si && !this.farolas) this.escena.add((this.farolas = new Farolas(this.zona.pegables, this.grafico.terreno)).malla);
+  this.ajustarProfundidad();
+  this.pedirDibujo();
+ }
+
+ /** El dibujo del suelo y la noche: enteros en la calle, nada desde el aire y, al bajar o subir, según la altura (`k`, de 0 a 1). Abajo en el metro no hay noche. */
+ private ponerAtmosfera(k: number) {
+  const calle = this.modo === 'calle', f = calle ? 1 : this.animacion ? 1 - k : 0;
+  ponerPavimento(f);
+  const noche = this.deNoche && !(calle && this.sinCalle) ? f : 0;
+  if (!this.cielo.poner(noche)) return;
+  this.farolas?.poner(noche);
+  if (calle) { this.materiales.blanco.color.copy(this.cielo.blanco); this.materiales.cebra.color.copy(this.cielo.cebra); }
  }
 
  /** Coloca al muñeco y la cámara detrás de él, y actualiza sombras y trozos visibles. No avanza el tiempo. */
@@ -3810,9 +3834,12 @@ export class Escena {
   if (!this.dibujada) { this.dibujada = true; this.fondo = setTimeout(() => { this.fondo = undefined; this.programarFondo(); }, ESPERA_FONDO_MS); }
  };
 
- /** Lejos de las dos escaleras no se ve nada de la calle: no se dibuja. Devuelve lo que ha escondido. */
+ /** En la estación, lejos de las dos escaleras: no se ve nada de la calle. */
+ private get sinCalle(): boolean { return this.modo === 'calle' && this.enLoHondo && aLaCalle(this.jugador.p) >= CALLE_A_LA_VISTA; }
+
+ /** Donde no se ve la calle, no se dibuja. Devuelve lo que ha escondido. */
  private quitarCalle(): THREE.Object3D[] {
-  if (this.modo !== 'calle' || !this.enLoHondo || aLaCalle(this.jugador.p) < CALLE_A_LA_VISTA) return [];
+  if (!this.sinCalle) return [];
   const queda = new Set<THREE.Object3D | undefined>([this.estacion!.raiz, this.muneco?.grupo, this.lata?.grupo, this.libreta?.malla, this.ambiente, this.sol, this.sol.target,
    // Lo que se pinta y se pega abajo, la gente y los guardias.
    this.manos?.chorro, this.loPintado, this.losPosteres, this.marco ?? undefined, this.pincel ?? undefined, this.proyectil?.grupo, this.escupitajos.raiz, ...[...this.peatones.values()].map(q => q.grupo), ...this.deMetro().map(q => q.grupo)]);
@@ -3848,7 +3875,7 @@ export class Escena {
   for (const m of [this.muneco, ...this.policias.map(x => x.muneco), ...[...this.peatones.values()].map(x => x.muneco), ...(this.ajenos?.munecos ?? []), ...(this.policiaAjena?.munecos ?? [])]) {
    if (!m.grupo.visible) continue;
    const p: Punto = [m.grupo.position.x, m.grupo.position.z];
-   const o = opacidad * Math.min(1, Math.max(0, (distancia - Math.hypot(p[0] - yo[0], p[1] - yo[1])) / desvanece));
+   const o = opacidad * (1 + (AJUSTES.atmosfera.noche.reflejo - 1) * this.cielo.noche) * Math.min(1, Math.max(0, (distancia - Math.hypot(p[0] - yo[0], p[1] - yo[1])) / desvanece));
    m.reflejo.poner(o > 0 ? e.cercana(p) : null, p, o);
   }
  }
@@ -3865,6 +3892,7 @@ export class Escena {
   clearTimeout(this.fondo);
   this.maqueta.destruir();
   this.marcas?.destruir();
+  this.farolas?.dispose();
   this.observador.disconnect();
   this.lienzo.removeEventListener('webglcontextrestored', this.alRestaurar);
   this.posteres.destruir();

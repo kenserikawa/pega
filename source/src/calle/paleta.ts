@@ -19,6 +19,20 @@ export const CRISTAL = '#18234f', CIELO = '#5d74c4';
 export const CLARABOYA = '#c3cff2';
 /** Un hueco sin salida en el mapa de revisión (`?huecos=1`). */
 export const AMBAR = '#ff9d00';
+/**
+ * Lo que cambia de noche (noche.ts), de día y de noche. `sombra` y `sol` son el color de las dos luces: casi todo (gente, coches, árboles,
+ * pintadas) se oscurece solo con ellas, y aquí van las superficies que además cambian de tono. La tinta se vuelve clara: sobre una pared oscura, la azul no se ve.
+ */
+export const DIA = {
+ papel: PAPEL, edificio: BLANCO, calzada: CALZADA, suelo: SUELO, peatonal: PEATONAL, privado: PRIVADO, blanco: BLANCO, cebra: BLANCO,
+ caras: BLANCO, tinta: TINTA, sombra: SOMBRA, sol: BLANCO, cristal: CRISTAL, cielo: CIELO, destello: SOMBRA,
+};
+export const NOCHE: typeof DIA = {
+ papel: '#141b3d', edificio: '#7d88b8', calzada: '#5f6a94', suelo: '#8f99c2', peatonal: '#858fba', privado: '#6476b4', blanco: '#aab3d6', cebra: '#d5daee',
+ caras: '#c3cae4', tinta: '#a9b8ee', sombra: '#a9b8ee', sol: '#c9d5ff', cristal: '#0b1029', cielo: '#26335f', destello: '#5a6aa8',
+};
+/** La luz de las farolas y la de una ventana encendida: cálidas, pero lejos del amarillo de lo que informa. */
+export const FAROL = '#ffcf70', VENTANA = '#f2c69a';
 /** Los botes de spray, para «Pintar», el cuaderno y la firma. */
 export const COLORES = ['#16151c', '#f7f0d9', '#deff39', '#f96358', '#d46bff', '#4adbd7', '#2258e3', '#2fb457'];
 export const NOMBRES = ['Negro', 'Crema', 'Lima', 'Coral', 'Violeta', 'Menta', 'Azul', 'Verde'];

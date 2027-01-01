@@ -2,7 +2,30 @@
 /** Las veces que la patrulla viene en moto sin calor. */
 const MOTO_SALE = 1 / 3;
 
+/** Cómo es un suelo: ver `atmosfera`. */
+export type Suelo = { pieza: [number, number]; junta: number; cara: number; varia: number; oscuraJunta: number; salteado: number; canto: number };
+
 export const AJUSTES = {
+ /**
+  * El suelo y la noche. `pavimento`: false lo deja liso. `giro`: hacia dónde van las hiladas (grados; la dirección que más se repite en las calles del barrio).
+  * De cada suelo: `pieza` (largo y ancho) y `junta`, en metros; y lo que oscurece (de 0 a 1) la `cara` de una pieza, lo que `varia` de una a otra y la línea de la junta
+  * (`oscuraJunta`). Con `salteado`, solo varía esa parte de las piezas: son motas sueltas. `canto`: lo que oscurece el bordillo.
+  * El dibujo se pierde cuando una pieza baja de `seVe` píxeles, del todo en el segundo.
+  */
+ atmosfera: {
+  pavimento: true, giro: 13, seVe: [4, 2] as [number, number],
+  suelos: {
+   adoquin: { pieza: [0.2, 0.1], junta: 0.014, cara: 0.1, varia: 0.1, oscuraJunta: 0.42, salteado: 1, canto: 0 },
+   losa: { pieza: [0.6, 0.4], junta: 0.01, cara: 0.14, varia: 0.05, oscuraJunta: 0, salteado: 1, canto: 0.34 },
+   asfalto: { pieza: [0.025, 0.025], junta: 0, cara: 0, varia: 0.13, oscuraJunta: 0, salteado: 0.07, canto: 0 },
+   pintura: { pieza: [0.04, 0.04], junta: 0, cara: 0, varia: 0.2, oscuraJunta: 0, salteado: 0.05, canto: 0 },
+  } as Record<'adoquin' | 'losa' | 'asfalto' | 'pintura', Suelo>,
+  /**
+   * La noche: lo que alumbran el cielo y la luna (en veces π, como de día el 1 y el 0,55), la parte de las ventanas encendidas, por cuánto se multiplica lo pintado
+   * y lo pegado (rojo, verde y azul: la luz es azul y se compensa, para que se reconozca el color del bote), lo que se ven más los reflejos de los escaparates y las farolas: el radio del charco de luz y el del resplandor (m), la fuerza de cada uno y a qué distancia se pierden.
+   */
+  noche: { cielo: 0.62, luna: 0.22, ventanas: 0.3, pintado: [3, 2.6, 1.6] as [number, number, number], reflejo: 1.3, charco: { radio: 4.5, fuerza: 0.55 }, resplandor: { radio: 0.8, fuerza: 0.9 }, lejos: [80, 140] as [number, number] },
+ },
  /** Si el mapa ampliado para el tiempo. Solo vale jugando en local: en el online el tiempo es de todos y no se para. */
  mapa: { paraElTiempo: true },
  /**

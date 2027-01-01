@@ -1,0 +1,36 @@
+== San Bernardo, móvil
+/home/ken/Desktop/html/urban-sticker-atmosfera · móvil medio · ANGLE (Intel, Mesa Intel(R) Graphics (MTL), OpenGL ES 3.2)
+de frente
+  antes: {"cuadros":130,"gpu":12.106,"color":6.264,"colorSinEstorbos":3.902,"masQueAntes":[0,0,0],"dibujos":168}
+  pavimento: {"cuadros":130,"gpu":12.169,"color":6.648,"colorSinEstorbos":3.956,"masQueAntes":[-0.252,0.314,0.655],"dibujos":168}
+  noche: {"cuadros":130,"gpu":12.911,"color":6.795,"colorSinEstorbos":3.897,"masQueAntes":[-0.306,0.46,0.892],"dibujos":169}
+  noche sin farolas: {"cuadros":130,"gpu":11.492,"color":6.2,"colorSinEstorbos":3.941,"masQueAntes":[-0.648,0.02,0.762],"dibujos":168}
+mirando al suelo
+  antes: {"cuadros":145,"gpu":12.116,"color":6.3,"colorSinEstorbos":3.751,"masQueAntes":[0,0,0],"dibujos":154}
+  pavimento: {"cuadros":144,"gpu":12.031,"color":5.651,"colorSinEstorbos":4.087,"masQueAntes":[-0.567,0.197,0.58],"dibujos":154}
+  noche: {"cuadros":145,"gpu":10.259,"color":5.204,"colorSinEstorbos":3.922,"masQueAntes":[-0.056,0.312,0.694],"dibujos":155}
+  noche sin farolas: {"cuadros":145,"gpu":10.086,"color":5.291,"colorSinEstorbos":3.918,"masQueAntes":[-0.69,0.147,0.534],"dibujos":154}
+== Luna, móvil
+/home/ken/Desktop/html/urban-sticker-atmosfera · móvil medio · ANGLE (Intel, Mesa Intel(R) Graphics (MTL), OpenGL ES 3.2)
+de frente
+  antes: {"cuadros":90,"gpu":18.672,"color":11.038,"colorSinEstorbos":4.898,"masQueAntes":[0,0,0],"dibujos":215}
+  pavimento: {"cuadros":90,"gpu":19.242,"color":11.199,"colorSinEstorbos":5.291,"masQueAntes":[-0.297,0.516,0.831],"dibujos":215}
+  noche: {"cuadros":90,"gpu":20.124,"color":11.433,"colorSinEstorbos":5.599,"masQueAntes":[-0.15,0.187,0.945],"dibujos":216}
+  noche sin farolas: {"cuadros":90,"gpu":19.092,"color":11.342,"colorSinEstorbos":5.608,"masQueAntes":[-0.082,0.649,0.945],"dibujos":215}
+mirando al suelo
+  antes: {"cuadros":75,"gpu":24.246,"color":13.081,"colorSinEstorbos":8.787,"masQueAntes":[0,0,0],"dibujos":194}
+  pavimento: {"cuadros":75,"gpu":24.101,"color":12.758,"colorSinEstorbos":8.549,"masQueAntes":[-0.174,1.235,4.257],"dibujos":194}
+  noche: {"cuadros":75,"gpu":23.717,"color":12.769,"colorSinEstorbos":9.126,"masQueAntes":[-0.662,0.895,2.989],"dibujos":195}
+  noche sin farolas: {"cuadros":75,"gpu":23.907,"color":13.149,"colorSinEstorbos":8.354,"masQueAntes":[-1.671,1.406,5.069],"dibujos":194}
+== Luna, ordenador
+/home/ken/Desktop/html/urban-sticker-atmosfera · ordenador · ANGLE (Intel, Mesa Intel(R) Graphics (MTL), OpenGL ES 3.2)
+de frente
+  antes: {"cuadros":75,"gpu":27.198,"color":16.457,"colorSinEstorbos":14.873,"masQueAntes":[0,0,0],"dibujos":264}
+  pavimento: {"cuadros":75,"gpu":27.296,"color":16.781,"colorSinEstorbos":14.306,"masQueAntes":[-1.007,-0.097,1.213],"dibujos":264}
+  noche: {"cuadros":75,"gpu":29.458,"color":17.061,"colorSinEstorbos":15.738,"masQueAntes":[-0.754,0.003,1],"dibujos":265}
+  noche sin farolas: {"cuadros":74,"gpu":29.002,"color":17.435,"colorSinEstorbos":15.916,"masQueAntes":[-0.073,0.403,1.838],"dibujos":264}
+mirando al suelo
+  antes: {"cuadros":70,"gpu":31.122,"color":18.081,"colorSinEstorbos":16.083,"masQueAntes":[0,0,0],"dibujos":215}
+  pavimento: {"cuadros":69,"gpu":31.139,"color":20.177,"colorSinEstorbos":17.753,"masQueAntes":[0.971,2.131,3.208],"dibujos":215}
+  noche: {"cuadros":70,"gpu":33.754,"color":20.846,"colorSinEstorbos":17.544,"masQueAntes":[1.648,3.019,3.601],"dibujos":216}
+  noche sin farolas: {"cuadros":70,"gpu":30.788,"color":20.041,"colorSinEstorbos":17.834,"masQueAntes":[0.729,1.743,2.654],"dibujos":215}

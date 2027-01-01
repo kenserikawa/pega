@@ -5,7 +5,9 @@ import { FACHADA_LEJOS, materialAristas, materialTrazosAire } from './aristas.ts
 import type { Atlas } from './caras.ts';
 import { despejable } from './despeje.ts';
 import type { EstadoLuces } from './luces.ts';
-import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, CLARABOYA, PRIVADO, SOMBRA, SUELO, TINTA } from './paleta.ts';
+import { AJUSTES } from './ajustes.ts';
+import { BLANCO, CALZADA, CIELO, CRISTAL, PEATONAL, CLARABOYA, PRIVADO, SOMBRA, SUELO, TINTA, VENTANA } from './paleta.ts';
+import { pavimentar } from './pavimento.ts';
 import { ANCHO_TRAZO, CAPA_TRAZOS } from './trazos.ts';
 
 export type Materiales = {
@@ -40,6 +42,9 @@ export function dosTonos(): THREE.DataTexture {
  gradiente.needsUpdate = true;
  return gradiente;
 }
+
+/** Por cuánto se multiplica lo pintado: 1 de día y más de noche (noche.ts), para que los colores del bote se sigan reconociendo. Es de todas las pintadas. */
+export const LUZ_PINTADA = new THREE.Color(1, 1, 1);
 
 /** El color del muñeco. */
 export const PIEL = '#e2e2e2';
@@ -77,19 +82,25 @@ function materialLuces(mascara: THREE.Texture | null): THREE.ShaderMaterial {
  * El cristal de ventanas y escaparates: oscuro y apenas reflectante. Refleja algo de cielo cuando la mirada rebota hacia
  * arriba (las ventanas altas, vistas desde la calle), más de canto que de frente; y lleva dos rayas de brillo en diagonal,
  * de cómic, que se deslizan al moverse. Sin pasadas extra: todo sale de la posición de la cámara.
+ * De noche (`noche`, de 0 a 1), algunas están encendidas: cuáles sale del número de su primer vértice (cuatro por cristal), así que no cuesta ni un dato más por ventana.
  * Desde el aire (`aire` a 1) se funde con la distancia en el color de su pared, que son solo dos: al sol y a la sombra.
  */
 export function materialCristal(): THREE.ShaderMaterial {
  return new THREE.ShaderMaterial({
   uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
    oscuro: { value: new THREE.Color(CRISTAL) }, cielo: { value: new THREE.Color(CIELO) }, destello: { value: new THREE.Color(SOMBRA) },
+   noche: { value: 0 }, ventana: { value: new THREE.Color(VENTANA) },
    aire: { value: 0 }, alSol: { value: new THREE.Color(BLANCO) }, sol: { value: new THREE.Vector3(...SOL).normalize() },
   }]),
   vertexShader: `
    #include <common>
    #include <fog_pars_vertex>
+   uniform float noche;
    varying vec3 vMundo;
+   varying float vLuz;
    void main() {
+    float azar = fract(sin(float(gl_VertexID / 4) * 12.9898) * 43758.547);
+    vLuz = azar < ${AJUSTES.atmosfera.noche.ventanas.toFixed(3)} ? noche * (0.6 + 0.4 * fract(azar * 97.0)) : 0.0;
     vec4 w = modelMatrix * vec4(position, 1.0);
     vMundo = w.xyz;
     vec4 mvPosition = viewMatrix * w;
@@ -99,8 +110,9 @@ export function materialCristal(): THREE.ShaderMaterial {
   fragmentShader: `
    #include <common>
    #include <fog_pars_fragment>
-   uniform vec3 oscuro, cielo, destello, alSol, sol; uniform float aire;
+   uniform vec3 oscuro, cielo, destello, alSol, sol, ventana; uniform float aire;
    varying vec3 vMundo;
+   varying float vLuz;
    void main() {
     vec3 v = normalize(cameraPosition - vMundo);
     // La normal sale de la propia cara (es plana y vertical) y se gira hacia la cámara: así la malla no la lleva.
@@ -110,6 +122,7 @@ export function materialCristal(): THREE.ShaderMaterial {
     float canto = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
     float arriba = smoothstep(-0.05, 0.3, reflect(-v, n).y);
     vec3 c = mix(oscuro, cielo, (0.1 + 0.45 * canto) * arriba);
+    c = mix(c, ventana, vLuz);
     // Las rayas van en diagonal sobre la fachada (en metros) y se corren según se mira de un lado o del otro.
     vec3 t = vec3(n.z, 0.0, -n.x);
     float k = fract((dot(vMundo, t) + 0.55 * vMundo.y + 1.6 * dot(v, t)) / 2.6);
@@ -130,12 +143,12 @@ export function crearMateriales(atlas: Atlas): Materiales {
   edificio: Object.assign(toon(BLANCO), { polygonOffsetFactor: 1.5, polygonOffsetUnits: 1 }),
   blanco: despejable(toon(BLANCO)),
   muneco: toon(PIEL), // un punto más oscuro que las fachadas, para que no se pierda delante de una
-  calzada: toon(CALZADA), // sin adelantarla: de lejos se vería a través de la acera
-  peatonal: toon(PEATONAL, -1),
+  calzada: pavimentar(toon(CALZADA), 'asfalto'), // sin adelantarla: de lejos se vería a través de la acera
+  peatonal: pavimentar(toon(PEATONAL, -1), 'adoquin'),
   privado: toon(PRIVADO, -1.5), // entre la peatonal y las cebras
   claraboya: toon(CLARABOYA, -1),
-  suelo: toon(SUELO),
-  cebra: toon(BLANCO, -2),
+  suelo: pavimentar(toon(SUELO), 'losa'),
+  cebra: pavimentar(toon(BLANCO, -2), 'pintura'),
   tinta: despejable(new THREE.MeshBasicMaterial({ color: TINTA })),
   caras: despejable(new THREE.MeshBasicMaterial({ map: atlas.textura })),
   luces: despejable(materialLuces(atlas.mascaraLuces)),

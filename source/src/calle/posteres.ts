@@ -30,6 +30,7 @@ const REPARTIR = 5;          // metros que hay que andar para volver a elegir qu
 const YA_TIENE = 0.6;        // la que ya la tiene cuenta como más cercana: así ir y venir unos pasos no las cambia
 const HUECOS = 64;           // los pósters para los que se hace sitio en la malla, al menos
 /** El papel, algo más oscuro que la pared: al sol la luz de viñeta satura a blanco, y así el crema se sigue leyendo. */
+/** Lo comparten los pósters y las pegatinas: de noche se aclara (noche.ts). */
 export const TONO_PAPEL = new THREE.Color('#dcdcdc');
 const MOJADO = new THREE.Color('#cfc8b8').multiply(TONO_PAPEL), SECO = TONO_PAPEL;
 const COLA = '#c9d0dc';
@@ -78,7 +79,8 @@ export const hojaDeLienzo: FabricaHoja = (firma, tinta, listo) => {
  * solo punto, entre el filo y la firma de la primera: papel liso.
  */
 export function materialPoster(map: THREE.Texture | null): THREE.MeshToonMaterial {
- const m = new THREE.MeshToonMaterial({ map, gradientMap: dosTonos(), color: TONO_PAPEL });
+ const m = new THREE.MeshToonMaterial({ map, gradientMap: dosTonos() });
+ m.color = TONO_PAPEL;
  const n = POR_FILA.toFixed(1), papel = ((FILO + FIRMA_DESDE) / 2 * A_ESCALA / LADO_ATLAS).toFixed(6);
  m.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader

@@ -1,0 +1,78 @@
+{
+ "raiz": "/tmp/claude-1000/s/499506944276/scratchpad/base",
+ "movil": false,
+ "escenas": {
+  "parado": {
+   "cuadros": 132,
+   "fps": 32.98,
+   "intervalo": {
+    "p50": 33.3,
+    "p95": 50,
+    "p99": 50.1,
+    "max": 66.7
+   },
+   "js": {
+    "p50": 5.9,
+    "p95": 10.5,
+    "p99": 12.1,
+    "max": 42.5
+   },
+   "gpu": {
+    "p50": 21.84,
+    "p95": 38.51,
+    "p99": 42.12,
+    "max": 44.06
+   },
+   "sistemas": {
+    "avanzarTrafico": 0.25,
+    "actualizarVisibles": 0.1,
+    "avanzarGente": 0.63,
+    "avanzarPatrulla": 0.01,
+    "avanzarReaparicion": 0,
+    "avanzarCalle": 2.1,
+    "ponerReflejos": 0.04,
+    "dibujar": 3.96
+   },
+   "gpuPasadas": {
+    "color": 14.41,
+    "sombra": 2.68,
+    "normales": 5.05,
+    "composicion": 1.2
+   },
+   "dibujos": 235,
+   "triangulos": 2035530,
+   "dibujosPasadas": {
+    "sombra": 34.09,
+    "color": 126.34,
+    "normales": 76.45,
+    "composicion": 1
+   },
+   "triangulosPasadas": {
+    "sombra": 198970.55,
+    "color": 1451465.86,
+    "normales": 389438.27,
+    "composicion": 2
+   },
+   "tareas50": 0,
+   "tareaMax": 0,
+   "memoria": {
+    "monton": 138924171,
+    "geometrias": 288,
+    "texturas": 23,
+    "programas": 68
+   },
+   "compilados": [
+    "MeshDepthMaterial#67"
+   ],
+   "patron": 20.9,
+   "mhz": 1442,
+   "calor": false,
+   "gpuPlena": {
+    "p50": 16.15,
+    "p95": 28.48
+   }
+  }
+ },
+ "tarjeta": "ANGLE (Intel, Mesa Intel(R) Graphics (MTL), OpenGL ES 3.2)",
+ "errores": []
+}

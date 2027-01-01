@@ -1,0 +1,274 @@
+{
+ "raiz": "/tmp/claude-1000/s/499506944276/scratchpad/base",
+ "movil": true,
+ "escenas": {
+  "parado": {
+   "cuadros": 211,
+   "fps": 52.72,
+   "intervalo": {
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 33.4,
+    "max": 33.4
+   },
+   "js": {
+    "p50": 14.8,
+    "p95": 25.7,
+    "p99": 30.3,
+    "max": 35.6
+   },
+   "gpu": {
+    "p50": 12.28,
+    "p95": 15.07,
+    "p99": 17.78,
+    "max": 18.09
+   },
+   "sistemas": {
+    "avanzarTrafico": 1.39,
+    "actualizarVisibles": 0.24,
+    "avanzarGente": 1.74,
+    "avanzarPatrulla": 0.01,
+    "avanzarReaparicion": 0.01,
+    "avanzarCalle": 5.76,
+    "ponerReflejos": 0.09,
+    "dibujar": 9.38
+   },
+   "gpuPasadas": {
+    "color": 6.54,
+    "sombra": 1.75,
+    "normales": 3.27,
+    "composicion": 0.74
+   },
+   "dibujos": 186,
+   "triangulos": 1300648,
+   "dibujosPasadas": {
+    "sombra": 32.95,
+    "color": 96.94,
+    "normales": 54.99,
+    "composicion": 1
+   },
+   "triangulosPasadas": {
+    "sombra": 234324.7,
+    "color": 759802.91,
+    "normales": 303158.21,
+    "composicion": 2
+   },
+   "tareas50": 0,
+   "tareaMax": 0,
+   "memoria": {
+    "monton": 149703410,
+    "geometrias": 285,
+    "texturas": 26,
+    "programas": 68
+   },
+   "compilados": [],
+   "patron": 22,
+   "mhz": 1356,
+   "calor": false,
+   "gpuPlena": {
+    "p50": 8.54,
+    "p95": 10.48
+   }
+  },
+  "andando": {
+   "cuadros": 168,
+   "fps": 40.96,
+   "intervalo": {
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 50.1,
+    "max": 83.3
+   },
+   "js": {
+    "p50": 18.3,
+    "p95": 36.1,
+    "p99": 41.3,
+    "max": 45.1
+   },
+   "gpu": {
+    "p50": 16.67,
+    "p95": 20.04,
+    "p99": 22.59,
+    "max": 23.4
+   },
+   "sistemas": {
+    "avanzarTrafico": 1.97,
+    "actualizarVisibles": 0.31,
+    "avanzarGente": 1.87,
+    "avanzarPatrulla": 0.03,
+    "avanzarReaparicion": 0,
+    "avanzarCalle": 8.68,
+    "ponerReflejos": 0.14,
+    "dibujar": 10.41,
+    "avanzarAtropello": 0.14,
+    "mirarCaida": 0.13
+   },
+   "gpuPasadas": {
+    "color": 8.82,
+    "sombra": 2.95,
+    "normales": 3.68,
+    "composicion": 0.87
+   },
+   "dibujos": 223,
+   "triangulos": 1924222,
+   "dibujosPasadas": {
+    "sombra": 37.96,
+    "color": 118.96,
+    "normales": 65.24,
+    "composicion": 1
+   },
+   "triangulosPasadas": {
+    "sombra": 254444.05,
+    "color": 1295573.05,
+    "normales": 372218.46,
+    "composicion": 2
+   },
+   "tareas50": 1,
+   "tareaMax": 66,
+   "memoria": {
+    "monton": 157631842,
+    "geometrias": 277,
+    "texturas": 23,
+    "programas": 68
+   },
+   "compilados": [
+    "MeshDepthMaterial#67"
+   ],
+   "patron": 29,
+   "mhz": 1260,
+   "calor": false,
+   "gpuPlena": {
+    "p50": 10.77,
+    "p95": 12.95
+   }
+  },
+  "bajada": {
+   "cuadros": 133,
+   "fps": 17.39,
+   "intervalo": {
+    "p50": 33.3,
+    "p95": 66.7,
+    "p99": 266.6,
+    "max": 499.8
+   },
+   "js": {
+    "p50": 6.9,
+    "p95": 28.3,
+    "p99": 40.4,
+    "max": 108.5
+   },
+   "gpu": {
+    "p50": 24.46,
+    "p95": 38.98,
+    "p99": 55.84,
+    "max": 108.88
+   },
+   "sistemas": {
+    "dibujar": 6.77,
+    "actualizarVisibles": 0.12,
+    "avanzarTrafico": 0.27,
+    "avanzarGente": 1.04,
+    "avanzarPatrulla": 0.01,
+    "avanzarReaparicion": 0,
+    "avanzarCalle": 3.03,
+    "ponerReflejos": 0.21
+   },
+   "gpuPasadas": {
+    "color": 16.89,
+    "composicion": 2.55,
+    "sombra": 1.56,
+    "normales": 1.77
+   },
+   "dibujos": 144,
+   "triangulos": 976871,
+   "dibujosPasadas": {
+    "color": 98.49,
+    "composicion": 1,
+    "sombra": 9.16,
+    "normales": 17.85
+   },
+   "triangulosPasadas": {
+    "color": 673625.09,
+    "composicion": 2,
+    "sombra": 60521.8,
+    "normales": 88385.05
+   },
+   "tareas50": 13,
+   "tareaMax": 502,
+   "memoria": {
+    "monton": 131587337,
+    "geometrias": 287,
+    "texturas": 25,
+    "programas": 67
+   },
+   "compilados": [
+    "MeshToonMaterial#11",
+    "LineMaterial#12",
+    "MeshBasicMaterial#13",
+    "MeshToonMaterial#14",
+    "MeshBasicMaterial#15",
+    "MeshBasicMaterial#16",
+    "ShaderMaterial#17",
+    "ShaderMaterial#18",
+    "LineMaterial#19",
+    "LineMaterial#20",
+    "MeshBasicMaterial#21",
+    "MeshToonMaterial#22",
+    "MeshBasicMaterial#23",
+    "MeshToonMaterial#24",
+    "MeshToonMaterial#25",
+    "MeshBasicMaterial#26",
+    "MeshBasicMaterial#27",
+    "ShaderMaterial#28",
+    "MeshBasicMaterial#29",
+    "MeshBasicMaterial#30",
+    "MeshToonMaterial#31",
+    "MeshToonMaterial#32",
+    "MeshToonMaterial#33",
+    "ShaderMaterial#34",
+    "MeshToonMaterial#35",
+    "MeshBasicMaterial#36",
+    "MeshBasicMaterial#37",
+    "ShaderMaterial#38",
+    "MeshToonMaterial#39",
+    "MeshBasicMaterial#40",
+    "MeshToonMaterial#41",
+    "MeshToonMaterial#42",
+    "MeshBasicMaterial#43",
+    "MeshToonMaterial#44",
+    "MeshToonMaterial#45",
+    "MeshToonMaterial#46",
+    "MeshBasicMaterial#47",
+    "MeshBasicMaterial#48",
+    "MeshToonMaterial#49",
+    "MeshBasicMaterial#50",
+    "MeshBasicMaterial#51",
+    "MeshNormalMaterial#52",
+    "MeshNormalMaterial#53",
+    "MeshDepthMaterial#54",
+    "MeshDepthMaterial#55",
+    "MeshDepthMaterial#56",
+    "MeshNormalMaterial#57",
+    "MeshNormalMaterial#58",
+    "ShaderMaterial#59",
+    "ShaderMaterial#60",
+    "MeshToonMaterial#61",
+    "MeshToonMaterial#62",
+    "MeshToonMaterial#63",
+    "MeshDepthMaterial#64",
+    "MeshDepthMaterial#65",
+    "MeshDepthMaterial#66"
+   ],
+   "patron": 39.9,
+   "mhz": 568,
+   "calor": false,
+   "gpuPlena": {
+    "p50": 7.12,
+    "p95": 11.35
+   },
+   "llega": 5140
+  }
+ },
+ "tarjeta": "ANGLE (Intel, Mesa Intel(R) Graphics (MTL), OpenGL ES 3.2)",
+ "errores": []
+}

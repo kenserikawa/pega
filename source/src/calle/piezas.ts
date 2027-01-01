@@ -8,7 +8,7 @@ import { esDelMetro } from './noviciado.ts';
 import type { Obra } from './opiniones.ts';
 import type { Edificio, Punto } from '../../datos/lib/tipos.ts';
 import { subirTrozos, type Tarjeta, type Trozo } from './atlas.ts';
-import { dosTonos } from './estilo.ts';
+import { dosTonos, LUZ_PINTADA } from './estilo.ts';
 import { esAlta, medidas, type Pieza, type Trazo } from './graffiti.ts';
 import { enMundo, type Medidas, SEPARACION, type Sitio, type Tramo, tramoDe } from './pared.ts';
 import { rociar, type Spray } from './spray.ts';
@@ -388,6 +388,7 @@ export class Piezas {
  private crear(id: string, sitio: Sitio, escala: number): Hoja {
   const lienzo = this.nuevoLienzo(sitio, escala), { ancho, alto } = medidas(sitio), textura = this.texturaDe(lienzo);
   const material = new THREE.MeshToonMaterial({ map: textura, gradientMap: dosTonos(), transparent: true, depthWrite: false });
+  material.color = LUZ_PINTADA;
   const malla = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), material);
   const { centro, normal } = enMundo(sitio.tramo, sitio.s, sitio.y, SEPARACION - DETRAS);
   malla.position.set(...centro);

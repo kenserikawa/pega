@@ -1,0 +1,76 @@
+{
+ "raiz": "/home/ken/Desktop/html/urban-sticker-atmosfera",
+ "movil": false,
+ "escenas": {
+  "parado": {
+   "cuadros": 169,
+   "fps": 42.22,
+   "intervalo": {
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 33.5,
+    "max": 33.5
+   },
+   "js": {
+    "p50": 8,
+    "p95": 11.4,
+    "p99": 13.3,
+    "max": 14.7
+   },
+   "gpu": {
+    "p50": 18.1,
+    "p95": 20.03,
+    "p99": 21.2,
+    "max": 21.59
+   },
+   "sistemas": {
+    "avanzarTrafico": 0.25,
+    "actualizarVisibles": 0.13,
+    "avanzarGente": 0.76,
+    "avanzarPatrulla": 0.01,
+    "avanzarReaparicion": 0,
+    "avanzarCalle": 2.63,
+    "ponerReflejos": 0.04,
+    "dibujar": 4.7
+   },
+   "gpuPasadas": {
+    "color": 11.47,
+    "sombra": 1.52,
+    "normales": 3.79,
+    "composicion": 0.89
+   },
+   "dibujos": 230,
+   "triangulos": 1933502,
+   "dibujosPasadas": {
+    "sombra": 32,
+    "color": 122,
+    "normales": 75,
+    "composicion": 1
+   },
+   "triangulosPasadas": {
+    "sombra": 173636,
+    "color": 1394719.97,
+    "normales": 364913.97,
+    "composicion": 2
+   },
+   "tareas50": 0,
+   "tareaMax": 0,
+   "memoria": {
+    "monton": 149075590,
+    "geometrias": 288,
+    "texturas": 24,
+    "programas": 69
+   },
+   "compilados": [],
+   "patron": 26.4,
+   "mhz": 1855,
+   "calor": false,
+   "gpuPlena": {
+    "p50": 17.22,
+    "p95": 19.05
+   }
+  }
+ },
+ "tarjeta": "ANGLE (Intel, Mesa Intel(R) Graphics (MTL), OpenGL ES 3.2)",
+ "errores": []
+}

@@ -62,7 +62,13 @@ test('despejable: el corte entra en el sombreador de cada material, sin tocar lo
   assert.ok(s.uniforms.corteFuerza && s.uniforms.corteCentro && s.uniforms.corteNormal && s.uniforms.corteMedio);
  }
  const nada = new THREE.Material().onBeforeCompile;
- for (const k of ['edificio', 'suelo', 'calzada', 'peatonal', 'privado', 'cebra', 'muneco'] as const) assert.equal(m[k].onBeforeCompile, nada, k);
+ for (const k of ['edificio', 'privado', 'muneco'] as const) assert.equal(m[k].onBeforeCompile, nada, k);
+ // Los del suelo tienen su dibujo (pavimento.ts), pero no el corte.
+ for (const k of ['suelo', 'calzada', 'peatonal', 'cebra'] as const) {
+  const s = { vertexShader: THREE.ShaderLib.toon.vertexShader, fragmentShader: THREE.ShaderLib.toon.fragmentShader, uniforms: {} as Record<string, unknown> };
+  m[k].onBeforeCompile(s as never, null as never);
+  assert.ok(!/corte/i.test(s.vertexShader + s.fragmentShader + Object.keys(s.uniforms)), k);
+ }
 });
 
 test('despejable: cada material se aclara hasta lo suyo, con el mismo programa que los demás', () => {

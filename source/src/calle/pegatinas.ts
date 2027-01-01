@@ -324,6 +324,7 @@ export class Pegatinas {
   for (const { p } of cercanas) if (firmas.size < this.casillas.tope) firmas.add(p.firma);
   this.casillas.repartir(firmas, this.firmas);
   this.material ??= despejable(new THREE.MeshToonMaterial({ gradientMap: dosTonos(), color: TONO_PAPEL, map: this.casillas.textura }));
+  this.material.color = TONO_PAPEL;
   this.material.map = this.casillas.textura;
   // Las de encima, después: a partir de unos 29 m la profundidad ya no distingue dos capas, y a igual profundidad gana la última.
   const dibujadas = cercanas.filter(x => firmas.has(x.p.firma)).sort((a, b) => a.capa - b.capa);

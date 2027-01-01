@@ -6,6 +6,7 @@
 //   node herramientas/rendimiento.mjs --consulta f.js [--normal]               (ejecuta f.js en la calle ancha, o en la normal, y escribe lo que devuelva)
 //   node herramientas/rendimiento.mjs --pose 66.1,230.1,1.0472                   (dónde se mide y hacia dónde se mira, en vez de en los sitios de siempre)
 //   node herramientas/rendimiento.mjs --parametros 'multitud=1'                 (los de la dirección; antes de medir espera a que las pintadas estén preparadas)
+//   node herramientas/rendimiento.mjs --semilla 7                              (otro reparto de gente y coches: para comparar versiones, varias)
 // --movil: 390 × 844 a 2x y la CPU frenada 4 veces (la GPU no se puede frenar: es la de este ordenador).
 // --software: con la GPU emulada; los tiempos de GPU y los fps no valen.
 // Compila la copia que se le diga dejando la escena a mano en globalThis.estrato: la web publicada no lleva nada de esto.
@@ -21,6 +22,7 @@ const args = process.argv.slice(2);
 const opcion = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; }, hay = n => args.includes(n);
 const AQUI = fileURLToPath(new URL('../../', import.meta.url));
 const RAIZ = resolve(opcion('--raiz', AQUI)), MOVIL = hay('--movil'), SEGUNDOS = Number(opcion('--segundos', '5')), MEMORIA = Number(opcion('--memoria', '0')), PARAMETROS = opcion('--parametros', '');
+const SEMILLA = String(Number(opcion('--semilla', '12345'))); // otra reparte a la gente y los coches de otra manera
 const PUERTO = Number(process.env.PUERTO ?? 8830), PUERTO_CDP = Number(process.env.PUERTO_CDP ?? 9330);
 const TODAS = ['portada', 'bajada', 'parado', 'andando', 'corriendo', 'gentio', 'persecucion', 'pintar', 'respawn', 'lleno'];
 const ESCENAS = MEMORIA ? ['memoria'] : hay('--consulta') ? ['consulta'] : opcion('--escenas', TODAS.join(',')).split(',');
@@ -34,7 +36,7 @@ const dir = mkdtempSync(join(tmpdir(), 'estrato-rendimiento-'));
 
 await build({
  entryPoints: [join(RAIZ, 'source/src/main.tsx')], bundle: true, minify: false, format: 'esm', splitting: true, outdir: join(dir, 'assets'),
- entryNames: 'estrato', chunkNames: 'estrato-[name]', define: { 'process.env.NODE_ENV': '"production"', 'process.env.SERVIDOR': '""', 'process.env.SUPABASE_URL': '""', 'process.env.SUPABASE_CLAVE': '""' }, target: 'chrome120', logLevel: 'error',
+ entryNames: 'estrato', chunkNames: 'estrato-[name]-[hash]', define: { 'process.env.NODE_ENV': '"production"', 'process.env.SERVIDOR': '""', 'process.env.SUPABASE_URL': '""', 'process.env.SUPABASE_CLAVE': '""' }, target: 'chrome120', logLevel: 'error',
  nodePaths: [join(AQUI, 'source/node_modules')],
  plugins: [{ name: 'a-mano', setup(b) {
   b.onLoad({ filter: /[\\/]calle[\\/]escena\.ts$/ }, a => {
@@ -159,7 +161,7 @@ const hasta = async (expr, s = 60) => { for (let t = Date.now(); Date.now() - t 
 const [ANCHO, ALTO, DPR] = MOVIL ? [390, 844, 2] : [1920, 1080, 1];
 await cdp('Page.enable'); await cdp('Runtime.enable');
 await cdp('Emulation.setDeviceMetricsOverride', { width: ANCHO, height: ALTO, deviceScaleFactor: DPR, mobile: MOVIL });
-await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${enPagina})()` });
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${String(enPagina).replace('12345', SEMILLA)})()` });
 const tecla = (tipo, key, mayus = false) => cdp('Input.dispatchKeyEvent', { type: tipo, key: mayus ? key.toUpperCase() : key, code: `Key${key.toUpperCase()}`, modifiers: mayus ? 8 : 0 });
 const raton = (type, x, y) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
 
@@ -230,7 +232,7 @@ const dura = () => espera(SEGUNDOS * 1000);
 
 const PRUEBAS = {
  async portada() {
-  await abrir(); await espera(3000);
+  await abrir(); await espera(3000); await foto('portada');
   return grabar(async () => { const x = ANCHO / 2, y = ALTO / 2; await raton('mousePressed', x, y); for (let k = 0; k < SEGUNDOS * 30; k++) { await raton('mouseMoved', x + Math.sin(k / 15) * ANCHO / 3, y); await espera(33); } await raton('mouseReleased', x, y); });
  },
  async bajada() {
@@ -252,12 +254,13 @@ const PRUEBAS = {
    await hasta(`estrato.patrulla.estado.fase === 'persecucion'`, 15);
    await tecla('keyDown', 'w', true); await dura(); await tecla('keyUp', 'w');
   });
+  await foto('persecucion');
   return r;
  },
  async pintar() {
   await abrir(); await enCalle(NORMAL);
   if (!await hayPared()) return null;
-  return grabar(async () => {
+  const r = await grabar(async () => {
    for (let k = 0; k < 3; k++) {
     const y = ALTO * (0.42 + 0.05 * k), x = i => ANCHO * (0.5 + 0.12 * Math.sin(i / 6 + k));
     await raton('mousePressed', x(0), y);
@@ -265,6 +268,8 @@ const PRUEBAS = {
     await raton('mouseReleased', x(0), y); await espera(300);
    }
   });
+  await foto('pintar');
+  return r;
  },
  async respawn() {
   await abrir();
