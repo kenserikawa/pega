@@ -1392,6 +1392,8 @@ export class Escena {
 
  /** En un tejado o cayendo de él: a esa altura no hay coches, gente, rejas, bicis ni latas. */
  private get enAlto(): boolean { return enLoAlto(this.aqui(), this.jugador); }
+ /** La altura del tejado o la cornisa en que se está; undefined en la calle o colgado. */
+ get tejadoQuePisa(): number | undefined { return this.enAlto && !this.cuerda ? alturaPiso(this.aqui(), this.jugador.p, this.jugador.y) : undefined; }
  /** La altura desde la que se le ve; tirado en el suelo no cuenta. */
  private get altura(): number | undefined { return this.atropello ? undefined : this.jugador.y; }
 
@@ -1868,7 +1870,8 @@ export class Escena {
 
  /** Dónde se pone y desde dónde se ve al pintar ahí con la lata. */
  private puestoPara(sitio: Sitio, de: Punto): Puesto {
-  return puestoParaPintar(this.paraPintar(), sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)), this.yPintando(sitio));
+  const alto = this.tejadoQuePisa;
+  return puestoParaPintar(this.paraPintar(), sitio, de, distanciaPintar(this.camara.aspect, FOV, medidas(sitio)), alto ?? this.yPintando(sitio), alto !== undefined);
  }
  /** Lo mismo con el extintor: él no se mueve de donde está. `impacto`, a qué altura sobre la acera se empieza mirando. */
  private puestoChorro(sitio: Sitio, de: Punto, modo: Modo, impacto: number): PuestoChorro {
@@ -2292,7 +2295,7 @@ export class Escena {
   c.t = Math.max(0, Math.min(1, c.t + (c.s > 0 ? dt / c.s : 1) * (c.entra ? 1 : -1)));
   if (!c.entra) { if (c.t <= 0) this.creacion = null; return 0; }
   if (antes >= 1) return c.vista ? 0 : this.seguirTrazada(c.sitio, dt); // con el extintor no se anda
-  const n = c.sitio.tramo.normal, velocidad = this.acercarse(c, c.puesto.pies, Math.atan2(-n[0], -n[1])), p = this.jugador.p;
+  const n = c.sitio.tramo.normal, velocidad = this.acercarse(c, c.puesto.pies, c.puesto.rumbo), p = this.jugador.p;
   if (c.vista) { const falta = c.puesto.rumbo - c.mira!; this.jugador = { ...this.jugador, rumbo: c.mira! + Math.atan2(Math.sin(falta), Math.cos(falta)) * suave(c.t) }; }
   // Ya en su sitio, el brazo se levanta hacia el borde de la zona que le queda a mano, listo para pintar.
   if (c.t >= 1) {
@@ -2309,9 +2312,12 @@ export class Escena {
   const mano = this.mano && aZona(sitio, new THREE.Vector3(...this.mano));
   if (!mano || dt <= 0) return 0;
   const { p } = this.jugador, { centro } = enMundo(sitio.tramo, sitio.s, sitio.y, 0), n = sitio.tramo.normal;
-  const x = (p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0], d = pasoLateral(x, mano[0] / 1000, dt) - x;
+  const x = (p[0] - centro[0]) * n[1] - (p[1] - centro[2]) * n[0];
+  // Asomado a un tejado está al otro lado de la pared: su derecha es la izquierda de la zona.
+  const cara = (p[0] - centro[0]) * n[0] + (p[1] - centro[2]) * n[1] < 0 ? -1 : 1, d = cara * pasoLateral(cara * x, (cara * mano[0]) / 1000, dt) - x, alto = this.tejadoQuePisa;
   if (!d) return 0;
   const q = moverCuerpo(this.aqui(), p, [n[1] * d, -n[0] * d], this.jugador.y);
+  if (alto !== undefined && Math.abs(alturaPiso(this.aqui(), q, this.jugador.y) - alto) > AJUSTES.vertical.apoyo) return 0; // ahí se acaba el tejado
   this.jugador = { ...this.jugador, p: q, y: this.yPintando(sitio) ?? alturaPiso(this.aqui(), q, this.jugador.y) };
   return Math.hypot(q[0] - p[0], q[1] - p[1]) / dt;
  }

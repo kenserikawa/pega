@@ -134,10 +134,10 @@ test('si te pierden mientras viene, se va sin bajar a nadie ni cortar nada', () 
  assert.ok(!e.cortada);
 });
 
-test('en el barrio, desde lo alto de las ocho escaleras hay salida', () => {
+test('en el barrio, desde lo alto de las dieciocho escaleras hay salida', () => {
  const Z = zonaReal(), m = crearMundo(Z, VALLAS, RECINTOS, MUROS);
  ponerEscaleras(m, Z.edificios.filter(e => AJUSTES.vertical.escaleras.some(x => x.edificio === e.id)).flatMap(e => tramos(e, m.terreno)));
- assert.equal(m.escaleras!.length, 8);
+ assert.equal(m.escaleras!.length, 18);
  for (const e of m.escaleras!) {
   assert.equal(haySalida(m, e.arriba, e.yArriba), true, e.tramo.edificio);
   // Donde baja el policía se cabe de pie, en el tejado.
@@ -328,7 +328,7 @@ test('el dibujo: menos de 600 triángulos y cuatro mallas; con «reducir movimie
  assert.equal(d.grupo.visible, false);
 });
 
-test('siempre con salida: en las ocho escaleras, reaccionando a los 3 s y corriendo, hay una cuerda por la que se llega a la calle', () => {
+test('siempre con salida: en las dieciocho escaleras, reaccionando a los 3 s y corriendo, hay una cuerda por la que se llega a la calle', () => {
  const dt = 1 / 20, REACCION = 3, CORRE = 6;
  const en = (c: Punto[], s: number): Punto => { for (let i = 0; i + 1 < c.length; i++) { const l = lejos(c[i], c[i + 1]); if (s <= l) return [c[i][0] + ((c[i + 1][0] - c[i][0]) * s) / (l || 1), c[i][1] + ((c[i + 1][1] - c[i][1]) * s) / (l || 1)]; s -= l; } return c.at(-1)!; };
  const sinSalida: string[] = [];

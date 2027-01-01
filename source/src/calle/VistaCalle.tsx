@@ -1008,7 +1008,7 @@ export function VistaCalle({ cruce, cargar, carga }: { cruce: number | null; car
   const e = escena.current!, cuelga = e.colgado;
   if (queImpide(e, true) === 'niveles') return 'no-cabe';
   if (loLlevas(e.llevas)) return cuelga ? 'no-cabe' : quePintar(e.paraPintar(), desde, lasPiezas(), new Set(), false, undefined, 0, impactoDe(e.paraPintar(), desde.p, e.mirada, desde.rumbo));
-  const q = quePintar(e.paraPintar(), desde, lasPiezas(), new Set(pendientesActual.current.lista.flatMap(suyas)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide), cuelga?.nivel);
+  const q = quePintar(e.paraPintar(), desde, lasPiezas(), new Set(pendientesActual.current.lista.flatMap(suyas)), hoja !== null, mide => distanciaPintar(e.camara.aspect, e.camara.fov, mide), cuelga?.nivel, null, e.tejadoQuePisa);
   // Colgado, solo la pared de la cuerda.
   return cuelga && typeof q !== 'string' && (q.sitio.tramo.edificio !== cuelga.tramo.edificio || q.sitio.tramo.indice !== cuelga.tramo.indice) ? 'no-cabe' : q;
  };

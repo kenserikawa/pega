@@ -5,7 +5,7 @@ import { dentro, distanciaASegmento } from '../../datos/lib/plano.ts';
 import { AJUSTES } from './ajustes.ts';
 import { abierto, areaConSigno } from './formas.ts';
 import { esTapa } from './huecos.ts';
-import { cruzaValla, edificiosAlrededor, edificiosCerca, type Mundo, type Pared3 } from './mundo.ts';
+import { cruzaValla, edificiosAlrededor, edificiosCerca, type Mundo, type Pared3, tejado } from './mundo.ts';
 import type { Rayo } from './superficies.ts';
 import { conTam, type ConTam, ladoPoster, type Tam } from './tamano.ts';
 import { LLANO, type Terreno } from './terreno.ts';
@@ -84,13 +84,13 @@ export function colocar(t: Tramo, s: number, y: number, lado = LADO): { s: numbe
 
 /**
  * Lo que queda a la vista del tramo alrededor de s, como mucho `hasta` metros a cada lado: en el catastro muchas paredes
- * quedan tapadas en parte por un edificio vecino que sale por delante. null si en s ya está tapada.
+ * quedan tapadas en parte por un edificio vecino que sale por delante. null si en s ya está tapada. Con `y`, desde esa altura: lo que no llega a ella no tapa.
  */
-export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number): [number, number] | null {
+export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number, y?: number): [number, number] | null {
  const ux = (t.b[0] - t.a[0]) / t.largo, uz = (t.b[1] - t.a[1]) / t.largo;
  const tapado = (d: number) => FONDOS.some(f => {
   const p: Punto = [t.a[0] + ux * d + t.normal[0] * f, t.a[1] + uz * d + t.normal[1] * f];
-  return edificiosCerca(m, p).some(e => dentro(p, e.planta));
+  return edificiosCerca(m, p).some(e => (y === undefined || tejado(m, e) > y) && dentro(p, e.planta));
  });
  if (tapado(s)) return null;
  let izq = s, der = s;
@@ -103,8 +103,8 @@ export function aLaVista(m: Mundo, t: Tramo, s: number, hasta: number): [number,
 export const franjasDe = (m: Mundo, t: Tramo): [number, number][] =>
  (m.escaleras ?? []).filter(e => e.tramo.edificio === t.edificio && e.tramo.indice === t.indice).map(e => { const medio = AJUSTES.vertical.anchoEscalera[e.tipo] / 2; return [e.s - medio, e.s + medio]; });
 /** Como aLaVista, pero sin el trozo de las escaleras: lo que queda a un lado. Justo delante de una, el lado con más sitio. */
-export function aLaVistaSinEscaleras(m: Mundo, t: Tramo, s: number, hasta: number): [number, number] | null {
- const franjas = franjasDe(m, t), vista = aLaVista(m, t, s, hasta + Math.max(0, ...franjas.map(([a, b]) => b - a)));
+export function aLaVistaSinEscaleras(m: Mundo, t: Tramo, s: number, hasta: number, y?: number): [number, number] | null {
+ const franjas = franjasDe(m, t), vista = aLaVista(m, t, s, hasta + Math.max(0, ...franjas.map(([a, b]) => b - a)), y);
  if (vista) for (const [izq, der] of franjas) {
   const alla = s > izq && s < der ? vista[1] - der > izq - vista[0] : izq < s;
   if (alla) vista[0] = Math.max(vista[0], der); else vista[1] = Math.min(vista[1], izq);

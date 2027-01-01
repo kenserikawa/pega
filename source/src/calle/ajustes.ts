@@ -223,6 +223,16 @@ export const AJUSTES = {
    { edificio: 'catastro:9758501VK3795H_part6', tramo: 0, s: 25, tipo: 'zigzag' }, // 6 · Santa Cruz de Marcenado
    { edificio: 'catastro:0451716VK4705A_part4', tramo: 1, s: 7, tipo: 'zigzag' }, // 7 · Puebla
    { edificio: 'catastro:0157402VK4705G_part3', tramo: 2, s: 5, tipo: 'zigzag' }, // 8 · San Bernardo
+   { edificio: 'catastro:0456201VK4705E_part2', tramo: 1, s: 8.5, tipo: 'zigzag' }, // 9 · Calle de Ruiz
+   { edificio: 'catastro:9856901VK3795F_part1', tramo: 1, s: 13, tipo: 'zigzag' }, // 10 · Calle del Conde Duque
+   { edificio: 'catastro:9956501VK3795F_part2', tramo: 3, s: 3.5, tipo: 'vertical' }, // 11 · Calle de Quiñones
+   { edificio: 'catastro:9852301VK3795D_part69', tramo: 25, s: 4.5, tipo: 'zigzag' }, // 12 · Calle del Maestro Guerrero
+   { edificio: 'catastro:0257905VK4705G_part5', tramo: 3, s: 8.5, tipo: 'zigzag' }, // 13 · Calle de Manuela Malasaña
+   { edificio: 'catastro:0053302VK4705C_part3', tramo: 5, s: 4.5, tipo: 'vertical' }, // 14 · Calle de Noviciado
+   { edificio: 'catastro:0052404VK4705C_part8', tramo: 17, s: 13.5, tipo: 'zigzag' }, // 15 · Calle de San Bernardo
+   { edificio: 'catastro:0254807VK4705C_part3', tramo: 1, s: 9, tipo: 'zigzag' }, // 16 · Calle de Santa Lucía
+   { edificio: 'catastro:0352905VK4705C_part8', tramo: 1, s: 10, tipo: 'zigzag' }, // 17 · Calle de la Madera
+   { edificio: 'catastro:0652216VK4705D_part9', tramo: 1, s: 8, tipo: 'vertical' }, // 18 · Calle de Colón
   ] as { edificio: string; tramo: number; s: number; tipo: 'zigzag' | 'vertical' }[],
   aleros: [
    { edificio: 'catastro:0353631VK4705C_part1', tramo: 1, s0: 0, s1: 11.26, y: 12.8 }, // A · Marqués de Santa Ana
