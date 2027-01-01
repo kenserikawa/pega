@@ -16,3 +16,5 @@ JURISDICCION=ninguna
 # METRICAS_CUENTA=
 # METRICAS_CLOUDFLARE=
 # METRICAS_SUPABASE=
+# La página de moderación (README, «Moderación»): el id de su cuenta en Supabase; sin él, no existe.
+# MODERACION_DUENO=

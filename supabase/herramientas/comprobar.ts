@@ -2,12 +2,14 @@
 // cada cual solo toca lo suyo, que sin pagar no hay aspecto, que la racha no se puede inflar y que el servidor acepta sus tokens.
 //   SUPABASE_URL=… SUPABASE_CLAVE=… CUENTA_A=correo:contraseña CUENTA_B=correo:contraseña \
 //     node --experimental-strip-types supabase/herramientas/comprobar.ts
+// Ninguna de las dos puede estar en `administradores`. Con CUENTA_ADMIN, una tercera que sí lo esté (solo en un proyecto de pruebas), se
+// comprueba además que esa lee los perfiles de todos y sigue sin poder cambiarlos.
 // Antes de empezar, las dos cuentas tienen que estar sin apodo, sin pago y sin racha (lo deja así al acabar, salvo el apodo).
 import assert from 'node:assert/strict';
 import { Cuentas } from '../../servidor/src/cuenta.ts';
 import { comprobarBocetos } from './bocetos.ts';
 
-const { SUPABASE_URL: URL_ = '', SUPABASE_CLAVE: CLAVE = '', CUENTA_A = '', CUENTA_B = '' } = process.env;
+const { SUPABASE_URL: URL_ = '', SUPABASE_CLAVE: CLAVE = '', CUENTA_A = '', CUENTA_B = '', CUENTA_ADMIN = '' } = process.env;
 if (!URL_ || !CLAVE || !CUENTA_A || !CUENTA_B) throw new Error('Faltan SUPABASE_URL, SUPABASE_CLAVE, CUENTA_A o CUENTA_B');
 
 type Sesion = { token: string; id: string };
@@ -57,7 +59,21 @@ assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'DELETE' })).est
 assert.equal((await base(a, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { aspecto: '120' } })).estado, 400, 'sin pagar no hay aspecto');
 paso('nadie toca lo de otro, ni su pago, ni su récord; sin pagar no se guarda un aspecto');
 
-for (const ruta of ['perfiles?select=apodo', 'rpc/marcador', 'rpc/racha_pieza', 'rpc/racha_perdida']) {
+for (const s of [a, b]) {
+ assert.deepEqual((await base(s, 'perfiles?select=id')).datos, [{ id: s.id }], 'sin ser administradora, cada cuenta ve solo su fila');
+ assert.deepEqual(await base(s, 'rpc/es_admin', { method: 'POST', body: {} }), { estado: 200, datos: false });
+ assert.equal((await base(s, 'administradores?select=id')).estado, 403, 'la lista de administradores no se lee');
+ assert.equal((await base(s, 'administradores', { method: 'POST', body: { id: s.id } })).estado, 403, 'ni se apunta nadie');
+}
+paso('quien no administra ve solo su perfil, y no puede leer la lista de administradores ni apuntarse');
+if (CUENTA_ADMIN) {
+ const admin = await entrar(CUENTA_ADMIN), ve = ((await base(admin, 'perfiles?select=id')).datos as { id: string }[]).map(x => x.id);
+ for (const s of [admin, a, b]) assert.ok(ve.includes(s.id));
+ assert.deepEqual((await base(admin, `perfiles?id=eq.${a.id}`, { method: 'PATCH', body: { apodo: 'robado' } })).datos, [], 'leer no es cambiar');
+ paso('quien administra lee los perfiles de todos y no cambia ninguno');
+}
+
+for (const ruta of ['perfiles?select=apodo', 'rpc/es_admin', 'rpc/marcador', 'rpc/racha_pieza', 'rpc/racha_perdida']) {
  const r = await base(null, ruta, ruta.startsWith('rpc') ? { method: 'POST', body: {} } : {});
  assert.ok(r.estado === 401 || r.estado === 403 || r.estado === 404, `${ruta} sin sesión: ${r.estado}`);
 }

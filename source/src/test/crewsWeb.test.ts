@@ -19,7 +19,7 @@ function base(contesta: unknown = []) {
  return { pedidas, p: new Perfiles({ url: 'https://x', clave: 'c', token: async () => 't', traer: async (url, { method, body }) => { pedidas.push({ method, ruta: url.replace('https://x/rest/v1/', ''), cuerpo: body && JSON.parse(body) }); return { ok: true, status: 200, json: async () => contesta }; } }) };
 }
 test('perfil: la crew viene en la misma lectura; la que no está en juego es como no tener', async () => {
- const con = async (crew: unknown) => { const { p, pedidas } = base([{ apodo: 'ana', crew }]), r = await p.leer(); assert.equal(pedidas.length, 1); assert.match(pedidas[0].ruta, /select=[^&]*\bcrew\b/); return r!.crew; };
+ const con = async (crew: unknown) => { const { p, pedidas } = base([{ apodo: 'ana', crew }]), r = await p.leer('id1'); assert.equal(pedidas.length, 1); assert.match(pedidas[0].ruta, /select=[^&]*\bcrew\b/); return r!.crew; };
  assert.deepEqual([await con('zero'), await con('nada'), await con(null)], ['zero', null, null]);
 });
 test('perfil: elegir es una sola llamada, y no se manda una que no existe', async () => {
@@ -33,11 +33,11 @@ test('perfil: cuánta gente hay en cada una; lo que no se entienda se salta', as
 
 test('perfil: las detenciones y el calabozo vienen en la misma lectura', async () => {
  const { pedidas, p } = base([{ apodo: 'ana', detenciones_dia: '2026-12-31', detenciones: 3, castigado_hasta: '2026-12-31T23:00:00+00:00' }]);
- assert.deepEqual((await p.leer())!.calabozo, { dia: '2026-12-31', detenciones: 3, hasta: Date.parse('2027-01-01T00:00:00+01:00') });
+ assert.deepEqual((await p.leer('id1'))!.calabozo, { dia: '2026-12-31', detenciones: 3, hasta: Date.parse('2027-01-01T00:00:00+01:00') });
  assert.equal(pedidas.length, 1);
- assert.match(pedidas[0].ruta, /^perfiles\?select=.*detenciones_dia,detenciones,castigado_hasta$/);
+ assert.match(pedidas[0].ruta, /^perfiles\?id=eq\.id1&select=.*detenciones_dia,detenciones,castigado_hasta$/, 'solo el suyo: a quien administra, la base le deja leer los de todos');
  for (const mal of [{}, { detenciones_dia: null, detenciones: 0, castigado_hasta: null }, { detenciones_dia: 7, detenciones: -1, castigado_hasta: 'x' }])
-  assert.deepEqual((await base([{ apodo: 'ana', ...mal }]).p.leer())!.calabozo, { dia: null, detenciones: 0, hasta: null });
+  assert.deepEqual((await base([{ apodo: 'ana', ...mal }]).p.leer('id1'))!.calabozo, { dia: null, detenciones: 0, hasta: null });
 });
 test('perfil: al perder la racha se dice si ha sido una detención, en la misma llamada', async () => {
  const { pedidas, p } = base(null);

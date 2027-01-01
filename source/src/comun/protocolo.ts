@@ -43,7 +43,7 @@ export type ComoQueda = { nombre: string; duena: string; cuantas: Record<string,
 export type DelServidor =
  /** `servidor`: cuál es, sorteado al crearse su base; si cambia, lo que se tenía guardado ya no vale. */
  | { t: 'hola'; servidor: string }
- /** `cuenta`: el token no vale, o le falta el apodo. `invitado`: la cuenta vale, pero todavía no puede entrar. `crew`: no ha elegido, o la suya está retirada. */
+ /** `cuenta`: el token no vale, o le falta el apodo. `invitado`: la cuenta vale, pero todavía no puede entrar. `crew`: no ha elegido, o la suya está retirada. `moderado`: le ha echado quien lleva el juego, o aún dura su veto. */
  | { t: 'fuera'; motivo: Motivo }
  /** `completo` sustituye a lo que se tenía, y ya está en `n`; si es null, a lo que se tenía se le aplican las novedades y queda en `n`. */
  | { t: 'cuadro'; cuadro: string; n: number; completo: Cuadro | null; novedades: Novedad[] }
@@ -81,7 +81,7 @@ export const JUNTAS = { trazos: 50, letras: 60_000 };
 const MAX_TEXTO = 65_536, MAX_CUADROS = 9, MAX_FIRMAS = 100, MAX_ID = 64;
 const CUADRO = /^(0|-?[1-9]\d{0,3}),(0|-?[1-9]\d{0,3})$/, BITS_128 = /^[\w-]{22}$/;
 const RITMOS = [0, 0.5, 2, 4, 10];
-const MOTIVOS = ['clave', 'version', 'lleno', 'prisa', 'cuenta', 'invitado', 'crew', 'calabozo'] as const;
+const MOTIVOS = ['clave', 'version', 'lleno', 'prisa', 'cuenta', 'invitado', 'crew', 'calabozo', 'moderado'] as const;
 export type Motivo = typeof MOTIVOS[number];
 const MAX_TOKEN = 8192;
 

@@ -205,6 +205,7 @@ test('el indicador dice cuánta gente hay o qué pasa', () => {
  assert.equal(letrero(vista('conectando'), { tipo: 'gente', texto: '3 en la calle' }), null);
  assert.deepEqual(letrero(vista('rechazada'), null), { tipo: 'clave', texto: 'Clave incorrecta' });
  assert.deepEqual(letrero(vista('en-calabozo'), null), { tipo: 'clave', texto: 'Estás en el calabozo: hoy ya no se vuelve a la calle', corto: 'En el calabozo' });
+ assert.deepEqual(letrero(vista('moderado'), null), { tipo: 'clave', texto: 'Te han sacado de la calle compartida', corto: 'Fuera de la calle' });
  assert.deepEqual(letrero(vista('vieja'), null), { tipo: 'vieja', texto: 'Hay una versión nueva: recarga la página', corto: 'Recarga la página' });
 });
 test('una lista que no cambia sigue siendo la misma', () => {

@@ -110,6 +110,7 @@ export function letrero(v: Pick<Vista, 'estado' | 'gente' | 'esperandoCupo'>, an
   case 'no-invitada': return { tipo: 'clave', texto: 'El online todavía no está abierto para tu cuenta', corto: 'Aún no está abierto' };
   case 'sin-crew': return { tipo: 'clave', texto: 'Elige tu crew en el menú para jugar online', corto: 'Elige tu crew' };
   case 'en-calabozo': return { tipo: 'clave', texto: 'Estás en el calabozo: hoy ya no se vuelve a la calle', corto: 'En el calabozo' };
+  case 'moderado': return { tipo: 'clave', texto: 'Te han sacado de la calle compartida', corto: 'Fuera de la calle' };
   case 'vieja': return { tipo: 'vieja', texto: 'Hay una versión nueva: recarga la página', corto: 'Recarga la página' };
   case 'sin-conexion': return { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego', corto: 'Sin conexión' };
   case 'conectando': return antes?.tipo === 'corte' ? antes : null; // lo está reintentando

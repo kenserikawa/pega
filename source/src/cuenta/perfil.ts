@@ -26,9 +26,9 @@ export class Perfiles {
  private b: Base;
  constructor(b: Base) { this.b = b; }
 
- /** null si no hay sesión o no se ha podido leer. */
- async leer(): Promise<Perfil | null> {
-  const r = await this.llamar('GET', 'perfiles?select=apodo,pago,aspecto,racha,record,crew,detenciones_dia,detenciones,castigado_hasta');
+ /** null si no hay sesión o no se ha podido leer. Con el id: a quien administra, la base le deja leer los de todos. */
+ async leer(id: string): Promise<Perfil | null> {
+  const r = await this.llamar('GET', `perfiles?id=eq.${id}&select=apodo,pago,aspecto,racha,record,crew,detenciones_dia,detenciones,castigado_hasta`);
   return r?.ok ? leerPerfil((await r.json() as unknown[])[0]) : null;
  }
 

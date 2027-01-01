@@ -11,9 +11,10 @@ import { indiceDe, type Indice } from '../../source/src/comun/sitio.ts';
 import { Barrio, type Conexion, type Ficha, type Sql } from './barrio.ts';
 import { correos, Cuentas } from './cuenta.ts';
 import { type AjustesMetricas, metricas, RUTA } from './metricas.ts';
+import { type AjustesModeracion, deModeracion, moderacion, RUTA as RUTA_MODERACION } from './moderacion.ts';
 import { type Ajustes, claveDe, llenaPara, Llegadas, rechazo, redDe, ZONA } from './puerta.ts';
 
-interface Env extends Ajustes, AjustesMetricas {
+interface Env extends Ajustes, AjustesMetricas, AjustesModeracion {
  ZONA: DurableObjectNamespace<Zona>;
  DEPURAR?: string;
  /** «ninguna», solo en local: wrangler dev no sabe de jurisdicciones. */
@@ -26,17 +27,23 @@ const CABECERA_IP = 'x-ip';
 
 export default {
  async fetch(peticion: Request, env: Env): Promise<Response> {
-  if (new URL(peticion.url).pathname === RUTA) return metricas(peticion, env); // sin despertar al objeto
+  const { pathname } = new URL(peticion.url);
+  if (pathname === RUTA) return metricas(peticion, env); // sin despertar al objeto
+  if (pathname === RUTA_MODERACION) return moderacion(peticion, env, { zona: (ruta, init) => laZona(env).fetch('https://zona' + ruta, init) });
   const no = rechazo(peticion.url, peticion.headers, env);
   if (no) return new Response(no.texto, { status: no.status });
   const dentro = new Request(peticion);
   // siempre, para que nadie pueda traerla puesta
   dentro.headers.set(CABECERA_IP, peticion.headers.get('cf-connecting-ip') ?? '');
-  // los datos, en la Unión Europea salvo que se diga lo contrario
-  const zonas = env.JURISDICCION === 'ninguna' ? env.ZONA : env.ZONA.jurisdiction('eu');
-  return zonas.get(zonas.idFromName(ZONA)).fetch(dentro);
+  return laZona(env).fetch(dentro);
  },
 };
+
+function laZona(env: Env) {
+ // los datos, en la Unión Europea salvo que se diga lo contrario
+ const zonas = env.JURISDICCION === 'ninguna' ? env.ZONA : env.ZONA.jurisdiction('eu');
+ return zonas.get(zonas.idFromName(ZONA));
+}
 
 async function huella(sal: string, ip: string): Promise<string> {
  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sal + ip)));
@@ -93,7 +100,9 @@ export class Zona extends DurableObject<Env> {
  }
 
  async fetch(peticion: Request): Promise<Response> {
-  this.barrio.contar(); // conectar también es una petición
+  this.barrio.contar(); // conectar también es una petición, y mirar quién hay
+  const moderada = await deModeracion(this.barrio, peticion);
+  if (moderada) return moderada;
   const ip = redDe(peticion.headers.get(CABECERA_IP) ?? '');
   const ficha: Ficha = { autor: null, cuadros: [], ip: await huella(this.sal, ip), presente: null };
   const { 0: cliente, 1: ws } = new WebSocketPair();
@@ -104,7 +113,7 @@ export class Zona extends DurableObject<Env> {
    ws.close(1000);
   } else {
    this.ctx.acceptWebSocket(ws);
-   this.conectar(ws, ficha).guardarFicha();
+   this.conectar(ws, ficha);
   }
   return new Response(null, { status: 101, webSocket: cliente });
  }
@@ -147,6 +156,9 @@ export class Zona extends DurableObject<Env> {
  }
 
  private conectar(ws: WebSocket, ficha: Ficha): Conexion {
+  const nueva = !ficha.id;
+  ficha.id ??= Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join('');
+  ficha.desde ??= Date.now();
   const c: Conexion = {
    ficha,
    guardarFicha: () => ws.serializeAttachment({ ...ficha, sal: this.sal } satisfies Guardado),
@@ -154,6 +166,7 @@ export class Zona extends DurableObject<Env> {
    cerrar: () => ws.close(1000),
   };
   this.conexiones.set(ws, c);
+  if (nueva) c.guardarFicha();
   return c;
  }
 

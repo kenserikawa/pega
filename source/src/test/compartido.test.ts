@@ -1666,3 +1666,13 @@ test('en el calabozo no se insiste; al día siguiente, tras salir de la calle, s
  await n.pasa(1000);
  assert.deepEqual([n.v.estado, n.enchufes.length], ['conectada', 2]);
 });
+
+test('a quien se echa por moderación no insiste hasta recargar, ni saliendo de la calle', async () => {
+ const n = await new Navegador(new Servidor(new RelojFalso(), { clave: 'abc' }), { clave: 'abc' }).entra();
+ n.enchufes[0].llega('{"t":"fuera","motivo":"moderado"}');
+ await n.pasa(200_000);
+ n.conexion.apagar();
+ n.conexion.encender();
+ await n.pasa(200_000);
+ assert.deepEqual([n.v.estado, n.enchufes.length], ['moderado', 1]);
+});

@@ -64,7 +64,7 @@ export function useCuenta(): MiCuenta {
   if (!p) return;
   let vivo = true;
   const leer = async () => {
-   const hay = p.cuenta.dentro, perfil = hay ? await p.perfiles.leer() : null;
+   const { id } = p.cuenta, perfil = id ? await p.perfiles.leer(id) : null;
    if (!vivo) return;
    setDentro(p.cuenta.dentro); setPerfil(p.cuenta.dentro ? perfil : null); setLista(true);
   };

@@ -1,0 +1,327 @@
+// La ventana al directo para quien lleva el juego: quién puede mirar, qué se le enseña, y echar, vetar y quitar de verdad sobre un
+// SQLite en memoria. Sin red, sin claves y sin Cloudflare.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { idFirma, idMarca, type Marca, type MarcaPegatina, type MarcaPoster, type MarcaTrazo } from '../../source/src/comun/marcas.ts';
+import { type DelNavegador, type DelServidor, leerDelServidor, VERSION } from '../../source/src/comun/protocolo.ts';
+import { GESTOS } from '../../source/src/comun/recorrido.ts';
+import { indiceDe } from '../../source/src/comun/sitio.ts';
+import { caja4, edificio, farola } from '../../source/src/test/zonaPrueba.ts';
+import { Barrio, type Conexion, type Ficha, type Sql } from '../src/barrio.ts';
+import { type AjustesModeracion, deModeracion, moderacion, olvidar } from '../src/moderacion.ts';
+
+const ORIGEN = 'https://kenserikawa.github.io', A = '0,0', HORA = 3_600_000;
+const ENV: AjustesModeracion = { ORIGENES: ORIGEN, SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_CLAVE: 'publicable', MODERACION_DUENO: 'yo' };
+const ZONA = indiceDe({ edificios: [edificio('a', caja4(10, 10, 110, 110))], pegables: [farola([20, 5], 'fa')] });
+
+class Base implements Sql {
+ readonly db = new DatabaseSync(':memory:');
+ leidas = 0;
+ dichas: { sql: string; valores: (string | number | Uint8Array | null)[] }[] = [];
+ exec(sql: string, ...valores: (string | number | Uint8Array | null)[]) {
+  this.dichas.push({ sql, valores });
+  const filas = this.db.prepare(sql).all(...valores) as Record<string, unknown>[];
+  this.leidas += filas.length;
+  return filas;
+ }
+ filas() { return { leidas: this.leidas, escritas: Number((this.db.prepare('SELECT total_changes() AS t').get() as { t: number }).t) }; }
+ transaccion<T>(f: () => T): T {
+  this.db.exec('BEGIN');
+  try { const r = f(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+ }
+}
+let ids = 0;
+class Cliente implements Conexion {
+ ficha: Ficha;
+ dicho: DelServidor[] = [];
+ cerrada = false;
+ private m: Mundo;
+ constructor(m: Mundo) { this.m = m; this.ficha = { autor: null, cuadros: [], ip: 'huella-ip', presente: null, id: (++ids).toString(16).padStart(16, '0'), desde: m.ahora }; }
+ guardarFicha() {}
+ cerrar() { this.cerrada = true; }
+ enviar(x: DelServidor) { const t = JSON.stringify(x); assert.deepEqual(leerDelServidor(t), JSON.parse(t)); this.dicho.push(JSON.parse(t)); }
+ async manda(x: DelNavegador) { this.m.ahora += 200; await this.m.barrio.recibir(this, JSON.stringify(x)); return this.dicho.at(-1); }
+}
+class Mundo {
+ ahora = Date.UTC(2027, 0, 1, 10); base = new Base(); conexiones: Cliente[] = []; alarma: (() => void) | null = null; maxCuadro: number | undefined;
+ barrio = this.abrir();
+ private abrir(): Barrio {
+  return new Barrio(this.base, ZONA, { clave: null, ahora: () => this.ahora, conexiones: () => this.conexiones, azar: () => 1, calleDe: () => 'Calle de la Palma',
+   reloj: { poner: f => this.alarma = f, quitar: () => { this.alarma = null; } },
+   cuentas: async t => ({ si: true, autor: 'u:' + t, apodo: t, aspecto: '', crew: 'zero' }) });
+ }
+ despertar() { const f = this.alarma; this.alarma = null; f?.(); this.barrio = this.abrir(); }
+ async entra(quien: string, cuadro: string | null = A) {
+  const c = new Cliente(this);
+  this.conexiones.push(c);
+  await c.manda({ t: 'hola', version: VERSION, secreto: 'x'.repeat(22), clave: '', token: quien });
+  if (cuadro && !c.cerrada) await c.manda({ t: 'ver', cuadros: { [cuadro]: 0 } });
+  return c;
+ }
+ /** Como lo llama el Worker, que es quien comprueba de quién es la cuenta. */
+ zona = async (ruta: string, init?: RequestInit) => (await deModeracion(this.barrio, new Request('https://zona' + ruta, init)))!;
+}
+const quien = async (t: string) => { if (t === 'roto') throw new Error('x'); return t === 'malo' ? null : { id: t }; };
+type Perfil = Record<string, unknown>;
+function supabase(perfiles: Perfil[] | null = []) {
+ const pedidas: { url: string; headers?: Record<string, string> }[] = [];
+ return { pedidas, traer: async (url: string, init?: { headers?: Record<string, string> }) => { pedidas.push({ url, headers: init?.headers }); return { ok: perfiles !== null, json: async () => perfiles }; } };
+}
+/** Una petición de la página. */
+function pide(m: Mundo, token: string | null, { env = ENV, origin = ORIGEN, method = 'GET', q = '', cuerpo = undefined as unknown, s = supabase(), zona = m.zona } = {}) {
+ return moderacion(new Request('https://x.example/moderacion' + q, { method, headers: { origin, ...(token && { authorization: `Bearer ${token}` }) }, ...(cuerpo !== undefined && { body: JSON.stringify(cuerpo) }) }), env, { zona, quien, traer: s.traer });
+}
+const accion = (m: Mundo, cuerpo: unknown) => pide(m, 'yo', { method: 'POST', cuerpo });
+const lista = async (m: Mundo) => { olvidar(); return (await (await pide(m, 'yo')).json() as { conectados: Record<string, unknown>[] }).conectados; };
+const corto = (c: Cliente) => c.ficha.autor!.slice(0, 8);
+
+function png(distinto = 0): Uint8Array {
+ const b = new Uint8Array(100);
+ b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 0, 0, 0, 1, 0]);
+ b[30] = distinto;
+ return b;
+}
+async function firma(c: Cliente, bytes = png()) { const id = await idFirma(bytes); assert.equal((await c.manda({ t: 'firma', id, imagen: Buffer.from(bytes).toString('base64') }))?.t, 'hecho'); return id; }
+const poster = (f: string): MarcaPoster => ({ tipo: 'poster', id: idMarca('p'), firma: f, edificio: 'a', tramo: 0, s: 5, y: 1.5, giro: 0 });
+const pegatina = (f: string): MarcaPegatina => ({ tipo: 'pegatina', id: idMarca('s'), firma: f, objeto: 'fa', parte: 'columna', cara: 0, u: 1, v: 1.5, giro: 0 });
+const trazo = (pieza: string): MarcaTrazo => ({ tipo: 'trazo', id: idMarca('t'), pieza, edificio: 'a', tramo: 0, s: 5, y: 1.45, ancho: 3, alto: 1.9, color: '#ff00aa', grosor: 40, puntos: [0, 0, 100, 50] });
+async function marca(c: Cliente, marca: Marca) { assert.equal((await c.manda({ t: 'marca', marca }))?.t, 'hecho'); return marca; }
+type Pintada = { tipo: string; de: string; cuadro: string; cuando: number | null; calle: string | null; firma?: string; trazos?: number };
+const pintadas = async (m: Mundo, c: Cliente) => await (await pide(m, 'yo', { q: '?autor=' + corto(c) })).json() as { pintadas: Pintada[]; firmas: Record<string, string | null>; historial: { que: string; motivo: string }[] };
+
+test('solo entra el dueño, y a los demás no se les despierta el objeto', async () => {
+ const m = new Mundo();
+ let veces = 0;
+ const zona = async () => { veces++; return Response.json({ conectados: [] }); };
+ for (const [token, estado] of [[null, 401], ['malo', 401], ['otro', 403], ['roto', 503]] as const)
+  for (const method of ['GET', 'POST']) assert.equal((await pide(m, token, { zona, method })).status, estado, `${token} ${method}`);
+ assert.equal((await pide(m, 'yo', { zona, env: { ...ENV, MODERACION_DUENO: '' } })).status, 404);
+ assert.equal((await pide(m, 'yo', { zona, env: { ...ENV, MODERACION_DUENO: undefined, METRICAS_DUENO: 'yo' } as AjustesModeracion })).status, 404, 'ser dueño de los gastos no basta');
+ const ajena = await pide(m, 'yo', { zona, origin: 'https://malo.example' });
+ assert.equal(ajena.status, 403);
+ assert.equal(ajena.headers.get('access-control-allow-origin'), null);
+ assert.equal(veces, 0);
+});
+
+test('un token inventado no pasa la comprobación de verdad', async () => {
+ const r = await moderacion(new Request('https://x.example/moderacion', { headers: { origin: ORIGEN, authorization: 'Bearer a.b.c' } }), ENV, { zona: new Mundo().zona });
+ assert.equal(r.status, 401);
+});
+
+test('el permiso previo del navegador, y los métodos que no hay', async () => {
+ const m = new Mundo(), r = await pide(m, null, { method: 'OPTIONS' });
+ assert.equal(r.status, 204);
+ assert.equal(r.headers.get('access-control-allow-headers'), 'authorization');
+ assert.equal(r.headers.get('access-control-allow-origin'), ORIGEN);
+ for (const method of ['PUT', 'DELETE']) assert.equal((await pide(m, 'yo', { method })).status, 405, method);
+ assert.equal((await pide(m, 'yo', { method: 'POST', q: '?autor=00000000', cuerpo: {} })).status, 405, 'lo que solo se lee no admite POST');
+});
+
+test('la lista: sin correo, ni cuenta, ni IP, ni posición, con el autor recortado y la racha de Supabase', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), s = supabase([{ apodo: 'ana', racha: 4, correo: 'ana@example.com' }]);
+ ana.ficha.presente!.donde = [1000, 2512, 0, 1234, 0, GESTOS.indexOf('pinta')];
+ ana.ficha.presente!.huye = true;
+ m.ahora += 60_000;
+ olvidar();
+ const r = await pide(m, 'yo', { s }), texto = await r.text(), x = JSON.parse(texto);
+ assert.equal(r.status, 200);
+ assert.equal(r.headers.get('cache-control'), 'no-store');
+ assert.equal(x.limite, 50);
+ assert.equal(typeof x.cuando, 'number');
+ assert.deepEqual(x.conectados, [{ id: ana.ficha.id, autor: corto(ana), apodo: 'ana', crew: 'zero', desde: ana.ficha.desde, cuadros: [A], calle: 'Calle de la Palma', gesto: 'pinta', huye: true, conexiones: 1, cupo: { trazos: 0, leidas: 0 }, racha: 4 }]);
+ for (const no of ['correo', '@', 'huella-ip', ana.ficha.autor!, 'publicable', 'Bearer', '2512', '1234']) assert.ok(!texto.includes(no), no);
+ assert.equal(s.pedidas.length, 1);
+ assert.deepEqual(s.pedidas[0].headers, { apikey: 'publicable', authorization: 'Bearer yo' }, 'con su propio token, sin clave de servicio');
+ assert.match(s.pedidas[0].url, /\/rest\/v1\/perfiles\?select=apodo,racha&apodo=in\.\(ana\)$/);
+});
+
+test('si Supabase falla, la lista sale sin racha', async () => {
+ const m = new Mundo();
+ await m.entra('ana');
+ olvidar();
+ const r = await pide(m, 'yo', { s: supabase(null) });
+ assert.equal(r.status, 200);
+ assert.equal((await r.json()).conectados[0].racha, null);
+});
+
+test('dos miradas seguidas despiertan el objeto una vez, y tras una acción se vuelve a preguntar', async () => {
+ const m = new Mundo(), ana = await m.entra('ana');
+ let veces = 0;
+ const zona: Mundo['zona'] = (...x) => { veces++; return m.zona(...x); };
+ olvidar();
+ await pide(m, 'yo', { zona });
+ await pide(m, 'yo', { zona });
+ assert.equal(veces, 1);
+ assert.equal((await pide(m, 'otro', { zona })).status, 403, 'lo guardado tampoco es para otros');
+ await pide(m, 'yo', { zona, method: 'POST', cuerpo: { accion: 'expulsar', autor: corto(ana) } });
+ assert.deepEqual((await (await pide(m, 'yo', { zona })).json()).conectados, []);
+});
+
+test('una cuenta con dos pestañas es una fila, y quien aún no se ha presentado no sale', async () => {
+ const m = new Mundo(), una = await m.entra('ana');
+ m.ahora += 5000;
+ await m.entra('ana');
+ m.conexiones.push(new Cliente(m));
+ const l = await lista(m);
+ assert.deepEqual(l.map(x => [x.apodo, x.conexiones, x.desde]), [['ana', 2, una.ficha.desde]]);
+});
+
+test('de quien no tiene a nadie cerca se sabe el cuadro, y no se inventa ni la calle ni si huye', async () => {
+ const m = new Mundo(), ana = await m.entra('ana');
+ ana.ficha.presente!.huye = true; // lo último que dijo, antes de quedarse sin nadie
+ assert.deepEqual((await lista(m)).map(x => [x.cuadros, x.calle, x.gesto, x.huye]), [[[A], null, null, false]]);
+});
+
+test('mirar la lista no lee ni escribe ninguna fila, tampoco recién despierto', async () => {
+ const m = new Mundo();
+ await m.entra('ana');
+ m.despertar();
+ const antes = m.base.filas(), dichas = m.base.dichas.length;
+ assert.equal((await lista(m)).length, 1);
+ assert.deepEqual(m.base.filas(), antes);
+ assert.equal(m.base.dichas.length, dichas);
+});
+
+test('expulsar a una cuenta cierra todas sus pestañas y no toca a los demás; con el id, solo esa', async () => {
+ const m = new Mundo(), una = await m.entra('ana'), dos = await m.entra('ana'), berta = await m.entra('berta');
+ assert.deepEqual(await (await accion(m, { accion: 'expulsar', id: una.ficha.id })).json(), { hecho: true });
+ assert.deepEqual([una.cerrada, dos.cerrada], [true, false]);
+ const tres = await m.entra('ana');
+ assert.equal((await accion(m, { accion: 'expulsar', autor: corto(dos) })).status, 200);
+ assert.deepEqual([dos.cerrada, tres.cerrada, berta.cerrada], [true, true, false]);
+ for (const c of [una, dos, tres]) assert.deepEqual(c.dicho.filter(x => x.t === 'fuera'), [{ t: 'fuera', motivo: 'moderado' }]);
+ assert.equal((await m.entra('ana')).cerrada, false, 'expulsar no es vetar');
+ assert.equal((await accion(m, { accion: 'expulsar', autor: '00000000' })).status, 404);
+});
+
+test('un veto echa, no deja volver hasta su hora, y aguanta que el objeto se duerma', async () => {
+ const m = new Mundo(), ana = await m.entra('ana');
+ await marca(ana, trazo(idMarca('g')));
+ assert.equal((await accion(m, { accion: 'vetar', autor: corto(ana) })).status, 200);
+ const fin = m.ahora + 24 * HORA;
+ assert.ok(ana.cerrada);
+ assert.equal(m.base.exec('SELECT vetado FROM autores WHERE autor = ?', ana.ficha.autor!)[0].vetado, fin);
+ m.conexiones = [];
+ m.despertar();
+ const otra = await m.entra('ana');
+ assert.deepEqual(otra.dicho, [{ t: 'fuera', motivo: 'moderado' }]);
+ assert.equal(otra.ficha.autor, null);
+ assert.equal((await m.entra('berta')).cerrada, false);
+ m.ahora = fin;
+ const vuelve = await m.entra('ana');
+ assert.equal(vuelve.cerrada, false);
+ assert.equal((await vuelve.manda({ t: 'marca', marca: trazo(idMarca('g')) }))?.t, 'hecho', 'y pinta como antes');
+});
+
+test('un veto de 1 h o de 7 días; otros plazos no valen', async () => {
+ for (const horas of [1, 168]) {
+  const m = new Mundo(), ana = await m.entra('ana');
+  assert.equal((await accion(m, { accion: 'vetar', autor: corto(ana), horas })).status, 200);
+  assert.equal(m.base.exec('SELECT vetado FROM autores')[0].vetado, m.ahora + horas * HORA);
+ }
+ const m = new Mundo(), ana = await m.entra('ana');
+ for (const horas of [0, -1, 5000, '24', null]) assert.equal((await accion(m, { accion: 'vetar', autor: corto(ana), horas })).status, 400, String(horas));
+ assert.equal(ana.cerrada, false);
+});
+
+test('lo que no se entiende se rechaza', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), autor = corto(ana);
+ for (const x of [null, [], {}, { accion: 'borrar', autor }, { accion: 'expulsar' }, { accion: 'expulsar', autor: '%' }, { accion: 'expulsar', autor: [autor] }, { accion: 'quitar', autor }, { accion: 'quitar', autor, de: 'x', cuadro: 'nada' }, { accion: 'expulsar', autor, motivo: 'x'.repeat(201) }])
+  assert.equal((await accion(m, x)).status, 400, JSON.stringify(x));
+ const r = await moderacion(new Request('https://x.example/moderacion', { method: 'POST', headers: { origin: ORIGEN, authorization: 'Bearer yo' }, body: '{' }), ENV, { zona: m.zona, quien });
+ assert.equal(r.status, 400);
+ assert.equal(ana.cerrada, false);
+});
+
+test('quitar lo de otro le llega a todos como un borrado, su autor incluido; el de siempre sigue diciendo que es ajena', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), berta = await m.entra('berta'), pieza = idMarca('g');
+ const p = await marca(ana, poster(await firma(ana))), t = [await marca(ana, trazo(pieza)), await marca(ana, trazo(pieza))], suyo = await marca(berta, trazo(pieza));
+ assert.deepEqual(await berta.manda({ t: 'quitar', id: 'q', de: p.id, cuadro: A }), { t: 'no', id: 'q', motivo: 'ajena' });
+ for (const [de, quita] of [[p.id, [p.id]], [pieza, t.map(x => x.id)]] as const) {
+  ana.dicho = []; berta.dicho = [];
+  assert.equal((await accion(m, { accion: 'quitar', autor: corto(ana), de, cuadro: A })).status, 200);
+  for (const c of [ana, berta]) assert.deepEqual(c.dicho.filter(x => x.t === 'novedad').map(x => x.novedad).map(n => 'quita' in n && n.quita), [quita]);
+ }
+ assert.deepEqual(m.base.exec("SELECT autor FROM marcas WHERE tipo = 'quita'").map(f => f.autor), ['moderacion', 'moderacion']);
+ m.despertar();
+ const nueva = await m.entra('carla'), cuadro = nueva.dicho.find(x => x.t === 'cuadro')!;
+ assert.ok(cuadro.t === 'cuadro' && cuadro.completo);
+ assert.deepEqual([cuadro.completo.posters, cuadro.completo.trazos.map(x => x.id)], [[], [suyo.id]], 'lo de berta en la misma pieza se queda');
+ assert.equal((await accion(m, { accion: 'quitar', autor: corto(ana), de: p.id, cuadro: A })).status, 404, 'ya no estaba');
+});
+
+test('las pintadas de uno: pósters, pegatinas y graffitis, lo último primero, con imagen y fecha', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), berta = await m.entra('berta'), pieza = idMarca('g');
+ const f = await firma(ana), p = await marca(ana, poster(f)), s = await marca(ana, pegatina(f));
+ const cuando = m.ahora;
+ await marca(ana, trazo(pieza)); await marca(ana, trazo(pieza));
+ await marca(berta, trazo(idMarca('g')));
+ const x = await pintadas(m, ana);
+ assert.deepEqual(x.pintadas.map(q => [q.tipo, q.de, q.cuadro, q.trazos]), [['trazo', pieza, A, 2], ['pegatina', s.id, A, undefined], ['poster', p.id, A, undefined]]);
+ assert.equal(x.pintadas[1].cuando, cuando);
+ assert.ok(x.pintadas.every(q => q.calle === 'Calle de la Palma'));
+ assert.deepEqual(x.firmas, { [f]: Buffer.from(png()).toString('base64') });
+ assert.ok(!JSON.stringify(x).includes(ana.ficha.autor!));
+});
+
+test('un graffiti se ve también sin guardar, ya guardado en grupo, y dentro del cuadro hecho', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), pieza = idMarca('g');
+ await marca(ana, trazo(pieza));
+ const ve = async () => (await pintadas(m, ana)).pintadas.map(q => [q.de, q.trazos]);
+ assert.deepEqual(await ve(), [[pieza, 1]]);
+ m.despertar();
+ assert.deepEqual(await ve(), [[pieza, 1]]);
+ for (let i = 0; i < 60; i++) { m.ahora += 1000; await marca(ana, trazo(pieza)); }
+ m.despertar();
+ assert.equal(m.base.exec('SELECT COUNT(*) AS c FROM cuadros')[0].c, 1);
+ assert.deepEqual(await ve(), [[pieza, 61]]);
+});
+
+test('lo quitado no sale, y sin su imagen se dice', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), f = await firma(ana), p = await marca(ana, poster(f)), q = await marca(ana, poster(f));
+ await ana.manda({ t: 'quitar', id: 'q', de: p.id, cuadro: A });
+ m.base.exec('DELETE FROM firmas');
+ const x = await pintadas(m, ana);
+ assert.deepEqual(x.pintadas.map(y => y.de), [q.id]);
+ assert.deepEqual(x.firmas, { [f]: null });
+});
+
+test('las pintadas se buscan con índice: no se recorre la tabla de marcas', async () => {
+ const m = new Mundo(), ana = await m.entra('ana');
+ m.base.dichas = [];
+ await pintadas(m, ana);
+ const suyas = m.base.dichas.filter(d => /FROM marcas WHERE autor/.test(d.sql));
+ assert.equal(suyas.length, 1);
+ const plan = m.base.db.prepare('EXPLAIN QUERY PLAN ' + suyas[0].sql).all(...suyas[0].valores).map(f => String((f as { detail: string }).detail)).join('\n');
+ assert.match(plan, /SEARCH marcas USING INDEX marcas_autor/);
+ assert.doesNotMatch(plan, /SCAN|TEMP B-TREE/);
+});
+
+test('cada acción queda apuntada con su motivo, y se olvida a los 90 días', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), p = await marca(ana, poster(await firma(ana))), autor = corto(ana);
+ await accion(m, { accion: 'quitar', autor, de: p.id, cuadro: A, motivo: 'insulto' });
+ await accion(m, { accion: 'expulsar', autor });
+ const otra = await m.entra('ana');
+ assert.deepEqual((await pintadas(m, otra)).historial.map(h => [h.que, h.motivo]), [['expulsar', ''], ['quitar', 'insulto']]);
+ m.ahora += 91 * 24 * HORA;
+ m.conexiones = [otra];
+ m.barrio.alCerrar(otra);
+ assert.equal(m.base.exec('SELECT COUNT(*) AS c FROM moderacion')[0].c, 0);
+});
+
+test('buscar a quien no está: en los perfiles, con el token del dueño y sin nada más que su partida', async () => {
+ const m = new Mundo(), fila = { apodo: 'berta', racha: 1, record: 9, crew: 'asco', castigado_hasta: null, creado: '2026-12-30T10:00:00Z' }, s = supabase([{ ...fila, id: 'secreto' }]);
+ const r = await pide(m, 'yo', { q: '?apodo=ber', s });
+ assert.deepEqual(await r.json(), { perfiles: [fila] });
+ assert.equal(s.pedidas[0].url, `${ENV.SUPABASE_URL}/rest/v1/perfiles?apodo=ilike.*ber*&select=apodo,racha,record,crew,castigado_hasta,creado&limit=10`);
+ assert.equal(s.pedidas[0].headers?.authorization, 'Bearer yo');
+ for (const malo of ['', 'a b', 'a*', 'a)&select=id', 'x'.repeat(17)]) assert.equal((await pide(m, 'yo', { q: '?apodo=' + encodeURIComponent(malo), s })).status, 400, malo);
+ assert.equal(s.pedidas.length, 1);
+ assert.equal((await pide(m, 'yo', { q: '?apodo=ber', s: supabase(null) })).status, 503);
+});
+
+test('lo que llega de la calle no es de moderación', async () => {
+ const m = new Mundo();
+ assert.equal(await deModeracion(m.barrio, new Request('https://x.example/malasana')), null);
+});
