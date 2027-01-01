@@ -7,8 +7,8 @@ import type { Con, Gesto, Muestra } from '../../comun/recorrido.ts';
 export type PistaVista<N extends string> = Omit<Con<N>, 't'> & { id: number; velocidad: number };
 export type PoliciaVista = { fase: Fase; secreta: boolean; polis: PistaVista<Hace>[]; vehiculos: (PistaVista<Ocupa> & { clase: 'coche' | 'moto' })[] };
 /** Alguien en un momento. `velocidad`: m/s por el suelo. `policia`: la que tiene encima. */
-/** `aspecto`: lo que lleva puesto (comun/aspecto.ts). `apodo`: su nombre, si se sabe. */
-export type Visto = Muestra & { quien: number; velocidad: number; policia?: PoliciaVista; aspecto?: string; apodo?: string };
+/** `aspecto`: lo que lleva puesto (comun/aspecto.ts). `apodo`: su nombre, si se sabe. `mira`: a dónde señalaba en lo último que llegó, [giro, alto] en milirradianes. */
+export type Visto = Muestra & { quien: number; velocidad: number; policia?: PoliciaVista; aspecto?: string; apodo?: string; mira?: [number, number] };
 /** `entra`: empieza un tramo que no sigue al anterior, así que hasta ahí no se camina. */
 type Guardada<N extends string> = Con<N> & { entra: boolean };
 /** `acaba`: su dueño ya no la cuenta, y se quita al llegar al final. */
@@ -28,6 +28,8 @@ type Otro = {
  vehiculos: Map<number, Pista<Ocupa>>;
  /** Desde cuándo está en cada fase, en su reloj. */
  fases: { t: number; fase: Fase; secreta: boolean }[];
+ /** A dónde señalaba en el último mensaje que lo decía. */
+ mira?: [number, number];
 };
 
 const SEGUIDO = 1;           // m: si un tramo empieza más lejos de donde acabó el anterior, es otro camino
@@ -94,7 +96,7 @@ export class Reproductor {
  private ultima = 0;
  private otros = new Map<number, Otro>();
 
- recibir(quien: number, m: readonly Muestra[], ahora: number, mas: { cada?: number; policia?: Policia | null } = {}): void {
+ recibir(quien: number, m: readonly Muestra[], ahora: number, mas: { cada?: number; policia?: Policia | null; mira?: [number, number] } = {}): void {
   const fin = m.at(-1);
   if (!fin) return;
   const desfase = ahora - fin.t;
@@ -103,6 +105,7 @@ export class Reproductor {
   o.desfase = Math.min(o.desfase, desfase);
   o.seFue = false;
   o.cada = mas.cada ?? null;
+  if (mas.mira) o.mira = mas.mira;
   // Quieto y visto ya hasta el final: verlo con menos retraso no se nota.
   const antes = o.muestras.at(-1);
   if (antes && o.retraso !== null && o.va >= antes.t && distancia(antes, m[0]) <= SEGUIDO) o.retraso = Math.min(o.retraso, this.meta(o));
@@ -143,6 +146,7 @@ export class Reproductor {
    const t = o.va = Math.max(o.va, ahora - o.retraso - o.desfase);
    if (o.seFue && t >= o.muestras[o.muestras.length - 1].t) { this.otros.delete(quien); continue; }
    const v: Visto = { ...mirar(o.muestras, t), quien };
+   if (o.mira) v.mira = o.mira;
    // Con policía se manda siempre, también quieto: si calla es que se le ha bloqueado el móvil o no tiene cobertura.
    if (o.cada !== null && t > o.muestras[o.muestras.length - 1].t + o.cada * 1000 + CALLA) { o.polis.clear(); o.vehiculos.clear(); }
    const polis = verPistas(o.polis, t), vehiculos = verPistas(o.vehiculos, t) as PoliciaVista['vehiculos'];
