@@ -67,8 +67,8 @@ class Mundo {
 const quien = async (t: string) => { if (t === 'roto') throw new Error('x'); return t === 'malo' ? null : { id: t }; };
 type Perfil = Record<string, unknown>;
 function supabase(perfiles: Perfil[] | null = []) {
- const pedidas: { url: string; headers?: Record<string, string> }[] = [];
- return { pedidas, traer: async (url: string, init?: { headers?: Record<string, string> }) => { pedidas.push({ url, headers: init?.headers }); return { ok: perfiles !== null, json: async () => perfiles }; } };
+ const pedidas: { url: string; method?: string; headers?: Record<string, string>; body?: string }[] = [];
+ return { pedidas, traer: async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => { pedidas.push({ url, ...init }); return { ok: perfiles !== null, json: async () => perfiles }; } };
 }
 /** Una petición de la página. */
 function pide(m: Mundo, token: string | null, { env = ENV, origin = ORIGEN, method = 'GET', q = '', cuerpo = undefined as unknown, s = supabase(), zona = m.zona } = {}) {
@@ -642,6 +642,22 @@ test('borrar todo lo de una cuenta: de todos los cuadros, guardado o no, y solo 
  assert.deepEqual(await veAlEntrar(m), [queda.id]);
  const x = await pintadas(m, ana);
  assert.deepEqual([x.pintadas, x.historial.map(h => h.que)], [[], ['borrar todo lo suyo']]);
+});
+
+test('borrar una cuenta: sale, se borra lo pintado y después la cuenta; la propia no, y si Supabase falla se puede repetir', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), suya = await marca(beto, trazo(idMarca('g'))), autor = ana.ficha.autor!;
+ await marca(ana, trazo(idMarca('g')));
+ const borra = (firma: string, s = supabase(), token = 'yo') => pide(m, token, { method: 'POST', cuerpo: { accion: 'cuenta', autor: firma }, s });
+ const s = supabase();
+ assert.equal((await borra(autor, s, 'otro')).status, 403);
+ assert.equal((await borra(corto(ana), s)).status, 400, 'hace falta la firma entera');
+ assert.equal((await borra(await hash('u:' + ENV.MODERACION_DUENO), s)).status, 400, 'la propia no');
+ assert.deepEqual([s.pedidas.length, ana.cerrada], [0, false]);
+ assert.equal((await borra(autor, supabase(null))).status, 503);
+ assert.equal(ana.cerrada, true);
+ assert.deepEqual(await veAlEntrar(m), [suya.id]);
+ assert.equal((await borra(autor, s)).status, 200);
+ assert.deepEqual(s.pedidas.map(p => [new URL(p.url).pathname, p.method, p.headers?.authorization, p.body]), [['/rest/v1/rpc/cuenta_borrar', 'POST', 'Bearer yo', JSON.stringify({ firma: autor })]]);
 });
 
 test('vetar borrándolo todo, y sin pedirlo no se borra nada', async () => {

@@ -18,7 +18,7 @@ const APODO = /^[A-Za-z0-9_]{1,16}$/;
 const MAX_RACHAS = 200;
 const PERFIL = ['apodo', 'racha', 'record', 'crew', 'castigado_hasta', 'creado'] as const;
 
-type Traer = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
+type Traer = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
 /** `zona`: una petición al objeto. */
 export type Con = { zona: (ruta: string, init?: { method: string; body: string }) => Promise<Response>; quien?: Quien; traer?: Traer };
 type Lista = { cuando: number; conectados: (Conectado & { racha: number | null })[]; limite: number };
@@ -33,6 +33,20 @@ export async function leerPerfiles(d: Dentro, traer: Traer, pregunta: string): P
  const filas = r.ok ? await r.json() : null;
  if (!Array.isArray(filas)) throw new Error('no se han podido leer los perfiles');
  return filas as Record<string, unknown>[];
+}
+
+/** La firma entera de la cuenta que se pide borrar; '' si no lo es, y null si se pide otra cosa. */
+function cuentaQueBorrar(cuerpo: string): string | null {
+ try {
+  const x = JSON.parse(cuerpo) as { accion?: unknown; autor?: unknown; id?: unknown } | null;
+  return x?.accion !== 'cuenta' ? null : x.id === undefined && typeof x.autor === 'string' && /^[0-9a-f]{64}$/.test(x.autor) ? x.autor : '';
+ } catch { return null; }
+}
+/** En la base (0007_borrar_cuenta.sql), que vuelve a mirar que quien lo pide administra. Si ya no estaba, también vale. */
+async function borrarCuenta(d: Dentro, traer: Traer, firma: string): Promise<boolean> {
+ try {
+  return (await traer(`${d.url}/rest/v1/rpc/cuenta_borrar`, { method: 'POST', headers: { apikey: d.clave, authorization: `Bearer ${d.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ firma }) })).ok;
+ } catch { return false; }
 }
 
 export async function moderacion(peticion: Request, env: AjustesModeracion, { zona, quien, traer = (u, i) => fetch(u, i) }: Con): Promise<Response> {
@@ -53,8 +67,13 @@ export async function moderacion(peticion: Request, env: AjustesModeracion, { zo
  try {
   if (peticion.method === 'POST') {
    olvidar();
-   const r = await zona(ACCION, { method: 'POST', body: await peticion.text() });
+   const body = await peticion.text(), firma = cuentaQueBorrar(body);
+   if (firma === '' || (firma && firma === await hash('u:' + env.MODERACION_DUENO))) return dar({ error: firma ? 'Es la tuya' : 'No se entiende' }, 400);
+   const r = await zona(ACCION, { method: 'POST', body });
    olvidar(); // por si alguien ha mirado entre medias
+   // lo último, la cuenta: si algo falla antes sigue ahí, y se puede repetir
+   if (firma && r.ok && !await borrarCuenta(d, traer, firma)) return dar({ error: 'Lo pintado ya está borrado, pero la cuenta no: prueba otra vez' }, 503);
+   olvidar();
    return dar(await r.json(), r.status);
   }
   if (autor !== null) {

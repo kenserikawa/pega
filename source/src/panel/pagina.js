@@ -360,6 +360,11 @@ async function borrarTodo(c) {
  if (!n) { $('ficha-todo').prepend(vacio('No queda nada suyo en la calle.')); return; }
  if (await hacer({ que: `¿Borrar todo lo de ${nombre}?`, aviso: `${varios(n, 'pieza suya desaparece', 'piezas suyas desaparecen')} para todos, entre graffitis, pósters y pegatinas, y no se ${n === 1 ? 'puede' : 'pueden'} recuperar. Puede seguir pintando: para impedirlo, vétale.`, si: n === 1 ? 'Borrarla' : `Borrar las ${num(n)}` }, { accion: 'borrar', autor: c.autor }, 'No se ha podido borrar') && $('ficha').open) await verFicha(c);
 }
+/** Lo pintado y la cuenta. Hace falta su firma entera, que solo se sabe si Supabase ha dado su perfil. */
+async function borrarCuenta(c) {
+ const nombre = quienEs(c);
+ if (await hacer({ que: `¿Borrar la cuenta de ${nombre}?`, aviso: 'Se borran su perfil, su cuaderno, su racha y todo lo que ha pintado, y si está dentro sale. No se puede recuperar. Solo si lo ha pedido o lo tienes claro: después puede volver a registrarse.', si: 'Borrar la cuenta' }, { accion: 'cuenta', autor: c.autor }, 'No se ha podido borrar la cuenta')) $('ficha').close();
+}
 const restaurar = d => hacer({ que: `¿Dejar ${ESTA[d.tipo]} de ${quienEs(d)}?`, aviso: `${d.oculta ? 'Vuelve a verse' : 'Se sigue viendo'} en la calle, y ya no se podrá denunciar otra vez.`, si: 'Dejarla' }, { accion: 'restaurar', autor: d.autor, de: d.de, cuadro: d.cuadro }, 'No se ha podido restaurar');
 async function levantar(c) {
  if (await hacer({ que: `¿Levantar el veto a ${quienEs(c)}?`, aviso: 'Podrá volver a la calle compartida en cuanto recargue.', si: 'Levantar' }, { accion: 'levantar', autor: c.autor }, 'No se ha podido levantar') && $('ficha').open) await verFicha(c);
@@ -417,7 +422,7 @@ async function verFicha(c) {
    return el('li', '', muestra({ ...p, autor: el_.autor, apodo: el_.apodo }, p.dibujo, x.firmas[p.firma]),
     el('div', 'que', el('b', '', TIPOS[p.tipo]), ` · ${p.calle ?? 'sin calle'}${p.trazos ? ` · ${varios(p.trazos, 'trazo', 'trazos')}` : ''}`, el('div', 'suave', p.cuando ? fecha(p.cuando) : 'fecha no disponible'), el('div', 'suave', donde), oculta({ ...p, autor: el_.autor }) ? el('div', 'suave', 'Oculta por las denuncias') : null), boton('Quitar', `quitar ${p.de}`, () => quitar(el_, p), 'mini grave'));
   };
-  const acciones = el('div', 'acciones', vivo ? boton('Expulsar', 'f-expulsar', () => echar(el_, 'expulsar'), 'grave') : null, x.vetado ? boton('Levantar el veto', 'f-levantar', () => levantar(el_)) : boton('Vetar', 'f-vetar', () => echar(el_, 'vetar'), 'grave'), x.pintadas.length ? boton('Borrar todo lo suyo', 'f-borrar', () => borrarTodo(el_), 'grave') : null);
+  const acciones = el('div', 'acciones', vivo ? boton('Expulsar', 'f-expulsar', () => echar(el_, 'expulsar'), 'grave') : null, x.vetado ? boton('Levantar el veto', 'f-levantar', () => levantar(el_)) : boton('Vetar', 'f-vetar', () => echar(el_, 'vetar'), 'grave'), x.pintadas.length ? boton('Borrar todo lo suyo', 'f-borrar', () => borrarTodo(el_), 'grave') : null, perfil ? boton('Borrar la cuenta', 'f-cuenta', () => borrarCuenta(el_), 'grave') : null);
   acciones.style.cssText = 'justify-content:flex-start;margin-top:14px';
   sale = [x.vetado ? el('p', '', el('span', 'sello', `Con veto hasta el ${fecha(x.vetado)}`)) : null, acciones, el('h3', '', 'Lo que ha pintado'), x.pintadas.length ? el('ul', 'filas', ...x.pintadas.map(fila)) : vacio('No se ha encontrado nada suyo.'),
    el('p', 'suave', 'Sus últimas 50 marcas. Los graffitis se buscan en los 12 cuadros con cambios más recientes en los que ha pintado.'),

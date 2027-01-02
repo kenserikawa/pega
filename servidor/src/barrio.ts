@@ -58,8 +58,8 @@ export type Resumen = { dias: (Dia & { dia: string })[]; dentro: number; limite:
  /** Lo que está sin revisar, lo más urgente primero. `quienes`: los que han avisado. `avisada`: la primera vez. */
  denuncias: (Pintada & { autor: string; quienes: string[]; avisada: number; oculta: boolean })[] };
 type Grupo = { n: number; cuando: number | null; cuadro: string; marca: Marca; /** Por su id. */ marcas: Map<string, { n: number; marca: Marca }> };
-/** `borrar`: todo lo que ha pintado; al vetar puede ir `conTodo`. `restaurar`: dejar lo denunciado. */
-const ACCIONES = ['expulsar', 'vetar', 'levantar', 'quitar', 'borrar', 'restaurar'] as const;
+/** `borrar`: todo lo que ha pintado; al vetar puede ir `conTodo`. `cuenta`: la parte de aquí de borrar una cuenta, que la echa y lo borra todo. `restaurar`: dejar lo denunciado. */
+const ACCIONES = ['expulsar', 'vetar', 'levantar', 'quitar', 'borrar', 'restaurar', 'cuenta'] as const;
 type Accion = { que: typeof ACCIONES[number]; id: string | null; autor: string; motivo: string; horas: number; de: string; cuadro: string; conTodo: boolean };
 /** Mientras el objeto esté despierto, cada socket tiene que ser siempre el mismo objeto `Conexion`. */
 export interface Conexion { ficha: Ficha; guardarFicha(): void; enviar(m: DelServidor): void; cerrar(): void }
@@ -132,7 +132,7 @@ function leerAccion(x: unknown): Accion | null {
  if (!que || typeof borrar !== 'boolean') return null;
  const esa = typeof id === 'string' && /^[0-9a-f]{16}$/.test(id) ? id : null, suyo = typeof autor === 'string' && /^[0-9a-f]{8,64}$/.test(autor) ? autor : '';
  if (!(esa || suyo) || typeof motivo !== 'string' || motivo.length > 200 || !VETOS.includes(horas as number)) return null;
- const r: Accion = { que, id: esa, autor: suyo, motivo, horas: horas as number, de: '', cuadro: '', conTodo: que === 'borrar' || (que === 'vetar' && borrar) };
+ const r: Accion = { que, id: esa, autor: suyo, motivo, horas: horas as number, de: '', cuadro: '', conTodo: que === 'borrar' || que === 'cuenta' || (que === 'vetar' && borrar) };
  if (que !== 'quitar' && que !== 'restaurar') return r;
  const q = leerDelNavegador(JSON.stringify({ t: 'quitar', id: 'm', de, cuadro }));
  return q?.t === 'quitar' ? { ...r, de: q.de, cuadro: q.cuadro } : null;
@@ -1147,11 +1147,12 @@ export class Barrio {
    if (p.que === 'vetar') this.sql.exec('INSERT INTO autores (autor, cupo, vetado) VALUES (?, ?, ?) ON CONFLICT (autor) DO UPDATE SET vetado = excluded.vetado', autor, JSON.stringify(this.cupo(autor)), ahora + p.horas * HORA);
    if (p.que === 'levantar') this.sql.exec('UPDATE autores SET vetado = 0 WHERE autor = ?', autor);
    const [ultima] = this.sql.exec('SELECT n FROM moderacion ORDER BY n DESC LIMIT 1');
-   this.sql.exec('INSERT INTO moderacion (n, cuando, que, autor, motivo) VALUES (?, ?, ?, ?, ?)', Number(ultima?.n ?? 0) + 1, ahora, p.que === 'vetar' ? `vetar ${p.horas} h${p.conTodo ? ' y borrar todo lo suyo' : ''}` : p.que === 'levantar' ? 'levantar el veto' : p.que === 'borrar' ? 'borrar todo lo suyo' : p.que === 'restaurar' ? 'dejar lo denunciado' : p.que, autor, p.motivo);
+   this.sql.exec('INSERT INTO moderacion (n, cuando, que, autor, motivo) VALUES (?, ?, ?, ?, ?)', Number(ultima?.n ?? 0) + 1, ahora, p.que === 'vetar' ? `vetar ${p.horas} h${p.conTodo ? ' y borrar todo lo suyo' : ''}` : p.que === 'levantar' ? 'levantar el veto' : p.que === 'borrar' ? 'borrar todo lo suyo' : p.que === 'cuenta' ? 'borrar la cuenta' : p.que === 'restaurar' ? 'dejar lo denunciado' : p.que, autor, p.motivo);
   });
-  if (p.que === 'expulsar' || p.que === 'vetar') for (const c of suyas) this.echar(c, 'moderado');
+  if (p.que === 'expulsar' || p.que === 'vetar' || p.que === 'cuenta') for (const c of suyas) this.echar(c, 'moderado');
   // después de echarle, para que no siga pintando mientras
   const borradas = p.conTodo ? this.borrarTodo(autor) : undefined;
+  if (p.que === 'cuenta') this.sql.exec('DELETE FROM autores WHERE autor = ?', autor);
   this.contarFilas();
   return { hecho: true, ...(borradas !== undefined && { borradas }) };
  }
