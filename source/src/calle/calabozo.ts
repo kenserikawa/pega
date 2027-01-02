@@ -4,6 +4,7 @@
 // y ni lo de local cuenta online ni el calabozo de online cierra el local.
 // No tiene que ver con `castigado` (sedes.ts), que es quedarse sin latas.
 import { AJUSTES } from './ajustes.ts';
+import { textos } from './idioma.ts';
 
 /** `dia`: el de Madrid al que se refiere («AAAA-MM-DD»). `hasta`: la hora (ms) a la que se abre; null, no se está dentro. */
 export type Calabozo = { version: 1; dia: string; detenciones: number; hasta: number | null };
@@ -67,4 +68,4 @@ export function guardarCalabozo(a: Pick<Storage, 'setItem'> | null, clave: strin
 }
 
 /** «00:00»; si aquí es otra hora, se dice que es la de Madrid. */
-export const horaDeSalida = (hasta: number): string => (new Date(hasta).getHours() === 0 ? '00:00' : '00:00 de Madrid');
+export const horaDeSalida = (hasta: number): string => textos().tapa.medianoche(new Date(hasta).getHours() !== 0);

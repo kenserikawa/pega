@@ -23,7 +23,7 @@ const url = `http://127.0.0.1:${PUERTO}${ruta}`;
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
 const perfil = mkdtempSync(join(tmpdir(), 'estrato-medir-'));
-const chrome = spawn('google-chrome', ['--headless=new', `--remote-debugging-port=${PUERTO_CDP}`, `--user-data-dir=${perfil}`,
+const chrome = spawn('google-chrome', ['--headless=new', '--accept-lang=es', `--remote-debugging-port=${PUERTO_CDP}`, `--user-data-dir=${perfil}`,
  '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
 let objetivo;
 for (let i = 0; i < 75 && !objetivo; i++) {

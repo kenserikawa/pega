@@ -4,6 +4,7 @@ import type { Punto, Zona } from '../../../datos/lib/tipos.ts';
 import { VERSION } from '../../comun/protocolo.ts';
 import { indiceDe } from '../../comun/sitio.ts';
 import type { Modo } from '../escena.ts';
+import { textos } from '../idioma.ts';
 import { abrirAlmacen, type Almacen, sinEnviar } from './almacen.ts';
 import { Compartido, type Vista } from './compartido.ts';
 import { type DeMi, Directo } from './directo.ts';
@@ -104,19 +105,20 @@ export type Acceso = { id: string; crew: string; token: () => Promise<string | n
 
 /** Lo que dice el indicador; null si nada. `antes`: lo que decía. */
 export function letrero(v: Pick<Vista, 'estado' | 'gente' | 'esperandoCupo'>, antes: Letrero | null): Letrero | null {
+ const R = textos().red;
  switch (v.estado) {
-  case 'rechazada': return { tipo: 'clave', texto: 'Clave incorrecta' };
-  case 'sin-cuenta': return { tipo: 'clave', texto: 'La sesión ha caducado: vuelve a iniciarla en el menú', corto: 'Sesión caducada' };
-  case 'no-invitada': return { tipo: 'clave', texto: 'El online todavía no está abierto para tu cuenta', corto: 'Aún no está abierto' };
-  case 'sin-crew': return { tipo: 'clave', texto: 'Elige tu crew en el menú para jugar online', corto: 'Elige tu crew' };
-  case 'en-calabozo': return { tipo: 'clave', texto: 'Estás en el calabozo: hoy ya no se vuelve a la calle', corto: 'En el calabozo' };
-  case 'moderado': return { tipo: 'clave', texto: 'Te han sacado de la calle compartida', corto: 'Fuera de la calle' };
-  case 'vieja': return { tipo: 'vieja', texto: 'Hay una versión nueva: recarga la página', corto: 'Recarga la página' };
-  case 'sin-conexion': return { tipo: 'corte', texto: 'Sin conexión: se guarda aquí y se enviará luego', corto: 'Sin conexión' };
-  case 'conectando': return antes?.tipo === 'corte' ? antes : null; // lo está reintentando
+  case 'rechazada': return { tipo: 'clave', texto: R.clave };
+  case 'sin-cuenta': return { tipo: 'clave', texto: R.sinCuenta, corto: R.sinCuentaCorto };
+  case 'no-invitada': return { tipo: 'clave', texto: R.noInvitada, corto: R.noInvitadaCorto };
+  case 'sin-crew': return { tipo: 'clave', texto: R.sinCrew, corto: R.sinCrewCorto };
+  case 'en-calabozo': return { tipo: 'clave', texto: R.calabozo, corto: R.calabozoCorto };
+  case 'moderado': return { tipo: 'clave', texto: R.moderado, corto: R.moderadoCorto };
+  case 'vieja': return { tipo: 'vieja', texto: R.vieja, corto: R.viejaCorto };
+  case 'sin-conexion': return { tipo: 'corte', texto: R.sinConexion, corto: R.sinConexionCorto };
+  case 'conectando': return antes?.tipo === 'corte' ? { tipo: 'corte', texto: R.sinConexion, corto: R.sinConexionCorto } : null; // lo está reintentando
   case 'conectada':
-   if (v.esperandoCupo) return { tipo: 'espera', texto: 'Se compartirá más tarde', corto: 'En espera' };
-   return v.gente > 0 ? { tipo: 'gente', texto: `${v.gente} en la calle` } : null;
+   if (v.esperandoCupo) return { tipo: 'espera', texto: R.espera, corto: R.esperaCorto };
+   return v.gente > 0 ? { tipo: 'gente', texto: R.gente(v.gente) } : null;
   default: return null;
  }
 }

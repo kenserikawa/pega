@@ -31,6 +31,7 @@ import { Moto } from './moto.ts';
 import { Balanceo, cuestaEn, ESTILO_BICI, pasoRodar, RODADAS } from './rodar.ts';
 import { type EstadoPatrulla, pasosReaparicion, Patrulla, type Suceso, type Vigilada } from './patrulla.ts';
 import { medidas, type Trazo } from './graffiti.ts';
+import type { Textos } from './idioma.ts';
 import { crearMarco } from './marco.ts';
 import { enMundo, SEPARACION, type Sitio, type Tramo, tramoDe, tramos } from './pared.ts';
 import { aPieDeCalle, aZona, deZona, obraDe, Piezas } from './piezas.ts';
@@ -2241,9 +2242,9 @@ export class Escena {
  /** El gesto de la rueda que tiene puesto, o null. */
  get emote(): Emote | null { return this.gestual.emote; }
  /** Por qué no se puede poner un gesto ahora, o null. Vacío: no, y no hay nada que contar. */
- get noGesticula(): string | null {
+ get noGesticula(): keyof Textos['nota']['noGesticula'] | '' | null {
   if (this.modo !== 'calle' || this.volando || this.pegando || this.creacion || this.reaparicion) return '';
-  return this.atropello || this.caida > 0 ? 'En el suelo no.' : this.bici || this.montando || this.paso ? 'Bájate para hacer gestos.' : this.trepa || this.cuerda ? 'Con las manos ocupadas no.' : this.jugador.estado !== 'suelo' ? 'En el aire no.' : this.dibuja.meta || this.dibuja.k ? '' : null;
+  return this.atropello || this.caida > 0 ? 'suelo' : this.bici || this.montando || this.paso ? 'bici' : this.trepa || this.cuerda ? 'ocupadas' : this.jugador.estado !== 'suelo' ? 'aire' : this.dibuja.meta || this.dibuja.k ? '' : null;
  }
  /** Pone un gesto de la rueda, o lo quita con null. Se mantiene hasta que se haga otra cosa. Devuelve si se ha puesto. */
  ponerEmote(cual: Emote | null): boolean {

@@ -1,6 +1,7 @@
 // La pantallita de las bicis de BiciMAD y de los patinetes: carcasa negra y dígitos verdes con la velocidad. Solo sale yendo en una.
 import React, { useEffect, useState } from 'react';
 import type { Escena } from './escena.ts';
+import { useTextos } from './useTextos.ts';
 import { cifras, SEGMENTOS } from './velocimetro.ts';
 
 /** Cada segmento, en una cifra de 20 × 36. */
@@ -10,14 +11,14 @@ const TRAZOS: Record<(typeof SEGMENTOS)[number], string> = {
 };
 
 export function Velocimetro({ escena, visible }: { escena: Escena; visible: boolean }) {
- const [n, setN] = useState(escena.velocidad);
+ const { vista: V } = useTextos(), [n, setN] = useState(escena.velocidad);
  useEffect(() => {
   escena.alVelocidad = setN;
   setN(escena.velocidad);
   return () => { escena.alVelocidad = null; };
  }, [escena]);
  if (n === null) return null;
- return <div className="calle-velocimetro" role="img" aria-label="Velocidad" style={{ visibility: visible ? undefined : 'hidden' }}>
+ return <div className="calle-velocimetro" role="img" aria-label={V.velocidad} style={{ visibility: visible ? undefined : 'hidden' }}>
   <svg viewBox="-4 -4 86 44" aria-hidden="true">
    {cifras(n).map((si, k) => <g key={k} transform={`translate(${k * 27} 0) skewX(-5)`}>
     {SEGMENTOS.map(s => <path key={s} d={TRAZOS[s]} className={si.includes(s) ? 'calle-velocimetro-si' : undefined} />)}

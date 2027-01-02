@@ -1,4 +1,5 @@
 // Las teclas de cada momento y el pincel que se lleva con ellas. Andar, correr, saltar y girar van en entrada.ts.
+import { textos } from './idioma.ts';
 import type { Medidas } from './pared.ts';
 
 export type Momento = 'aire' | 'calle' | 'apuntar' | 'crear';
@@ -42,17 +43,16 @@ export function encendidas(pulsadas: Iterable<string>, momento: Momento, chorro 
  return r;
 }
 
-const RATON: Record<Momento, string> = { aire: 'Girar', calle: 'Mirar', apuntar: 'Elegir sitio', crear: 'Pintar' };
-
 /** Lo que se está haciendo con el ratón según lo pulsado; en reposo, lo que hace el botón izquierdo. */
 export function nombreRaton(pulsadas: ReadonlySet<string>, momento: Momento): string {
+ const R = textos().raton;
  if (momento === 'aire') {
-  if (pulsadas.has('central')) return 'Mover';
-  if (pulsadas.has('acerca')) return 'Acercar';
-  if (pulsadas.has('aleja')) return 'Alejar';
+  if (pulsadas.has('central')) return R.mover;
+  if (pulsadas.has('acerca')) return R.acercar;
+  if (pulsadas.has('aleja')) return R.alejar;
  }
- if (momento === 'crear' && (pulsadas.has('acerca') || pulsadas.has('aleja'))) return 'Grosor';
- return RATON[momento];
+ if (momento === 'crear' && (pulsadas.has('acerca') || pulsadas.has('aleja'))) return R.grosor;
+ return R[momento];
 }
 
 const VELOCIDAD = 800;      // mm/s; con Mayúsculas, el doble

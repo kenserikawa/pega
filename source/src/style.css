@@ -479,6 +479,14 @@ button.calle-tecla:disabled,button.calle-tecla[aria-disabled=true]{color:color-m
 .calle-libro-cuenta{min-height:44px;padding:0;border:0;background:none;color:#fff;font:inherit;font-size:13px;text-align:left;text-decoration:underline;cursor:pointer}
 .calle-libro-pie{margin:0;color:#fff;font-size:11px}
 .calle-libro-pie a{color:inherit;display:inline-block;padding:4px 0}
+.calle-libro-pie{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 10px}
+/* ES y EN: el de ahora, relleno. Cada uno se toca en 44 px de alto sin que la fila crezca. */
+.calle-idiomas{display:inline-flex;gap:4px}
+.calle-idiomas button{position:relative;min-width:44px;height:26px;padding:0 6px;border:2px solid currentColor;background:none;color:inherit;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.calle-idiomas button::after{content:'';position:absolute;inset:-11px -4px}
+.calle-idiomas button[aria-pressed=true]{background:#fff;border-color:#fff;color:#d3122c}
+.calle-libro-idioma{justify-content:space-between;cursor:default}
+.calle-libro-idioma button[aria-pressed=true]{background:#16151c;border-color:#16151c;color:#fff}
 .calle-libro-tapa :focus-visible{outline:3px solid #fff;outline-offset:2px}
 /* La tapa deja sitio a las teclas, la pista y los créditos. */
 .calle-aire:has(.calle-libro-cerrado) :is(.calle-teclas,.calle-pista){right:calc(min(40vw,340px) + 56px)}

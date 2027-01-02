@@ -1,6 +1,7 @@
 // Las frases al aire: texto en 2D, en píxeles de pantalla, sobre la imagen ya terminada. Sigue a la cabeza de quien lo dice;
 // si está fuera de la pantalla, se queda en ese borde con una flecha.
 import * as THREE from 'three';
+import { fraseDicha } from './idioma.ts';
 import type { Dicho } from './opiniones.ts';
 import { NEGRO, NOCHE } from './paleta.ts';
 
@@ -74,11 +75,11 @@ export class Frases {
   return { map, ancho, alto };
  }
 
- private crear(d: Dicho, lado: Lado, ppp: number): Letrero {
-  const { map, ancho, alto } = this.escribir(d.frase, lado, ppp);
+ private crear(frase: string, lado: Lado, ppp: number): Letrero {
+  const { map, ancho, alto } = this.escribir(frase, lado, ppp);
   const malla = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
   this.escena.add(malla);
-  return { malla, ancho, alto, frase: d.frase, lado, ppp, vivo: true };
+  return { malla, ancho, alto, frase, lado, ppp, vivo: true };
  }
 
  /** Lo que se dice ahora; quien no esté en la lista se calla. `anima`: subiendo un poco al aparecer. */
@@ -91,9 +92,10 @@ export class Frases {
    if (!detras) v.applyMatrix4(camara.projectionMatrix);
    const lado: Lado = detras || Math.abs(v.x) > 1 ? (derecha ? 1 : -1) : 0;
    if (lado) v.set(lado, detras ? ALTURA_BORDE : Math.max(-0.2, Math.min(ALTURA_BORDE, v.y)), 0);
+   const frase = fraseDicha(dicho.frase);
    let l = this.letreros.get(id);
-   if (l && (l.frase !== dicho.frase || l.lado !== lado)) { this.quitar(id, l); l = undefined; }
-   if (!l) this.letreros.set(id, l = this.crear(dicho, lado, renderer.getPixelRatio()));
+   if (l && (l.frase !== frase || l.lado !== lado)) { this.quitar(id, l); l = undefined; }
+   if (!l) this.letreros.set(id, l = this.crear(frase, lado, renderer.getPixelRatio()));
    l.vivo = true;
    const k = Math.max(MENOR, Math.min(1, CERCA / d)), ancho = l.ancho * k, alto = l.alto * k;
    const cabe = (x: number, medio: number, total: number) => Math.max(medio + MARGEN, Math.min(total - medio - MARGEN, x));

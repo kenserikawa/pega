@@ -1,17 +1,17 @@
 // Lo que la gente opina de un graffiti: las frases, dónde se pone cada uno a mirarlo y adónde escupe. Cuentas puras, sin escena.
 import type { Punto } from '../../datos/lib/tipos.ts';
 import type { Vec3 } from './brazo.ts';
+import { es, type Textos } from './textos/es.ts';
 
 export type Opinion = 'bien' | 'normal' | 'mal';
 export const OPINIONES: readonly Opinion[] = ['bien', 'normal', 'mal'];
-export const FRASES: Record<Opinion, readonly string[]> = {
- bien: ['¡Qué pasada!', '¡Esto es arte!', '¡Menudo nivel!', '¡Me encanta!', '¡Vaya colores!', '¡Olé tú!', '¡Alegra la calle!', '¡Tremendo!', '¡De museo!', '¡Quiero una foto!'],
- normal: ['Ni fu ni fa.', 'Bueno… está.', 'He visto mejores.', 'Le falta algo.', 'No sé qué decirte.', 'Psé.', 'Regular, ¿no?', 'Tiene un pase.', 'Será moderno.', 'Pues vale.'],
- mal: ['Vaya mamarracho.', 'Eso lo hace mi sobrino.', '¡Qué asco!', 'Otra pared arruinada.', '¿Y esto quién lo limpia?', 'Menuda chapuza.', 'Me duelen los ojos.', 'Vergüenza debería darte.', 'Ni gratis lo quiero.', 'Eso no es arte ni es nada.'],
-};
+/** En español, que hace de clave; se traducen al dibujarlas (`fraseDicha`). Líneas de 16 letras como mucho, partidas en dos, en todos los idiomas. */
+export const FRASES: Record<Opinion, readonly string[]> = es.frases.opinion;
 
-/** De las de siempre, las que valen para una pieza a medias. */
-export const DE_AMEDIAS: readonly string[] = FRASES.normal.filter(f => /falta|está|Regular|No sé|moderno/.test(f));
+/** De las de siempre, las que valen para una pieza a medias: su sitio en la lista `normal`, el mismo en todos los idiomas. */
+const SIN_ACABAR = [1, 3, 4, 6, 8];
+export const aMedias = (T: Textos): string[] => SIN_ACABAR.map(i => T.frases.opinion.normal[i]);
+export const DE_AMEDIAS: readonly string[] = aMedias(es);
 
 /** Una pintada para quien la mira: `p`, al pie de la pared en su centro; `normal`, hacia la calle; `pie`, la altura del suelo ahí. */
 export type Obra = { id: string; p: Punto; normal: Punto; ancho: number; pie: number };

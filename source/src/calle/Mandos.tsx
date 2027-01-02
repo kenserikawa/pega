@@ -2,6 +2,7 @@
 // El hueco entre los de la derecha deja pasar el dedo al lienzo (style.css): ahí se mira, como en el resto de la pantalla.
 import React, { useEffect, useRef, useState } from 'react';
 import { Arrastre } from './arrastre.ts';
+import { useTextos } from './useTextos.ts';
 
 const RADIO = 60, POMO = 26;          // px: el joystick mide 120 y el pomo no se sale de él
 
@@ -16,7 +17,7 @@ const PEGATINA = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="tr
 const AGACHADO = <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="16" cy="6" r="2.5" /><path d="M13 9 7 13l6 2-3 6M7 13l-2 6M13 10l3 4h3" /></svg>;
 
 export function Mandos({ alMover, alMirar, alSaltar, salto, sigilo, crear }: { alMover: (x: number, y: number) => void; alMirar: (dx: number, dy: number) => void; alSaltar: () => void; salto: string | null; sigilo: Sigilo | null; crear: Crear | null }) {
- const dedo = useRef<number | null>(null);
+ const { mando: M } = useTextos(), dedo = useRef<number | null>(null);
  const [pomo, setPomo] = useState<[number, number]>([0, 0]);
  const mover = useRef(alMover);
  mover.current = alMover;
@@ -69,10 +70,10 @@ export function Mandos({ alMover, alMirar, alSaltar, salto, sigilo, crear }: { a
    <span style={{ transform: `translate(${pomo[0]}px, ${pomo[1]}px)` }} />
   </div>
   <div className="calle-mandos-derecha">
-  {sigilo && <button className="calle-boton calle-redondo calle-agacharse" type="button" aria-pressed={sigilo.si} {...deArrastre(sigilo.al)}>{AGACHADO}{sigilo.si ? 'De pie' : 'Agacharse'}</button>}
+  {sigilo && <button className="calle-boton calle-redondo calle-agacharse" type="button" aria-pressed={sigilo.si} {...deArrastre(sigilo.al)}>{AGACHADO}{sigilo.si ? M.dePie : M.agacharse}</button>}
   {crear && <>
-   <button className="calle-boton calle-redondo calle-graffiti" type="button" aria-disabled={!crear.hayGraffiti} {...deArrastre(crear.alGraffiti)}>{LATA}Graffiti</button>
-   <button className="calle-boton calle-redondo calle-sticker" type="button" aria-disabled={!crear.haySticker} {...deArrastre(crear.alSticker)}>{PEGATINA}Sticker</button>
+   <button className="calle-boton calle-redondo calle-graffiti" type="button" aria-disabled={!crear.hayGraffiti} {...deArrastre(crear.alGraffiti)}>{LATA}{M.graffiti}</button>
+   <button className="calle-boton calle-redondo calle-sticker" type="button" aria-disabled={!crear.haySticker} {...deArrastre(crear.alSticker)}>{PEGATINA}{M.sticker}</button>
   </>}
   {/* Salta al tocar, sin esperar a levantar el dedo; detail 0 es una pulsación con teclado o lector de pantalla. */}
   {salto && <button className="calle-boton calle-saltar" type="button" onPointerDown={alSaltar} onClick={e => { if (e.detail === 0) alSaltar(); }}>{salto}</button>}

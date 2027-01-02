@@ -8,7 +8,7 @@ ruta="$1"; salida="$2"; puerto="${PUERTO:-8765}"
 perfil="${TMPDIR:-/tmp}/estrato-foto-perfil"
 codificada=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$ruta")
 # shellcheck disable=SC2086
-google-chrome --headless=new --user-data-dir="$perfil" --use-angle=swiftshader --enable-unsafe-swiftshader \
+google-chrome --headless=new --accept-lang=es --user-data-dir="$perfil" --use-angle=swiftshader --enable-unsafe-swiftshader \
  --hide-scrollbars --incognito --window-size=520,1000 --force-device-scale-factor=2 --virtual-time-budget=60000 \
  --enable-logging=stderr --force-prefers-reduced-motion ${CHROME_EXTRA:-} --screenshot="$salida" \
  "http://127.0.0.1:$puerto/source/herramientas/marco.html?p=$codificada" 2>&1 >/dev/null | { grep -a 'CONSOLE' || true; } > "$salida.log"

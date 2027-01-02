@@ -3,6 +3,7 @@
 import { aspectoLimpio } from '../comun/aspecto.ts';
 import { type Parte, PARTES, type Rareza, SKINS, skinDe } from '../comun/skins.ts';
 import { AJUSTES } from './ajustes.ts';
+import { textos } from './idioma.ts';
 
 const { skins: ESCALONES } = AJUSTES;
 /** Lo hecho: las piezas que han contado, la mejor racha y las obras cerradas. */
@@ -29,23 +30,25 @@ export function tiene(parte: Parte, n: number, l: Logros, comprados: readonly st
  return n === 0 || (!!s && (ganada(s.rareza, l) || comprados.includes(`${parte}:${n}`)));
 }
 
-const NOMBRE = { piezas: 'Piezas', racha: 'Racha', obras: 'Obras' } as const;
 /** Lo que falta para una rareza, como se lee en el armario: «Racha 4 de 10». */
 export function falta(rareza: Rareza, l: Logros): string {
  const { de, hace } = ESCALONES[rareza];
- return `${NOMBRE[de]} ${Math.min(l[de], hace)} de ${hace}`;
+ const { logro, falta } = textos().ropa;
+ return falta(logro[de], Math.min(l[de], hace), hace);
 }
 
+/** Cómo se llama la cosa `n` de una parte. */
+export const nombreSkin = (parte: Parte, n: number): string => (textos().ropa.skins[parte] as readonly string[])[n - 1];
 /** Los nombres de lo que se gana al pasar de `antes` a `despues`, de menos a más raro. */
 export function estrenos(antes: Logros, despues: Logros): string[] {
  const nuevas = (Object.keys(ESCALONES) as Rareza[]).filter(r => !ganada(r, antes) && ganada(r, despues));
- return nuevas.flatMap(r => PARTES.flatMap(p => SKINS[p].filter(s => s.rareza === r).map(s => s.nombre)));
+ return nuevas.flatMap(r => PARTES.flatMap(p => SKINS[p].flatMap((s, i) => (s.rareza === r ? [nombreSkin(p, i + 1)] : []))));
 }
 /** El aviso de lo recién ganado; null si no hay nada. */
 export function avisoEstreno(nombres: string[]): string | null {
  if (!nombres.length) return null;
- const [a, b, ...mas] = [...new Set(nombres)];
- return `Ropa nueva: ${!b ? a : !mas.length ? `${a} y ${b}` : `${a}, ${b} y ${mas.length} más`}.`;
+ const [a, b, ...mas] = [...new Set(nombres)], { ropa: R } = textos();
+ return !b ? R.estreno(a) : !mas.length ? R.estrenoDos(a, b) : R.estrenoMas(a, b, mas.length);
 }
 
 /** Lo puesto en este navegador (estrato.v2:<ruta>:puesto); vacío si no hay nada o no se entiende. */

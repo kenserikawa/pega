@@ -1,6 +1,7 @@
 // El tutorial: los pasos y las cuentas de por dónde se va. Sin navegador: lo guardado lo lleva useTutorial.ts y lo que se ve, Tutorial.tsx.
 import { AJUSTES } from './ajustes.ts';
 import { esObjeto } from './guardado.ts';
+import { textos, type Textos } from './idioma.ts';
 
 /** Lo que el juego le cuenta al tutorial. Lo rellena VistaCalle con lo que ya sabe, una vez por segundo como mucho. */
 export type Hechos = {
@@ -10,68 +11,53 @@ export type Hechos = {
  /** Piezas terminadas (las que cuentan). */ piezas: number;
 };
 
-export type Paso = {
- /** Corto, en minúsculas y sin espacios: es lo que se guarda. No se cambia nunca. */ id: string;
+/** Lo que se lee de un paso, en un idioma. Están en textos/es.ts y textos/en.ts. */
+export type TextoPaso = {
  titulo: string;
  /** Dos o tres líneas. */ texto: string;
- /** Solo sale en la calle compartida. */ online?: boolean;
- /** Si se cumple, el paso se da por hecho solo. */ cuando?: (h: Hechos) => boolean;
  /** En los que llevan `cuando`: lo que hay que hacer, en una línea. */ haz?: string;
  /** Lo que cambia en pantalla táctil. */ tactil?: { texto?: string; haz?: string };
 };
+export type Paso = TextoPaso & {
+ /** Corto, en minúsculas y sin espacios: es lo que se guarda. No se cambia nunca. */ id: string;
+ /** Solo sale en la calle compartida. */ online?: boolean;
+ /** Si se cumple, el paso se da por hecho solo. */ cuando?: (h: Hechos) => boolean;
+};
 
-/** Con coma decimal. */
-const num = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
-/** El mismo texto con la tecla y, en pantalla táctil, con el botón. */
-const segun = (f: (que: string) => string, tecla: string, boton: string, haz?: string): Pick<Paso, 'texto' | 'tactil'> => ({ texto: f(tecla), tactil: { texto: f(boton), haz } });
 const A = AJUSTES, { comisaria, hospital } = A.sedes.latas;
+/** Los números que se enseñan; en los textos, ya escritos como en su idioma. */
+export const NUMEROS = {
+ stamina: A.stamina.dura, primera: A.obra.primera, lleva: A.latas.lleva, caben: A.latas.caben, hojas: A.cuaderno.hojas, termina: A.boceto.termina * 100, cerca: A.obra.cerca, llamar: A.gente.llamar,
+ aviso: A.aviso, aturde: A.latas.aturde, comisaria, hospital, vigilada: A.vigilada, radio: A.calor.niveles[0].vigilada, detenciones: A.calabozo.detenciones, ancho: A.extintor.anchoMax, alto: A.extintor.altoMax,
+};
+export type Numeros = Record<keyof typeof NUMEROS, string>;
+/** Los textos de todos los pasos en un idioma. */
+export const textosDe = (T: Textos): Record<IdPaso, TextoPaso> =>
+ T.tutorial(Object.fromEntries(Object.entries(NUMEROS).map(([k, n]) => [k, T.decimal(Math.round(n * 100) / 100)])) as Numeros);
 
 /**
  * Para añadir un paso:
- * 1. Su objeto al final del bloque que le toque, con un `id` nuevo. Nunca se cambia un `id` ni el orden: quien ya lo hizo volvería a verlo.
- * 2. Si necesita saber algo que el juego aún no cuenta, un campo en `Hechos`, que se rellena en VistaCalle.tsx donde eso ya pasa (nada por fotograma).
- * 3. Si lleva `cuando`, pasa a ser obligatorio para las cuentas nuevas; lleva también `haz`, y su línea en la tabla de test/tutorial.test.ts.
- * 4. Si enseña un número, que salga de AJUSTES.
- * 5. Si nombra una tecla, `tactil.texto` con el botón que sale en el móvil, entre « ». Si solo cambia eso, `segun`.
+ * 1. Su línea al final del bloque que le toque, con un `id` nuevo. Nunca se cambia un `id` ni el orden: quien ya lo hizo volvería a verlo.
+ * 2. Sus textos, en textos/es.ts y textos/en.ts. Si enseña un número, que salga de AJUSTES: en `NUMEROS`.
+ * 3. Si necesita saber algo que el juego aún no cuenta, un campo en `Hechos`, que se rellena en VistaCalle.tsx donde eso ya pasa (nada por fotograma).
+ * 4. Si lleva `cuando`, pasa a ser obligatorio para las cuentas nuevas; lleva también `haz`, y su línea en la tabla de test/tutorial.test.ts.
+ * 5. Si nombra una tecla, `tactil.texto` con el botón que sale en el móvil, entre comillas y escrito igual.
  * 6. `npm --prefix source test` y una captura.
  */
-export const PASOS: readonly Paso[] = [
+const LISTA = [
  // La calle
- { id: 'andar', titulo: 'Andar y mirar', cuando: h => h.andado >= 20, haz: 'Anda un poco: W A S D',
-  texto: `Con W A S D o ↑ ↓ andas y con el ratón miras (un clic lo captura). Mayúsculas corre: ${num(A.stamina.dura)} segundos de stamina a tope y luego más despacio.`,
-  tactil: { haz: 'Anda un poco con el joystick', texto: 'El joystick de la izquierda anda, y al borde corre; arrastrando por la pantalla miras.' } },
- { id: 'obra', titulo: 'La obra',
-  texto: `El chip amarillo dice qué calle te toca y a cuántos metros, con una flecha. Una pieza en cada calle, en orden: ${num(A.obra.primera)} calles la primera vez.` },
- { id: 'latas', titulo: 'Las latas', cuando: h => h.latas > 0, haz: 'Coge una lata de la acera',
-  texto: `Sin latas no se pinta. Empiezas con ${num(A.latas.lleva)} y por la acera hay más, amarillas y negras: se cogen pasando por encima. En la mochila caben ${num(A.latas.caben)}.` },
- { id: 'cuaderno', titulo: 'El cuaderno', cuando: h => h.bocetos > 0, haz: 'Dibuja un boceto en el cuaderno (L)',
-  ...segun(q => `Con ${q} te sientas a dibujar. Tiene ${num(A.cuaderno.hojas)} hojas; la primera es para la pieza de tu crew. En local el tiempo se para mientras dibujas. Lo que pintes a mano alzada, sin boceto, no cuenta.`, 'L (o el botón Cuaderno)', '«Cuaderno»', 'Dibuja un boceto en el cuaderno') },
- { id: 'pieza', titulo: 'Repasar el boceto', cuando: h => h.piezas > 0, haz: 'Repasa tu boceto en una pared (F)',
-  ...segun(q => `Delante de una pared, ${q}: el boceto se ve translúcido encima y se repasa. Ocho colores y tres boquillas. Cuenta a partir del ${num(A.boceto.termina * 100)} %, y para la obra, a ${num(A.obra.cerca)} metros o menos de la calle que toca.`, 'F (o Graffiti)', '«Graffiti»', 'Repasa tu boceto en una pared') },
+ { id: 'andar', cuando: h => h.andado >= 20 }, { id: 'obra' }, { id: 'latas', cuando: h => h.latas > 0 }, { id: 'cuaderno', cuando: h => h.bocetos > 0 }, { id: 'pieza', cuando: h => h.piezas > 0 },
  // El riesgo
- { id: 'testigos', titulo: 'Te ven',
-  texto: `Quien te ve pintar se para y decide: casi todos pasan, uno de cada cinco llama durante ${num(A.gente.llamar)} segundos y entonces sale la patrulla, y uno de cada cien es policía de paisano y va a por ti. Si das con una lata a quien llama, se le olvida.` },
- { id: 'patrulla', titulo: 'La patrulla',
-  ...segun(q => `Avisa ${num(A.aviso)} segundos antes y llega por las calles de verdad, a veces en moto. Te libras si los pierdes de vista. ${q} le tira una al que te persigue y lo deja ${num(A.latas.aturde)} segundos sin correr.`, 'Q (o Tirar lata)', '«Tirar lata»') },
- { id: 'cogido', titulo: 'Si te cogen',
-  texto: `Sales de una comisaría, ${comisaria ? `con ${num(comisaria)}` : 'sin'} latas, o de un hospital, con ${num(hospital)} y cojeando un rato. Son ${num(A.vigilada)} segundos sin poder pintar a ${num(A.calor.niveles[0].vigilada)} metros a la redonda, y pierdes la racha. Lo pintado, lo pegado y la obra no se pierden.` },
- { id: 'calabozo', titulo: 'Tres y a casa',
-  texto: `Con ${num(A.calabozo.detenciones)} detenciones en el día (también cuentan los guardias del metro) sale el expediente. En local te sueltan, la cuenta vuelve a cero y sigues jugando; online, no vuelves a la calle hasta la medianoche de Madrid.` },
+ { id: 'testigos' }, { id: 'patrulla' }, { id: 'cogido' }, { id: 'calabozo' },
  // Lo demás
- { id: 'pegar', titulo: 'Pósters y pegatinas',
-  texto: 'Con E (o Sticker) pegas un póster en una fachada o una pegatina en señales, farolas y semáforos. La firma se dibuja una vez; antes de pegar, T (o Tamaño) cambia el tamaño.',
-  tactil: { texto: 'Con «Sticker» pegas un póster en una fachada o una pegatina en señales, farolas y semáforos. La firma se dibuja una vez; antes de pegar, «Tamaño» cambia el tamaño.' } },
- { id: 'barrio', titulo: 'Por el barrio',
-  texto: 'Espacio trepa las rejas y sube por las escaleras de incendios; C te agacha y te ven a la mitad de distancia; B coge una bici o un patinete; T en una boca de metro te lleva a otra estación; V abre los gestos.',
-  tactil: { texto: 'Los botones salen al acercarte: «Trepar» las rejas, «Subir» por las escaleras de incendios, «Coger» una bici o un patinete y «Metro» en una boca. Con «Agacharse» te ven a la mitad de distancia. «Gestos» abre la rueda de gestos.' } },
- { id: 'extintor', titulo: 'El extintor de pintura',
-  ...segun(q => `Por la calle hay válvulas, botes y extintores vacíos. ${q} pinta una pieza de hasta ${num(A.extintor.anchoMax)} × ${num(A.extintor.altoMax)} metros sin moverte de la acera. A cuestas no hay sprint ni bici.`, 'Con R montas la válvula o cargas un bote, y luego F', 'Monta la válvula con «Montar» o carga un bote con «Recargar»; luego, «Graffiti»') },
- { id: 'ajustes', titulo: 'Ajustes y ropa',
-  texto: 'N quita el sonido. En Ajustes, desde la pausa, están «Reducir movimiento» y tu cuenta. La ropa no se compra: se gana jugando.',
-  tactil: { texto: 'El altavoz de arriba quita el sonido. En Ajustes, desde la pausa, están «Reducir movimiento» y tu cuenta. La ropa no se compra: se gana jugando.' } },
- { id: 'compartida', titulo: 'La calle compartida', online: true,
-  texto: 'Con cuenta y online, lo que pintas lo ven todos y cada calle es de la crew con más piezas en pie. Sin cuenta, lo que pintas solo lo ves tú.' },
-];
+ { id: 'pegar' }, { id: 'barrio' }, { id: 'extintor' }, { id: 'ajustes' }, { id: 'compartida', online: true },
+] as const satisfies readonly Pick<Paso, 'id' | 'online' | 'cuando'>[];
+export type IdPaso = (typeof LISTA)[number]['id'];
+/** Los textos se leen al mirarlos, en el idioma de ese momento. */
+export const PASOS: readonly Paso[] = LISTA.map((p): Paso => {
+ const t = () => textosDe(textos())[p.id];
+ return { ...p, get titulo() { return t().titulo; }, get texto() { return t().texto; }, get haz() { return t().haz; }, get tactil() { return t().tactil; } };
+});
 
 export const textoDe = (p: Paso, tactil: boolean): string => (tactil && p.tactil?.texto) || p.texto;
 export const hazDe = (p: Paso, tactil: boolean): string | undefined => (tactil && p.tactil?.haz) || p.haz;

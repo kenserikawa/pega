@@ -5,6 +5,7 @@ import { AJUSTES } from './ajustes.ts';
 import { parcela, PLANTAS_ALTA, vanosDe } from './casas.ts';
 import { libre, type Mundo, sobreCalzada } from './mundo.ts';
 import type { Dicho } from './opiniones.ts';
+import { es } from './textos/es.ts';
 import { ALTO_BAJO, ALTO_PLANTA, fachadasACalle } from './trazos.ts';
 
 /** `p`: al pie de la pared, bajo el centro del balcón; `y`: la altura de la losa. */
@@ -14,7 +15,8 @@ export type Vecino = { estado: 'asomado' | 'mira' | 'grita' | 'llama'; t: number
 export type Debajo = { p: Punto; pintas: { p: Punto; normal: Punto } | null; atento: boolean };
 
 const { vecino: V } = AJUSTES;
-export const GRITOS: readonly string[] = ['¡Eh, tú! ¡Que te estoy viendo!', '¡Oye! ¡Esa pared no es tuya!', '¡Que hay uno pintando aquí abajo!', '¡Deja la pared en paz!', '¡Que llamo a la policía!'];
+/** En español, que hace de clave; se traducen al dibujarlos (`fraseDicha`). */
+export const GRITOS: readonly string[] = es.frases.gritos;
 const GIRA = 5, CUELLO = 1.2; // rad/s, y lo que se vuelve como mucho: no da la espalda a la barandilla
 const lejos = (a: Punto, b: Punto) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const corto = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

@@ -2,10 +2,11 @@
 import React, { useEffect, useRef } from 'react';
 import type { Vista } from './compartido.ts';
 import { siguienteFoco } from './foco.ts';
+import { useTextos } from '../useTextos.ts';
 import { type Letrero, letrero } from './useCompartido.ts';
 
 export function AvisoPrevio({ alEntender, alCancelar }: { alEntender: () => void; alCancelar: () => void }) {
- const panel = useRef<HTMLDivElement>(null), cancelar = useRef(alCancelar);
+ const T = useTextos(), panel = useRef<HTMLDivElement>(null), cancelar = useRef(alCancelar);
  cancelar.current = alCancelar;
  useEffect(() => {
   panel.current?.focus();
@@ -24,23 +25,23 @@ export function AvisoPrevio({ alEntender, alCancelar }: { alEntender: () => void
  return <div className="calle-paint calle-compartir" role="dialog" aria-modal="true" aria-labelledby="calle-compartir-titulo" aria-describedby="calle-compartir-texto"
   onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); panel.current?.focus(); } }}>
   <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
-   <h2 id="calle-compartir-titulo">Esta calle es de todos.</h2>
-   <p id="calle-compartir-texto">Lo que pegues o pintes lo verá todo el mundo, y puede quedarse para siempre. Puedes borrar lo tuyo desde este navegador.</p>
+   <h2 id="calle-compartir-titulo">{T.red.deTodos}</h2>
+   <p id="calle-compartir-texto">{T.red.loVeran}</p>
    <div className="calle-paint-acciones">
-    <button type="button" className="calle-boton" onClick={alCancelar}>Cancelar</button>
-    <button type="button" className="calle-boton calle-paint-usar" onClick={alEntender}>Entendido</button>
+    <button type="button" className="calle-boton" onClick={alCancelar}>{T.cancelar}</button>
+    <button type="button" className="calle-boton calle-paint-usar" onClick={alEntender}>{T.red.entendido}</button>
    </div>
   </div>
  </div>;
 }
 
 export function OtraPestana({ alJugar }: { alJugar: () => void }) {
- const boton = useRef<HTMLButtonElement>(null);
+ const { red: R } = useTextos(), boton = useRef<HTMLButtonElement>(null);
  useEffect(() => boton.current?.focus(), []);
  return <div className="calle-paint calle-compartir" role="dialog" aria-modal="true" aria-labelledby="calle-otra-titulo">
   <div className="calle-paint-panel">
-   <h2 id="calle-otra-titulo">Estás jugando en otra pestaña</h2>
-   <div className="calle-paint-acciones"><button type="button" ref={boton} className="calle-boton calle-paint-usar" onClick={alJugar}>Jugar aquí</button></div>
+   <h2 id="calle-otra-titulo">{R.otraPestana}</h2>
+   <div className="calle-paint-acciones"><button type="button" ref={boton} className="calle-boton calle-paint-usar" onClick={alJugar}>{R.jugarAqui}</button></div>
   </div>
  </div>;
 }
@@ -54,6 +55,7 @@ const DIBUJO: Record<Letrero['tipo'], React.ReactNode> = {
 };
 
 export function Indicador({ vista }: { vista: Vista }) {
+ useTextos(); // el letrero va en el idioma de ahora
  const antes = useRef<Letrero | null>(null), l = letrero(vista, antes.current);
  useEffect(() => { antes.current = l; });
  // Cuánta gente hay no se lee en voz alta cada vez que cambia; lo demás, sí.

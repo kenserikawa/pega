@@ -1,12 +1,12 @@
 // La ropa, en su panel (Ropa, en Libro.tsx; no es el cuaderno): lo que se puede poner el muñeco, parte por parte, y su retrato al lado. Se abre sin cuenta: las skins
-// se ganan jugando (skins.ts), y lo bloqueado se ve, con lo que le falta. La lista no tiene estado propio: lo puesto y lo hecho se lo dan, y solo avisa del cambio.
+// se ganan jugando (skins.ts), y lo bloqueado se ve, con lo que le falta. La lista no tiene estado propio: lo puesto y lo hecho se lo dan, y solo avisa del cambio. Tampoco hooks: la repinta su panel.
 import React, { useEffect, useRef } from 'react';
 import { escribirAspecto, leerAspecto, SIN_ASPECTO } from '../comun/aspecto.ts';
 import { type Parte, PARTES, SKINS } from '../comun/skins.ts';
 import { Candado } from './Menu.tsx';
-import { falta, type Logros, SIN_COMPRAR, tiene } from './skins.ts';
-
-const PARTE: Record<Parte, string> = { gorro: 'En la cabeza', mochila: 'Sobre la mochila', extra: 'Y además', torso: 'Arriba', piernas: 'Abajo', cadena: 'Al cuello', macuto: 'La mochila' };
+import { falta, type Logros, nombreSkin, SIN_COMPRAR, tiene } from './skins.ts';
+import { textos } from './idioma.ts';
+import { useTextos } from './useTextos.ts';
 
 export type PropsArmario = {
  /** Lo que lleva ahora, como se guarda (comun/aspecto.ts). */ puesto: string; logros: Logros; comprados?: readonly string[];
@@ -22,7 +22,7 @@ export const girado = (giro: number, cuanto: number): number => { const v = Math
 /** El muñeco, con lo puesto: se rehace al cambiar algo y al girarlo, arrastrando o con las flechas, la vuelta entera. Si aún no está hecho (recién cargada la maqueta), se espera. */
 export function Retrato({ de, puesto }: { de: (giro: number) => HTMLCanvasElement | null; puesto: string }) {
  const marco = useRef<HTMLDivElement>(null), giro = useRef(GIRA.alEmpezar), pedido = useRef(0), tirando = useRef<number | null>(null);
- const pintar = useRef(() => {});
+ const pintar = useRef(() => {}), { ropa: R } = useTextos();
  pintar.current = () => {
   let lienzo: HTMLCanvasElement | null = null;
   try { lienzo = de(giro.current); } catch { /* sin retrato, se elige igual */ }
@@ -42,7 +42,7 @@ export function Retrato({ de, puesto }: { de: (giro: number) => HTMLCanvasElemen
   marco.current?.setAttribute('aria-valuenow', String(Math.round(giro.current * 180 / Math.PI)));
   if (!pedido.current) pedido.current = requestAnimationFrame(() => { pedido.current = 0; pintar.current(); });
  };
- return <div ref={marco} className="calle-ropa-retrato" role="slider" tabIndex={0} aria-label="Tu muñeco, con lo que lleva puesto. Arrastra o usa las flechas para girarlo" aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round(GIRA.alEmpezar * 180 / Math.PI)}
+ return <div ref={marco} className="calle-ropa-retrato" role="slider" tabIndex={0} aria-label={R.muneco} aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round(GIRA.alEmpezar * 180 / Math.PI)}
   onPointerDown={e => { tirando.current = e.clientX; e.currentTarget.setPointerCapture?.(e.pointerId); }}
   onPointerMove={e => { if (tirando.current === null) return; girar((e.clientX - tirando.current) * GIRA.porPixel); tirando.current = e.clientX; }}
   onPointerUp={() => { tirando.current = null; }} onPointerCancel={() => { tirando.current = null; }}
@@ -58,23 +58,23 @@ const aLaVista = (b: HTMLButtonElement | null) => {
 };
 
 export function Armario({ puesto, logros, comprados = SIN_COMPRAR, ponerAspecto, fallo = false }: Omit<PropsArmario, 'retrato'>) {
- const lleva = leerAspecto(puesto) ?? SIN_ASPECTO;
+ const lleva = leerAspecto(puesto) ?? SIN_ASPECTO, { ropa: R } = textos();
  // Tocar lo que lleva se lo quita (aunque no lo haya ganado); tocar otra cosa ganada, se la pone.
  const poner = (parte: Parte, n: number) => { if (lleva[parte] === n) ponerAspecto(escribirAspecto({ ...lleva, [parte]: 0 })); else if (tiene(parte, n, logros, comprados)) ponerAspecto(escribirAspecto({ ...lleva, [parte]: n })); };
- return <section className="calle-armario" aria-label="Lo que te puedes poner">
-  {PARTES.map(parte => <div key={parte} className="calle-armario-parte" role="group" aria-label={PARTE[parte]}>
-   <h3>{PARTE[parte]}</h3>
+ return <section className="calle-armario" aria-label={R.lista}>
+  {PARTES.map(parte => <div key={parte} className="calle-armario-parte" role="group" aria-label={R.parte[parte]}>
+   <h3>{R.parte[parte]}</h3>
    <div className="calle-armario-fila">
     {SKINS[parte].map((s, i) => {
      const si = tiene(parte, i + 1, logros, comprados);
      // Lo bloqueado no se apaga del todo: se puede leer y enfocar, pero tocarlo no cambia nada.
      return <button key={s.nombre} type="button" className={`calle-armario-cosa calle-armario-${s.rareza}`} ref={lleva[parte] === i + 1 ? aLaVista : undefined} aria-pressed={lleva[parte] === i + 1} aria-disabled={!si || undefined} onClick={() => poner(parte, i + 1)}>
-      <b>{s.nombre}</b>
+      <b>{nombreSkin(parte, i + 1)}</b>
       <small><i>{s.rareza}</i>{!si && <><Candado /><span>{falta(s.rareza, logros)}</span></>}</small>
      </button>;
     })}
    </div>
   </div>)}
-  {fallo && <p role="alert">No se ha podido guardar en tu cuenta. Prueba otra vez.</p>}
+  {fallo && <p role="alert">{R.fallo}</p>}
  </section>;
 }

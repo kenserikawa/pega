@@ -16,7 +16,7 @@ const PUERTO = process.env.PUERTO ?? '8765', PUERTO_CDP = Number(process.env.PUE
 const [ancho, alto] = (guion.tam ?? '1280x800').split('x').map(Number), movil = ancho < 600;
 const espera = ms => new Promise(r => setTimeout(r, ms));
 
-const chrome = spawn('google-chrome', ['--headless=new', `--remote-debugging-port=${PUERTO_CDP}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'estrato-captura-'))}`,
+const chrome = spawn('google-chrome', ['--headless=new', '--accept-lang=es', `--remote-debugging-port=${PUERTO_CDP}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'estrato-captura-'))}`,
  '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--hide-scrollbars', ...(process.env.MOVIMIENTO ? [] : ['--force-prefers-reduced-motion']), 'about:blank'], { stdio: 'ignore' });
 let objetivo;
 for (let i = 0; i < 75 && !objetivo; i++) {

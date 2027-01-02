@@ -8,6 +8,7 @@ import { type ComoQueda, type DelNavegador, type DelServidor, JUNTAS } from '../
 import { type Indice, posicionDe } from '../../comun/sitio.ts';
 import type { Pieza, Trazo } from '../graffiti.ts';
 import type { Pegatina, Poster } from '../guardado.ts';
+import { type Dice, type Textos, textos } from '../idioma.ts';
 import { type Almacen, type Pendiente, sinEnviar } from './almacen.ts';
 import { type Conexion, type EstadoRed, RELOJ, type Reloj } from './conexion.ts';
 import { Firmas } from './firmas.ts';
@@ -29,15 +30,6 @@ const GUARDAR_MS = 2000;
 const OCULTA_MS = 250;
 const DIA = 86_400;
 const MAX_IDS = 100;      // firmas por mensaje
-
-const TEXTOS: Record<string, string> = {
- lleno: 'En esta zona ya no cabe nada más.',
- sitio: 'Ahí no se puede poner: se ha quitado.',
- firma: 'No se ha podido compartir tu firma: se ha quitado lo que la llevaba.',
- otro: 'No se ha podido compartir: se ha quitado.',
- quitar: 'No se ha podido borrar.',
- cupo: 'Se compartirá más tarde.',
-};
 
 const claseDe = (p: Pendiente): Clase => ('quitar' in p ? 'quitar' : p.marca.tipo === 'trazo' ? 'trazos' : 'pegar');
 /** La firma que lleva, si lleva. */
@@ -65,7 +57,9 @@ export type Denuncia = 'hecho' | 'cupo' | 'revisada' | 'fallo';
 
 export class Compartido {
  alCambiar: (v: Vista) => void = () => {};
- alAvisar: (texto: string) => void = () => {};
+ /** `dice`: el mismo texto, para volver a pedirlo si se cambia de idioma con él a la vista. */
+ alAvisar: (texto: string, dice: Dice) => void = () => {};
+ private avisar(que: keyof Textos['red']['aviso']): void { const dice: Dice = T => T.red.aviso[que]; this.alAvisar(dice(textos()), dice); }
  /** Una calle ha cambiado de dueña ('' es nadie). Al entrar no se llama. */
  alCalle: (nombre: string, antes: string, duena: string) => void = () => {};
  /** Una pieza propia ha contado: cómo queda su calle. */
@@ -170,7 +164,7 @@ export class Compartido {
  /** Se ve ya; la promesa acaba cuando está guardada. `imagen`: la firma como data URL, si es póster o pegatina. */
  async marcar(m: Marca, imagen?: string): Promise<void> {
   const e = this.enCola({ orden: this.siguiente(), id: m.id, marca: m, ...this.deMi() });
-  if (!e) return this.alAvisar(TEXTOS.sitio);
+  if (!e) return this.avisar('sitio');
   if (this.cola.some(x => x.p.id === m.id)) return;
   const firma = firmaDe(e.p), mia = idEnCalle(e.cuadro, m.id);
   // aunque ya se tenga a la vista: del almacén se ha podido ir
@@ -589,7 +583,7 @@ export class Compartido {
     else if (m.id[0] === 'f') this.contestadaFirma(m);
     if (!this.avisadoCupo && this.esperandoCupo()) {
      this.avisadoCupo = true;
-     this.alAvisar(TEXTOS.cupo);
+     this.avisar('cupo');
     }
    }
   }
@@ -639,7 +633,7 @@ export class Compartido {
    return this.noSalio(p);
   }
   this.sacar(e);
-  this.alAvisar('quitar' in p ? TEXTOS.quitar : TEXTOS[m.motivo === 'lleno' || m.motivo === 'sitio' || m.motivo === 'firma' ? m.motivo : 'otro']);
+  this.avisar('quitar' in p ? 'quitar' : m.motivo === 'lleno' || m.motivo === 'sitio' || m.motivo === 'firma' ? m.motivo : 'otro');
  }
 
  private contestadaFirma(m: Extract<DelServidor, { t: 'hecho' | 'cupo' | 'no' }>) {
@@ -652,7 +646,7 @@ export class Compartido {
   } else {
    const suyas = this.cola.filter(e => firmaDe(e.p) === m.id);
    for (const e of suyas) this.sacar(e);
-   if (suyas.length) this.alAvisar(TEXTOS.firma);
+   if (suyas.length) this.avisar('firma');
   }
  }
 

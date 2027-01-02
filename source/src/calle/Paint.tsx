@@ -4,6 +4,7 @@ import { COLORES, NOMBRES } from './paleta.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { LIMITES } from '../comun/marcas.ts';
 import { MAX_IMAGEN } from './guardado.ts';
+import { useTextos } from './useTextos.ts';
 
 export const LADO_LIENZO = 512;
 /** El grosor se elige como en el lienzo de 220 px del 2D y se escala al de 512. */
@@ -50,7 +51,7 @@ export async function firmaCompartida(imagen: string): Promise<string> {
 }
 
 export function Paint({ cambiar, alUsar, alCancelar }: { cambiar: boolean; alUsar: (firma: string) => void; alCancelar: () => void }) {
- const lienzo = useRef<HTMLCanvasElement>(null), ultimo = useRef<[number, number] | null>(null), pasos = useRef<ImageData[]>([]);
+ const T = useTextos(), F = T.firma, lienzo = useRef<HTMLCanvasElement>(null), ultimo = useRef<[number, number] | null>(null), pasos = useRef<ImageData[]>([]);
  const panel = useRef<HTMLDivElement>(null);
  const [color, setColor] = useState(COLORES[0]), [grosor, setGrosor] = useState(13), [goma, setGoma] = useState(false);
  const [pintado, setPintado] = useState(false), [, setVuelta] = useState(0);
@@ -99,30 +100,30 @@ export function Paint({ cambiar, alUsar, alCancelar }: { cambiar: boolean; alUsa
  return <div className="calle-paint" role="dialog" aria-modal="true" aria-labelledby="calle-paint-titulo"
   onKeyDown={e => { if (e.key === 'Escape') alCancelar(); }}>
   <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
-   <h2 id="calle-paint-titulo">{cambiar ? 'Cambia de firma.' : 'Dibuja tu firma.'}</h2>
-   <p>{cambiar ? 'Los pósters ya pegados conservan su dibujo.' : 'Será tu póster en las paredes de Malasaña.'}</p>
-   <canvas className="calle-paint-lienzo" width={LADO_LIENZO} height={LADO_LIENZO} ref={lienzo} aria-label="Lienzo para dibujar tu firma"
+   <h2 id="calle-paint-titulo">{cambiar ? F.cambia : F.dibuja}</h2>
+   <p>{cambiar ? F.conservan : F.sera}</p>
+   <canvas className="calle-paint-lienzo" width={LADO_LIENZO} height={LADO_LIENZO} ref={lienzo} aria-label={F.lienzo}
     onPointerDown={e => { if (ultimo.current || e.button > 0) return; e.currentTarget.setPointerCapture(e.pointerId); recordar(); trazar(e, true); }}
     onPointerMove={e => trazar(e)}
     onLostPointerCapture={() => { if (ultimo.current) { ultimo.current = null; revisar(); } }} />
-   <div className="calle-paint-colores" role="group" aria-label="Colores">
-    {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} aria-pressed={color === c && !goma} style={{ background: c }}
+   <div className="calle-paint-colores" role="group" aria-label={T.colores}>
+    {COLORES.map((c, i) => <button key={c} type="button" aria-label={T.color[i]} aria-pressed={color === c && !goma} style={{ background: c }}
      onClick={() => { setColor(c); setGoma(false); }} />)}
-    <label className="calle-paint-libre"><input aria-label="Color libre" type="color" value={color} onChange={e => { setColor(e.target.value); setGoma(false); }} /><span aria-hidden="true">+</span></label>
+    <label className="calle-paint-libre"><input aria-label={F.libre} type="color" value={color} onChange={e => { setColor(e.target.value); setGoma(false); }} /><span aria-hidden="true">+</span></label>
    </div>
    <div className="calle-paint-herramientas">
-    <button type="button" className="calle-boton" aria-pressed={!goma} onClick={() => setGoma(false)}>Pincel</button>
-    <button type="button" className="calle-boton" aria-pressed={goma} onClick={() => setGoma(true)}>Goma</button>
+    <button type="button" className="calle-boton" aria-pressed={!goma} onClick={() => setGoma(false)}>{F.pincel}</button>
+    <button type="button" className="calle-boton" aria-pressed={goma} onClick={() => setGoma(true)}>{F.goma}</button>
     <button type="button" className="calle-boton" disabled={!pasos.current.length}
-     onClick={() => { const a = pasos.current.pop(); if (a) ctx().putImageData(a, 0, 0); revisar(); }}>Deshacer</button>
+     onClick={() => { const a = pasos.current.pop(); if (a) ctx().putImageData(a, 0, 0); revisar(); }}>{T.deshacer}</button>
     <button type="button" className="calle-boton" disabled={!pintado}
-     onClick={() => { recordar(); ctx().clearRect(0, 0, LADO_LIENZO, LADO_LIENZO); revisar(); }}>Borrar todo</button>
+     onClick={() => { recordar(); ctx().clearRect(0, 0, LADO_LIENZO, LADO_LIENZO); revisar(); }}>{F.borrarTodo}</button>
    </div>
-   <label className="calle-paint-grosor">Trazo <input type="range" aria-label="Grosor del trazo" min="4" max="30" value={grosor} onChange={e => setGrosor(Number(e.target.value))} /></label>
+   <label className="calle-paint-grosor">{F.trazo} <input type="range" aria-label={F.grosor} min="4" max="30" value={grosor} onChange={e => setGrosor(Number(e.target.value))} /></label>
    <div className="calle-paint-acciones">
-    <button type="button" className="calle-boton" onClick={alCancelar}>Cancelar</button>
+    <button type="button" className="calle-boton" onClick={alCancelar}>{T.cancelar}</button>
     <button type="button" className="calle-boton calle-paint-usar" disabled={!pintado} onClick={() => alUsar(firmaDeLienzo(lienzo.current!))}>
-     {cambiar ? 'Guardar firma ↗' : 'Usar mi firma ↗'}
+     {cambiar ? F.guardar : F.usar}
     </button>
    </div>
   </div>

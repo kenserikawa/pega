@@ -4,6 +4,7 @@ import { crewActiva } from '../comun/crews.ts';
 import { AJUSTES } from './ajustes.ts';
 import { diaDeMadrid, horaDeSalida } from './calabozo.ts';
 import type { Pieza } from './graffiti.ts';
+import { textos } from './idioma.ts';
 import { AMARILLO, BLANCO, CANTO, NEGRO, PAPEL, SOMBRA, TINTA } from './paleta.ts';
 
 /** `crew`: su id. `ahora`: cuándo se hace. `hasta`: cuándo se sale del calabozo; null si no se está dentro. `sueltan`: en local, te acaban de fichar y sales. */
@@ -13,23 +14,27 @@ export const FICHA = { ancho: 1080, alto: 1350 };
 /** La foto dentro de la ficha, en píxeles, y lo que se ve de alto, en metros desde el suelo. */
 export const FOTO = { x: 84, y: 222, ancho: 470, alto: 800, desde: 0.76, hasta: 2.06 };
 
-const DATOS = { x: 596, ancho: 400 }, LETRA = 'ui-monospace, SFMono-Regular, Consolas, monospace', FICHERO = 'expediente.png';
+const DATOS = { x: 596, ancho: 400 }, LETRA = 'ui-monospace, SFMono-Regular, Consolas, monospace';
+export const FICHERO = 'expediente.png';
 
 export function piezasDeHoy(piezas: readonly Pick<Pieza, 'fecha'>[], ahora: number): number {
  const hoy = diaDeMadrid(ahora);
  return piezas.filter(p => { const t = Date.parse(p.fecha); return !Number.isNaN(t) && diaDeMadrid(t) === hoy; }).length;
 }
 
-export const renglones = (d: Datos): [string, string][] => [
- ['Piezas de hoy', String(d.piezas)], ['Detenciones de hoy', `${d.detenciones} de ${AJUSTES.calabozo.detenciones}`],
- ['Racha', String(d.racha)], ['Récord', String(d.record)], ['Multa por daños', `${AJUSTES.expediente.multa} €`],
-];
-const quien = (d: Datos) => d.apodo ?? 'Sin identificar';
-const pie = (d: Datos) => `COMISARÍA DE MALASAÑA · ${diaDeMadrid(d.ahora).split('-').reverse().join('-')}`;
-const salida = (d: Datos) => (d.hasta !== null ? `Hasta mañana, ${horaDeSalida(d.hasta)}` : d.sueltan ? 'En libertad con cargos' : 'En libertad');
+export const renglones = (d: Datos): [string, string][] => {
+ const E = textos().expediente;
+ return [
+  [E.piezas, String(d.piezas)], [E.detenciones, E.de(d.detenciones, AJUSTES.calabozo.detenciones)],
+  [E.racha, String(d.racha)], [E.record, String(d.record)], [E.multa, E.euros(AJUSTES.expediente.multa)],
+ ];
+};
+const quien = (d: Datos) => d.apodo ?? textos().expediente.sinIdentificar;
+const pie = (d: Datos) => { const [ano, mes, dia] = diaDeMadrid(d.ahora).split('-'); return textos().expediente.pie(ano, mes, dia); };
+const salida = (d: Datos) => { const E = textos().expediente; return d.hasta !== null ? E.hasta(horaDeSalida(d.hasta)) : d.sueltan ? E.conCargos : E.libre; };
 
 /** Lo mismo que se lee en la imagen, para quien no la ve. */
-export const resumen = (d: Datos): string => [`Expediente. ${quien(d)}`, ...(crewActiva(d.crew) ? [crewActiva(d.crew)!.siglas] : []), ...renglones(d).map(([a, b]) => `${a}: ${b}`), salida(d), pie(d)].join('. ') + '.';
+export const resumen = (d: Datos): string => [textos().expediente.titulo, quien(d), ...(crewActiva(d.crew) ? [crewActiva(d.crew)!.siglas] : []), ...renglones(d).map(([a, b]) => `${a}: ${b}`), salida(d), pie(d)].join('. ') + '.';
 
 export function dibujar(g: CanvasRenderingContext2D, d: Datos, foto: CanvasImageSource | null): void {
  const { ancho: W, alto: H } = FICHA, F = FOTO, crew = crewActiva(d.crew);
@@ -48,7 +53,7 @@ export function dibujar(g: CanvasRenderingContext2D, d: Datos, foto: CanvasImage
  g.fillStyle = PAPEL; g.fillRect(0, 0, W, H);
  g.strokeStyle = TINTA; g.lineWidth = 6; g.strokeRect(39, 39, W - 78, H - 78);
  g.fillStyle = TINTA; g.fillRect(39, 39, W - 78, 139);
- texto('EXPEDIENTE', 84, 140, 88, PAPEL);
+ texto(textos().expediente.enLaFicha, 84, 140, 88, PAPEL);
 
  // La foto: las líneas de medir, cada 10 cm, y encima el muñeco.
  caja(F.x, F.y, F.ancho, F.alto, BLANCO, TINTA, 6);
@@ -81,15 +86,15 @@ export function dibujar(g: CanvasRenderingContext2D, d: Datos, foto: CanvasImage
  texto(pie(d), W / 2, 1254, 34, TINTA, { peso: 700, al: 'center', cabe: x + ancho - F.x });
 }
 
-/** `lienzo`: el que se ve. `png`: lo que se comparte, sacado de ese mismo lienzo. */
-export type Ficha = { lienzo: HTMLCanvasElement; png: Promise<Blob>; datos: Datos };
+/** `lienzo`: el que se ve. `png`: lo que se comparte, sacado de ese mismo lienzo. `foto`, para volver a hacerla en otro idioma. */
+export type Ficha = { lienzo: HTMLCanvasElement; png: Promise<Blob>; datos: Datos; foto: CanvasImageSource | null };
 export function hacerFicha(datos: Datos, foto: CanvasImageSource | null, crear = () => document.createElement('canvas')): Ficha {
  const lienzo = crear();
  lienzo.width = FICHA.ancho; lienzo.height = FICHA.alto;
  dibujar(lienzo.getContext('2d')!, datos, foto);
  const png = new Promise<Blob>((si, no) => lienzo.toBlob(b => (b ? si(b) : no(new Error('sin imagen'))), 'image/png'));
  png.catch(() => {}); // lo dirá al compartir
- return { lienzo, png, datos };
+ return { lienzo, png, datos, foto };
 }
 
 function descargar(f: File): void {

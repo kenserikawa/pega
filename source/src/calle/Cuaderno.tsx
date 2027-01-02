@@ -6,13 +6,13 @@ import { aCss, type Cuatro, desencajar, encajar, type VistaHoja } from './bloc.t
 import { faltaEnHoja } from './boceto.ts';
 import { CREW, type Cuaderno as Hojas } from './cuaderno.ts';
 import { esTrazo, simplificarTrazo, type Trazo } from './graffiti.ts';
-import { COLORES, NOMBRES } from './Paint.tsx';
+import { COLORES } from './paleta.ts';
 import type { Impreso } from './libreta.ts';
 import { pintarTrazo, PX } from './piezas.ts';
 import { siguienteFoco } from './red/foco.ts';
+import { useTextos } from './useTextos.ts';
 
 const { ancho: ANCHO, alto: ALTO } = AJUSTES.zona, LIENZO = { width: Math.round(ANCHO * 1000 * PX), height: Math.round(ALTO * 1000 * PX) };
-const FALTA = { vacia: 'Dibuja tu pieza.', corta: 'Le falta trazo.', pequena: 'Hazla más grande.', larga: 'Esta hoja está llena.' };
 
 /** Del punto de la pantalla a los milímetros de la hoja, desde su centro y hacia arriba, sin salirse. `hoja`: dónde caen sus cuatro esquinas. */
 export function aHoja(x: number, y: number, hoja: Cuatro): [number, number] {
@@ -37,13 +37,13 @@ export type PropsCuaderno = {
 };
 
 export function Cuaderno({ cuaderno, crew = null, alCambiar, vista, alHoja, alCerrar }: PropsCuaderno) {
- const [elegida, setN] = useState(cuaderno.ultima ?? (crew ? CREW : CREW + 1)), [color, setColor] = useState(COLORES[0]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
- const [borrar, setBorrar] = useState(false), [aviso, setAviso] = useState<string | null>(null);
+ const T = useTextos(), C = T.cuaderno, [elegida, setN] = useState(cuaderno.ultima ?? (crew ? CREW : CREW + 1)), [color, setColor] = useState(COLORES[0]), [grosor, setGrosor] = useState(AJUSTES.boquillas[1].grosor);
+ const [borrar, setBorrar] = useState(false), [aviso, setAviso] = useState<'sinGuardar' | 'larga' | null>(null);
  const hoja = useRef<HTMLCanvasElement>(null), encima = useRef<HTMLCanvasElement>(null);
  const curso = useRef<{ dedo: number; puntos: number[] } | null>(null), pintados = useRef<Trazo[]>([]);
  const n = elegida === CREW && !crew ? CREW + 1 : elegida; // sin crew (al cerrar sesión), su hoja no se enseña
  const { trazos } = cuaderno.hojas[n], falta = faltaEnHoja(trazos), fija = n === CREW;
- const primera = crew ? CREW : CREW + 1, antes = n > primera, despues = n < cuaderno.hojas.length - 1, nombre = fija ? `Pieza de ${crew}` : `Hoja ${n + 1}`;
+ const primera = crew ? CREW : CREW + 1, antes = n > primera, despues = n < cuaderno.hojas.length - 1, nombre = fija ? C.piezaDe(crew!) : C.hoja(n + 1);
  // Al pasar de hoja los mandos se quedan donde estaban; la tinta se quita hasta que el papel vuelve a estar quieto.
  const [ultima, setUltima] = useState(vista), sitio = vista ?? ultima, raiz = useRef<HTMLDivElement>(null), hacia = useRef<0 | 1 | -1>(0);
  useEffect(() => { if (vista) setUltima(vista); }, [vista]);
@@ -99,7 +99,7 @@ export function Cuaderno({ cuaderno, crew = null, alCambiar, vista, alHoja, alCe
   if (l.at(-2) !== p[0] || l.at(-1) !== p[1]) l.push(...p);
   provisional();
  };
- const guardar = (l: Trazo[]) => { setAviso(alCambiar(n, l) ? null : 'No se puede guardar en este navegador: el boceto se perderá al recargar.'); setBorrar(false); };
+ const guardar = (l: Trazo[]) => { setAviso(alCambiar(n, l) ? null : 'sinGuardar'); setBorrar(false); };
  const soltar = () => {
   const x = curso.current;
   curso.current = null;
@@ -107,7 +107,7 @@ export function Cuaderno({ cuaderno, crew = null, alCambiar, vista, alHoja, alCe
   if (!x) return;
   const t: Trazo = { color, grosor, puntos: simplificarTrazo(x.puntos) }, l = [...trazos, t];
   if (!esTrazo(t)) return;
-  if (faltaEnHoja(l) === 'larga') { setAviso(FALTA.larga); return; }
+  if (faltaEnHoja(l) === 'larga') { setAviso('larga'); return; }
   guardar(l);
  };
  // Al pasar de página o cerrarse (en la calle compartida, solo, porque vienen a por uno), el trazo a medias también se guarda.
@@ -121,29 +121,29 @@ export function Cuaderno({ cuaderno, crew = null, alCambiar, vista, alHoja, alCe
 
  const borde = (f: (...v: number[]) => number, eje: 0 | 1) => (sitio ? f(...sitio.papel.map(p => p[eje])) : 0);
  const caja = { '--izq': `${borde(Math.min, 0)}px`, '--der': `${borde(Math.max, 0)}px`, '--arr': `${borde(Math.min, 1)}px`, '--aba': `${borde(Math.max, 1)}px` } as React.CSSProperties;
- const sinHoja = aviso ?? (fija ? 'Píntala en la calle tal cual.' : falta ? FALTA[falta] : 'Lista para pintar.');
- return <div ref={raiz} className={`calle-cuaderno${vista ? '' : ultima ? ' calle-cuaderno-pasando' : ' calle-cuaderno-llegando'}`} style={caja} role="dialog" aria-modal="true" aria-label="Tu cuaderno" tabIndex={-1}>
+ const sinHoja = aviso === 'sinGuardar' ? C.sinGuardar : aviso ? C.falta[aviso] : fija ? C.tuya : falta ? C.falta[falta] : C.lista;
+ return <div ref={raiz} className={`calle-cuaderno${vista ? '' : ultima ? ' calle-cuaderno-pasando' : ' calle-cuaderno-llegando'}`} style={caja} role="dialog" aria-modal="true" aria-label={C.titulo} tabIndex={-1}>
   <div className="calle-cuaderno-hoja" style={{ width: LIENZO.width, height: LIENZO.height, transform: sitio ? aCss(encajar(LIENZO.width, LIENZO.height, sitio.dibujo)) : undefined }}>
    <canvas ref={hoja} width={LIENZO.width} height={LIENZO.height} aria-hidden="true" />
-   <canvas ref={encima} width={LIENZO.width} height={LIENZO.height} aria-label={fija ? nombre : `${nombre}, para dibujar`}
+   <canvas ref={encima} width={LIENZO.width} height={LIENZO.height} aria-label={fija ? nombre : C.paraDibujar(nombre)}
     onPointerDown={e => { if (fija || !vista || curso.current || e.button > 0) return; e.currentTarget.setPointerCapture(e.pointerId); curso.current = { dedo: e.pointerId, puntos: [] }; llevar(e); }}
     onPointerMove={e => { if (curso.current?.dedo === e.pointerId) llevar(e); }}
     onLostPointerCapture={e => { if (curso.current?.dedo === e.pointerId) soltar(); }} />
   </div>
-  {sitio && antes && <button type="button" className="calle-cuaderno-esquina" aria-label="Hoja anterior" title="Hoja anterior (←)" style={{ left: sitio.papel[3][0], top: sitio.papel[3][1] }} onClick={() => pasar(-1)} />}
-  {sitio && despues && <button type="button" className="calle-cuaderno-esquina calle-cuaderno-siguiente" aria-label="Hoja siguiente" title="Hoja siguiente (→)" style={{ left: sitio.papel[2][0], top: sitio.papel[2][1] }} onClick={() => pasar(1)} />}
-  <button type="button" className="calle-boton calle-cuaderno-cerrar" onClick={cerrar}>Cerrar</button>
-  {!fija && <div className="calle-cuaderno-colores" role="group" aria-label="Colores">
-   {COLORES.map((c, i) => <button key={c} type="button" aria-label={NOMBRES[i]} title={NOMBRES[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}
+  {sitio && antes && <button type="button" className="calle-cuaderno-esquina" aria-label={C.anterior} title={`${C.anterior} (←)`} style={{ left: sitio.papel[3][0], top: sitio.papel[3][1] }} onClick={() => pasar(-1)} />}
+  {sitio && despues && <button type="button" className="calle-cuaderno-esquina calle-cuaderno-siguiente" aria-label={C.siguiente} title={`${C.siguiente} (→)`} style={{ left: sitio.papel[2][0], top: sitio.papel[2][1] }} onClick={() => pasar(1)} />}
+  <button type="button" className="calle-boton calle-cuaderno-cerrar" onClick={cerrar}>{T.cerrar}</button>
+  {!fija && <div className="calle-cuaderno-colores" role="group" aria-label={T.colores}>
+   {COLORES.map((c, i) => <button key={c} type="button" aria-label={T.color[i]} title={T.color[i]} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}
   </div>}
   <div className="calle-cuaderno-mandos">
    <p className="calle-cuaderno-falta" role="status">{sinHoja}</p>
    {!fija && <>
-    <div className="calle-cuaderno-puntas" role="group" aria-label="Boquilla">
-     {AJUSTES.boquillas.map((b, i) => <button key={b.nombre} type="button" aria-label={`Boquilla ${b.nombre.toLowerCase()}`} title={`Boquilla ${b.nombre.toLowerCase()}`} aria-pressed={grosor === b.grosor} onClick={() => setGrosor(b.grosor)}><i style={{ width: 8 + i * 8, height: 8 + i * 8 }} /></button>)}
+    <div className="calle-cuaderno-puntas" role="group" aria-label={T.boquilla}>
+     {AJUSTES.boquillas.map((b, i) => <button key={b.grosor} type="button" aria-label={T.boquillas[i]} title={T.boquillas[i]} aria-pressed={grosor === b.grosor} onClick={() => setGrosor(b.grosor)}><i style={{ width: 8 + i * 8, height: 8 + i * 8 }} /></button>)}
     </div>
-    {borrar ? <><button type="button" className="calle-boton calle-cuaderno-si" onClick={() => guardar([])}>¿Borrar? Sí</button><button type="button" className="calle-boton" onClick={() => setBorrar(false)}>No</button></>
-     : <><button type="button" className="calle-boton" disabled={!trazos.length} onClick={() => guardar(trazos.slice(0, -1))}>Deshacer</button><button type="button" className="calle-boton" disabled={!trazos.length} onClick={() => setBorrar(true)}>Borrar</button></>}
+    {borrar ? <><button type="button" className="calle-boton calle-cuaderno-si" onClick={() => guardar([])}>{C.borrarSi}</button><button type="button" className="calle-boton" onClick={() => setBorrar(false)}>{T.no}</button></>
+     : <><button type="button" className="calle-boton" disabled={!trazos.length} onClick={() => guardar(trazos.slice(0, -1))}>{T.deshacer}</button><button type="button" className="calle-boton" disabled={!trazos.length} onClick={() => setBorrar(true)}>{T.borrar}</button></>}
    </>}
   </div>
  </div>;

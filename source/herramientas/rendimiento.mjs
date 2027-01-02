@@ -140,7 +140,7 @@ function enPagina() {
 
 // ---------- Chrome ----------
 
-const chrome = spawn('google-chrome', ['--headless=new', `--remote-debugging-port=${PUERTO_CDP}`, `--user-data-dir=${join(dir, 'perfil')}`, '--no-first-run', '--hide-scrollbars', '--enable-precise-memory-info', '--js-flags=--expose-gc',
+const chrome = spawn('google-chrome', ['--headless=new', '--accept-lang=es', `--remote-debugging-port=${PUERTO_CDP}`, `--user-data-dir=${join(dir, 'perfil')}`, '--no-first-run', '--hide-scrollbars', '--enable-precise-memory-info', '--js-flags=--expose-gc',
  ...(hay('--software') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl-egl', '--ignore-gpu-blocklist']), 'about:blank'], { stdio: 'ignore' });
 const cerrarTodo = () => { chrome.kill(); servidor.close(); };
 process.on('exit', () => { chrome.kill(); try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* Chrome aún la usa */ } });

@@ -1,5 +1,6 @@
 // Los controles de escritorio: abajo, dibujados como teclas que se encienden mientras se pulsan.
 import React, { useEffect, useState } from 'react';
+import { useTextos } from './useTextos.ts';
 import { encendidas, type Momento, nombreRaton, normal } from './teclado.ts';
 
 /** Algo que se puede hacer ahora: con su tecla abajo en escritorio, o como botón arriba en pantalla táctil. */
@@ -69,7 +70,7 @@ function Raton({ clic, rueda, central }: { clic: boolean; rueda: boolean; centra
 
 /** `espacio`: lo que hace ahora esa tecla a pie de calle; null, nada. `cuelga`: colgado de la cuerda no se anda, se sube y se baja. `chorro`: se pinta con el extintor. */
 export function Teclas({ momento, mandos, espacio, cuelga = false, chorro = false }: { momento: Momento; mandos: Mando[]; espacio: string | null; cuelga?: boolean; chorro?: boolean }) {
- const pulsadas = usePulsadas(), luz = encendidas(pulsadas, momento, chorro);
+ const { teclas: T } = useTextos(), pulsadas = usePulsadas(), luz = encendidas(pulsadas, momento, chorro);
  const cap = (k: string, rotulo: string, clase = '') => <kbd key={k} className={`calle-cap ${clase}${luz.has(k) ? ' calle-pulsada' : ''}`}>{rotulo}</kbd>;
  const aPie = momento !== 'aire', rueda = pulsadas.has('acerca') || pulsadas.has('aleja');
  // Tras pulsar con el ratón se quita el foco: si no, Espacio pulsaría el botón otra vez en vez de saltar.
@@ -77,12 +78,12 @@ export function Teclas({ momento, mandos, espacio, cuelga = false, chorro = fals
   {/* Solo dibujo: estas se usan con el teclado y el ratón de verdad. */}
   <div className="calle-teclas-grupo" aria-hidden="true">
    {aPie && <>
-    <span className="calle-tecla"><span className="calle-wasd">{LETRAS.filter(([k]) => !cuelga || momento === 'crear' || k === 'w' || k === 's').map(([k, r]) => cap(k, r, `calle-cap-${k}`))}</span><span className="calle-tecla-nombre">{chorro ? 'Mover la vista' : momento === 'crear' ? 'Mover' : cuelga ? 'Subir y bajar' : 'Andar'}</span></span>
-    {!chorro && (momento === 'crear' || !cuelga) && <span className="calle-tecla">{cap('Shift', '⇧ Mayús', 'calle-cap-mayus')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Deprisa' : 'Correr'}</span></span>}
-    {(momento === 'crear' || espacio) && <span className="calle-tecla">{cap(' ', 'Espacio', 'calle-cap-espacio')}<span className="calle-tecla-nombre">{momento === 'crear' ? 'Pintar' : espacio}</span></span>}
+    <span className="calle-tecla"><span className="calle-wasd">{LETRAS.filter(([k]) => !cuelga || momento === 'crear' || k === 'w' || k === 's').map(([k, r]) => cap(k, r, `calle-cap-${k}`))}</span><span className="calle-tecla-nombre">{chorro ? T.moverVista : momento === 'crear' ? T.mover : cuelga ? T.subirYBajar : T.andar}</span></span>
+    {!chorro && (momento === 'crear' || !cuelga) && <span className="calle-tecla">{cap('Shift', T.mayus, 'calle-cap-mayus')}<span className="calle-tecla-nombre">{momento === 'crear' ? T.deprisa : T.correr}</span></span>}
+    {(momento === 'crear' || espacio) && <span className="calle-tecla">{cap(' ', T.espacio, 'calle-cap-espacio')}<span className="calle-tecla-nombre">{momento === 'crear' ? T.pintar : espacio}</span></span>}
    </>}
    {/* Un solo ratón: se enciende lo que se pulsa y el nombre dice lo que se está haciendo. */}
-   <span className="calle-tecla calle-tecla-raton"><Raton clic={pulsadas.has('clic')} rueda={aPie ? rueda && momento === 'crear' && !chorro : rueda || pulsadas.has('central')} central={!aPie} /><span className="calle-tecla-nombre">{chorro ? 'Pintar' : nombreRaton(pulsadas, momento)}</span></span>
+   <span className="calle-tecla calle-tecla-raton"><Raton clic={pulsadas.has('clic')} rueda={aPie ? rueda && momento === 'crear' && !chorro : rueda || pulsadas.has('central')} central={!aPie} /><span className="calle-tecla-nombre">{chorro ? T.pintar : nombreRaton(pulsadas, momento)}</span></span>
   </div>
   <div className="calle-teclas-grupo">
    {mandos.map(m => <button key={m.tecla} className={`calle-tecla${m.principal ? ' calle-tecla-principal' : ''}`} type="button" disabled={m.inactivo} aria-disabled={m.apagado || undefined} onClick={m.al}>

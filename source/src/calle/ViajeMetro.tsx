@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import type { Punto } from '../../datos/lib/tipos.ts';
 import { type Estacion, ESTACIONES, vecina } from './metro.ts';
 import { BANDA_METRO, COLOR_METRO, DIBUJO_METRO, type MapaGrande } from './minimapa.ts';
+import { useTextos } from './useTextos.ts';
 
 export const Rombo = () => <svg viewBox="-14 -14 28 28" aria-hidden="true"><path d={DIBUJO_METRO} fill={COLOR_METRO.rombo} stroke="none" /><path d={BANDA_METRO} fill={COLOR_METRO.banda} stroke="none" /></svg>;
 
@@ -12,7 +13,7 @@ export type Viaje = { desde: Estacion; alElegir: (id: string) => void };
 
 /** `aqui`: dónde estás. `colocar`: aquí deja cómo ponerlos en su sitio; se llama cada vez que se dibuja el mapa. */
 export function ViajeMetro({ desde, alElegir, aqui, mapa, colocar, dibujar }: Viaje & { aqui: Punto; mapa: React.RefObject<MapaGrande | null>; colocar: React.RefObject<(() => void) | null>; dibujar: () => void }) {
- const botones = useRef(new Map<string, HTMLButtonElement>());
+ const { mapa: M } = useTextos(), botones = useRef(new Map<string, HTMLButtonElement>());
  // La tuya, en la boca en la que estás; las demás, en la que se llega.
  const lejos = (p: Punto) => Math.hypot(p[0] - aqui[0], p[1] - aqui[1]);
  const sitios = ESTACIONES.map(e => ({ id: e.id, nombre: e.nombre, p: e.id === desde.id ? [...e.bocas].sort((a, b) => lejos(a.p) - lejos(b.p))[0].p : e.bocas[0].p }));
@@ -36,9 +37,9 @@ export function ViajeMetro({ desde, alElegir, aqui, mapa, colocar, dibujar }: Vi
  }, []);
  return <><div className="calle-viaje">
   {sitios.map(({ id, nombre }) => <button key={id} type="button" disabled={id === desde.id} ref={b => { if (b) botones.current.set(id, b); else botones.current.delete(id); }} onClick={() => alElegir(id)}>
-   <Rombo /><span>{nombre}{id === desde.id && <em>Estás aquí</em>}</span>
+   <Rombo /><span>{nombre}{id === desde.id && <em>{M.estasAqui}</em>}</span>
   </button>)}
  </div>
  {/* En el móvil caben una o dos en el mapa, y a veces ninguna: aquí están todas sin tener que arrastrar. */}
- <nav className="calle-viaje-lista" aria-label="Estaciones">{sitios.filter(s => s.id !== desde.id).map(({ id, nombre }) => <button key={id} type="button" onClick={() => alElegir(id)}>{nombre}</button>)}</nav></>;
+ <nav className="calle-viaje-lista" aria-label={M.estaciones}>{sitios.filter(s => s.id !== desde.id).map(({ id, nombre }) => <button key={id} type="button" onClick={() => alElegir(id)}>{nombre}</button>)}</nav></>;
 }

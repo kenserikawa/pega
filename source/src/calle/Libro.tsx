@@ -11,8 +11,8 @@ import { Candado, Cuenta } from './Menu.tsx';
 import { sinMovimiento } from './movimiento.ts';
 import { type DatosObra, ObraEnLibro } from './Obra.tsx';
 import { logros } from './skins.ts';
-
-const NOMBRE: Record<Pagina, string> = { dibujar: 'Dibujar', obra: 'Obra', ajustes: 'Ajustes' };
+import { Idiomas } from './Idiomas.tsx';
+import { useTextos } from './useTextos.ts';
 
 export type PropsLibro = {
  /** El cuaderno cerrado está puesto. */
@@ -32,37 +32,37 @@ export type PropsLibro = {
 
 /** El frente. En la pausa, tocarlo fuera de un botón abre el cuaderno; en el menú inicial, no. */
 export function Tapa({ enCalle, parado, cuenta, online, porEnviar, oculta = false, alJugar, alAbrir, alRopa, alTutorial, porVer = 0, basicos = 0, alMapa, alTerminar, noche, calabozo = null }: Pick<PropsLibro, 'noche' | 'alRopa' | 'alTutorial' | 'porVer' | 'basicos' | 'alTerminar' | 'calabozo' | 'enCalle' | 'parado' | 'cuenta' | 'online' | 'porEnviar' | 'alJugar' | 'alAbrir' | 'alMapa'> & { oculta?: boolean }) {
- const jugar = useRef<HTMLButtonElement>(null), [aviso, setAviso] = useState<string | null>(null);
+ const jugar = useRef<HTMLButtonElement>(null), [aviso, setAviso] = useState<'eligeCrew' | 'eligeApodo' | null>(null), { tapa: T, cuenta: C } = useTextos();
  useEffect(() => { jugar.current?.focus({ preventScroll: true }); }, []);
  const perfil = cuenta?.dentro ? cuenta.perfil : null, conApodo = !!perfil?.apodo, crew = crewActiva(perfil?.crew), puede = conApodo && !!perfil!.crew;
  const apagado = calabozo ? { 'aria-disabled': true, 'aria-describedby': 'calle-libro-calabozo' } : {};
- const quiereOnline = () => (calabozo ? alJugar(true) : puede ? alJugar(true) : !cuenta?.dentro ? cuenta?.entrar() : alAbrir ? alAbrir('cuenta') : setAviso(conApodo ? 'Elige tu crew para entrar.' : 'Elige un apodo para entrar.'));
+ const quiereOnline = () => (calabozo ? alJugar(true) : puede ? alJugar(true) : !cuenta?.dentro ? cuenta?.entrar() : alAbrir ? alAbrir('cuenta') : setAviso(conApodo ? 'eligeCrew' : 'eligeApodo'));
  return <div className={`calle-libro-tapa${alAbrir ? ' calle-libro-abrible' : ''}`} inert={oculta} onClick={e => { if (alAbrir && !(e.target as Element).closest('button,a')) alAbrir('cuaderno'); }}>
   <h1>Paint <i>&amp;</i> Run</h1>
   {(parado || noche) && <div className="calle-libro-fila">
-   {parado && <p className="calle-libro-pausa">En pausa</p>}
-   {noche && <button className="calle-boton calle-libro-noche" type="button" onClick={noche.al}>{noche.si ? 'Hacer de día' : 'Hacer de noche'}</button>}
+   {parado && <p className="calle-libro-pausa">{T.enPausa}</p>}
+   {noche && <button className="calle-boton calle-libro-noche" type="button" onClick={noche.al}>{noche.si ? T.deDia : T.deNoche}</button>}
   </div>}
-  {!cuenta ? <button ref={jugar} className="calle-boton calle-libro-jugar" type="button" onClick={() => alJugar(null)} {...apagado}>{enCalle ? 'Seguir' : 'Jugar'}</button> : <>
-   <button ref={online ? undefined : jugar} className={`calle-boton${online ? '' : ' calle-libro-jugar'}`} type="button" onClick={() => alJugar(false)}>{enCalle ? (online ? 'Pasar a local' : 'Seguir en local') : 'Jugar en local'}</button>
+  {!cuenta ? <button ref={jugar} className="calle-boton calle-libro-jugar" type="button" onClick={() => alJugar(null)} {...apagado}>{enCalle ? T.seguir : T.jugar}</button> : <>
+   <button ref={online ? undefined : jugar} className={`calle-boton${online ? '' : ' calle-libro-jugar'}`} type="button" onClick={() => alJugar(false)}>{enCalle ? (online ? T.pasarALocal : T.seguirEnLocal) : T.jugarEnLocal}</button>
    <button ref={online ? jugar : undefined} className={`calle-boton${online ? ' calle-libro-jugar' : ''}`} type="button" onClick={quiereOnline} aria-describedby={puede && !basicos ? undefined : 'calle-menu-candado'} {...apagado}>
-    {enCalle ? (online ? 'Seguir online' : 'Pasar a online') : 'Jugar online'}{(!puede || basicos > 0) && <Candado />}
+    {enCalle ? (online ? T.seguirOnline : T.pasarAOnline) : T.jugarOnline}{(!puede || basicos > 0) && <Candado />}
    </button>
-   {(!puede || basicos > 0) && cuenta.lista && <p id="calle-menu-candado" className="calle-libro-nota" role="status">{aviso ?? (puede ? `Antes de jugar online, el tutorial: te falta${basicos === 1 ? '' : 'n'} ${basicos} paso${basicos === 1 ? '' : 's'}.` : conApodo ? 'Te falta elegir crew para jugar online.' : cuenta.dentro ? 'Te falta el apodo para jugar online.' : 'Inicia sesión para jugar online.')}</p>}
+   {(!puede || basicos > 0) && cuenta.lista && <p id="calle-menu-candado" className="calle-libro-nota" role="status">{aviso ? T[aviso] : puede ? T.faltanPasos(basicos) : conApodo ? T.faltaCrew : cuenta.dentro ? T.faltaApodo : T.faltaSesion}</p>}
   </>}
   {calabozo && <p id="calle-libro-calabozo" className="calle-libro-calabozo">{calabozo}</p>}
-  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuaderno')}>Cuaderno</button>}
-  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('obra')}>Obra</button>}
-  {alRopa && <button className="calle-boton" type="button" onClick={() => alRopa(true)}>Ropa</button>}
-  {alTutorial && <button className="calle-boton" type="button" onClick={alTutorial}>{porVer ? `Tutorial · ${porVer}` : 'Tutorial'}</button>}
-  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuenta')}>Ajustes</button>}
-  {alMapa && <button className="calle-boton" type="button" onClick={alMapa}>Volver al mapa</button>}
-  {alTerminar && <button className="calle-boton" type="button" onClick={alTerminar}>Terminar la partida</button>}
-  {cuenta && (!cuenta.lista ? <p className="calle-libro-nota">Cargando tu cuenta…</p>
-   : !cuenta.dentro ? <><button className="calle-libro-cuenta" type="button" onClick={cuenta.entrar}>Iniciar sesión con Google</button>{cuenta.fallo && <p className="calle-libro-nota" role="alert">No se ha podido iniciar sesión. Prueba otra vez.</p>}</>
+  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuaderno')}>{T.cuaderno}</button>}
+  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('obra')}>{T.obra}</button>}
+  {alRopa && <button className="calle-boton" type="button" onClick={() => alRopa(true)}>{T.ropa}</button>}
+  {alTutorial && <button className="calle-boton" type="button" onClick={alTutorial}>{porVer ? `${T.tutorial} · ${porVer}` : T.tutorial}</button>}
+  {alAbrir && <button className="calle-boton" type="button" onClick={() => alAbrir('cuenta')}>{T.ajustes}</button>}
+  {alMapa && <button className="calle-boton" type="button" onClick={alMapa}>{T.alMapa}</button>}
+  {alTerminar && <button className="calle-boton" type="button" onClick={alTerminar}>{T.terminar}</button>}
+  {cuenta && (!cuenta.lista ? <p className="calle-libro-nota">{C.cargando}</p>
+   : !cuenta.dentro ? <><button className="calle-libro-cuenta" type="button" onClick={cuenta.entrar}>{C.entrar}</button>{cuenta.fallo && <p className="calle-libro-nota" role="alert">{C.fallo}</p>}</>
    : !alAbrir ? <div className="calle-libro-pagina"><Cuenta cuenta={cuenta} porEnviar={porEnviar} alEntrar={() => { if (!calabozo) alJugar(true); }} /></div>
-   : <button className="calle-libro-cuenta" type="button" aria-label="Tu cuenta" onClick={() => alAbrir('cuenta')}>{!perfil ? 'Tu cuenta' : !conApodo ? 'Elige tu apodo' : <>{perfil.apodo} · {crew ? crew.siglas : 'elige tu crew'}</>}</button>)}
-  <p className="calle-libro-pie"><a href="./privacy/">Privacidad</a> · <a href="./service/">Condiciones del servicio</a></p>
+   : <button className="calle-libro-cuenta" type="button" aria-label={C.tuya} onClick={() => alAbrir('cuenta')}>{!perfil ? C.tuya : !conApodo ? T.tuApodo : <>{perfil.apodo} · {crew ? crew.siglas : T.tuCrew}</>}</button>)}
+  <p className="calle-libro-pie"><span><a href="./privacy/">{T.privacidad}</a> · <a href="./service/">{T.condiciones}</a></span><Idiomas /></p>
  </div>;
 }
 
@@ -75,7 +75,7 @@ export const obrasCerradas = (o: Pick<DatosObra, 'numero' | 'calles' | 'hechas'>
 
 /** Abierto. Está entero desde el primer fotograma: la animación va por encima. */
 export function Abierto(x: PropsLibro) {
- const { estado: { paso, pagina }, alPagina } = x;
+ const { estado: { paso, pagina }, alPagina } = x, T = useTextos(), L = T.libro;
  const raiz = useRef<HTMLDivElement>(null), cuerpo = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
  const [vuelta, setVuelta] = useState<{ n: number; atras: boolean } | null>(null);
  const cerrar = () => x.alCerrar(null);
@@ -106,22 +106,23 @@ export function Abierto(x: PropsLibro) {
   document.addEventListener('keydown', tecla, true);
   return () => document.removeEventListener('keydown', tecla, true);
  }, [vivo]);
- return <div ref={raiz} className={`calle-paint calle-libro calle-libro-${paso}`} role="dialog" aria-modal="true" aria-label="La obra y los ajustes"
+ return <div ref={raiz} className={`calle-paint calle-libro calle-libro-${paso}`} role="dialog" aria-modal="true" aria-label={L.titulo}
   style={{ '--abre': `${AJUSTES.libro.abre}ms`, '--pasa': `${AJUSTES.libro.pasa}ms` } as React.CSSProperties}>
   {/* Cerrándose, el libro no responde, pero sigue parando los toques: si no, un segundo clic bajaría a la calle de detrás. */}
   <div className="calle-libro-cuerpo" ref={cuerpo} inert={!vivo}>
    <div className="calle-paint-panel" ref={panel} tabIndex={-1}>
     <div className="calle-libro-cabeza">
-     <div className="calle-libro-pestanas" role="tablist" aria-label="Páginas">{PAGINAS.map(p => <button key={p} type="button" role="tab" aria-selected={p === pagina} onClick={() => pasar(p)}>{NOMBRE[p]}</button>)}</div>
-     <button type="button" className="calle-boton" onClick={cerrar}>Cerrar</button>
+     <div className="calle-libro-pestanas" role="tablist" aria-label={L.paginas}>{PAGINAS.map(p => <button key={p} type="button" role="tab" aria-selected={p === pagina} onClick={() => pasar(p)}>{L.pagina[p]}</button>)}</div>
+     <button type="button" className="calle-boton" onClick={cerrar}>{T.cerrar}</button>
     </div>
     {pagina === 'obra' ? <div className="calle-libro-pagina"><ObraEnLibro {...x.obra} /></div>
      : <div className="calle-libro-pagina">
-      <h2>Ajustes</h2>
-      <Interruptor nombre="Sonido" si={x.sonido.si} al={x.sonido.al} />
-      <Interruptor nombre="Reducir movimiento" si={x.quieto.si || x.quieto.sistema} fijo={x.quieto.sistema} nota={x.quieto.sistema ? 'Lo pide tu sistema.' : x.quieto.sinGuardar ? 'No se puede guardar en este navegador: vale hasta recargar.' : undefined} al={x.quieto.al} />
+      <h2>{T.tapa.ajustes}</h2>
+      <Interruptor nombre={L.sonido} si={x.sonido.si} al={x.sonido.al} />
+      <Interruptor nombre={L.quieto} si={x.quieto.si || x.quieto.sistema} fijo={x.quieto.sistema} nota={x.quieto.sistema ? L.loPideElSistema : x.quieto.sinGuardar ? L.sinGuardar : undefined} al={x.quieto.al} />
+      <div className="calle-libro-interruptor calle-libro-idioma"><span>{T.idioma}</span><Idiomas /></div>
       {/* La ropa no es del cuaderno: se cierra este y sale su panel, sobre la pausa. */}
-      {x.alRopa && x.tapa && <button className="calle-boton" type="button" onClick={() => x.alRopa!(true)}>Ropa</button>}
+      {x.alRopa && x.tapa && <button className="calle-boton" type="button" onClick={() => x.alRopa!(true)}>{T.tapa.ropa}</button>}
       {x.cuenta && <Cuenta cuenta={x.cuenta} porEnviar={x.porEnviar} alEntrar={() => x.alJugar(true)} />}
      </div>}
    </div>
@@ -133,7 +134,7 @@ export function Abierto(x: PropsLibro) {
 
 /** La ropa: un panel propio, en lugar de la tapa del menú o de la pausa. No es el cuaderno ni se abre como él. */
 export function Ropa(x: Pick<PropsLibro, 'armario' | 'obra' | 'cuenta'> & { alCerrar: () => void }) {
- const raiz = useRef<HTMLDivElement>(null), volver = useRef<HTMLButtonElement>(null), alCerrarse = useRef(x.alCerrar);
+ const raiz = useRef<HTMLDivElement>(null), volver = useRef<HTMLButtonElement>(null), alCerrarse = useRef(x.alCerrar), { ropa: R, volver: atras } = useTextos();
  alCerrarse.current = x.alCerrar;
  useEffect(() => {
   volver.current?.focus({ preventScroll: true });
@@ -145,13 +146,13 @@ export function Ropa(x: Pick<PropsLibro, 'armario' | 'obra' | 'cuenta'> & { alCe
   document.addEventListener('keydown', tecla, true);
   return () => document.removeEventListener('keydown', tecla, true);
  }, []);
- return <div ref={raiz} className="calle-ropa-panel" role="dialog" aria-modal="true" aria-label="Ropa">
+ return <div ref={raiz} className="calle-ropa-panel" role="dialog" aria-modal="true" aria-label={R.titulo}>
   <div className="calle-ropa-caja">
-   <div className="calle-ropa-cabeza"><h2>Ropa</h2><button ref={volver} type="button" className="calle-boton" onClick={x.alCerrar}>Volver</button></div>
+   <div className="calle-ropa-cabeza"><h2>{R.titulo}</h2><button ref={volver} type="button" className="calle-boton" onClick={x.alCerrar}>{atras}</button></div>
    <div className="calle-ropa-cuerpo">
-    {x.armario.retrato && <div className="calle-ropa-figura"><Retrato de={x.armario.retrato} puesto={x.armario.puesto} /><p className="calle-armario-nota">Arrastra para girar</p></div>}
+    {x.armario.retrato && <div className="calle-ropa-figura"><Retrato de={x.armario.retrato} puesto={x.armario.puesto} /><p className="calle-armario-nota">{R.gira}</p></div>}
     <div className="calle-ropa-lista">
-     <p className="calle-armario-nota">Toca algo para ponértelo y otra vez para quitártelo. Las skins se ganan jugando y no cambian cómo se juega.</p>
+     <p className="calle-armario-nota">{R.como}</p>
      <Armario {...x.armario} logros={logros({ piezas: x.obra.piezas, record: x.obra.record, cuenta: x.cuenta?.perfil?.record, obras: obrasCerradas(x.obra) })} />
     </div>
    </div>
@@ -160,7 +161,7 @@ export function Ropa(x: Pick<PropsLibro, 'armario' | 'obra' | 'cuenta'> & { alCe
 }
 
 export function Libro(x: PropsLibro) {
- const { tapa, enCalle, estado } = x, cerrado = estado.paso === 'cerrado', ropa = !!x.ropa && tapa && cerrado && !!x.alRopa, marco = useRef<HTMLDivElement>(null), modal = tapa && enCalle;
+ const { tapa, enCalle, estado } = x, cerrado = estado.paso === 'cerrado', ropa = !!x.ropa && tapa && cerrado && !!x.alRopa, marco = useRef<HTMLDivElement>(null), modal = tapa && enCalle, { tapa: T } = useTextos();
  // En la pausa el tabulador no sale de la tapa; sobre la maqueta, sí: se usa todo.
  useEffect(() => {
   if (!modal || !cerrado || ropa) return;
@@ -169,7 +170,7 @@ export function Libro(x: PropsLibro) {
   return () => document.removeEventListener('keydown', tecla, true);
  }, [modal, cerrado, ropa]);
  return <>
-  {tapa && <div ref={marco} className={`calle-libro-cerrado${enCalle ? ' calle-libro-en-calle' : ''}${cerrado && !ropa ? '' : ' calle-libro-oculto'}`} role={enCalle ? 'dialog' : 'region'} aria-modal={enCalle || undefined} aria-label={x.parado ? 'Pausa' : 'Menú'}>
+  {tapa && <div ref={marco} className={`calle-libro-cerrado${enCalle ? ' calle-libro-en-calle' : ''}${cerrado && !ropa ? '' : ' calle-libro-oculto'}`} role={enCalle ? 'dialog' : 'region'} aria-modal={enCalle || undefined} aria-label={x.parado ? T.pausa : T.menu}>
    <Tapa enCalle={enCalle} parado={x.parado} cuenta={x.cuenta} online={x.online} porEnviar={x.porEnviar} oculta={estaAbierto(estado) || ropa} alJugar={x.alJugar} alAbrir={x.alAbrir} alRopa={x.alRopa} alTutorial={x.alTutorial} porVer={x.porVer} basicos={x.basicos} alMapa={x.alMapa} alTerminar={x.alTerminar} noche={x.noche} calabozo={x.calabozo} />
   </div>}
   {ropa && <Ropa armario={x.armario} obra={x.obra} cuenta={x.cuenta} alCerrar={() => x.alRopa!(false)} />}

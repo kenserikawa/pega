@@ -4,10 +4,11 @@ import type { Calle } from '../../datos/lib/tipos.ts';
 import { AJUSTES } from './ajustes.ts';
 import type { Escena } from './escena.ts';
 import { haciaCalle } from './obra.ts';
+import { useTextos } from './useTextos.ts';
 
 /** La calle que toca: una flecha hacia ella y a cuántos metros queda; en ella, «aquí». Se mira dos veces por segundo, no en cada fotograma. */
 export function ObraEnCalle({ escena, calles, calle, hechas, total, racha }: { escena: Escena; calles: Calle[]; calle: string; hechas: number; total: number; racha: number }) {
- const [x, setX] = useState<{ giro: number; metros: number } | null>(null);
+ const { obra: O } = useTextos(), [x, setX] = useState<{ giro: number; metros: number } | null>(null);
  useEffect(() => {
   const mirar = () => {
    const p = escena.enMapa.p, h = escena.bajoTierra ? null : haciaCalle(calles, calle, p);
@@ -22,11 +23,11 @@ export function ObraEnCalle({ escena, calles, calle, hechas, total, racha }: { e
   return () => clearInterval(t);
  }, [escena, calles, calle]);
  if (!x) return null;
- return <p className={x.metros ? 'calle-obra' : 'calle-obra calle-obra-aqui'} aria-label={`Obra: calle ${hechas + 1} de ${total}, ${calle}${x.metros ? `, a ${x.metros} metros` : ', estás en ella'}${racha ? `. Racha de ${racha}` : ''}`}>
+ return <p className={x.metros ? 'calle-obra' : 'calle-obra calle-obra-aqui'} aria-label={`${O.toca(hechas + 1, total, calle)}${x.metros ? O.aMetros(x.metros) : O.enElla}${racha ? O.yRacha(racha) : ''}`}>
   <b aria-hidden="true">{hechas + 1}/{total}</b>
   <span aria-hidden="true">{calle}</span>
-  <i aria-hidden="true">{x.metros ? <><span className="calle-flecha" style={{ transform: `rotate(${x.giro}rad)` }}>↑</span> {x.metros} m</> : 'pinta aquí'}</i>
-  {racha > 0 && <em aria-hidden="true">Racha {racha}</em>}
+  <i aria-hidden="true">{x.metros ? <><span className="calle-flecha" style={{ transform: `rotate(${x.giro}rad)` }}>↑</span> {x.metros} m</> : O.aqui}</i>
+  {racha > 0 && <em aria-hidden="true">{O.racha(racha)}</em>}
  </p>;
 }
 
@@ -34,23 +35,24 @@ export function ObraEnCalle({ escena, calles, calle, hechas, total, racha }: { e
 export type DatosObra = { numero: number; calles: string[]; hechas: number; racha: number; record: number; piezas: number; alOtra: () => void };
 /** En el libro: la calle que toca y la cuenta, y al desplegarlo, la lista con las hechas tachadas. Terminada, el botón de empezar otra. */
 export function ObraEnLibro({ numero, calles, hechas, racha, record, alOtra }: DatosObra) {
- if (!calles.length) return <p>Preparando la obra…</p>;
+ const { obra: O } = useTextos();
+ if (!calles.length) return <p>{O.preparando}</p>;
  const terminada = hechas >= calles.length;
- return <section className="calle-libro-obra" aria-label={`Obra ${numero + 1}`}>
-  <h2>Obra {numero + 1}</h2>
+ return <section className="calle-libro-obra" aria-label={O.titulo(numero + 1)}>
+  <h2>{O.titulo(numero + 1)}</h2>
   <details>
-   <summary><b>{hechas}/{calles.length}</b><span>{terminada ? 'Terminada' : calles[hechas]}</span></summary>
-   <p>{terminada ? 'Una pieza en cada calle. Hecho.' : 'Deja una pieza en cada calle, en este orden.'}</p>
+   <summary><b>{hechas}/{calles.length}</b><span>{terminada ? O.terminada : calles[hechas]}</span></summary>
+   <p>{terminada ? O.hecho : O.enOrden}</p>
    <ol>{calles.map((c, i) => <li key={c} className={i < hechas ? 'calle-hecha' : i === hechas ? 'calle-toca' : undefined} aria-current={i === hechas ? 'step' : undefined}>{c}</li>)}</ol>
-   {record > 0 && <p>Racha {racha} · Récord {record}</p>}
+   {record > 0 && <p>{O.cuenta(racha, record)}</p>}
   </details>
-  {terminada && <button className="calle-boton calle-libro-jugar" type="button" onClick={alOtra}>Otra obra</button>}
+  {terminada && <button className="calle-boton calle-libro-jugar" type="button" onClick={alOtra}>{O.otra}</button>}
  </section>;
 }
 
 const TRAZO = { fill: 'none', stroke: '#16151c', strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 /** La primera reja, explicada sin letras: se trepa, dentro hay quien mira, y agachado no te ve. */
-export const LeccionRejas = () => <div className="calle-leccion" role="img" aria-label="Las rejas se trepan. Dentro hay quien vigila; agachado te ve menos.">
+export const LeccionRejas = () => <div className="calle-leccion" role="img" aria-label={useTextos().obra.rejas}>
  <svg viewBox="0 0 48 40" aria-hidden="true" {...TRAZO}><path d="M6 8v28M15 8v28M24 8v28M33 8v28M42 8v28M3 13h42M3 31h42" strokeWidth="2" /><path d="M24 36V5M16 13l8-8 8 8" stroke="#fff" strokeWidth="7" /><path d="M24 36V5M16 13l8-8 8 8" strokeWidth="3" /></svg>
  <span aria-hidden="true">→</span>
  <svg viewBox="0 0 48 40" aria-hidden="true" {...TRAZO}><path d="M4 20Q24 4 44 20Q24 36 4 20Z" fill="#fff" /><circle cx="24" cy="20" r="6" fill="#16151c" /></svg>

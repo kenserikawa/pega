@@ -15,6 +15,7 @@ import { bajadaHacia } from './mundo.ts';
 import { Corte } from '../comun/marcas.ts';
 import { chorrear, cobrar, daParaEmpezar } from './extintor.ts';
 import { medidas, simplificarTrazo, type Trazo } from './graffiti.ts';
+import { type Dice, textos } from './idioma.ts';
 import { ALCANCE, enMundo, type Golpe, paredEnRayo, SEPARACION, type Sitio, sitioTocado } from './pared.ts';
 import { aZona, deZona } from './piezas.ts';
 import { esDelMetro } from './noviciado.ts';
@@ -70,7 +71,9 @@ export class Controles {
  /** Se llama la primera vez que alguien mira, anda o toca (para ocultar la pista del aire). */
  alInteractuar: (() => void) | null = null;
  /** Avisos breves para el visitante (por ejemplo, al tocar un sitio sin calle). */
- alAvisar: ((texto: string) => void) | null = null;
+ /** `dice`: el mismo texto, para volver a pedirlo si se cambia de idioma con él a la vista. */
+ alAvisar: ((texto: string, dice: Dice) => void) | null = null;
+ private avisar(dice: Dice) { this.alAvisar?.(dice(textos()), dice); }
  private _modoPegar = false;
  /** Modo pegar: un toque en una pared o un objeto cercano lleva allí la vista previa y, con ratón, la vista previa sigue a la mirada. */
  get modoPegar() { return this._modoPegar; }
@@ -569,10 +572,10 @@ export class Controles {
 
  private elRayo(): Rayo { const { origin: o, direction: d } = this.rayo.ray; return { origen: [o.x, o.y, o.z], dir: [d.x, d.y, d.z] }; }
 
- /** Dónde se pegaría con el rayo ya lanzado; `pared`, la pared en la que da, y `tope`, a cuántos metros da en algo; un texto si no se puede, y null si ahí no hay nada. */
- private dondePegar(pared: Golpe | null, tope: number): Elegible | string | null {
+ /** Dónde se pegaría con el rayo ya lanzado; `pared`, la pared en la que da, y `tope`, a cuántos metros da en algo; por qué no si no se puede, y null si ahí no hay nada. */
+ private dondePegar(pared: Golpe | null, tope: number): Elegible | Dice | null {
   const { grafico: { terreno }, camara, calleActual: { p }, bajoTierra } = this.escena, m = this.escena.aqui();
-  const lejos = (metros: number) => `Estás a ${Math.ceil(metros)} m: acércate a ${ALCANCE} m o menos.`;
+  const lejos = (metros: number): Dice => T => T.noPega.lejos(Math.ceil(metros), ALCANCE);
   const pegables = this.escena.zona.pegables;
   if (this.alElegirObjeto && !bajoTierra) {
    const rayo = this.elRayo();
@@ -581,9 +584,9 @@ export class Controles {
    const talla = this.enEscultura(Math.min(tope, r && typeof r !== 'string' ? r.distancia : Infinity));
    if (talla) return talla;
    if (r === 'lejos') return lejos(superficieTocada(pegables, terreno, rayo, radianes, tope, p)!.metros);
-   if (r === 'no-cabe') return this.noCabe('la pegatina');
-   if (r === 'tapada') return 'Eso lo tapa un edificio.';
-   if (r === 'reja') return 'Hay una reja en medio.';
+   if (r === 'no-cabe') return this.noCabe('Pegatina');
+   if (r === 'tapada') return T => T.noPega.tapada;
+   if (r === 'reja') return T => T.noPega.reja;
    if (r) return { objeto: r.sitio };
   }
   // Por encima de la acera: la cara del bordillo también es vertical, pero queda por debajo.
@@ -592,25 +595,25 @@ export class Controles {
   if (!pared || pared.punto[1] < suelo! - 1e-4) return null;
   const r = sitioTocado(m, p, pared.punto, pared.normal, this.tam);
   if (r === 'lejos') return lejos(Math.hypot(pared.punto[0] - p[0], pared.punto[2] - p[1]));
-  if (r === 'tapada') return 'Esa pared la tapa otro edificio.';
-  if (r === 'reja') return 'Hay una reja en medio.';
-  if (r === 'no-cabe') return this.noCabe('el póster');
+  if (r === 'tapada') return T => T.noPega.paredTapada;
+  if (r === 'reja') return T => T.noPega.reja;
+  if (r === 'no-cabe') return this.noCabe('Poster');
   return r && { pared: r };
  }
 
- private noCabe(que: string) { return `Aquí no cabe ${que}${this.tam === 'p' ? '' : ' en este tamaño'}.`; }
+ private noCabe(que: 'Pegatina' | 'Poster'): Dice { const asi = this.tam === 'p' ? '' : 'Asi'; return T => T.noPega[`noCabe${que}${asi}`]; }
 
  /** La escultura en la que da el rayo ya lanzado, si no hay nada antes de `tope`. */
- private enEscultura(tope: number): Elegible | string | null {
+ private enEscultura(tope: number): Elegible | Dice | null {
   const { p } = this.escena.calleActual, m = this.escena.mundo(), t = this.escena.monumentos.tocada(this.rayo, p, ESCULTURA_CERCA);
   if (!t || t.distancia >= tope) return null;
   const lejos = (o: { p: Punto }) => Math.hypot(o.p[0] - t.punto.x, o.p[1] - t.punto.z), o = ESCULTURAS.filter(e => e.de === t.de).reduce((a, b) => (lejos(b) < lejos(a) ? b : a));
   const metros = Math.hypot(t.punto.x - p[0], t.punto.z - p[1]);
-  if (metros > ALCANCE) return `Estás a ${Math.ceil(metros)} m: acércate a ${ALCANCE} m o menos.`;
+  if (metros > ALCANCE) return T => T.noPega.lejos(Math.ceil(metros), ALCANCE);
   const sitio = encajar(superficies(o)[0], Math.atan2(t.punto.x - o.p[0], t.punto.z - o.p[1]), t.punto.y - m.terreno.cota(...o.p), this.giro, this.tam);
-  if (!sitio) return this.noCabe('la pegatina');
-  if (!aLaVista(m, p, sitio)) return 'Eso lo tapa un edificio.';
-  return trasReja(m, p, sitio) ? 'Hay una reja en medio.' : { objeto: sitio };
+  if (!sitio) return this.noCabe('Pegatina');
+  if (!aLaVista(m, p, sitio)) return T => T.noPega.tapada;
+  return trasReja(m, p, sitio) ? T => T.noPega.reja : { objeto: sitio };
  }
 
  private elegir(x: Elegible) {
@@ -623,7 +626,7 @@ export class Controles {
   this.lanzarRayo(...(this.capturado ? this.centro() : this.cursor!));
   const pared = paredEnRayo(this.escena.aqui(), this.escena.calleActual.p, this.elRayo());
   const x = this.dondePegar(pared, pared?.distancia ?? Infinity);
-  if (x && typeof x !== 'string' && !(this.seguido && mismoSitio(x, this.seguido))) this.elegir(x);
+  if (x && typeof x !== 'function' && !(this.seguido && mismoSitio(x, this.seguido))) this.elegir(x);
  }
 
  private toque(x: number, y: number) {
@@ -647,7 +650,7 @@ export class Controles {
    if (!dentro([i.point.x, i.point.z], this.escena.contorno)) return; // la mesa
    // Desde el aire vale tocar un tejado: se baja a la acera más cercana desde la que se llega a una calle.
    const pose = bajadaHacia(this.escena.mundo(), [i.point.x, i.point.z], this.escena.rumboCamara());
-   if (!pose) { this.alAvisar?.('Ahí no hay calle: toca una calle para bajar.'); return; }
+   if (!pose) { this.avisar(T => T.noPega.sinCalle); return; }
    this.escena.bajarA(pose);
    return;
   }
@@ -659,7 +662,7 @@ export class Controles {
    // La base de un monumento no es de la ciudad: si está delante de lo tocado, es ella.
    const pared: Golpe | null = muro ? muro : ante && ante.distancia < tope - 0.05 ? ante : i && n && Math.abs(n.y) < 0.1 ? { distancia: i.distance, punto: [i.point.x, i.point.y, i.point.z], normal: [n.x, n.z] } : null;
    const x = this.dondePegar(pared, Math.min(tope, pared?.distancia ?? Infinity));
-   if (typeof x === 'string') this.alAvisar?.(x); else if (x) this.elegir(x);
+   if (typeof x === 'function') this.avisar(x); else if (x) this.elegir(x);
    return;
   }
   // El rayo ya está lanzado: una pegatina o un póster delante de la pared tocada (o casi en ella) se elige.

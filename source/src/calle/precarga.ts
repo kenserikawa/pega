@@ -2,6 +2,7 @@
 // Va en el paquete principal (sin Three.js), para empezar antes de que llegue el trozo de la calle.
 import { expandirZona } from '../../datos/lib/compacto.ts';
 import type { Zona } from '../../datos/lib/tipos.ts';
+import { textosCarga } from '../comun/textosCarga.ts';
 import { esZona } from './validar.ts';
 
 export type Modulo = { href: string; integrity: string };
@@ -37,8 +38,8 @@ export function crearCargaDeZona(descargar: () => Promise<Response>): () => Prom
  return () => {
   if (actual) return actual;
   const p = descargar()
-   .then(r => { if (!r.ok) throw new Error(`El servidor respondió ${r.status}.`); return r.json(); })
-   .then(j => { if (!esZona(j)) throw new Error('El fichero de la zona no es válido.'); return expandirZona(j); });
+   .then(r => { if (!r.ok) throw new Error(textosCarga().servidor(r.status)); return r.json(); })
+   .then(j => { if (!esZona(j)) throw new Error(textosCarga().zonaRota); return expandirZona(j); });
   actual = p;
   p.catch(() => { if (actual === p) actual = null; });
   return p;
