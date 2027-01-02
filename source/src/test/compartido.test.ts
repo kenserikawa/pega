@@ -1677,18 +1677,24 @@ test('a quien se echa por moderación no insiste hasta recargar, ni saliendo de 
  assert.deepEqual([n.v.estado, n.enchufes.length], ['moderado', 1]);
 });
 
-test('denunciar: lo ajeno desaparece para todos; lo ya revisado y el tope se dicen, y sin conexión no se queda esperando', async () => {
+test('denunciar: lo ajeno desaparece para todos a la tercera persona; lo ya revisado y el tope se dicen, y sin conexión no se queda esperando', async () => {
  const s = new Servidor(), n = await new Navegador(s).entra(), otro = await new Navegador(s).entra(), piezas = Array.from({ length: LIMITES.denuncias + 1 }, () => idMarca('g'));
  for (const [i, g] of piezas.entries()) await n.red.marcar(trazo(g, { s: 5 + 4 * i }));
  await n.pasa();
  const denuncia = async (g: string) => { const r = otro.red.denunciar(idEnCalle(A, g)); await otro.pasa(); return r; };
+ for (let i = 1; i < LIMITES.ocultar; i++) {
+  const x = await new Navegador(s).entra(), r = x.red.denunciar(idEnCalle(A, piezas[0]));
+  await x.pasa();
+  assert.equal(await r, 'apuntada');
+ }
+ assert.equal(n.v.piezas.length, piezas.length, 'con menos se sigue viendo');
  assert.equal(await denuncia(piezas[0]), 'hecho');
  assert.deepEqual([n, otro].map(x => x.v.piezas.length), [LIMITES.denuncias, LIMITES.denuncias]);
  const m = otro.recarga();
  await m.entra();
  assert.equal(m.v.piezas.length, LIMITES.denuncias, 'tampoco al volver');
  assert.equal(await n.red.denunciar(idEnCalle(A, piezas[1])), 'fallo', 'lo propio, no');
- for (const g of piezas.slice(1, LIMITES.denuncias)) { const r = m.red.denunciar(idEnCalle(A, g)); await m.pasa(1000); assert.equal(await r, 'hecho'); }
+ for (const g of piezas.slice(1, LIMITES.denuncias)) { const r = m.red.denunciar(idEnCalle(A, g)); await m.pasa(1000); assert.equal(await r, 'apuntada'); }
  const r = m.red.denunciar(idEnCalle(A, piezas.at(-1)!)); await m.pasa(1000);
  assert.equal(await r, 'cupo');
  s.pierde = x => x.t === 'cupo';

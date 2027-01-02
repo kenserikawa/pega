@@ -539,15 +539,23 @@ test('ver piezas es solo del dueño, y lo que no se entiende se rechaza', async 
 
 const denuncia = (c: Cliente, de: string, cuadro = A) => c.manda({ t: 'denunciar', id: 'd' + idMarca('t').slice(1), de, cuadro });
 const elPanel = async (m: Mundo) => { olvidarPanel(); return await (await panel(new Request('https://x.example/panel', { headers: { origin: ORIGEN, authorization: 'Bearer yo' } }), ENV, { zona: m.zona, quien, traer: supabase([]).traer, ahora: () => m.ahora })).json() as { denuncias: Record<string, unknown>[] }; };
+/** Otras dos personas avisan de lo mismo. */
+const otrosDos = async (m: Mundo, de: string) => { for (const q of ['dina', 'eloy']) await denuncia(await m.entra(q), de); };
 /** Lo que se le enseña a quien llega de nuevas. */
 async function veAlEntrar(m: Mundo, quien = 'nuevo') {
  const c = await m.entra(quien), x = c.dicho.findLast(y => y.t === 'cuadro') as Extract<DelServidor, { t: 'cuadro' }>;
  c.cerrar(); m.conexiones = m.conexiones.filter(y => y !== c); m.barrio.alCerrar(c);
- return [...x.completo?.posters ?? [], ...x.completo?.pegatinas ?? [], ...x.completo?.trazos ?? []].map(y => y.id);
+ return [...x.completo?.posters ?? [], ...x.completo?.pegatinas ?? [], ...x.completo?.trazos ?? [], ...x.novedades.flatMap(y => ('marca' in y ? [y.marca] : []))].map(y => y.id);
 }
 
-test('lo denunciado deja de verse para todos, también al entrar y tras dormirse, y sale en el panel con quien avisó', async () => {
- const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), pieza = idMarca('g'), mala = await marca(ana, trazo(pieza)), buena = await marca(ana, trazo(idMarca('g')));
+test('lo que denuncian tres personas deja de verse para todos, también al entrar y tras dormirse, y sale en el panel con quienes avisaron', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), cris = await m.entra('cris'), dina = await m.entra('dina'), beto = await m.entra('beto'), pieza = idMarca('g'), mala = await marca(ana, trazo(pieza)), buena = await marca(ana, trazo(idMarca('g')));
+ for (const c of [cris, dina, cris]) {
+  const x = await denuncia(c, pieza) as Extract<DelServidor, { t: 'hecho' }>;
+  assert.deepEqual([x.t, x.novedad], ['hecho', null], 'con dos, aunque una insista, se sigue viendo');
+ }
+ assert.deepEqual(await veAlEntrar(m), [mala.id, buena.id]);
+ m.despertar();
  const r = await denuncia(beto, pieza) as Extract<DelServidor, { t: 'hecho' }>;
  assert.equal(r.t, 'hecho');
  assert.deepEqual((r.novedad as { quita: string[] }).quita, [mala.id]);
@@ -557,7 +565,7 @@ test('lo denunciado deja de verse para todos, también al entrar y tras dormirse
  assert.deepEqual(await veAlEntrar(m), [buena.id]);
  const [d, ...mas] = (await elPanel(m)).denuncias;
  assert.equal(mas.length, 0);
- assert.deepEqual([d.de, d.autor, d.quien, d.tipo, d.trazos, d.calle], [pieza, corto(ana), corto(beto), 'trazo', 1, 'Calle de la Palma']);
+ assert.deepEqual([d.de, d.autor, (d.quienes as { autor: string }[]).map(q => q.autor), d.oculta, d.tipo, d.trazos, d.calle], [pieza, corto(ana), [cris, dina, beto].map(corto), true, 'trazo', 1, 'Calle de la Palma']);
  const clave = `${corto(ana)}:${A}:${pieza}`;
  assert.equal((await (await ver(m, [clave])).json() as { dibujos: Record<string, Trazos> }).dibujos[clave].length, 1, 'quien modera sí la ve');
  assert.equal((await ana.manda({ t: 'marca', marca: trazo(pieza) }) as { motivo?: string }).motivo, 'oculta', 'no se sigue pintando a escondidas');
@@ -565,6 +573,7 @@ test('lo denunciado deja de verse para todos, también al entrar y tras dormirse
 
 test('restaurar la devuelve como estaba, en su orden, y ya no se puede denunciar', async () => {
  const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), pieza = idMarca('g'), a = await marca(ana, trazo(pieza)), b = await marca(ana, trazo(idMarca('g')));
+ await otrosDos(m, pieza);
  await denuncia(beto, pieza);
  assert.equal((await accion(m, { accion: 'restaurar', autor: corto(ana), de: pieza, cuadro: A })).status, 200);
  const x = beto.dicho.at(-1) as Extract<DelServidor, { t: 'cuadro' }>;
@@ -580,6 +589,7 @@ test('restaurar la devuelve como estaba, en su orden, y ya no se puede denunciar
 test('quitar lo denunciado la borra de verdad y cierra la denuncia, aunque su autor la borrara antes', async () => {
  for (const antes of [false, true]) {
   const m = new Mundo(), ana = await m.entra('ana'), beto = await m.entra('beto'), f = await firma(ana), p = await marca(ana, pegatina(f));
+  await otrosDos(m, p.id);
   await denuncia(beto, p.id);
   if (antes) assert.equal((await ana.manda({ t: 'quitar', id: 'q1', de: p.id, cuadro: A }))?.t, 'hecho');
   assert.equal((await accion(m, { accion: 'quitar', autor: corto(ana), de: p.id, cuadro: A })).status, 200);
@@ -588,6 +598,18 @@ test('quitar lo denunciado la borra de verdad y cierra la denuncia, aunque su au
   assert.deepEqual(await veAlEntrar(m), []);
   assert.deepEqual((await pintadas(m, ana)).pintadas, []);
  }
+});
+
+test('en el panel va primero lo oculto, después lo que denuncian más y después lo que más espera; un aviso también se puede dejar', async () => {
+ const m = new Mundo(), ana = await m.entra('ana'), otros = [await m.entra('beto'), await m.entra('cris'), await m.entra('dina')], [vieja, una, dos, tres] = Array.from({ length: 4 }, () => idMarca('g'));
+ for (const g of [vieja, una, dos, tres]) await marca(ana, trazo(g));
+ for (const [g, n] of [[vieja, 1], [una, 1], [dos, 2], [tres, 3]] as const) for (const c of otros.slice(0, n)) { m.ahora += 1000; await denuncia(c, g); }
+ assert.deepEqual((await elPanel(m)).denuncias.map(d => [d.de, d.oculta]), [[tres, true], [dos, false], [vieja, false], [una, false]]);
+ const antes = otros[0].dicho.length;
+ assert.equal((await accion(m, { accion: 'restaurar', autor: corto(ana), de: dos, cuadro: A })).status, 200);
+ assert.equal(otros[0].dicho.length, antes, 'se seguía viendo: no hay nada que repartir');
+ assert.equal((await denuncia(otros[2], dos) as { motivo?: string }).motivo, 'revisada');
+ assert.deepEqual((await elPanel(m)).denuncias.map(d => d.de), [tres, vieja, una]);
 });
 
 test('denunciar: lo propio no, dos veces es una, y cinco al día', async () => {

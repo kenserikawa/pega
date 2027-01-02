@@ -107,7 +107,7 @@ export const en: Textos = {
   otraPestana: 'You’re playing in another tab', jugarAqui: 'Play here',
   quitar: { despegar: 'Peel off', loMio: 'Erase mine', pieza: 'Erase piece' },
   trasDenunciar: {
-   hecho: 'Reported: it’s hidden now. Whoever runs the game will review it.', cupo: 'You can’t report any more today. Try again tomorrow.',
+   hecho: 'Reported: it’s hidden now. Whoever runs the game will review it.', apuntada: 'Reported. Whoever runs the game will review it.', cupo: 'You can’t report any more today. Try again tomorrow.',
    revisada: 'It’s already been reviewed, and it stays.', fallo: 'Couldn’t report it. Try again.',
   },
  },

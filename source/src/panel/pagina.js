@@ -109,7 +109,8 @@ function avisos() {
  if (gastos) for (const [quien, p] of [['Cloudflare', gastos.cloudflare], ['Supabase', gastos.supabase]]) if (!p.ok) sumar('', `No se ve el gasto de ${quien}: ${p.error ?? `falta poner ${p.falta}`}.`, 'gastos', 'Ver gastos');
  if (panel && !panel.cuentas) sumar('', 'Supabase no ha dado las cuentas: se ve todo lo demás, pero sin apodos.');
  if (vivo && vivo.conectados.length >= vivo.limite * CERCA) sumar('', `${vivo.conectados.length} personas dentro: a partir de ${vivo.limite} no se ven unas a otras.`, 'gente', 'Ver quién');
- if (panel?.denuncias.length) sumar('malo', varios(panel.denuncias.length, 'denuncia por revisar.', 'denuncias por revisar.'), 'moderacion', 'Revisar');
+ const ocultas = panel?.denuncias.filter(d => d.oculta).length;
+ if (panel?.denuncias.length) sumar(ocultas ? 'malo' : '', `${varios(panel.denuncias.length, 'pieza denunciada por revisar', 'piezas denunciadas por revisar')}${ocultas ? `, ${varios(ocultas, 'ya oculta', 'ya ocultas')}` : ''}.`, 'moderacion', 'Revisar');
  if (panel?.vetados.length) sumar('dato', varios(panel.vetados.length, 'veto en vigor.', 'vetos en vigor.'), 'moderacion', 'Ver vetos');
  const presos = calabozo();
  if (presos.length) sumar('dato', `En el calabozo: ${presos.map(quienEs).slice(0, 4).join(', ')}${presos.length > 4 ? ` y ${presos.length - 4} más` : ''}.`, 'moderacion', 'Ver calabozo');
@@ -230,12 +231,12 @@ async function traerMuestras() {
  } catch { sinMuestras = true; }
  if (seccion === esta) pintar();
 }
-const oculta = u => datos.panel?.denuncias.some(d => claveDe(d) === claveDe(u));
+const oculta = u => datos.panel?.denuncias.some(d => d.oculta && claveDe(d) === claveDe(u));
 const pieza = (u, ...mas) => {
  const clave = claveDe(u), trazos = dibujos.get(clave)?.trazos;
  // la página se rehace entera cada vez: el dibujo ya hecho se aprovecha
  if (trazos && lienzos.get(clave)?.trazos !== trazos) lienzos.set(clave, { trazos, lienzo: miniatura(trazos, u.sitio, MINI) });
- return el('li', '', muestra(u, trazos, fotos.get(u.firma), lienzos.get(clave)?.lienzo), el('div', 'que', el('b', '', TIPOS[u.tipo]), ` de ${quienEs(u)} · ${u.calle ?? 'sin calle'}`, el('div', 'suave', [u.cuando ? fecha(u.cuando) : 'fecha no disponible', u.trazos ? varios(u.trazos, 'trazo', 'trazos') : '', u.avisada ? '' : oculta(u) && 'oculta por una denuncia'].filter(Boolean).join(' · ')), u.avisada ? el('div', 'suave', `La denunció ${u.avisa || `sin apodo (${u.quien})`} el ${fecha(u.avisada)}`) : null), ...mas);
+ return el('li', '', muestra(u, trazos, fotos.get(u.firma), lienzos.get(clave)?.lienzo), el('div', 'que', el('b', '', TIPOS[u.tipo]), ` de ${quienEs(u)} · ${u.calle ?? 'sin calle'}`, el('div', 'suave', [u.cuando ? fecha(u.cuando) : 'fecha no disponible', u.trazos ? varios(u.trazos, 'trazo', 'trazos') : '', u.avisada ? '' : oculta(u) && 'oculta por las denuncias'].filter(Boolean).join(' · ')), u.avisada ? el('div', 'suave', el('b', '', `${u.oculta ? 'Oculta' : 'Se sigue viendo'} · ${varios(u.quienes.length, 'persona', 'personas')}`), `: ${u.quienes.map(quienEs).join(', ')}, desde el ${fecha(u.avisada)}`) : null), ...mas);
 };
 function calle() {
  const p = datos.panel;
@@ -253,8 +254,8 @@ function moderacion() {
  if (!p) return [caja('', 'Moderación', '', vacio(fallos.panel ? 'No se ha podido leer el registro.' : 'Cargando…'))];
  const presos = calabozo();
  return [
-  caja('', `Denuncias por revisar${p.denuncias.length ? ` (${p.denuncias.length}${p.denuncias.length === 30 ? ' o más' : ''})` : ''}`, 'Nadie las ve mientras tanto, pero siguen contando en su calle. «Dejarla» la devuelve, y ya no se puede volver a denunciar.', p.denuncias.length ? el('ul', 'filas', ...p.denuncias.map(d => pieza(d,
-   boton('Dejarla', `dejar ${claveDe(d)}`, () => restaurar(d), 'mini'), boton('Quitar', `quitar ${claveDe(d)}`, () => quitar(d, d), 'mini grave'), boton('Ver ficha', `denuncia ${claveDe(d)}`, () => verFicha(d), 'mini'), boton('Quien avisó', `avisa ${claveDe(d)}`, () => verFicha({ autor: d.quien, apodo: d.avisa }), 'mini')))) : vacio('No hay ninguna denuncia por revisar.')),
+  caja('', `Denuncias por revisar${p.denuncias.length ? ` (${p.denuncias.length}${p.denuncias.length === 30 ? ' o más' : ''})` : ''}`, 'Lo más urgente, arriba: primero lo oculto y después lo que han denunciado más personas. A la tercera persona deja de verse, aunque sigue contando en su calle. Con «Dejarla» se ve, y ya no se puede volver a denunciar.', p.denuncias.length ? el('ul', 'filas', ...p.denuncias.map(d => pieza(d,
+   boton('Dejarla', `dejar ${claveDe(d)}`, () => restaurar(d), 'mini'), boton('Quitar', `quitar ${claveDe(d)}`, () => quitar(d, d), 'mini grave'), boton('Ver ficha', `denuncia ${claveDe(d)}`, () => verFicha(d), 'mini'), ...d.quienes.map(q => boton(`Avisó ${quienEs(q)}`, `avisa ${q.autor} ${claveDe(d)}`, () => verFicha(q), 'mini'))))) : vacio('No hay ninguna denuncia por revisar.')),
   caja('m', 'Vetos en vigor', 'No pueden entrar en la calle compartida', p.vetados.length ? el('ul', 'filas', ...p.vetados.map(v => el('li', '', el('div', 'que', el('b', '', quienEs(v)), el('div', 'suave', `hasta el ${fecha(v.hasta)}`)), boton('Ver ficha', `veto ${v.autor}`, () => verFicha(v), 'mini'), boton('Levantar', `levantar ${v.autor}`, () => levantar(v), 'mini')))) : vacio('Nadie está vetado.')),
   caja('m', 'En el calabozo', 'Lo pone el propio juego, a la tercera detención del día', presos.length ? el('ul', 'filas', ...presos.map(c => el('li', '', el('div', 'que', el('b', '', quienEs(c)), el('div', 'suave', `sale el ${fecha(c.castigado_hasta)}`)), boton('Ver ficha', `preso ${c.autor}`, () => verFicha(c), 'mini')))) : vacio('No hay nadie encerrado.')),
   caja('', 'Registro', 'Lo último que se ha hecho al moderar; se borra a los 90 días', p.registro.length ? el('div', 'tabla', el('table', 'tarjetas', el('thead', '', el('tr', '', ...['Cuándo', 'Qué', 'A quién', 'Motivo'].map(x => el('th', '', x)))), el('tbody', '', ...p.registro.map(r => el('tr', '', celda('Cuándo', fecha(r.cuando)), celda('Qué', r.que), celda('A quién', quienEs(r)), celda('Motivo', r.motivo || '—')))))) : vacio('Todavía no se ha moderado a nadie. Para expulsar, vetar o borrar algo, ve a «Gente».'))];
@@ -359,7 +360,7 @@ async function borrarTodo(c) {
  if (!n) { $('ficha-todo').prepend(vacio('No queda nada suyo en la calle.')); return; }
  if (await hacer({ que: `¿Borrar todo lo de ${nombre}?`, aviso: `${varios(n, 'pieza suya desaparece', 'piezas suyas desaparecen')} para todos, entre graffitis, pósters y pegatinas, y no se ${n === 1 ? 'puede' : 'pueden'} recuperar. Puede seguir pintando: para impedirlo, vétale.`, si: n === 1 ? 'Borrarla' : `Borrar las ${num(n)}` }, { accion: 'borrar', autor: c.autor }, 'No se ha podido borrar') && $('ficha').open) await verFicha(c);
 }
-const restaurar = d => hacer({ que: `¿Dejar ${ESTA[d.tipo]} de ${quienEs(d)}?`, aviso: 'Vuelve a verse en la calle, y ya no se podrá denunciar otra vez.', si: 'Dejarla' }, { accion: 'restaurar', autor: d.autor, de: d.de, cuadro: d.cuadro }, 'No se ha podido restaurar');
+const restaurar = d => hacer({ que: `¿Dejar ${ESTA[d.tipo]} de ${quienEs(d)}?`, aviso: `${d.oculta ? 'Vuelve a verse' : 'Se sigue viendo'} en la calle, y ya no se podrá denunciar otra vez.`, si: 'Dejarla' }, { accion: 'restaurar', autor: d.autor, de: d.de, cuadro: d.cuadro }, 'No se ha podido restaurar');
 async function levantar(c) {
  if (await hacer({ que: `¿Levantar el veto a ${quienEs(c)}?`, aviso: 'Podrá volver a la calle compartida en cuanto recargue.', si: 'Levantar' }, { accion: 'levantar', autor: c.autor }, 'No se ha podido levantar') && $('ficha').open) await verFicha(c);
 }
@@ -414,7 +415,7 @@ async function verFicha(c) {
    const { sitio } = p;
    const donde = [sitio.en, ...(sitio.tramo === undefined ? [] : [`pared ${sitio.tramo}, a ${num(sitio.s, 1)} m`]), `a ${num(sitio.y, 1)} m de alto`, ...(sitio.ancho ? [`${num(sitio.ancho, 1)} × ${num(sitio.alto, 1)} m`] : []), `cuadro ${p.cuadro}`].join(' · ');
    return el('li', '', muestra({ ...p, autor: el_.autor, apodo: el_.apodo }, p.dibujo, x.firmas[p.firma]),
-    el('div', 'que', el('b', '', TIPOS[p.tipo]), ` · ${p.calle ?? 'sin calle'}${p.trazos ? ` · ${varios(p.trazos, 'trazo', 'trazos')}` : ''}`, el('div', 'suave', p.cuando ? fecha(p.cuando) : 'fecha no disponible'), el('div', 'suave', donde), oculta({ ...p, autor: el_.autor }) ? el('div', 'suave', 'Oculta por una denuncia') : null), boton('Quitar', `quitar ${p.de}`, () => quitar(el_, p), 'mini grave'));
+    el('div', 'que', el('b', '', TIPOS[p.tipo]), ` · ${p.calle ?? 'sin calle'}${p.trazos ? ` · ${varios(p.trazos, 'trazo', 'trazos')}` : ''}`, el('div', 'suave', p.cuando ? fecha(p.cuando) : 'fecha no disponible'), el('div', 'suave', donde), oculta({ ...p, autor: el_.autor }) ? el('div', 'suave', 'Oculta por las denuncias') : null), boton('Quitar', `quitar ${p.de}`, () => quitar(el_, p), 'mini grave'));
   };
   const acciones = el('div', 'acciones', vivo ? boton('Expulsar', 'f-expulsar', () => echar(el_, 'expulsar'), 'grave') : null, x.vetado ? boton('Levantar el veto', 'f-levantar', () => levantar(el_)) : boton('Vetar', 'f-vetar', () => echar(el_, 'vetar'), 'grave'), x.pintadas.length ? boton('Borrar todo lo suyo', 'f-borrar', () => borrarTodo(el_), 'grave') : null);
   acciones.style.cssText = 'justify-content:flex-start;margin-top:14px';

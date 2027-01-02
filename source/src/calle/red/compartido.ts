@@ -52,8 +52,8 @@ export function alFotograma(f: () => void, reloj: Reloj = RELOJ): void {
 const otra = (antes: Pendiente | null) => (antes?.enviada || antes?.hecha ? antes.hecha ?? 0 : undefined);
 const conOtra = (n: number | undefined) => (n === undefined ? {} : { otra: n });
 
-/** Cómo queda una denuncia. `cupo`: por hoy ya no puede más. `fallo`: no ha llegado, o no se sabe. */
-export type Denuncia = 'hecho' | 'cupo' | 'revisada' | 'fallo';
+/** Cómo queda una denuncia. `hecho`: ha dejado de verse. `apuntada`: se sigue viendo, hasta que avisen más personas o se revise. `cupo`: por hoy ya no puede más. `fallo`: no ha llegado, o no se sabe. */
+export type Denuncia = 'hecho' | 'apuntada' | 'cupo' | 'revisada' | 'fallo';
 
 export class Compartido {
  alCambiar: (v: Vista) => void = () => {};
@@ -209,7 +209,7 @@ export class Compartido {
   await this.fila;
  }
 
- /** Avisa de algo que ha puesto otra persona: deja de verse hasta que se revise. No espera a tener conexión. `id`: el de la Vista. */
+ /** Avisa de algo que ha puesto otra persona: si ya han avisado bastantes, deja de verse hasta que se revise. No espera a tener conexión. `id`: el de la Vista. */
  denunciar(id: string): Promise<Denuncia> {
   const p = 'd' + idMarca('p').slice(1), cuadro = cuadroDeId(id);
   if (this.estado !== 'conectada' || !this.conexion.enviar({ t: 'denunciar', id: p, de: idDeMarca(id), cuadro })) return Promise.resolve('fallo');
@@ -221,7 +221,7 @@ export class Compartido {
   if (!d) return false;
   this.denuncias.delete(m.id);
   if (m.t === 'hecho' && m.novedad && this.avanza(d.cuadro, m.novedad)) this.sabido(d.cuadro);
-  d.fin(m.t === 'no' ? (m.motivo === 'revisada' ? 'revisada' : 'fallo') : m.t);
+  d.fin(m.t === 'no' ? (m.motivo === 'revisada' ? 'revisada' : 'fallo') : m.t === 'hecho' && !m.novedad ? 'apuntada' : m.t);
   return true;
  }
 

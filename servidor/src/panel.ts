@@ -42,7 +42,7 @@ export async function panel(peticion: Request, env: AjustesModeracion, { zona, q
   cuentas: cuentas?.map(c => { const suyos = jugados.get(c.autor.slice(0, 8)) ?? []; return { ...c, detenciones: c.detenciones_dia === hoy ? c.detenciones : 0, detenciones_dia: undefined, dias: suyos.filter(x => x > hace(30)).length, visto: suyos.at(-1) ?? null }; }) ?? null,
   vetados: r.vetados.map(v => ({ ...v, apodo: apodo(v.autor) })),
   registro: r.registro.map(v => ({ ...v, apodo: apodo(v.autor) })),
-  denuncias: r.denuncias.map(v => ({ ...v, apodo: apodo(v.autor), avisa: apodo(v.quien) })),
+  denuncias: r.denuncias.map(v => ({ ...v, apodo: apodo(v.autor), quienes: v.quienes.map(q => ({ autor: q, apodo: apodo(q) })) })),
   ultimas: r.ultimas.map(v => ({ ...v, apodo: apodo(v.autor) })),
  });
  ultimo = { cuando, texto };

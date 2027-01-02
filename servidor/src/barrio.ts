@@ -55,8 +55,8 @@ export type Pintadas = { vetado: number; pintadas: Pintada[]; /** En base64; nul
 /** Para el panel: lo de los últimos días, cómo van las crews, y a quién se ha moderado. `autor`: el principio del suyo. */
 export type Resumen = { dias: (Dia & { dia: string })[]; dentro: number; limite: number; crews: { crew: string; calles: number; piezas: number }[]; calles: { nombre: string; duena: string; piezas: Record<string, number> }[];
  vetados: { autor: string; hasta: number }[]; registro: { cuando: number; que: string; autor: string; motivo: string }[]; ultimas: (Pintada & { autor: string })[];
- /** Lo que está oculto y sin revisar. `quien`: el que avisó. */
- denuncias: (Pintada & { autor: string; quien: string; avisada: number })[] };
+ /** Lo que está sin revisar, lo más urgente primero. `quienes`: los que han avisado. `avisada`: la primera vez. */
+ denuncias: (Pintada & { autor: string; quienes: string[]; avisada: number; oculta: boolean })[] };
 type Grupo = { n: number; cuando: number | null; cuadro: string; marca: Marca; /** Por su id. */ marcas: Map<string, { n: number; marca: Marca }> };
 /** `borrar`: todo lo que ha pintado; al vetar puede ir `conTodo`. `restaurar`: dejar lo denunciado. */
 const ACCIONES = ['expulsar', 'vetar', 'levantar', 'quitar', 'borrar', 'restaurar'] as const;
@@ -86,7 +86,8 @@ const TABLAS = [
  'ajustes (clave TEXT PRIMARY KEY, valor TEXT)',
  // lo que ha hecho quien modera, y a quién
  'moderacion (n INTEGER PRIMARY KEY, cuando INTEGER, que TEXT, autor TEXT, motivo TEXT)',
- // lo denunciado: `oculta` hasta que se revise; `vale`, si se dejó, para que no se denuncie otra vez. `quien`: el que avisó. `datos`: la Pintada
+ // lo denunciado: `aviso` mientras sean pocos, y se ve; `oculta`, desde que son LIMITES.ocultar y hasta que se revise; `vale`, si se dejó, para
+ // que no se denuncie otra vez. `quien`: los que han avisado, separados por comas. `cuando`: la primera vez. `datos`: la Pintada
  'denuncias (cuadro TEXT, de TEXT, autor TEXT, cuando INTEGER, quien TEXT, estado TEXT, datos TEXT, PRIMARY KEY (cuadro, de, autor))',
  // lo de cada día (actividad.ts)
  'actividad (dia TEXT PRIMARY KEY, datos TEXT)',
@@ -156,7 +157,7 @@ type Abierto = {
  hasta: number; sueltas: Novedad[];
  /** Las vivas, por su id. */
  deQuien: Map<string, Puesta>;
- /** Lo denunciado y sin revisar, por `autor pieza`: sigue en `vivo` y cuenta en las calles, pero no se le enseña a nadie. */
+ /** Lo que han denunciado bastantes y está sin revisar, por `autor pieza`: sigue en `vivo` y cuenta en las calles, pero no se le enseña a nadie. */
  ocultas: Set<string>;
  /** Las que han salido por un tope desde que se hizo: siguen en la base, y se borran al rehacerlo. */
  tapadas: Puesta[];
@@ -191,7 +192,7 @@ type Resultado = { respuesta: DelServidor;
 const todas = (c: Cuadro): Marca[] => [...c.posters, ...c.pegatinas, ...c.trazos];
 /** Lo que hay que quitar para quitarla: su pieza o ella misma. */
 const grupo = (m: Marca) => (m.tipo === 'trazo' ? m.pieza : m.id);
-/** El cuadro tal como se enseña: una copia sin lo denunciado. */
+/** El cuadro tal como se enseña: una copia sin lo oculto. */
 function aLaVista(a: Abierto): Cuadro {
  if (!a.ocultas.size) return copia(a.vivo);
  const quedan = <T extends Marca>(lista: T[]) => lista.filter(m => !a.ocultas.has(`${a.deQuien.get(m.id)!.autor} ${grupo(m)}`));
@@ -697,8 +698,8 @@ export class Barrio {
  }
 
  /**
-  * Deja de verse para todos lo que otros tienen en `de`, hasta que se revise. No se borra ni cae de su calle: denunciar no puede servir para
-  * quitarle calles a otra crew. Ocupa su sitio en los topes, así que alguien puede ver una marca de más hasta que vuelva a entrar.
+  * Apunta quién avisa de lo que otros tienen en `de`. Cuando lo han hecho LIMITES.ocultar personas distintas, deja de verse para todos hasta que
+  * se revise. No se borra ni cae de su calle: denunciar no puede servir para quitarle calles a otra crew. Ocupa su sitio en los topes, así que alguien puede ver una marca de más hasta que vuelva a entrar.
   */
  private denunciar(autor: string, id: string, de: string, cuadro: string): Resultado {
   const no = (motivo: string): Resultado => ({ respuesta: { t: 'no', id, motivo } }), hecho: DelServidor = { t: 'hecho', id, cuadro, novedad: null };
@@ -706,35 +707,46 @@ export class Barrio {
    this.volcar();
    const a = this.abrir(cuadro), hay = todas(a.vivo).filter(m => grupo(m) === de), deOtros = Map.groupBy(hay.filter(m => a.deQuien.get(m.id)!.autor !== autor), m => a.deQuien.get(m.id)!.autor);
    if (!deOtros.size) return hay.length ? no('propia') : { respuesta: hecho };
-   const ya = new Set(this.sql.exec('SELECT autor FROM denuncias WHERE cuadro = ? AND de = ?', cuadro, de).map(f => String(f.autor))), nuevas = [...deOtros].filter(([x]) => !ya.has(x));
-   if (!nuevas.length) return [...deOtros.keys()].every(x => a.ocultas.has(`${x} ${de}`)) ? { respuesta: hecho } : no('revisada');
+   const ya = new Map(this.sql.exec('SELECT autor, quien, estado FROM denuncias WHERE cuadro = ? AND de = ?', cuadro, de).map(f => [String(f.autor), { quienes: String(f.quien).split(','), estado: String(f.estado) }]));
+   const nuevas = [...deOtros].filter(([x]) => { const d = ya.get(x); return !d || (d.estado === 'aviso' && !d.quienes.includes(autor)); });
+   if (!nuevas.length) return [...deOtros.keys()].every(x => ya.get(x)!.estado === 'vale') ? no('revisada') : { respuesta: hecho };
    const espera = this.agotadas('escritas') || this.gastar(autor, 'denuncias');
    if (espera) return { respuesta: { t: 'cupo', id, espera } };
+   const ocultar: string[] = [];
    for (const [x, marcas] of nuevas) {
     const puestas = marcas.map(m => a.deQuien.get(m.id)!), ultima = puestas.reduce((p, q) => (q.n > p.n ? q : p));
     const [fila] = this.sql.exec('SELECT fecha FROM marcas WHERE cuadro = ? AND n = ?', cuadro, ultima.n);
     const pintada = this.descrita({ n: ultima.n, cuando: fila ? Number(fila.fecha) : a.lote.find(y => y.n === ultima.n)?.fecha ?? null, cuadro, marca: ultima.marca, marcas: new Map(puestas.map(y => [y.marca.id, y])) });
-    this.sql.exec("INSERT INTO denuncias (cuadro, de, autor, cuando, quien, estado, datos) VALUES (?, ?, ?, ?, ?, 'oculta', ?)", cuadro, de, x, this.opciones.ahora(), autor, JSON.stringify(pintada));
+    const quienes = [...ya.get(x)?.quienes ?? [], autor], basta = quienes.length >= LIMITES.ocultar;
+    this.sql.exec('INSERT INTO denuncias (cuadro, de, autor, cuando, quien, estado, datos) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (cuadro, de, autor) DO UPDATE SET quien = excluded.quien, estado = excluded.estado, datos = excluded.datos',
+     cuadro, de, x, this.opciones.ahora(), quienes.join(), basta ? 'oculta' : 'aviso', JSON.stringify(pintada));
+    if (!basta) continue;
     a.ocultas.add(`${x} ${de}`);
+    ocultar.push(...marcas.map(m => m.id));
    }
+   if (!ocultar.length) return { respuesta: hecho };
    const n = this.renovar(cuadro, a);
-   return { respuesta: hecho, reparto: { cuadro, novedad: { n, quita: nuevas.flatMap(([, marcas]) => marcas.map(m => m.id)) } } };
+   return { respuesta: hecho, reparto: { cuadro, novedad: { n, quita: ocultar } } };
   });
  }
 
- /** Lo denunciado se queda: vuelve a verse, y ya no se puede denunciar. Falso si no estaba oculto. */
+ /** Lo denunciado se queda: si estaba oculto vuelve a verse, y ya no se puede denunciar. Falso si no había nada por revisar. */
  private restaurar(autor: string, de: string, cuadro: string): boolean {
+  let habia = false;
   const vuelve = this.escribir(cuadro, () => {
    this.volcar();
-   if (!this.sql.exec("SELECT de FROM denuncias WHERE cuadro = ? AND de = ? AND autor = ? AND estado = 'oculta'", cuadro, de, autor).length) return null;
+   const [d] = this.sql.exec("SELECT estado FROM denuncias WHERE cuadro = ? AND de = ? AND autor = ? AND estado <> 'vale'", cuadro, de, autor);
+   if (!d) return null;
+   habia = true;
    const a = this.abrir(cuadro);
    this.sql.exec("UPDATE denuncias SET estado = 'vale' WHERE cuadro = ? AND de = ? AND autor = ?", cuadro, de, autor);
+   if (d.estado !== 'oculta') return null; // se seguía viendo
    a.ocultas.delete(`${autor} ${de}`);
    return { n: this.renovar(cuadro, a), completo: aLaVista(a) };
   });
   // entero: lo que vuelve es de antes, y como novedad quedaría por encima de lo que se ha pintado después
   if (vuelve) for (const c of this.dentro()) if (c.ficha.cuadros.includes(cuadro)) this.enviar(c, { t: 'cuadro', cuadro, ...vuelve, novedades: [] });
-  return !!vuelve;
+  return habia;
  }
 
  /** Los cuadros en los que tiene algo. */
@@ -992,8 +1004,9 @@ export class Barrio {
    vetados: this.sql.exec('SELECT autor, vetado FROM autores WHERE vetado > ? ORDER BY vetado', ahora).map(f => ({ autor: String(f.autor).slice(0, CORTO), hasta: Number(f.vetado) })),
    registro: this.sql.exec('SELECT cuando, que, autor, motivo FROM moderacion ORDER BY n DESC LIMIT ?', PANEL.registro).map(f => ({ cuando: Number(f.cuando), que: String(f.que), autor: String(f.autor).slice(0, CORTO), motivo: String(f.motivo) })),
    ultimas: this.ultimas(dias),
-   denuncias: this.sql.exec("SELECT autor, cuando, quien, datos FROM denuncias WHERE estado = 'oculta' ORDER BY cuando LIMIT ?", PANEL.denuncias)
-    .map(f => ({ ...JSON.parse(String(f.datos)) as Pintada, autor: String(f.autor).slice(0, CORTO), quien: String(f.quien).slice(0, CORTO), avisada: Number(f.cuando) })),
+   // primero lo oculto; después, lo que han denunciado más personas (cada una ocupa lo mismo en `quien`), y de eso, lo que más lleva esperando
+   denuncias: this.sql.exec("SELECT autor, cuando, quien, estado, datos FROM denuncias WHERE estado <> 'vale' ORDER BY estado = 'oculta' DESC, length(quien) DESC, cuando LIMIT ?", PANEL.denuncias)
+    .map(f => ({ ...JSON.parse(String(f.datos)) as Pintada, autor: String(f.autor).slice(0, CORTO), quienes: String(f.quien).split(',').map(q => q.slice(0, CORTO)), avisada: Number(f.cuando), oculta: f.estado === 'oculta' })),
   };
   this.contarFilas();
   return r;

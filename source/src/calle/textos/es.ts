@@ -119,7 +119,7 @@ export const es = {
   otraPestana: 'Estás jugando en otra pestaña', jugarAqui: 'Jugar aquí',
   quitar: { despegar: 'Despegar', loMio: 'Borrar lo mío', pieza: 'Borrar pieza' },
   trasDenunciar: {
-   hecho: 'Denunciada: ya no se ve. La revisará quien lleva el juego.', cupo: 'Hoy ya no puedes denunciar más. Mañana, otra vez.',
+   hecho: 'Denunciada: ya no se ve. La revisará quien lleva el juego.', apuntada: 'Denunciada. La revisará quien lleva el juego.', cupo: 'Hoy ya no puedes denunciar más. Mañana, otra vez.',
    revisada: 'Ya se revisó, y se queda.', fallo: 'No se ha podido denunciar. Prueba otra vez.',
   },
  },
